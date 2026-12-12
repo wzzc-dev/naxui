@@ -8,8 +8,8 @@
 ## 核心与布局
 
 - 值语义节点树、链式修饰符、泛型 `signal<T>`、`ref` 状态和闭包事件。
-- `event_t` 覆盖点击、逐键输入、复选框变化、纵向 `scroll` 和独立横向 `scroll_x` 事件；`ui.dispatch`/`dispatch_focused`/`tap_at` 按稳定命中路径执行 capture → target → bubble，`on_click_capture`/`on_click_bubble` 与通用 `on_event_capture`/`on_event_bubble` 共享 `propagation_t.stop()` 拦截语义；无效路径 fail-closed，禁用节点自身不执行回调但仍可把事件送到子节点。
-- 事件传播在 `tests/events/events.n` 覆盖顺序、target/ancestor 拦截、无效路径、禁用祖先、原生 tap 与 Web `data-click`；Linux GTK 与 X11 在 Xvfb 中用真实 `xdotool` 点击验证同一 capture/target/bubble 路径，证据见 [`evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md)。
+- `event_t` 覆盖点击、逐键输入、复选框变化、纵向 `scroll`、独立横向 `scroll_x`、pointer down/up/cancel、wheel 与 focus/blur 事件；`ui.dispatch`/`dispatch_focused`/`tap_at` 按稳定命中路径执行 capture → target → bubble，`on_click_capture`/`on_click_bubble` 与通用 `on_event_capture`/`on_event_bubble` 共享 `propagation_t.stop()` 拦截语义；无效路径 fail-closed，禁用节点自身不执行回调但仍可把事件送到子节点。值语义 `pointer_capture_t` 把匹配 pointer-id 的 move/up/cancel 路由回 press target，焦点变化按 blur(old) → focus(new) 派发。
+- 事件传播在 `tests/events/events.n` 15/15 覆盖顺序、target/ancestor 拦截、无效路径、禁用祖先、原生 tap、pointer capture、wheel 与焦点过渡；`tests/web/e2e/event-model.spec.js` 在 Chromium/Firefox 覆盖 `data-pointer-*`、`data-wheel`、`data-focus/blur`；Linux GTK 与 X11 在 Xvfb 中用真实 `xdotool` 点击验证同一 capture/target/bubble 路径，证据见 [`evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md)。Web HTTP 无跨请求状态，pointer capture 仅为浏览器侧 best effort，多指只跟踪最近一次 press target。
 - column/row、`grow`/`shrink`/`basis`、`min_*`/`max_*`、`stretch`、row wrap、grid、tabs/table、滚动容器、裁剪和命中测试。
 - `ui.tabs` 的 tab strip 与活动 panel、`ui.table` 的 header/rows/columns、固定列宽/对齐和 row-click；虚拟列表按 `scroll_y` 只物化可见窗口加 overscan。
 - 表单/交互控件：`ui.radio`/`ui.radio_group`、`ui.switch`、`ui.slider`、`ui.select_menu`/`ui.multi_select_menu` 和可组合的 `ui.tree_node`/`ui.tree`。它们共享 `value` 语义、禁用状态、焦点路径、原生命中/键盘路径和 Web ARIA；select 支持可搜索过滤和多选，radio group 使用 roving focus。
