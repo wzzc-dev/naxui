@@ -779,8 +779,95 @@ test 'layout cache invalidates a single subtree edit' {
     testing.assert(stats.root_misses == 2)
     testing.assert(stats.root_hits == 1)
     testing.assert(stats.subtree_hits > 0)
+    testing.assert(stats.leaf_hits > 0)
+    testing.assert(stats.leaf_misses > cached.leaf_misses)
     testing.assert(second.children[0].x == first.children[0].x)
     testing.assert(second.children[2].x == first.children[2].x)
+}
+
+test 'layout leaf cache reuses unchanged siblings after an edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout(root, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 3)
+    testing.assert(before.leaf_hits == 0)
+    testing.assert(before.leaf_size == 3)
+
+    ui.layout(root, 0, 0, 300)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+    testing.assert(cached.arrange_calls == before.arrange_calls)
+    testing.assert(cached.leaf_hits == before.leaf_hits)
+
+    var edited = root
+    edited.children[0].text = 'alpha plus more'
+    var second = ui.layout(edited, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits + 2)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 1)
+    testing.assert(stats.arrange_calls == before.arrange_calls + 2)
+    testing.assert(second.children[0].w > first.children[0].w)
+    testing.assert(second.children[1].x == first.children[1].x)
+    testing.assert(second.children[1].y == first.children[1].y)
+    testing.assert(second.children[1].w == first.children[1].w)
+    testing.assert(second.children[1].h == first.children[1].h)
+    testing.assert(second.children[2].x == first.children[2].x)
+    testing.assert(second.children[2].y == first.children[2].y)
+}
+
+test 'layout leaf cache keys paths instead of content alone' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var alpha = ui.text('alpha').w(80).h(20)
+    var bravo = ui.text('bravo').w(70).h(20)
+    var root = ui.column().with_children([alpha, bravo])
+    var first = ui.layout(root, 0, 0, 260)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 2)
+    testing.assert(before.leaf_size == 2)
+
+    var swapped = ui.column().with_children([bravo, alpha])
+    var second = ui.layout(swapped, 0, 0, 260)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 2)
+    testing.assert(stats.arrange_calls == before.arrange_calls + 3)
+    testing.assert(second.children[0].w == first.children[1].w)
+    testing.assert(second.children[1].w == first.children[0].w)
+}
+
+test 'layout leaf cache invalidates on layout revision changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.char_count(s) * size
+    })
+    var root = ui.column().w(300).with_children([
+        ui.text('revision').font(10).h(20),
+    ])
+    var first = ui.layout(root, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 1)
+    testing.assert(before.leaf_size == 1)
+
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.char_count(s) * size * 3
+    })
+    var second = ui.layout(root, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 1)
+    testing.assert(second.children[0].w > first.children[0].w)
+    ui.clear_text_measure()
 }
 
 test 'layout cache invalidates content, width, theme, font and measure hooks' {
@@ -861,6 +948,9 @@ test 'layout result cache stays bounded under unique roots' {
     testing.assert(stats.root_evictions > 0)
     testing.assert(stats.subtree_capacity == 512)
     testing.assert(stats.subtree_size <= 512)
+    testing.assert(stats.leaf_capacity == 32768)
+    testing.assert(stats.leaf_size > 0)
+    testing.assert(stats.leaf_size <= stats.leaf_capacity)
     ui.clear_text_measure()
 }
 
@@ -964,6 +1054,10 @@ test 'repeated 20k-node layout benchmark reuses the cached root' {
     var first = ui.layout(root, 0, 0, 320)
     var first_ms = time.now().ms_timestamp() - start
     var after_first = ui.layout_cache_stats()
+    testing.assert(after_first.leaf_misses > 0)
+    testing.assert(after_first.leaf_size > 0)
+    testing.assert(after_first.leaf_evictions > 0)
+    testing.assert(after_first.leaf_size <= after_first.leaf_capacity)
     var start_repeat = time.now().ms_timestamp()
     var total_h = 0
     i = 0

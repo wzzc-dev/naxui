@@ -48,15 +48,18 @@ fn min_int(int a, int b):int {
 // keys on a structural subtree fingerprint (not object identity), the
 // constraints handed to measure/arrange, and the global viewport/clip context
 // that popover placement reads. Results are bounded: 256 whole-root layout
-// results, 256 root measurements, and 512 arranged subtree boxes (1024 result
-// slots in total). Paint has its own separate bounded display-list cache in
-// core/paint.n.
+// results, 256 root measurements, 512 arranged subtree boxes, and a
+// 32,768-entry four-way leaf-box cache. Paint has its own separate bounded
+// display-list cache in core/paint.n.
 // ---------------------------------------------------------------------------
 
 const LAYOUT_ROOT_CACHE_CAPACITY = 256
 const LAYOUT_MEASURE_CACHE_CAPACITY = 256
 const LAYOUT_SUBTREE_CACHE_CAPACITY = 512
 const LAYOUT_KEY_CAPACITY = 32768
+const LAYOUT_LEAF_CACHE_CAPACITY = 32768
+const LAYOUT_LEAF_CACHE_WAYS = 4
+const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
 
 pub type layout_cache_stats_t = struct {
     int root_hits
@@ -74,6 +77,11 @@ pub type layout_cache_stats_t = struct {
     int subtree_evictions
     int subtree_size
     int subtree_capacity
+    int leaf_hits
+    int leaf_misses
+    int leaf_evictions
+    int leaf_size
+    int leaf_capacity
     int arrange_calls
 }
 
@@ -145,6 +153,11 @@ type layout_cache_t = struct {
     [layout_root_entry_t] roots
     [layout_measure_entry_t] measures
     [layout_subtree_entry_t] subtrees
+    // Leaf-only arranged boxes. Internal boxes embed their whole descendant
+    // tree, so caching them in a table large enough to cover a wide tree would
+    // duplicate the layout result; leaf boxes are compact and are the common
+    // changed path in list-heavy views.
+    [layout_subtree_entry_t] leaves
     int root_hits
     int root_misses
     int root_evictions
@@ -156,6 +169,10 @@ type layout_cache_t = struct {
     int subtree_misses
     int subtree_evictions
     int subtree_size
+    int leaf_hits
+    int leaf_misses
+    int leaf_evictions
+    int leaf_size
 }
 
 ref<layout_cache_t>? g_layout_cache = null
@@ -218,6 +235,20 @@ fn layout_cache_new():ref<layout_cache_t> {
         h: 0,
         box: layout_empty_box(),
     }, LAYOUT_SUBTREE_CACHE_CAPACITY)
+    cache.leaves = vec<layout_subtree_entry_t>.new(layout_subtree_entry_t{
+        valid: false,
+        revision: 0,
+        fp_a: 0,
+        fp_b: 0,
+        ctx_a: 0,
+        ctx_b: 0,
+        path: '',
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        box: layout_empty_box(),
+    }, LAYOUT_LEAF_CACHE_CAPACITY)
     return cache
 }
 
@@ -269,6 +300,11 @@ pub fn layout_cache_stats():layout_cache_stats_t {
             subtree_evictions: 0,
             subtree_size: 0,
             subtree_capacity: LAYOUT_SUBTREE_CACHE_CAPACITY,
+            leaf_hits: 0,
+            leaf_misses: 0,
+            leaf_evictions: 0,
+            leaf_size: 0,
+            leaf_capacity: LAYOUT_LEAF_CACHE_CAPACITY,
             arrange_calls: g_layout_arrange_calls,
         }
     }
@@ -289,6 +325,11 @@ pub fn layout_cache_stats():layout_cache_stats_t {
         subtree_evictions: cache.subtree_evictions,
         subtree_size: cache.subtree_size,
         subtree_capacity: LAYOUT_SUBTREE_CACHE_CAPACITY,
+        leaf_hits: cache.leaf_hits,
+        leaf_misses: cache.leaf_misses,
+        leaf_evictions: cache.leaf_evictions,
+        leaf_size: cache.leaf_size,
+        leaf_capacity: LAYOUT_LEAF_CACHE_CAPACITY,
         arrange_calls: g_layout_arrange_calls,
     }
 }
@@ -826,11 +867,11 @@ fn layout_subtree_cache_get(layout_hash_t fp, layout_hash_t ctx, string path,
     return null
 }
 
-fn layout_subtree_cache_lookup(string path, int x, int y, int w, int h):box_t? {
-    var key = layout_key_lookup(path)
+fn layout_subtree_cache_lookup(layout_hash_t? key, layout_hash_t ctx, string path,
+                               int x, int y, int w, int h):box_t? {
     match key {
         is layout_hash_t found -> {
-            return layout_subtree_cache_get(found, layout_arrange_context(), path, x, y, w, h)
+            return layout_subtree_cache_get(found, ctx, path, x, y, w, h)
         }
         is null -> {
             return null
@@ -853,6 +894,105 @@ fn layout_subtree_cache_put(layout_hash_t fp, layout_hash_t ctx, string path,
         cache.subtree_evictions += 1
     }
     cache.subtrees[slot] = layout_subtree_entry_t{
+        valid: true,
+        revision: g_layout_context_revision,
+        fp_a: fp.a,
+        fp_b: fp.b,
+        ctx_a: ctx.a,
+        ctx_b: ctx.b,
+        path: path,
+        x: x,
+        y: y,
+        w: w,
+        h: h,
+        box: box,
+    }
+}
+
+fn layout_leaf_slot(layout_hash_t fp, layout_hash_t ctx, string path,
+                    int x, int y, int w, int h):int {
+    var s = layout_hash_new()
+    s = layout_hash_int(s, fp.a)
+    s = layout_hash_int(s, fp.b)
+    s = layout_hash_int(s, ctx.a)
+    s = layout_hash_int(s, ctx.b)
+    s = layout_hash_string(s, path)
+    s = layout_hash_int(s, x)
+    s = layout_hash_int(s, y)
+    s = layout_hash_int(s, w)
+    s = layout_hash_int(s, h)
+    return layout_hash_slot(s, LAYOUT_LEAF_CACHE_SETS) * LAYOUT_LEAF_CACHE_WAYS
+}
+
+fn layout_leaf_entry_matches(layout_subtree_entry_t entry, layout_hash_t fp,
+                             layout_hash_t ctx, string path, int x, int y,
+                             int w, int h):bool {
+    return entry.valid && entry.revision == g_layout_context_revision &&
+           entry.fp_a == fp.a && entry.fp_b == fp.b &&
+           entry.ctx_a == ctx.a && entry.ctx_b == ctx.b &&
+           entry.path == path && entry.x == x && entry.y == y &&
+           entry.w == w && entry.h == h
+}
+
+fn layout_leaf_cache_get(layout_hash_t fp, layout_hash_t ctx, string path,
+                         int x, int y, int w, int h):box_t? {
+    var cache = layout_cache_state()
+    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h)
+    var i = 0
+    for i < LAYOUT_LEAF_CACHE_WAYS {
+        var entry = cache.leaves[base + i]
+        if layout_leaf_entry_matches(entry, fp, ctx, path, x, y, w, h) {
+            cache.leaf_hits += 1
+            // A leaf box is an arranged subtree. Keep the aggregate counter
+            // meaningful for callers that predate the dedicated leaf table.
+            cache.subtree_hits += 1
+            return entry.box
+        }
+        i += 1
+    }
+    cache.leaf_misses += 1
+    return null
+}
+
+fn layout_leaf_cache_lookup(layout_hash_t? key, layout_hash_t ctx, string path,
+                            int x, int y, int w, int h):box_t? {
+    match key {
+        is layout_hash_t found -> {
+            return layout_leaf_cache_get(found, ctx, path, x, y, w, h)
+        }
+        is null -> {
+            return null
+        }
+    }
+}
+
+fn layout_leaf_cache_put(layout_hash_t fp, layout_hash_t ctx, string path,
+                         int x, int y, int w, int h, box_t box) {
+    var cache = layout_cache_state()
+    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h)
+    var slot = -1
+    var i = 0
+    for i < LAYOUT_LEAF_CACHE_WAYS {
+        var entry = cache.leaves[base + i]
+        if layout_leaf_entry_matches(entry, fp, ctx, path, x, y, w, h) {
+            slot = base + i
+            break
+        }
+        if !entry.valid && slot < 0 {
+            slot = base + i
+        }
+        i += 1
+    }
+    if slot < 0 {
+        slot = base
+    }
+    var entry = cache.leaves[slot]
+    if !entry.valid {
+        cache.leaf_size += 1
+    } else if !layout_leaf_entry_matches(entry, fp, ctx, path, x, y, w, h) {
+        cache.leaf_evictions += 1
+    }
+    cache.leaves[slot] = layout_subtree_entry_t{
         valid: true,
         revision: g_layout_context_revision,
         fp_a: fp.a,
@@ -3314,7 +3454,19 @@ fn node_t.arrange_compact_row(self, string path, int x, int y, int w, int h):box
 }
 
 fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
-    var cached = layout_subtree_cache_lookup(path, x, y, w, h)
+    var key = layout_key_lookup(path)
+    var ctx = layout_arrange_context()
+    if self.children.len() == 0 {
+        var leaf = layout_leaf_cache_lookup(key, ctx, path, x, y, w, h)
+        match leaf {
+            is box_t value -> {
+                return value
+            }
+            is null -> {
+            }
+        }
+    }
+    var cached = layout_subtree_cache_lookup(key, ctx, path, x, y, w, h)
     match cached {
         is box_t value -> {
             return value
@@ -3335,10 +3487,13 @@ fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
     b.sig_ready = true
     b.sig_a = sig.a
     b.sig_b = sig.b
-    var key = layout_key_lookup(path)
     match key {
         is layout_hash_t found -> {
-            layout_subtree_cache_put(found, layout_arrange_context(), path, x, y, w, h, b)
+            if self.children.len() == 0 && b.children.len() == 0 {
+                layout_leaf_cache_put(found, ctx, path, x, y, w, h, b)
+            } else {
+                layout_subtree_cache_put(found, ctx, path, x, y, w, h, b)
+            }
         }
         is null -> {
         }
