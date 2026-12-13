@@ -2056,7 +2056,7 @@ fn node_t.measure(*self, int avail):size_t {
             clamp_dim(self.style.height, self.style.min_height, self.style.max_height),
         )
     }
-    var pad = resolved_padding(*self)
+    var pad = (*self).padding()
     var pad_x = pad.left + pad.right
     var pad_y = pad.top + pad.bottom
     var inner_avail = avail - pad_x
@@ -2078,13 +2078,13 @@ fn node_t.measure(*self, int avail):size_t {
     if explicit_h {
         outer_h = self.style.height
     }
-    if aspect_on(*self) {
+    if self.style.aspect_w > 0 && self.style.aspect_h > 0 {
         if explicit_w && !explicit_h {
-            outer_h = aspect_height_for(*self, outer_w, outer_h)
+            outer_h = clamp_dim(outer_w * self.style.aspect_h / self.style.aspect_w, self.style.min_height, self.style.max_height)
         } else if explicit_h && !explicit_w {
-            outer_w = aspect_width_for(*self, outer_h, outer_w)
+            outer_w = clamp_dim(outer_h * self.style.aspect_w / self.style.aspect_h, self.style.min_width, self.style.max_width)
         } else if !explicit_w && !explicit_h {
-            outer_h = aspect_height_for(*self, outer_w, outer_h)
+            outer_h = clamp_dim(outer_w * self.style.aspect_h / self.style.aspect_w, self.style.min_height, self.style.max_height)
         }
     }
     outer_w = clamp_dim(outer_w, self.style.min_width, self.style.max_width)

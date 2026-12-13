@@ -6985,35 +6985,43 @@ pub type edges_t = struct {
 
 // Logical padding has a per-side override over symmetric padding_x. This is
 // the documented precedence: explicit start/end wins on that side only.
-pub fn resolved_padding(node_t n):edges_t {
-    var left = n.style.padding_x
-    var right = n.style.padding_x
-    if n.resolved_direction == direction_t.RTL {
-        if n.style.padding_start_set { right = n.style.padding_start }
-        if n.style.padding_end_set { left = n.style.padding_end }
+pub fn node_t.padding(*self):edges_t {
+    var left = self.style.padding_x
+    var right = self.style.padding_x
+    if self.resolved_direction == direction_t.RTL {
+        if self.style.padding_start_set { right = self.style.padding_start }
+        if self.style.padding_end_set { left = self.style.padding_end }
     } else {
-        if n.style.padding_start_set { left = n.style.padding_start }
-        if n.style.padding_end_set { right = n.style.padding_end }
+        if self.style.padding_start_set { left = self.style.padding_start }
+        if self.style.padding_end_set { right = self.style.padding_end }
     }
     return edges_t{
         left: left,
         right: right,
-        top: n.style.padding_y,
-        bottom: n.style.padding_y,
+        top: self.style.padding_y,
+        bottom: self.style.padding_y,
     }
 }
 
-pub fn resolved_margins(node_t n):edges_t {
+pub fn resolved_padding(node_t n):edges_t {
+    return n.padding()
+}
+
+pub fn node_t.margins(*self):edges_t {
     var left = 0
     var right = 0
-    if n.resolved_direction == direction_t.RTL {
-        if n.style.margin_start_set { right = n.style.margin_start }
-        if n.style.margin_end_set { left = n.style.margin_end }
+    if self.resolved_direction == direction_t.RTL {
+        if self.style.margin_start_set { right = self.style.margin_start }
+        if self.style.margin_end_set { left = self.style.margin_end }
     } else {
-        if n.style.margin_start_set { left = n.style.margin_start }
-        if n.style.margin_end_set { right = n.style.margin_end }
+        if self.style.margin_start_set { left = self.style.margin_start }
+        if self.style.margin_end_set { right = self.style.margin_end }
     }
     return edges_t{left: left, right: right, top: 0, bottom: 0}
+}
+
+pub fn resolved_margins(node_t n):edges_t {
+    return n.margins()
 }
 
 // Integer degree trig for shared transform hit geometry and AABBs. Values are
