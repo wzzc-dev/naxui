@@ -1,0 +1,316 @@
+mod openui_renderer
+
+import fmt
+import fs
+import syscall
+import naxui.core as ui
+import naxui.openui.lang as lang
+import naxui.openui.library as library
+import naxui.openui.render as render
+import testing
+
+fn expect(bool condition, string label):void! {
+    if !condition {
+        println('FAILED: ' + label)
+    }
+    testing.assert(condition)
+}
+
+fn expect_contains(string text, string needle, string label):void! {
+    if !text.contains(needle) {
+        println('FAILED: ' + label + ' (missing "' + needle + '")')
+        println(text)
+    }
+    testing.assert(text.contains(needle))
+}
+
+fn find_diagnostic([lang.diagnostic_t] diagnostics, string code):bool {
+    return lang.diagnostics_have(diagnostics, code)
+}
+
+fn find_kind_path(ui.node_t node, ui.kind_t target, string path):string {
+    if node.kind == target {
+        return path
+    }
+    var i = 0
+    for child in node.children {
+        var found = find_kind_path(child, target, path + '.' + fmt.sprintf('%d', i))
+        if found.len() > 0 {
+            return found
+        }
+        i += 1
+    }
+    return ''
+}
+
+fn tree(ref<render.render_result_t> result):ui.node_t {
+    return render.root_node(result)
+}
+
+fn read_text(string path):string {
+    var file = fs.open(path, syscall.O_RDONLY, 0) catch e {
+        return ''
+    }
+    var text = file.content() catch e {
+        file.close()
+        return ''
+    }
+    file.close()
+    return text
+}
+
+test 'literals, arrays, objects and operators' {
+    var source = 'a = 1 + 2 * 3\nb = (1 + 2) * 3\nc = 7 / 2\nd = 7 % 2\ne = -3 + 1\ns = "A" + "B"\nt = 1 < 2 ? "yes" : "no"\nl = true && !false\narr = [1, 2, 3]\nobj = {name: "Ada", meta: {ok: true}}\nname = obj.name\nok = obj.meta.ok\ntotal = @Sum(arr)\ncount = @Count(arr)\nfirst = @First(arr)\n'
+    var result = lang.evaluate_source(source)
+    expect(lang.eval_result_value(result, 'b').number == 9.0, 'precedence')
+    expect(lang.eval_result_value(result, 'c').number == 3.5, 'division')
+    expect(lang.eval_result_value(result, 'd').number == 1.0, 'modulo')
+    expect(lang.eval_result_value(result, 'e').number == -2.0, 'unary minus')
+    expect(lang.eval_result_value(result, 's').text == 'AB', 'string concat')
+    expect(lang.eval_result_value(result, 't').text == 'yes', 'ternary')
+    expect(lang.eval_result_value(result, 'l').flag, 'logical operators')
+    expect(lang.eval_result_value(result, 'arr').items.len() == 3, 'array literal')
+    expect(lang.eval_result_value(result, 'name').text == 'Ada', 'object member')
+    expect(lang.eval_result_value(result, 'ok').flag, 'nested object member')
+    expect(lang.eval_result_value(result, 'total').number == 6.0, '@Sum')
+    expect(lang.eval_result_value(result, 'count').number == 3.0, '@Count')
+    expect(lang.eval_result_value(result, 'first').number == 1.0, '@First')
+}
+
+test 'string escapes and unicode' {
+    var result = lang.evaluate_source('s = "a\\tb"\nu = "\\u0041"\n')
+    expect(lang.eval_result_value(result, 's').text == 'a\tb', 'tab escape')
+    expect(lang.eval_result_value(result, 'u').text == 'A', 'unicode escape')
+}
+
+test 'forward references and duplicate identifiers' {
+    var forward = lang.evaluate_source('root = Stack([child])\nchild = TextContent(title)\ntitle = "Hello"\n')
+    expect(forward.has_root, 'forward root exists')
+    var child_array = lang.item_at(forward.root, 0)
+    var child = lang.item_at(child_array, 0)
+    expect(child.kind == 'component' && child.text == 'TextContent', 'forward child resolved')
+    expect(lang.item_at(child, 0).text == 'Hello', 'forward title resolved')
+
+    var duplicate = lang.evaluate_source('root = TextContent("first")\nroot = TextContent("second")\n')
+    expect(lang.item_at(duplicate.root, 0).text == 'second', 'duplicate identifier override')
+
+    var vars = lang.evaluate_source('$name = "first"\n$name = "second"\nroot = TextContent($name)\n')
+    expect(vars.var_names.len() == 1 && vars.var_names[0] == 'name', 'single variable')
+    expect(vars.var_values[0].text == 'second', 'variable default override')
+    expect(lang.item_at(vars.root, 0).text == 'second', '$variable reference')
+}
+
+test 'array member pluck and numeric index' {
+    var result = lang.evaluate_source('rows = [{name: "A", price: 3}, {name: "B", price: 5}]\nnames = rows.name\nprices = rows.price\ntotal = @Sum(prices)\nsecond = names[1]\n')
+    expect(lang.eval_result_value(result, 'names').items.len() == 2, 'pluck creates array')
+    expect(lang.eval_result_value(result, 'names').items[0].text == 'A', 'plucked first')
+    expect(lang.eval_result_value(result, 'total').number == 8.0, 'plucked numeric sum')
+    expect(lang.eval_result_value(result, 'second').text == 'B', 'numeric index')
+}
+
+test 'actions and action arrays evaluate structurally' {
+    var result = lang.evaluate_source('set = @Set($name, "Ada")\nreset = @Reset($name, $other)\nassistant = @ToAssistant("hello", {id: 2})\ncombo = Action([@Set($name, "Grace"), @ToAssistant("done")])\n')
+    var set = lang.eval_result_value(result, 'set')
+    expect(set.kind == 'action' && set.text == 'Set', '@Set action')
+    expect(lang.positional(set, 0).kind == 'variable', '@Set preserves $variable target')
+    expect(lang.positional(set, 1).text == 'Ada', '@Set value')
+    var reset = lang.eval_result_value(result, 'reset')
+    expect(reset.items.len() == 2 && lang.positional(reset, 1).kind == 'variable', '@Reset variables')
+    var combo = lang.eval_result_value(result, 'combo')
+    expect(combo.kind == 'action_list' && combo.items.len() == 2, 'Action array flattened')
+    expect(combo.items[1].text == 'ToAssistant', 'Action array order')
+}
+
+test 'parse diagnostics recover valid siblings' {
+    var empty = lang.parse('   \n\t\n')
+    expect(find_diagnostic(empty.diagnostics, 'parse-failed'), 'empty document parse-failed')
+
+    var recovered = lang.evaluate_source('broken = @\nroot = TextContent("still here")\n')
+    expect(find_diagnostic(recovered.diagnostics, 'parse-failed'), 'invalid statement diagnostic')
+    expect(recovered.has_root, 'valid root survives invalid sibling')
+    expect(lang.item_at(recovered.root, 0).text == 'still here', 'valid root content')
+
+    var inline = lang.evaluate_source('root = TextContent(Query("tool"))\n')
+    expect(find_diagnostic(inline.diagnostics, 'inline-reserved'), 'Query inline is reserved')
+
+    var unknown_fn = lang.evaluate_source('root = TextContent(@Missing("x"))\n')
+    expect(find_diagnostic(unknown_fn.diagnostics, 'unknown-function'), 'unknown @function')
+}
+
+test 'streaming keeps later reference unresolved until completed' {
+    var first_source = 'root = Stack([header])\n'
+    var first = lang.evaluate_source(first_source)
+    expect(first.has_root, 'root exists before forward target')
+    expect(find_diagnostic(first.diagnostics, 'unknown-reference'), 'unresolved forward reference diagnostic')
+    var first_render = render.render_source(first_source)
+    expect(first_render.meta.has_root, 'renderer keeps root during unresolved forward reference')
+
+    var completed = lang.parse_chunk(first_source, 'header = TextContent("Built later")\n')
+    var evaluated = lang.evaluate(completed, vec<string>.cap_of(0), vec<ref<lang.value_t>>.cap_of(0))
+    expect(evaluated.has_root, 'root after later chunk')
+    var header = lang.item_at(lang.item_at(evaluated.root, 0), 0)
+    expect(header.kind == 'component' && header.text == 'TextContent', 'later chunk completes reference')
+    expect(lang.item_at(header, 0).text == 'Built later', 'completed reference content')
+}
+
+test 'streaming ignores an incomplete final expression' {
+    var cumulative = 'root = Stack([\n  TextContent("Hello")\n'
+    var partial = lang.parse(cumulative)
+    expect(partial.statements.len() == 0, 'incomplete statement omitted')
+    expect(partial.incomplete_pos >= 0, 'incomplete position tracked')
+
+    var complete = lang.parse_chunk(cumulative, '])\n')
+    expect(complete.incomplete_pos == -1, 'closed expression no longer incomplete')
+    expect(complete.statements.len() == 1, 'streaming completion adds statement')
+    var evaluated = lang.evaluate(complete, vec<string>.cap_of(0), vec<ref<lang.value_t>>.cap_of(0))
+    expect(evaluated.has_root, 'completed streaming root evaluates')
+    expect(lang.item_at(lang.item_at(lang.item_at(evaluated.root, 0), 0), 0).text == 'Hello', 'streamed text')
+}
+
+test 'streaming render never blanks a coherent prior tree' {
+    var st = render.new_state('root = TextContent("hello")\n')
+    var first = render.render(st)
+    expect_contains(ui.inspect(tree(first)), 'hello', 'initial streamed text')
+
+    render.set_source(st, st.source + 'next = Stack([\n')
+    var partial = render.render(st)
+    expect(partial.meta.has_root, 'prior root survives incomplete final line')
+    expect(partial.meta.incomplete, 'renderer reports incomplete stream')
+    expect_contains(ui.inspect(tree(partial)), 'hello', 'tree is not blanked on transient parse')
+}
+
+test 'unknown component, missing required, type mismatch and unknown reference' {
+    var unknown = render.render_source('root = Stack([Mystery("x"), TextContent("valid sibling")])\n')
+    expect(find_diagnostic(unknown.meta.diagnostics, 'unknown-component'), 'unknown-component diagnostic')
+    expect_contains(ui.inspect(tree(unknown)), 'Unknown OpenUI component: Mystery', 'visible fallback')
+    expect_contains(ui.inspect(tree(unknown)), 'valid sibling', 'valid sibling still renders')
+
+    var missing = render.render_source('root = Stack([TextContent(), Button()])\n')
+    expect(find_diagnostic(missing.meta.diagnostics, 'missing-required'), 'missing-required diagnostic')
+
+    var mismatch = render.render_source('root = Stack("not an array")\n')
+    expect(find_diagnostic(mismatch.meta.diagnostics, 'type-mismatch'), 'type-mismatch diagnostic')
+
+    var null_required = render.render_source('root = TextContent(null)\n')
+    expect(find_diagnostic(null_required.meta.diagnostics, 'null-required'), 'null-required diagnostic')
+
+    var unknown_ref = render.render_source('root = Stack([missing])\n')
+    expect(find_diagnostic(unknown_ref.meta.diagnostics, 'unknown-reference'), 'unknown-reference diagnostic')
+    expect(unknown_ref.meta.has_root, 'unknown reference does not drop valid root')
+}
+
+test 'native render tree covers form, select, table and chart' {
+    var source = 'root = Stack([\n  Card([\n    TextContent("OpenUI native", size: "lg"),\n    Divider(),\n    Form("order", [Button("Submit", @ToAssistant("submit order"), variant: "primary")], [\n      FormControl("Customer", Input("customer", placeholder: "name", value: "Ada")),\n      FormControl("Country", Select("country", ["China", "Japan", "USA"], value: "Japan"))\n    ]),\n    Table([\n      Col("Item", ["NaxUI license", "OpenUI renderer"]),\n      Col("Price", [99, 240])\n    ]),\n    BarChart(["A", "B"], [3, 7])\n  ])\n], gap: 16)\n'
+    var result = render.render_source(source)
+    var text = ui.inspect(tree(result))
+    expect(result.meta.has_root && result.meta.components >= 10, 'representative component count')
+    expect_contains(text, 'OpenUI native', 'TextContent')
+    expect_contains(text, 'order', 'Form name')
+    expect_contains(text, 'Customer', 'FormControl label')
+    expect_contains(text, 'input \'Ada\'', 'Input value')
+    expect_contains(text, 'select', 'Select node')
+    expect_contains(text, 'primary-button \'Submit\'', 'Button variant')
+    expect_contains(text, 'NaxUI license', 'table cell data')
+    expect_contains(text, '240', 'second table column data')
+    expect(find_diagnostic(result.meta.diagnostics, 'type-mismatch') == false, 'no type mismatch in valid fixture')
+}
+
+test 'input field state survives re-render' {
+    var st = render.new_state('$name = "Ada"\nroot = Stack([profile, status])\nprofile = Form("profile", [], [FormControl("Name", Input("name", value: $name))])\n')
+    var first = render.render(st)
+    var input_path = find_kind_path(tree(first), ui.kind_t.INPUT, '0')
+    expect(input_path.len() > 0, 'input path found')
+    ui.dispatch(tree(first), ui.input_event(input_path, 'Grace'))
+    expect(render.field_value(st, 'name') == 'Grace', 'input event updates field state')
+
+    render.set_source(st, st.source + 'status = TextContent("live " + $name)\n')
+    var second = render.render(st)
+    expect_contains(ui.inspect(tree(second)), 'input \'Grace\'', 'field value preserved across reparse')
+    expect_contains(ui.inspect(tree(second)), 'live Grace', 'later streamed statement rendered')
+}
+
+test '@Set and @Reset dispatch native button actions' {
+    var st = render.new_state('root = Stack([Button("Apply", @Set($name, "Ada")), Button("Pick", @Set($plan, "Enterprise")), Button("Clear", @Reset($name, $plan)), Select("plan", ["Starter", "Pro", "Enterprise"], value: "Starter")])\n')
+    var result = render.render(st)
+    ui.tap(tree(result), '0.0.0')
+    expect(render.var_value(st, 'name') == 'Ada', '@Set updates variable')
+    expect(render.field_value(st, 'name') == 'Ada', '@Set updates bound field')
+    expect_contains(render.event_log_text(st), '@Set $name = Ada', 'action event is observable')
+
+    ui.tap(tree(result), '0.0.1')
+    expect(render.field_value(st, 'plan') == 'Enterprise', '@Set updates select field')
+    var selected = render.render(st)
+    expect_contains(ui.inspect(tree(selected)), 'select 2%', '@Set resolves select option label')
+
+    ui.tap(tree(result), '0.0.2')
+    expect(render.var_value(st, 'name') == '', '@Reset removes variable override')
+    expect(render.var_value(st, 'plan') == '', '@Reset removes select override')
+    expect(!render.has_field(st, 'name'), '@Reset removes field override')
+    expect_contains(render.event_log_text(st), '@Reset $name', '@Reset event is observable')
+    var reset = render.render(st)
+    var select_path = find_kind_path(tree(reset), ui.kind_t.SELECT, '0')
+    match ui.node_at_path(tree(reset), select_path) {
+        is ui.node_t node -> {
+            expect(node.value == 0, '@Reset restores select default')
+        }
+        is null -> {
+            expect(false, '@Reset restores select default')
+        }
+    }
+}
+
+test 'action callback receives assistant and open-url events' {
+    var seen = ''
+    render.set_action_callback(fn(render.action_event_t event) {
+        seen = event.kind + ':' + event.name + ':' + event.detail
+    })
+    var st = render.new_state('root = Stack([Button("Ask", @ToAssistant("hello")), Button("Docs", @OpenUrl("https://openui.com"))])\n')
+    var result = render.render(st)
+    ui.tap(tree(result), '0.0.0')
+    expect(seen == 'assistant:ToAssistant:hello', '@ToAssistant callback')
+    ui.tap(tree(result), '0.0.1')
+    expect(seen == 'open_url:OpenUrl:https://openui.com', '@OpenUrl callback')
+    expect_contains(render.event_log_text(st), '@OpenUrl', 'OpenUrl visible fallback event')
+    render.clear_action_callback()
+}
+
+test 'unsupported @Run reports gracefully' {
+    var st = render.new_state('root = Button("Run", @Run(query))\n')
+    var result = render.render(st)
+    expect(result.meta.has_root, '@Run does not crash root render')
+    expect_contains(ui.inspect(tree(result)), 'Run', 'button still rendered')
+    ui.tap(tree(result), '0.0')
+    expect_contains(render.event_log_text(st), '@Run unsupported', '@Run visible unsupported event')
+    var after = render.render(st)
+    expect(find_diagnostic(after.meta.diagnostics, 'runtime-error'), '@Run persistent runtime diagnostic')
+}
+
+test 'demo fixture parses and renders without diagnostics' {
+    var source = read_text('examples/openui_stream/fixtures/order_form.openui')
+    expect(source.len() > 0, 'demo fixture exists')
+    var evaluated = lang.evaluate_source(source)
+    expect(evaluated.has_root, 'demo fixture has root')
+    expect(evaluated.diagnostics.len() == 0, 'demo fixture has no evaluator diagnostics')
+    var result = render.render_source(source)
+    expect(result.meta.has_root, 'demo fixture renders a root')
+    expect(result.meta.statements >= 15, 'demo fixture exercises many statements')
+    expect(result.meta.components >= 20, 'demo fixture exercises many components')
+    expect(result.meta.diagnostics.len() == 0, 'demo fixture has no render diagnostics')
+    expect_contains(ui.inspect(tree(result)), 'NaxUI × OpenUI Lang', 'demo fixture heading rendered')
+}
+
+test 'arbitrary streaming prefixes never crash' {
+    var source = read_text('examples/openui_stream/fixtures/order_form.openui')
+    expect(source.len() > 0, 'prefix fixture exists')
+    var i = 0
+    for i <= source.len() {
+        var prefix = source.slice(0, i)
+        var parsed = lang.parse(prefix)
+        var evaluated = lang.evaluate(parsed, vec<string>.cap_of(0), vec<ref<lang.value_t>>.cap_of(0))
+        var rendered = render.render_source(prefix)
+        expect(parsed.statements.len() >= 0, 'prefix parse survives')
+        expect(evaluated.diagnostics.len() >= 0, 'prefix evaluator survives')
+        expect(rendered.meta.statements >= 0, 'prefix renderer survives')
+        i += 7
+    }
+}

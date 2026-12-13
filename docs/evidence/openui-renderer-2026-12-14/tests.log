@@ -1,0 +1,19 @@
+== tests/openui_renderer/openui_renderer.n ==
+Test [1/17] literals, arrays, objects and operators ... OK
+Test [2/17] string escapes and unicode ... OK
+Test [3/17] forward references and duplicate identifiers ... OK
+Test [4/17] array member pluck and numeric index ... OK
+Test [5/17] actions and action arrays evaluate structurally ... OK
+Test [6/17] parse diagnostics recover valid siblings ... OK
+Test [7/17] streaming keeps later reference unresolved until completed ... OK
+Test [8/17] streaming ignores an incomplete final expression ... OK
+Test [9/17] streaming render never blanks a coherent prior tree ... OK
+Test [10/17] unknown component, missing required, type mismatch and unknown reference ... OK
+Test [11/17] native render tree covers form, select, table and chart ... OK
+Test [12/17] input field state survives re-render ... OK
+Test [13/17] @Set and @Reset dispatch native button actions ... OK
+Test [14/17] action callback receives assistant and open-url events ... OK
+Test [15/17] unsupported @Run reports gracefully ... OK
+Test [16/17] demo fixture parses and renders without diagnostics ... OK
+Test [17/17] arbitrary streaming prefixes never crash ... OK
+All 17 tests passed.

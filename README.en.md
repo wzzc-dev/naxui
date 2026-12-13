@@ -192,7 +192,7 @@ The full capability list, API details and verification methods are in [`docs/cap
 | Carriers | Native (Linux GTK3 / Windows Win32 / macOS Cocoa+Metal), Web (server-side HTML + ARIA), WebView (WebKitGTK/WebView2/WKWebView), headless, GPU, portable |
 | Toolchain | pinned Nax toolchain, developer CLI, native packaging and signing, POSIX runtime updater |
 
-Runnable examples live in [`examples/`](examples/) and cover counter, todo, showcase, widgets, form_widgets, rich_text, rich_editor, markdown, overlays, tooltip, svg and visuals.
+Runnable examples live in [`examples/`](examples/) and cover counter, todo, showcase, widgets, form_widgets, rich_text, rich_editor, markdown, overlays, tooltip, svg and visuals. The native OpenUI Lang renderer is documented in [`openui/README.md`](openui/README.md), with the submission write-up and evidence in [`docs/openui-renderer.md`](docs/openui-renderer.md).
 
 ## Platform support
 

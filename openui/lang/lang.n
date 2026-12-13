@@ -1,0 +1,1940 @@
+mod lang
+
+import fmt
+
+// OpenUI Lang 1.0 parser/evaluator for the NaxUI renderer MVP.
+//
+// The parser is intentionally line-oriented.  It keeps a flat token stream and
+// statement ranges instead of a recursive AST; references are evaluated lazily
+// with cycle detection.  That makes forward references and streaming reparses
+// cheap, and keeps malformed statements from taking down their siblings.
+
+pub const MAX_DEPTH = 96
+pub const MAX_EVAL_STEPS = 20000
+
+pub type token_t = struct {
+    string kind
+    string text
+    float number
+    int line
+    int col
+}
+
+pub type diagnostic_t = struct {
+    string code
+    string message
+    int line
+    int col
+    string statement
+    bool warning
+}
+
+pub type statement_t = struct {
+    string name
+    bool is_var
+    int expr_start
+    int expr_end
+    int line
+    int col
+}
+
+pub type value_t = struct {
+    string kind
+    string text
+    float number
+    bool flag
+    string binding
+    int line
+    int col
+    [ref<value_t>] items
+    [string] keys
+    [ref<value_t>] values
+}
+
+pub type parse_result_t = struct {
+    [token_t] tokens
+    [statement_t] statements
+    [diagnostic_t] diagnostics
+    int incomplete_pos
+    bool had_input
+}
+
+pub type eval_result_t = struct {
+    [string] names
+    [ref<value_t>] values
+    [diagnostic_t] diagnostics
+    string root_name
+    ref<value_t> root
+    bool has_root
+    [string] var_names
+    [ref<value_t>] var_values
+}
+
+type eval_ctx_t = struct {
+    [token_t] tokens
+    [statement_t] statements
+    [string] cache_names
+    [int] cache_state
+    [ref<value_t>] cache_values
+    [string] override_names
+    [ref<value_t>] override_values
+    [diagnostic_t] diagnostics
+    int depth
+    int steps
+}
+
+type eval_pos_t = struct {
+    ref<value_t> value
+    int pos
+}
+
+// ---------------------------------------------------------------------------
+// Constructors and small helpers
+// ---------------------------------------------------------------------------
+
+pub fn new_value(string kind):ref<value_t> {
+    return new value_t(
+        kind = kind,
+        text = '',
+        number = 0.0,
+        flag = false,
+        binding = '',
+        line = 0,
+        col = 0,
+        items = vec<ref<value_t>>.cap_of(0),
+        keys = vec<string>.cap_of(0),
+        values = vec<ref<value_t>>.cap_of(0),
+    )
+}
+
+pub fn null_value():ref<value_t> {
+    return new_value('null')
+}
+
+pub fn unresolved_value():ref<value_t> {
+    return new_value('unresolved')
+}
+
+pub fn string_value(string text):ref<value_t> {
+    var v = new_value('string')
+    v.text = text
+    return v
+}
+
+pub fn number_value(float n):ref<value_t> {
+    var v = new_value('number')
+    v.number = n
+    return v
+}
+
+pub fn bool_value(bool b):ref<value_t> {
+    var v = new_value('boolean')
+    v.flag = b
+    return v
+}
+
+pub fn array_value():ref<value_t> {
+    return new_value('array')
+}
+
+pub fn object_value():ref<value_t> {
+    return new_value('object')
+}
+
+pub fn component_value(string name):ref<value_t> {
+    var v = new_value('component')
+    v.text = name
+    return v
+}
+
+pub fn action_value(string name):ref<value_t> {
+    var v = new_value('action')
+    v.text = name
+    return v
+}
+
+pub fn var_ref_value(string name):ref<value_t> {
+    var v = new_value('variable')
+    v.text = name
+    return v
+}
+
+pub fn ref_value(string name):ref<value_t> {
+    var v = new_value('reference')
+    v.text = name
+    return v
+}
+
+pub fn new_diagnostic(string code, string message, int line, int col, string statement, bool warning):diagnostic_t {
+    return diagnostic_t{
+        code: code,
+        message: message,
+        line: line,
+        col: col,
+        statement: statement,
+        warning: warning,
+    }
+}
+
+fn add_diag(ref<parse_result_t> p, string code, string message, int line, int col, string statement, bool warning) {
+    p.diagnostics.push(new_diagnostic(code, message, line, col, statement, warning))
+}
+
+fn add_eval_diag(ref<eval_ctx_t> ctx, string code, string message, int line, int col, string statement, bool warning) {
+    ctx.diagnostics.push(new_diagnostic(code, message, line, col, statement, warning))
+}
+
+pub fn new_parse_result():parse_result_t {
+    return parse_result_t{
+        tokens: vec<token_t>.cap_of(0),
+        statements: vec<statement_t>.cap_of(0),
+        diagnostics: vec<diagnostic_t>.cap_of(0),
+        incomplete_pos: -1,
+        had_input: false,
+    }
+}
+
+pub fn has_error([diagnostic_t] diagnostics):bool {
+    for d in diagnostics {
+        if !d.warning {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn find_diagnostic([diagnostic_t] diagnostics, string code):diagnostic_t {
+    for d in diagnostics {
+        if d.code == code {
+            return d
+        }
+    }
+    return new_diagnostic('', '', 0, 0, '', false)
+}
+
+pub fn value_text(ref<value_t> v):string {
+    if v.kind == 'string' {
+        return v.text
+    }
+    if v.kind == 'boolean' {
+        if v.flag {
+            return 'true'
+        }
+        return 'false'
+    }
+    if v.kind == 'number' {
+        return number_text(v.number)
+    }
+    if v.kind == 'null' {
+        return 'null'
+    }
+    if v.kind == 'unresolved' {
+        return ''
+    }
+    if v.kind == 'array' {
+        var out = ''
+        var first = true
+        for item in v.items {
+            if !first {
+                out += ', '
+            }
+            out += value_text(item)
+            first = false
+        }
+        return out
+    }
+    if v.kind == 'object' {
+        var out = '{'
+        var i = 0
+        for key in v.keys {
+            if i > 0 {
+                out += ', '
+            }
+            out += key + ': ' + value_text(v.values[i])
+            i += 1
+        }
+        return out + '}'
+    }
+    if v.kind == 'component' || v.kind == 'action' || v.kind == 'action_list' {
+        return v.text
+    }
+    if v.kind == 'variable' {
+        return '$' + v.text
+    }
+    if v.kind == 'reference' {
+        return v.text
+    }
+    return v.text
+}
+
+pub fn number_text(float n):string {
+    if n == 0.0 {
+        return '0'
+    }
+    var text = fmt.sprintf('%.6f', n)
+    var end = text.len()
+    for end > 0 && text[end - 1] == 48 {
+        end -= 1
+    }
+    if end > 0 && text[end - 1] == 46 {
+        end -= 1
+    }
+    return text.slice(0, end)
+}
+
+fn value_truthy(ref<value_t> v):bool {
+    if v.kind == 'unresolved' || v.kind == 'null' {
+        return false
+    }
+    if v.kind == 'boolean' {
+        return v.flag
+    }
+    if v.kind == 'number' {
+        return v.number != 0.0
+    }
+    if v.kind == 'string' {
+        return v.text.len() > 0
+    }
+    return true
+}
+
+fn value_equal(ref<value_t> a, ref<value_t> b):bool {
+    if a.kind != b.kind {
+        if a.kind == 'number' && b.kind == 'number' {
+            return a.number == b.number
+        }
+        return false
+    }
+    if a.kind == 'string' || a.kind == 'reference' || a.kind == 'component' ||
+       a.kind == 'action' || a.kind == 'variable' {
+        return a.text == b.text
+    }
+    if a.kind == 'number' {
+        return a.number == b.number
+    }
+    if a.kind == 'boolean' {
+        return a.flag == b.flag
+    }
+    if a.kind == 'null' || a.kind == 'unresolved' {
+        return true
+    }
+    if a.kind == 'array' {
+        if a.items.len() != b.items.len() {
+            return false
+        }
+        var i = 0
+        for item in a.items {
+            if !value_equal(item, b.items[i]) {
+                return false
+            }
+            i += 1
+        }
+        return true
+    }
+    if a.kind == 'object' {
+        if a.keys.len() != b.keys.len() {
+            return false
+        }
+        var i = 0
+        for key in a.keys {
+            var found = false
+            var j = 0
+            for bkey in b.keys {
+                if key == bkey && value_equal(a.values[i], b.values[j]) {
+                    found = true
+                }
+                j += 1
+            }
+            if !found {
+                return false
+            }
+            i += 1
+        }
+        return true
+    }
+    return false
+}
+
+pub fn object_get(ref<value_t> v, string key):ref<value_t> {
+    if v.kind == 'object' {
+        var i = 0
+        for k in v.keys {
+            if k == key {
+                return v.values[i]
+            }
+            i += 1
+        }
+    }
+    return null_value()
+}
+
+pub fn object_has(ref<value_t> v, string key):bool {
+    if v.kind == 'object' {
+        for k in v.keys {
+            if k == key {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+pub fn prop(ref<value_t> component, string key):ref<value_t> {
+    if component.kind != 'component' && component.kind != 'action' {
+        return null_value()
+    }
+    var i = 0
+    for k in component.keys {
+        if k == key {
+            return component.values[i]
+        }
+        i += 1
+    }
+    return null_value()
+}
+
+pub fn positional(ref<value_t> call, int index):ref<value_t> {
+    if index < 0 || index >= call.items.len() {
+        return null_value()
+    }
+    return call.items[index]
+}
+
+pub fn item_count(ref<value_t> v):int {
+    return v.items.len()
+}
+
+pub fn item_at(ref<value_t> v, int index):ref<value_t> {
+    if index < 0 || index >= v.items.len() {
+        return null_value()
+    }
+    return v.items[index]
+}
+
+pub fn named_count(ref<value_t> v):int {
+    return v.keys.len()
+}
+
+pub fn named_key_at(ref<value_t> v, int index):string {
+    if index < 0 || index >= v.keys.len() {
+        return ''
+    }
+    return v.keys[index]
+}
+
+pub fn named_at(ref<value_t> v, int index):ref<value_t> {
+    if index < 0 || index >= v.values.len() {
+        return null_value()
+    }
+    return v.values[index]
+}
+
+pub fn is_null(ref<value_t> v):bool {
+    return v.kind == 'null'
+}
+
+pub fn is_unresolved(ref<value_t> v):bool {
+    return v.kind == 'unresolved'
+}
+
+// ---------------------------------------------------------------------------
+// Lexer
+// ---------------------------------------------------------------------------
+
+fn is_alpha(int c):bool {
+    return (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+fn is_digit(int c):bool {
+    return c >= 48 && c <= 57
+}
+
+fn is_ident_tail(int c):bool {
+    return is_alpha(c) || is_digit(c)
+}
+
+fn is_hex(int c):bool {
+    return is_digit(c) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+}
+
+fn hex_value(int c):int {
+    if c >= 48 && c <= 57 {
+        return c - 48
+    }
+    if c >= 65 && c <= 70 {
+        return c - 65 + 10
+    }
+    if c >= 97 && c <= 102 {
+        return c - 97 + 10
+    }
+    return -1
+}
+
+fn utf8_byte(int b):string {
+    return fmt.sprintf('%c', b as u8)
+}
+
+fn utf8_codepoint(int cp):string {
+    if cp < 0 {
+        return ''
+    }
+    if cp <= 127 {
+        return utf8_byte(cp)
+    }
+    if cp <= 2047 {
+        return utf8_byte(192 + cp / 64) + utf8_byte(128 + cp % 64)
+    }
+    if cp <= 65535 {
+        return utf8_byte(224 + cp / 4096) +
+            utf8_byte(128 + (cp / 64) % 64) +
+            utf8_byte(128 + cp % 64)
+    }
+    if cp <= 1114111 {
+        return utf8_byte(240 + cp / 262144) +
+            utf8_byte(128 + (cp / 4096) % 64) +
+            utf8_byte(128 + (cp / 64) % 64) +
+            utf8_byte(128 + cp % 64)
+    }
+    return ''
+}
+
+fn token_value(string kind, string text, int line, int col):token_t {
+    return token_t{kind: kind, text: text, number: 0.0, line: line, col: col}
+}
+
+fn token_number(string text, float n, int line, int col):token_t {
+    return token_t{kind: 'number', text: text, number: n, line: line, col: col}
+}
+
+fn two_char_op(string source, int i):string {
+    if i + 1 >= source.len() {
+        return ''
+    }
+    var a = source[i] as int
+    var b = source[i + 1] as int
+    if (a == 61 && b == 61) || (a == 33 && b == 61) ||
+       (a == 60 && b == 61) || (a == 62 && b == 61) ||
+       (a == 38 && b == 38) || (a == 124 && b == 124) {
+        return source.slice(i, i + 2)
+    }
+    return ''
+}
+
+fn lex_into(ref<parse_result_t> p, string source) {
+    var i = 0
+    var line = 1
+    var col = 1
+    var delim_depth = 0
+    for i < source.len() {
+        var c = source[i] as int
+        if c == 10 {
+            // Newlines separate statements only at the top level. Keeping
+            // them inside calls/arrays would make multi-line OpenUI documents
+            // unparsable even though the language permits wrapped expressions.
+            if delim_depth == 0 {
+                p.tokens.push(token_value('newline', '\n', line, col))
+            }
+            line += 1
+            col = 1
+            i += 1
+            continue
+        }
+        if c == 32 || c == 9 || c == 13 {
+            col += 1
+            i += 1
+            continue
+        }
+        // Line comments are not part of OpenUI Lang, but accepting them in
+        // fixtures is harmless and helps local demos.
+        if c == 47 && i + 1 < source.len() && (source[i + 1] as int) == 47 {
+            for i < source.len() && (source[i] as int) != 10 {
+                i += 1
+                col += 1
+            }
+            continue
+        }
+        if c == 34 || c == 39 {
+            var quote_ch = c
+            var start_line = line
+            var start_col = col
+            i += 1
+            col += 1
+            var out = ''
+            var closed = false
+            for i < source.len() {
+                var ch = source[i] as int
+                if ch == quote_ch {
+                    i += 1
+                    col += 1
+                    closed = true
+                    break
+                }
+                if ch == 92 {
+                    i += 1
+                    col += 1
+                    if i >= source.len() {
+                        break
+                    }
+                    var esc = source[i] as int
+                    i += 1
+                    col += 1
+                    if esc == 110 {
+                        out += '\n'
+                    } else if esc == 116 {
+                        out += '\t'
+                    } else if esc == 114 {
+                        out += '\r'
+                    } else if esc == 34 {
+                        out += '"'
+                    } else if esc == 39 {
+                        out += "'"
+                    } else if esc == 92 {
+                        out += '\\'
+                    } else if esc == 117 && i + 4 <= source.len() {
+                        var cp = 0
+                        var ok = true
+                        var k = 0
+                        for k < 4 {
+                            var hv = hex_value(source[i + k] as int)
+                            if hv < 0 {
+                                ok = false
+                            } else {
+                                cp = cp * 16 + hv
+                            }
+                            k += 1
+                        }
+                        if ok {
+                            out += utf8_codepoint(cp)
+                            i += 4
+                            col += 4
+                        } else {
+                            out += 'u'
+                        }
+                    } else {
+                        out += source.slice(i - 1, i)
+                    }
+                    continue
+                }
+                if ch == 10 {
+                    line += 1
+                    col = 1
+                } else {
+                    col += 1
+                }
+                out += source.slice(i, i + 1)
+                i += 1
+            }
+            if closed {
+                p.tokens.push(token_value('string', out, start_line, start_col))
+            } else {
+                // A quote still being streamed is not an error: the statement
+                // containing it is simply absent until a later chunk closes it.
+                p.incomplete_pos = start_col
+            }
+            continue
+        }
+        if c == 36 {
+            var start_line = line
+            var start_col = col
+            i += 1
+            col += 1
+            var start = i
+            for i < source.len() && is_ident_tail(source[i] as int) {
+                i += 1
+                col += 1
+            }
+            if i > start {
+                p.tokens.push(token_value('var', source.slice(start, i), start_line, start_col))
+            } else {
+                add_diag(p, 'parse-failed', 'expected a variable name after $', start_line, start_col, '', false)
+            }
+            continue
+        }
+        if c == 64 {
+            var start_line = line
+            var start_col = col
+            i += 1
+            col += 1
+            var start = i
+            if i < source.len() && is_alpha(source[i] as int) {
+                i += 1
+                col += 1
+                for i < source.len() && is_ident_tail(source[i] as int) {
+                    i += 1
+                    col += 1
+                }
+                p.tokens.push(token_value('at', source.slice(start, i), start_line, start_col))
+            } else {
+                add_diag(p, 'parse-failed', 'expected a function or action name after @', start_line, start_col, '', false)
+            }
+            continue
+        }
+        if is_alpha(c) {
+            var start_line = line
+            var start_col = col
+            var start = i
+            i += 1
+            col += 1
+            for i < source.len() && is_ident_tail(source[i] as int) {
+                i += 1
+                col += 1
+            }
+            p.tokens.push(token_value('ident', source.slice(start, i), start_line, start_col))
+            continue
+        }
+        if is_digit(c) || (c == 46 && i + 1 < source.len() && is_digit(source[i + 1] as int)) {
+            var start_line = line
+            var start_col = col
+            var start = i
+            var saw_dot = c == 46
+            if saw_dot {
+                i += 1
+                col += 1
+            }
+            for i < source.len() && is_digit(source[i] as int) {
+                i += 1
+                col += 1
+            }
+            if !saw_dot && i < source.len() && (source[i] as int) == 46 &&
+               i + 1 < source.len() && is_digit(source[i + 1] as int) {
+                saw_dot = true
+                i += 1
+                col += 1
+                for i < source.len() && is_digit(source[i] as int) {
+                    i += 1
+                    col += 1
+                }
+            }
+            var text = source.slice(start, i)
+            var n = text.to_float() catch e {
+                0.0
+            }
+            p.tokens.push(token_number(text, n, start_line, start_col))
+            continue
+        }
+        if c == 46 && i + 2 < source.len() &&
+           (source[i + 1] as int) == 91 && (source[i + 2] as int) == 93 {
+            p.tokens.push(token_value('pluck', '.[]', line, col))
+            i += 3
+            col += 3
+            continue
+        }
+        var op = two_char_op(source, i)
+        if op.len() > 0 {
+            p.tokens.push(token_value('punct', op, line, col))
+            i += 2
+            col += 2
+            continue
+        }
+        if c == 40 || c == 41 || c == 44 || c == 58 || c == 91 || c == 93 ||
+           c == 123 || c == 125 || c == 46 || c == 63 || c == 43 || c == 45 ||
+           c == 42 || c == 47 || c == 37 || c == 60 || c == 62 || c == 61 ||
+           c == 33 {
+            p.tokens.push(token_value('punct', source.slice(i, i + 1), line, col))
+            if c == 40 || c == 91 || c == 123 {
+                delim_depth += 1
+            } else if c == 41 || c == 93 || c == 125 {
+                if delim_depth > 0 {
+                    delim_depth -= 1
+                }
+            }
+            i += 1
+            col += 1
+            continue
+        }
+        add_diag(p, 'parse-failed', 'unexpected character', line, col, '', false)
+        i += 1
+        col += 1
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Statement splitter
+// ---------------------------------------------------------------------------
+
+fn skip_to_newline(ref<parse_result_t> p, int start):int {
+    var i = start
+    for i < p.tokens.len() && p.tokens[i].kind != 'newline' {
+        i += 1
+    }
+    if i < p.tokens.len() {
+        i += 1
+    }
+    return i
+}
+
+fn split_statements(ref<parse_result_t> p) {
+    var i = 0
+    for i < p.tokens.len() {
+        var t = p.tokens[i]
+        if t.kind == 'newline' {
+            i += 1
+            continue
+        }
+        if t.kind != 'ident' && t.kind != 'var' {
+            add_diag(p, 'parse-failed', 'expected a statement identifier', t.line, t.col, '', false)
+            i = skip_to_newline(p, i)
+            continue
+        }
+        var name = t.text
+        var is_var = t.kind == 'var'
+        var line = t.line
+        var col = t.col
+        i += 1
+        if i >= p.tokens.len() || p.tokens[i].kind == 'newline' {
+            add_diag(p, 'parse-failed', 'expected = after statement name', line, col, name, false)
+            if i < p.tokens.len() {
+                i += 1
+            }
+            continue
+        }
+        if p.tokens[i].kind != 'punct' || p.tokens[i].text != '=' {
+            add_diag(p, 'parse-failed', 'expected = after statement name', line, col, name, false)
+            i = skip_to_newline(p, i)
+            continue
+        }
+        i += 1
+        var expr_start = i
+        var depth = 0
+        var bad = false
+        var j = i
+        for j < p.tokens.len() {
+            var tok = p.tokens[j]
+            if tok.kind == 'newline' && depth == 0 {
+                break
+            }
+            if tok.kind == 'newline' {
+                j += 1
+                continue
+            }
+            if tok.kind == 'punct' {
+                if tok.text == '(' || tok.text == '[' || tok.text == '{' {
+                    depth += 1
+                } else if tok.text == ')' || tok.text == ']' || tok.text == '}' {
+                    if depth == 0 {
+                        add_diag(p, 'parse-failed', 'unmatched closing delimiter', tok.line, tok.col, name, false)
+                        bad = true
+                    } else {
+                        depth -= 1
+                    }
+                }
+            }
+            j += 1
+        }
+        if bad {
+            i = skip_to_newline(p, j)
+            continue
+        }
+        if depth > 0 {
+            // The final statement is still streaming.  Keep it out of the
+            // document; the next cumulative reparse will pick it up complete.
+            p.incomplete_pos = expr_start
+            i = j
+            continue
+        }
+        if expr_start >= j {
+            add_diag(p, 'parse-failed', 'expected an expression', line, col, name, false)
+            i = j
+            if i < p.tokens.len() {
+                i += 1
+            }
+            continue
+        }
+        p.statements.push(statement_t{
+            name: name,
+            is_var: is_var,
+            expr_start: expr_start,
+            expr_end: j,
+            line: line,
+            col: col,
+        })
+        i = j
+        if i < p.tokens.len() {
+            i += 1
+        }
+    }
+}
+
+pub fn parse(string source):parse_result_t {
+    var p = new parse_result_t(
+        tokens = vec<token_t>.cap_of(0),
+        statements = vec<statement_t>.cap_of(0),
+        diagnostics = vec<diagnostic_t>.cap_of(0),
+        incomplete_pos = -1,
+        had_input = false,
+    )
+    var trimmed = source.trim([' ', '\t', '\r', '\n'])
+    p.had_input = trimmed.len() > 0
+    lex_into(p, source)
+    split_statements(p)
+    if p.statements.len() == 0 && p.incomplete_pos < 0 {
+        add_diag(p, 'parse-failed', 'text produced no complete OpenUI statements', 1, 1, '', false)
+    }
+    return parse_result_t{
+        tokens: p.tokens,
+        statements: p.statements,
+        diagnostics: p.diagnostics,
+        incomplete_pos: p.incomplete_pos,
+        had_input: p.had_input,
+    }
+}
+
+// Streaming API: callers keep the cumulative text and hand the renderer each
+// new chunk.  Reparsing the whole document is deliberate: it is deterministic
+// and makes later chunks complete earlier expressions.
+pub fn parse_chunk(string cumulative, string chunk):parse_result_t {
+    return parse(cumulative + chunk)
+}
+
+pub fn find_statement_index(parse_result_t p, string name):int {
+    var i = p.statements.len() - 1
+    for i >= 0 {
+        if p.statements[i].name == name {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+pub fn find_var_index(parse_result_t p, string name):int {
+    var i = p.statements.len() - 1
+    for i >= 0 {
+        if p.statements[i].is_var && p.statements[i].name == name {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+pub fn statement_names(parse_result_t p):[string] {
+    var out = vec<string>.cap_of(p.statements.len())
+    for st in p.statements {
+        if !st.is_var && find_statement_index(p, st.name) >= 0 {
+            var seen = false
+            for existing in out {
+                if existing == st.name {
+                    seen = true
+                }
+            }
+            if !seen {
+                out.push(st.name)
+            }
+        }
+    }
+    return out
+}
+
+// ---------------------------------------------------------------------------
+// Evaluator
+// ---------------------------------------------------------------------------
+
+fn new_eval_ctx(parse_result_t p, [string] override_names, [ref<value_t>] override_values):ref<eval_ctx_t> {
+    return new eval_ctx_t(
+        tokens = p.tokens,
+        statements = p.statements,
+        cache_names = vec<string>.cap_of(0),
+        cache_state = vec<int>.cap_of(0),
+        cache_values = vec<ref<value_t>>.cap_of(0),
+        override_names = override_names,
+        override_values = override_values,
+        diagnostics = vec<diagnostic_t>.cap_of(0),
+        depth = 0,
+        steps = 0,
+    )
+}
+
+fn cache_index(ref<eval_ctx_t> ctx, string name):int {
+    var i = 0
+    for n in ctx.cache_names {
+        if n == name {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+fn override_index(ref<eval_ctx_t> ctx, string name):int {
+    var i = 0
+    for n in ctx.override_names {
+        if n == name {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+fn copy_with_binding(ref<value_t> v, string binding):ref<value_t> {
+    var out = new value_t(
+        kind = v.kind,
+        text = v.text,
+        number = v.number,
+        flag = v.flag,
+        binding = binding,
+        line = v.line,
+        col = v.col,
+        items = v.items,
+        keys = v.keys,
+        values = v.values,
+    )
+    return out
+}
+
+fn statement_by_name(ref<eval_ctx_t> ctx, string name):int {
+    var i = ctx.statements.len() - 1
+    for i >= 0 {
+        if ctx.statements[i].name == name {
+            return i
+        }
+        i -= 1
+    }
+    return -1
+}
+
+fn eval_var(ref<eval_ctx_t> ctx, string name, int line, int col):ref<value_t> {
+    var oi = override_index(ctx, name)
+    if oi >= 0 {
+        var v = ctx.override_values[oi]
+        return copy_with_binding(v, name)
+    }
+    var si = statement_by_name(ctx, name)
+    if si < 0 {
+        return copy_with_binding(null_value(), name)
+    }
+    var st = ctx.statements[si]
+    if !st.is_var {
+        add_eval_diag(ctx, 'type-mismatch', '$' + name + ' is not a variable', line, col, name, false)
+        return null_value()
+    }
+    var pr = eval_expr(ctx, st.expr_start, st.expr_end, 0)
+    return copy_with_binding(pr.value, name)
+}
+
+fn eval_named(ref<eval_ctx_t> ctx, string name, int line, int col):ref<value_t> {
+    var ci = cache_index(ctx, name)
+    if ci >= 0 {
+        if ctx.cache_state[ci] == 1 {
+            add_eval_diag(ctx, 'runtime-error', 'cyclic reference: ' + name, line, col, name, false)
+            return unresolved_value()
+        }
+        return ctx.cache_values[ci]
+    }
+    var si = statement_by_name(ctx, name)
+    if si < 0 {
+        add_eval_diag(ctx, 'unknown-reference', 'unknown reference: ' + name, line, col, name, true)
+        return unresolved_value()
+    }
+    var st = ctx.statements[si]
+    ctx.cache_names.push(name)
+    ctx.cache_state.push(1)
+    ctx.cache_values.push(unresolved_value())
+    var idx = ctx.cache_names.len() - 1
+    ctx.depth += 1
+    if ctx.depth > MAX_DEPTH || ctx.steps > MAX_EVAL_STEPS {
+        ctx.depth -= 1
+        ctx.cache_state[idx] = 2
+        ctx.cache_values[idx] = unresolved_value()
+        add_eval_diag(ctx, 'runtime-error', 'evaluation limit exceeded at ' + name, line, col, name, false)
+        return unresolved_value()
+    }
+    ctx.steps += 1
+    var pr = eval_expr(ctx, st.expr_start, st.expr_end, 0)
+    var v = pr.value
+    if pr.pos < st.expr_end {
+        var extra = ctx.tokens[pr.pos]
+        add_eval_diag(ctx, 'parse-failed', 'unexpected token ' + extra.text, extra.line, extra.col, name, false)
+    }
+    ctx.depth -= 1
+    ctx.cache_state[idx] = 2
+    ctx.cache_values[idx] = v
+    return v
+}
+
+fn token_is(ref<eval_ctx_t> ctx, int pos, int end, string text):bool {
+    if pos < 0 || pos >= end {
+        return false
+    }
+    return ctx.tokens[pos].kind == 'punct' && ctx.tokens[pos].text == text
+}
+
+fn binary_prec(string op):int {
+    if op == '||' {
+        return 2
+    }
+    if op == '&&' {
+        return 3
+    }
+    if op == '==' || op == '!=' {
+        return 4
+    }
+    if op == '<' || op == '<=' || op == '>' || op == '>=' {
+        return 5
+    }
+    if op == '+' || op == '-' {
+        return 6
+    }
+    if op == '*' || op == '/' || op == '%' {
+        return 7
+    }
+    return -1
+}
+
+fn apply_binary(ref<eval_ctx_t> ctx, string op, ref<value_t> left, ref<value_t> right, int line, int col):ref<value_t> {
+    if op == '+' {
+        if left.kind == 'string' || right.kind == 'string' || left.kind == 'array' || right.kind == 'array' {
+            if left.kind == 'array' && right.kind == 'array' {
+                var out = array_value()
+                for item in left.items {
+                    out.items.push(item)
+                }
+                for item in right.items {
+                    out.items.push(item)
+                }
+                return out
+            }
+            return string_value(value_text(left) + value_text(right))
+        }
+        return number_value(left.number + right.number)
+    }
+    if op == '-' {
+        return number_value(left.number - right.number)
+    }
+    if op == '*' {
+        return number_value(left.number * right.number)
+    }
+    if op == '/' {
+        if right.number == 0.0 {
+            add_eval_diag(ctx, 'runtime-error', 'division by zero', line, col, '', false)
+            return null_value()
+        }
+        return number_value(left.number / right.number)
+    }
+    if op == '%' {
+        if right.number == 0.0 {
+            add_eval_diag(ctx, 'runtime-error', 'division by zero', line, col, '', false)
+            return null_value()
+        }
+        return number_value(left.number - (((left.number / right.number) as int) as float) * right.number)
+    }
+    if op == '==' {
+        return bool_value(value_equal(left, right))
+    }
+    if op == '!=' {
+        return bool_value(!value_equal(left, right))
+    }
+    if op == '<' || op == '<=' || op == '>' || op == '>=' {
+        var a = left.number
+        var b = right.number
+        if left.kind == 'string' || right.kind == 'string' {
+            var at = 0
+            for at < left.text.len() && at < right.text.len() {
+                var x = left.text[at] as int
+                var y = right.text[at] as int
+                if x != y {
+                    a = x as float
+                    b = y as float
+                    break
+                }
+                at += 1
+            }
+            if a == b {
+                a = left.text.len() as float
+                b = right.text.len() as float
+            }
+        }
+        if op == '<' {
+            return bool_value(a < b)
+        }
+        if op == '<=' {
+            return bool_value(a <= b)
+        }
+        if op == '>' {
+            return bool_value(a > b)
+        }
+        return bool_value(a >= b)
+    }
+    if op == '&&' {
+        return bool_value(value_truthy(left) && value_truthy(right))
+    }
+    if op == '||' {
+        return bool_value(value_truthy(left) || value_truthy(right))
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unknown operator ' + op, line, col, '', false)
+    return unresolved_value()
+}
+
+fn apply_member(ref<eval_ctx_t> ctx, ref<value_t> base, string key, int line, int col):ref<value_t> {
+    if base.kind == 'unresolved' {
+        return unresolved_value()
+    }
+    if base.kind == 'object' {
+        return object_get(base, key)
+    }
+    if base.kind == 'array' {
+        var out = array_value()
+        for item in base.items {
+            var picked = object_get(item, key)
+            if picked.kind != 'unresolved' && picked.kind != 'null' {
+                out.items.push(picked)
+            }
+        }
+        return out
+    }
+    add_eval_diag(ctx, 'type-mismatch', 'member access on ' + base.kind, line, col, '', true)
+    return null_value()
+}
+
+fn parse_array(ref<eval_ctx_t> ctx, int pos, int end):eval_pos_t {
+    var out = array_value()
+    pos += 1
+    if token_is(ctx, pos, end, ']') {
+        return eval_pos_t{value: out, pos: pos + 1}
+    }
+    for pos < end {
+        var pr = eval_expr(ctx, pos, end, 0)
+        if pr.value.kind != 'unresolved' {
+            out.items.push(pr.value)
+        }
+        pos = pr.pos
+        if token_is(ctx, pos, end, ',') {
+            pos += 1
+            continue
+        }
+        if token_is(ctx, pos, end, ']') {
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        if pos < end {
+            var tok = ctx.tokens[pos]
+            add_eval_diag(ctx, 'parse-failed', 'expected , or ] in array', tok.line, tok.col, '', false)
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        break
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unterminated array', 0, 0, '', false)
+    return eval_pos_t{value: out, pos: end}
+}
+
+fn parse_object(ref<eval_ctx_t> ctx, int pos, int end):eval_pos_t {
+    var out = object_value()
+    pos += 1
+    if token_is(ctx, pos, end, '}') {
+        return eval_pos_t{value: out, pos: pos + 1}
+    }
+    for pos < end {
+        var tok = ctx.tokens[pos]
+        var key = ''
+        if tok.kind == 'ident' || tok.kind == 'string' {
+            key = tok.text
+            pos += 1
+        } else {
+            add_eval_diag(ctx, 'parse-failed', 'expected object key', tok.line, tok.col, '', false)
+            return eval_pos_t{value: out, pos: end}
+        }
+        if !token_is(ctx, pos, end, ':') {
+            add_eval_diag(ctx, 'parse-failed', 'expected : after object key', tok.line, tok.col, '', false)
+            return eval_pos_t{value: out, pos: end}
+        }
+        pos += 1
+        var pr = eval_expr(ctx, pos, end, 0)
+        out.keys.push(key)
+        out.values.push(pr.value)
+        pos = pr.pos
+        if token_is(ctx, pos, end, ',') {
+            pos += 1
+            continue
+        }
+        if token_is(ctx, pos, end, '}') {
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        break
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unterminated object', 0, 0, '', false)
+    return eval_pos_t{value: out, pos: end}
+}
+
+fn parse_call_args(ref<eval_ctx_t> ctx, int pos, int end):eval_pos_t {
+    var out = new_value('object')
+    // Call values keep positional items and named keys/values separately.
+    out.kind = 'callargs'
+    if !token_is(ctx, pos, end, '(') {
+        add_eval_diag(ctx, 'parse-failed', 'expected ( before arguments', 0, 0, '', false)
+        return eval_pos_t{value: out, pos: pos}
+    }
+    pos += 1
+    if token_is(ctx, pos, end, ')') {
+        return eval_pos_t{value: out, pos: pos + 1}
+    }
+    for pos < end {
+        // Named argument syntax: name: value
+        if pos + 1 < end && ctx.tokens[pos].kind == 'ident' &&
+           ctx.tokens[pos + 1].kind == 'punct' && ctx.tokens[pos + 1].text == ':' {
+            var key = ctx.tokens[pos].text
+            pos += 2
+            var nr = eval_expr(ctx, pos, end, 0)
+            out.keys.push(key)
+            out.values.push(nr.value)
+            pos = nr.pos
+        } else {
+            var pr = eval_expr(ctx, pos, end, 0)
+            out.items.push(pr.value)
+            pos = pr.pos
+        }
+        if token_is(ctx, pos, end, ',') {
+            pos += 1
+            continue
+        }
+        if token_is(ctx, pos, end, ')') {
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        if pos < end {
+            var tok = ctx.tokens[pos]
+            add_eval_diag(ctx, 'parse-failed', 'expected , or ) in call', tok.line, tok.col, '', false)
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        break
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unterminated call arguments', 0, 0, '', false)
+    return eval_pos_t{value: out, pos: end}
+}
+
+fn action_arg(ref<eval_ctx_t> ctx, int pos, int end, bool preserve_var, bool preserve_ref):eval_pos_t {
+    if pos >= end {
+        return eval_pos_t{value: null_value(), pos: pos}
+    }
+    var tok = ctx.tokens[pos]
+    if preserve_var && tok.kind == 'var' {
+        return eval_pos_t{value: var_ref_value(tok.text), pos: pos + 1}
+    }
+    if preserve_ref && tok.kind == 'ident' && !token_is(ctx, pos + 1, end, '(') {
+        return eval_pos_t{value: ref_value(tok.text), pos: pos + 1}
+    }
+    return eval_expr(ctx, pos, end, 0)
+}
+
+fn parse_action_args(ref<eval_ctx_t> ctx, int pos, int end, string mode):eval_pos_t {
+    var out = new_value('callargs')
+    if !token_is(ctx, pos, end, '(') {
+        return eval_pos_t{value: out, pos: pos}
+    }
+    pos += 1
+    var first = true
+    if token_is(ctx, pos, end, ')') {
+        return eval_pos_t{value: out, pos: pos + 1}
+    }
+    for pos < end {
+        var preserve_var = mode == 'vars' || (mode == 'first_var' && first)
+        var preserve_ref = mode == 'refs'
+        var pr = action_arg(ctx, pos, end, preserve_var, preserve_ref)
+        out.items.push(pr.value)
+        pos = pr.pos
+        first = false
+        if token_is(ctx, pos, end, ',') {
+            pos += 1
+            continue
+        }
+        if token_is(ctx, pos, end, ')') {
+            return eval_pos_t{value: out, pos: pos + 1}
+        }
+        break
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unterminated action arguments', 0, 0, '', false)
+    return eval_pos_t{value: out, pos: end}
+}
+
+fn make_call(string kind, string name, ref<value_t> args, int line, int col):ref<value_t> {
+    var v = new_value(kind)
+    v.text = name
+    v.line = line
+    v.col = col
+    v.items = args.items
+    v.keys = args.keys
+    v.values = args.values
+    return v
+}
+
+fn flatten_actions(ref<value_t> v):ref<value_t> {
+    var out = new_value('action_list')
+    if v.kind == 'action' {
+        out.items.push(v)
+        return out
+    }
+    if v.kind == 'action_list' {
+        for item in v.items {
+            if item.kind == 'action_list' {
+                for nested in item.items {
+                    out.items.push(nested)
+                }
+            } else {
+                out.items.push(item)
+            }
+        }
+        return out
+    }
+    if v.kind == 'array' {
+        for item in v.items {
+            if item.kind == 'action' {
+                out.items.push(item)
+            } else if item.kind == 'action_list' {
+                for nested in item.items {
+                    out.items.push(nested)
+                }
+            }
+        }
+    }
+    return out
+}
+
+fn numeric_arg(ref<value_t> v):float {
+    if v.kind == 'number' {
+        return v.number
+    }
+    return 0.0
+}
+
+fn eval_builtin_function(string name, ref<value_t> args):ref<value_t> {
+    if name == 'Count' {
+        var a = positional(args, 0)
+        if a.kind == 'array' {
+            return number_value(a.items.len() as float)
+        }
+        if a.kind == 'string' {
+            return number_value(a.text.len() as float)
+        }
+        return number_value(0.0)
+    }
+    if name == 'Sum' || name == 'Avg' || name == 'Min' || name == 'Max' {
+        var a = positional(args, 0)
+        if a.kind != 'array' || a.items.len() == 0 {
+            return number_value(0.0)
+        }
+        var total = 0.0
+        var best = numeric_arg(a.items[0])
+        for item in a.items {
+            var n = numeric_arg(item)
+            total += n
+            if name == 'Min' {
+                if n < best {
+                    best = n
+                }
+            }
+            if name == 'Max' {
+                if n > best {
+                    best = n
+                }
+            }
+        }
+        if name == 'Sum' {
+            return number_value(total)
+        }
+        if name == 'Avg' {
+            return number_value(total / a.items.len() as float)
+        }
+        return number_value(best)
+    }
+    if name == 'First' || name == 'Last' {
+        var a = positional(args, 0)
+        if a.kind == 'array' && a.items.len() > 0 {
+            if name == 'First' {
+                return a.items[0]
+            }
+            return a.items[a.items.len() - 1]
+        }
+        return null_value()
+    }
+    if name == 'Round' {
+        var n = numeric_arg(positional(args, 0))
+        var places = 0
+        var p = positional(args, 1)
+        if p.kind == 'number' {
+            places = p.number as int
+        }
+        if places < 0 {
+            places = 0
+        }
+        var factor = 1.0
+        var i = 0
+        for i < places {
+            factor *= 10.0
+            i += 1
+        }
+        var scaled = n * factor
+        var rounded = 0.0
+        if scaled >= 0.0 {
+            rounded = ((scaled + 0.5) as int) as float
+        } else {
+            rounded = ((scaled - 0.5) as int) as float
+        }
+        return number_value(rounded / factor)
+    }
+    if name == 'Abs' {
+        var n = numeric_arg(positional(args, 0))
+        if n < 0.0 {
+            n = -n
+        }
+        return number_value(n)
+    }
+    if name == 'Floor' || name == 'Ceil' {
+        var n = numeric_arg(positional(args, 0))
+        var f = (n as int) as float
+        if name == 'Floor' && f > n {
+            f -= 1.0
+        }
+        if name == 'Ceil' && f < n {
+            f += 1.0
+        }
+        return number_value(f)
+    }
+    return unresolved_value()
+}
+
+fn is_builtin_function(string name):bool {
+    return name == 'Count' || name == 'Sum' || name == 'Avg' ||
+        name == 'Min' || name == 'Max' || name == 'First' ||
+        name == 'Last' || name == 'Round' || name == 'Abs' ||
+        name == 'Floor' || name == 'Ceil'
+}
+
+fn is_builtin_action(string name):bool {
+    return name == 'ToAssistant' || name == 'OpenUrl' || name == 'Set' ||
+        name == 'Reset' || name == 'Run'
+}
+
+fn at_call(ref<eval_ctx_t> ctx, int pos, int end):eval_pos_t {
+    var tok = ctx.tokens[pos]
+    var name = tok.text
+    if !token_is(ctx, pos + 1, end, '(') {
+        add_eval_diag(ctx, 'parse-failed', 'expected ( after @' + name, tok.line, tok.col, name, false)
+        return eval_pos_t{value: unresolved_value(), pos: pos + 1}
+    }
+    if is_builtin_function(name) {
+        var ar = parse_call_args(ctx, pos + 1, end)
+        var result = eval_builtin_function(name, ar.value)
+        if result.kind == 'unresolved' {
+            add_eval_diag(ctx, 'unknown-function', 'unsupported function @' + name, tok.line, tok.col, name, false)
+            return eval_pos_t{value: null_value(), pos: ar.pos}
+        }
+        return eval_pos_t{value: result, pos: ar.pos}
+    }
+    if is_builtin_action(name) {
+        var mode = ''
+        if name == 'Set' {
+            mode = 'first_var'
+        } else if name == 'Reset' {
+            mode = 'vars'
+        } else if name == 'Run' {
+            mode = 'refs'
+        }
+        var ar = parse_action_args(ctx, pos + 1, end, mode)
+        var action = make_call('action', name, ar.value, tok.line, tok.col)
+        return eval_pos_t{value: action, pos: ar.pos}
+    }
+    add_eval_diag(ctx, 'unknown-function', 'unknown function or action @' + name, tok.line, tok.col, name, false)
+    var skip = parse_call_args(ctx, pos + 1, end)
+    return eval_pos_t{value: null_value(), pos: skip.pos}
+}
+
+fn eval_prefix(ref<eval_ctx_t> ctx, int pos, int end):eval_pos_t {
+    if pos >= end {
+        return eval_pos_t{value: unresolved_value(), pos: pos}
+    }
+    var tok = ctx.tokens[pos]
+    if tok.kind == 'number' {
+        return eval_pos_t{value: number_value(tok.number), pos: pos + 1}
+    }
+    if tok.kind == 'string' {
+        return eval_pos_t{value: string_value(tok.text), pos: pos + 1}
+    }
+    if tok.kind == 'at' {
+        return at_call(ctx, pos, end)
+    }
+    if tok.kind == 'var' {
+        return eval_pos_t{value: eval_var(ctx, tok.text, tok.line, tok.col), pos: pos + 1}
+    }
+    if tok.kind == 'punct' && tok.text == '-' {
+        var r = eval_expr(ctx, pos + 1, end, 8)
+        var n = r.value.number
+        return eval_pos_t{value: number_value(-n), pos: r.pos}
+    }
+    if tok.kind == 'punct' && tok.text == '!' {
+        var r = eval_expr(ctx, pos + 1, end, 8)
+        return eval_pos_t{value: bool_value(!value_truthy(r.value)), pos: r.pos}
+    }
+    if tok.kind == 'punct' && tok.text == '(' {
+        var r = eval_expr(ctx, pos + 1, end, 0)
+        if token_is(ctx, r.pos, end, ')') {
+            return eval_pos_t{value: r.value, pos: r.pos + 1}
+        }
+        var at = r.pos
+        if at < end {
+            add_eval_diag(ctx, 'parse-failed', 'expected )', ctx.tokens[at].line, ctx.tokens[at].col, '', false)
+        }
+        return eval_pos_t{value: r.value, pos: at + 1}
+    }
+    if tok.kind == 'punct' && tok.text == '[' {
+        return parse_array(ctx, pos, end)
+    }
+    if tok.kind == 'punct' && tok.text == '{' {
+        return parse_object(ctx, pos, end)
+    }
+    if tok.kind == 'ident' {
+        if tok.text == 'true' {
+            return eval_pos_t{value: bool_value(true), pos: pos + 1}
+        }
+        if tok.text == 'false' {
+            return eval_pos_t{value: bool_value(false), pos: pos + 1}
+        }
+        if tok.text == 'null' {
+            return eval_pos_t{value: null_value(), pos: pos + 1}
+        }
+        if token_is(ctx, pos + 1, end, '(') {
+            var name = tok.text
+            if name == 'Query' || name == 'Mutation' {
+                var skip = parse_call_args(ctx, pos + 1, end)
+                add_eval_diag(ctx, 'inline-reserved', name + ' is not supported inline in this MVP', tok.line, tok.col, name, false)
+                return eval_pos_t{value: unresolved_value(), pos: skip.pos}
+            }
+            var ar = parse_call_args(ctx, pos + 1, end)
+            if name == 'Action' {
+                var raw = make_call('array', 'Action', ar.value, tok.line, tok.col)
+                // Action's parameter is normally a single array expression.
+                var arg = positional(ar.value, 0)
+                var flat = flatten_actions(arg)
+                if flat.items.len() == 0 && ar.value.items.len() > 0 {
+                    for item in ar.value.items {
+                        if item.kind == 'action' {
+                            flat.items.push(item)
+                        }
+                    }
+                }
+                return eval_pos_t{value: flat, pos: ar.pos}
+            }
+            return eval_pos_t{value: make_call('component', name, ar.value, tok.line, tok.col), pos: ar.pos}
+        }
+        var name = tok.text
+        return eval_pos_t{value: eval_named(ctx, name, tok.line, tok.col), pos: pos + 1}
+    }
+    add_eval_diag(ctx, 'parse-failed', 'unexpected token ' + tok.text, tok.line, tok.col, '', false)
+    return eval_pos_t{value: unresolved_value(), pos: pos + 1}
+}
+
+fn apply_postfix(ref<eval_ctx_t> ctx, int pos, int end, ref<value_t> base):eval_pos_t {
+    for pos < end {
+        var tok = ctx.tokens[pos]
+        if tok.kind == 'pluck' {
+            if base.kind == 'array' {
+                pos += 1
+                continue
+            }
+            base = array_value()
+            pos += 1
+            continue
+        }
+        if tok.kind == 'punct' && tok.text == '.' {
+            if pos + 1 >= end || ctx.tokens[pos + 1].kind != 'ident' {
+                add_eval_diag(ctx, 'parse-failed', 'expected member name after .', tok.line, tok.col, '', false)
+                return eval_pos_t{value: null_value(), pos: pos + 1}
+            }
+            var key = ctx.tokens[pos + 1].text
+            base = apply_member(ctx, base, key, tok.line, tok.col)
+            pos += 2
+            continue
+        }
+        if tok.kind == 'punct' && tok.text == '[' {
+            pos += 1
+            if pos < end && ctx.tokens[pos].kind == 'number' {
+                var idx = ctx.tokens[pos].number as int
+                pos += 1
+                if token_is(ctx, pos, end, ']') {
+                    pos += 1
+                }
+                if base.kind == 'array' && idx >= 0 && idx < base.items.len() {
+                    base = base.items[idx]
+                } else {
+                    base = null_value()
+                }
+                continue
+            }
+            return eval_pos_t{value: base, pos: pos}
+        }
+        break
+    }
+    return eval_pos_t{value: base, pos: pos}
+}
+
+fn eval_expr(ref<eval_ctx_t> ctx, int pos, int end, int min_prec):eval_pos_t {
+    ctx.depth += 1
+    if ctx.depth > MAX_DEPTH || ctx.steps > MAX_EVAL_STEPS {
+        ctx.depth -= 1
+        add_eval_diag(ctx, 'runtime-error', 'expression limit exceeded', 0, 0, '', false)
+        return eval_pos_t{value: unresolved_value(), pos: pos}
+    }
+    ctx.steps += 1
+    var pr = eval_prefix(ctx, pos, end)
+    var pp = apply_postfix(ctx, pr.pos, end, pr.value)
+    var value = pp.value
+    var at = pp.pos
+    for at < end {
+        var tok = ctx.tokens[at]
+        if tok.kind == 'punct' && tok.text == '?' {
+            if min_prec > 1 {
+                break
+            }
+            var cond = value_truthy(value)
+            var then_part = eval_expr(ctx, at + 1, end, 1)
+            at = then_part.pos
+            if !token_is(ctx, at, end, ':') {
+                add_eval_diag(ctx, 'parse-failed', 'expected : in ternary', tok.line, tok.col, '', false)
+                ctx.depth -= 1
+                return eval_pos_t{value: unresolved_value(), pos: at}
+            }
+            var else_part = eval_expr(ctx, at + 1, end, 1)
+            if cond {
+                value = then_part.value
+            } else {
+                value = else_part.value
+            }
+            at = else_part.pos
+            continue
+        }
+        if tok.kind != 'punct' {
+            break
+        }
+        var prec = binary_prec(tok.text)
+        if prec < 0 || prec < min_prec {
+            break
+        }
+        var right = eval_expr(ctx, at + 1, end, prec + 1)
+        value = apply_binary(ctx, tok.text, value, right.value, tok.line, tok.col)
+        at = right.pos
+    }
+    ctx.depth -= 1
+    return eval_pos_t{value: value, pos: at}
+}
+
+fn evaluate_all(ref<eval_ctx_t> ctx, parse_result_t p) {
+    var seen = vec<string>.cap_of(0)
+    var i = p.statements.len() - 1
+    for i >= 0 {
+        var st = p.statements[i]
+        if !st.is_var {
+            var already = false
+            for n in seen {
+                if n == st.name {
+                    already = true
+                }
+            }
+            if !already {
+                seen.push(st.name)
+                eval_named(ctx, st.name, st.line, st.col)
+            }
+        }
+        i -= 1
+    }
+}
+
+pub fn evaluate(parse_result_t p, [string] override_names, [ref<value_t>] override_values):ref<eval_result_t> {
+    var ctx = new_eval_ctx(p, override_names, override_values)
+    evaluate_all(ctx, p)
+    var names = vec<string>.cap_of(ctx.cache_names.len())
+    var values = vec<ref<value_t>>.cap_of(ctx.cache_values.len())
+    var i = 0
+    for n in ctx.cache_names {
+        names.push(n)
+        values.push(ctx.cache_values[i])
+        i += 1
+    }
+    var result = new eval_result_t(names = names, root = unresolved_value())
+    result.values = values
+    result.diagnostics = ctx.diagnostics
+    result.root_name = ''
+    result.root = unresolved_value()
+    result.has_root = false
+    result.var_names = vec<string>.cap_of(0)
+    result.var_values = vec<ref<value_t>>.cap_of(0)
+    // Collect declared state defaults after evaluation: references may have
+    // completed in later statements.
+    var vi = p.statements.len() - 1
+    for vi >= 0 {
+        var st = p.statements[vi]
+        if st.is_var {
+            var seen = false
+            for n in result.var_names {
+                if n == st.name {
+                    seen = true
+                }
+            }
+            if !seen {
+                result.var_names.push(st.name)
+                result.var_values.push(eval_var(ctx, st.name, st.line, st.col))
+            }
+        }
+        vi -= 1
+    }
+    var root_index = find_statement_index(p, 'root')
+    if root_index >= 0 {
+        var st = p.statements[root_index]
+        result.root_name = 'root'
+        result.root = eval_named(ctx, 'root', st.line, st.col)
+        if result.root.kind == 'component' {
+            result.has_root = true
+        }
+    }
+    if !result.has_root {
+        var found = false
+        var k = 0
+        for st in p.statements {
+            if !st.is_var && !found {
+                var v = eval_named(ctx, st.name, st.line, st.col)
+                if v.kind == 'component' && v.text == 'Stack' {
+                    result.root = v
+                    result.root_name = st.name
+                    result.has_root = true
+                    found = true
+                }
+            }
+            k += 1
+        }
+        if root_index < 0 && found {
+            add_eval_diag(ctx, 'no-root', 'no root statement; rendering the first Stack', 1, 1, '', true)
+        } else if !found {
+            add_eval_diag(ctx, 'no-root', 'no usable root statement', 1, 1, '', false)
+        }
+    }
+    // Re-copy diagnostics because root selection can add no-root.
+    result.diagnostics = ctx.diagnostics
+    return result
+}
+
+pub fn evaluate_source(string source):ref<eval_result_t> {
+    var p = parse(source)
+    var r = evaluate(p, vec<string>.cap_of(0), vec<ref<value_t>>.cap_of(0))
+    var all = vec<diagnostic_t>.cap_of(p.diagnostics.len() + r.diagnostics.len())
+    for d in p.diagnostics {
+        all.push(d)
+    }
+    for d in r.diagnostics {
+        all.push(d)
+    }
+    r.diagnostics = all
+    return r
+}
+
+pub fn eval_result_value(ref<eval_result_t> r, string name):ref<value_t> {
+    var i = 0
+    for n in r.names {
+        if n == name {
+            return r.values[i]
+        }
+        i += 1
+    }
+    return unresolved_value()
+}
+
+pub fn diagnostics_have([diagnostic_t] diagnostics, string code):bool {
+    for d in diagnostics {
+        if d.code == code {
+            return true
+        }
+    }
+    return false
+}
+
+// A compact JSON-ish dump used by tests and snapshot evidence.  It is not a
+// general JSON encoder; it only serializes values from this language.
+pub fn value_debug(ref<value_t> v):string {
+    if v.kind == 'string' {
+        return '"' + v.text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
+    }
+    if v.kind == 'number' {
+        return number_text(v.number)
+    }
+    if v.kind == 'boolean' {
+        if v.flag {
+            return 'true'
+        }
+        return 'false'
+    }
+    if v.kind == 'null' {
+        return 'null'
+    }
+    if v.kind == 'unresolved' {
+        return '<unresolved>'
+    }
+    if v.kind == 'variable' {
+        return '"$' + v.text + '"'
+    }
+    if v.kind == 'reference' {
+        return '"@ref:' + v.text + '"'
+    }
+    if v.kind == 'component' || v.kind == 'action' || v.kind == 'action_list' {
+        var out = '{"kind":"' + v.kind + '","name":"' + v.text + '","args":['
+        var i = 0
+        for item in v.items {
+            if i > 0 {
+                out += ','
+            }
+            out += value_debug(item)
+            i += 1
+        }
+        out += '],"named":{'
+        var k = 0
+        for key in v.keys {
+            if k > 0 {
+                out += ','
+            }
+            out += '"' + key + '":' + value_debug(v.values[k])
+            k += 1
+        }
+        return out + '}}'
+    }
+    if v.kind == 'array' {
+        var out = '['
+        var i = 0
+        for item in v.items {
+            if i > 0 {
+                out += ','
+            }
+            out += value_debug(item)
+            i += 1
+        }
+        return out + ']'
+    }
+    if v.kind == 'object' {
+        var out = '{'
+        var i = 0
+        for key in v.keys {
+            if i > 0 {
+                out += ','
+            }
+            out += '"' + key + '":' + value_debug(v.values[i])
+            i += 1
+        }
+        return out + '}'
+    }
+    return '"' + v.kind + ':' + v.text + '"'
+}
+
+pub fn diagnostics_debug([diagnostic_t] diagnostics):string {
+    var out = '['
+    var i = 0
+    for d in diagnostics {
+        if i > 0 {
+            out += ','
+        }
+        out += '{"code":"' + d.code + '","message":"' +
+            d.message.replace('"', '\\"') + '","line":' +
+            fmt.sprintf('%d', d.line) + ',"col":' + fmt.sprintf('%d', d.col) +
+            ',"warning":'
+        if d.warning {
+            out += 'true'
+        } else {
+            out += 'false'
+        }
+        out += '}'
+        i += 1
+    }
+    return out + ']'
+}

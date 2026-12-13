@@ -1,0 +1,77 @@
+reused shim.o (up to date)
+reused gl.o (up to date)
+reused image.o (up to date)
+reused text.o (up to date)
+reused platform.o (up to date)
+reused diagnostics.o (up to date)
+reused libnaxui_native.a (up to date)
+reused openui_stream (up to date)
+[openui] fixture: /home/chuang/orca/workspaces/NaxUI/naxui-openui-mvp/examples/openui_stream/fixtures/order_form.openui (1667 bytes)
+
+OPENUI_STREAM_DUMP
+status: rendered 19 statement(s) · 26 component(s)
+statements: 19
+components: 26
+incomplete: no
+has_root: yes
+diagnostics:
+
+tree:
+column
+  column
+    card
+      text 'NaxUI × OpenUI Lang'
+      text 'A genuine native renderer: parse → evaluate → node_t. No WebView, no React.'
+    column
+      card
+        text 'Checkout details'
+        column
+          text 'checkout'
+          column
+            text 'Customer'
+            input 'Ada'
+          column
+            text 'Plan'
+            select 1%
+          column
+            text 'Notes'
+            input 'Leave at reception'
+          divider
+          row
+            primary-button 'Send to assistant'
+            button 'Use demo name'
+            button 'Reset'
+      card
+        text 'Order summary'
+        table
+          table-row
+            table-cell 'NaxUI license'
+            table-cell '99'
+          table-row 1%
+            table-cell 'OpenUI renderer support'
+            table-cell '240'
+          table-row 2%
+            table-cell 'Priority review'
+            table-cell '60'
+        card
+          row
+            column
+              text '99'
+              column
+            column
+              text '240'
+              column
+            column
+              text '60'
+              column
+          row
+            text 'UI'
+            text 'Parser'
+            text 'Render'
+          text 'Component cost (USD)'
+    column
+      divider
+      text 'Forward references resolve when their statements arrive. Edit a field, then click an action: form state survives every reparse.'
+
+native: color-emoji state=monochrome font="" file=""
+wrote docs/evidence/openui-renderer-2026-12-14/openui-stream.png (1160x860)

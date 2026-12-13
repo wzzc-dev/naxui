@@ -1,0 +1,1015 @@
+mod render
+
+import fmt
+import naxui.core as ui
+import naxui.openui.lang as lang
+import naxui.openui.library as library
+
+// Native NaxUI renderer for evaluated OpenUI Lang component trees.
+//
+// `render` reparses the cumulative source on every frame. That keeps streaming
+// deterministic: a later chunk can complete an earlier expression, and field
+// state lives outside the document so reparses do not clear it.
+
+pub type state_t = struct {
+    string source
+    [string] var_names
+    [string] var_values
+    [string] field_names
+    [string] field_values
+    [string] event_log
+    [string] runtime_errors
+    string status
+    string last_event
+    int renders
+}
+
+pub type action_event_t = struct {
+    // Stable machine-readable kinds: assistant, open_url, state, unsupported.
+    string kind
+    string name
+    string detail
+}
+
+pub type action_event_cb_t = fn(action_event_t)
+
+action_event_cb_t? g_action_callback = null
+
+// The pinned Nax compiler is unreliable when a very large `ui.node_t` is
+// embedded directly in a result struct returned through many frames. A small
+// heap box keeps the result ABI stable while preserving the native node tree.
+pub type node_box_t = struct {
+    ui.node_t node
+}
+
+pub type render_meta_t = struct {
+    [lang.diagnostic_t] diagnostics
+    string status
+    int statements
+    int components
+    bool incomplete
+    bool has_root
+}
+
+pub type render_result_t = struct {
+    ref<node_box_t> root
+    ref<render_meta_t> meta
+}
+
+type render_ctx_t = struct {
+    ref<state_t> state
+    [lang.diagnostic_t] diagnostics
+    int depth
+}
+
+pub fn new_state(string source):ref<state_t> {
+    return new state_t(
+        source = source,
+        var_names = vec<string>.cap_of(0),
+        var_values = vec<string>.cap_of(0),
+        field_names = vec<string>.cap_of(0),
+        field_values = vec<string>.cap_of(0),
+        event_log = vec<string>.cap_of(0),
+        runtime_errors = vec<string>.cap_of(0),
+        status = '',
+        last_event = '',
+        renders = 0,
+    )
+}
+
+pub fn set_source(ref<state_t> st, string source) {
+    st.source = source
+}
+
+// Process-wide action sink, mirroring NaxUI's view-invalidation callback
+// pattern. Demo apps forward @ToAssistant/@OpenUrl, while tests can observe
+// actions without reaching into click-closure internals.
+pub fn set_action_callback(fn(action_event_t) callback) {
+    g_action_callback = callback as action_event_cb_t
+}
+
+pub fn clear_action_callback() {
+    g_action_callback = null
+}
+
+fn emit_action(string kind, string name, string detail) {
+    if g_action_callback is action_event_cb_t {
+        (g_action_callback as action_event_cb_t)(action_event_t{
+            kind: kind,
+            name: name,
+            detail: detail,
+        })
+    }
+}
+
+fn array_index([string] names, string name):int {
+    var i = 0
+    for n in names {
+        if n == name {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+pub fn var_value(ref<state_t> st, string name):string {
+    var i = array_index(st.var_names, name)
+    if i < 0 {
+        return ''
+    }
+    return st.var_values[i]
+}
+
+pub fn field_value(ref<state_t> st, string name):string {
+    var i = array_index(st.field_names, name)
+    if i < 0 {
+        return ''
+    }
+    return st.field_values[i]
+}
+
+pub fn has_field(ref<state_t> st, string name):bool {
+    return array_index(st.field_names, name) >= 0
+}
+
+fn set_var_value(ref<state_t> st, string name, string value) {
+    var i = array_index(st.var_names, name)
+    if i >= 0 {
+        st.var_values[i] = value
+        return
+    }
+    st.var_names.push(name)
+    st.var_values.push(value)
+}
+
+fn remove_var_value(ref<state_t> st, string name) {
+    var names = vec<string>.cap_of(st.var_names.len())
+    var values = vec<string>.cap_of(st.var_values.len())
+    var i = 0
+    for n in st.var_names {
+        if n != name {
+            names.push(n)
+            if i < st.var_values.len() {
+                values.push(st.var_values[i])
+            } else {
+                values.push('')
+            }
+        }
+        i += 1
+    }
+    st.var_names = names
+    st.var_values = values
+}
+
+fn set_field_value(ref<state_t> st, string name, string value) {
+    var i = array_index(st.field_names, name)
+    if i >= 0 {
+        st.field_values[i] = value
+        return
+    }
+    st.field_names.push(name)
+    st.field_values.push(value)
+}
+
+fn remove_field_value(ref<state_t> st, string name) {
+    var names = vec<string>.cap_of(st.field_names.len())
+    var values = vec<string>.cap_of(st.field_values.len())
+    var i = 0
+    for n in st.field_names {
+        if n != name {
+            names.push(n)
+            if i < st.field_values.len() {
+                values.push(st.field_values[i])
+            } else {
+                values.push('')
+            }
+        }
+        i += 1
+    }
+    st.field_names = names
+    st.field_values = values
+}
+
+fn push_event(ref<state_t> st, string event) {
+    st.last_event = event
+    st.event_log.push(event)
+    if st.event_log.len() > 20 {
+        var keep = vec<string>.cap_of(20)
+        var start = st.event_log.len() - 20
+        var i = start
+        for i < st.event_log.len() {
+            keep.push(st.event_log[i])
+            i += 1
+        }
+        st.event_log = keep
+    }
+}
+
+pub fn event_log_text(ref<state_t> st):string {
+    var out = ''
+    for e in st.event_log {
+        if out.len() > 0 {
+            out += '\n'
+        }
+        out += e
+    }
+    return out
+}
+
+fn value_string(ref<lang.value_t> v):string {
+    if v.kind == 'null' || v.kind == 'unresolved' {
+        return ''
+    }
+    return lang.value_text(v)
+}
+
+fn int_value(ref<lang.value_t> v, int fallback):int {
+    if v.kind == 'number' {
+        return v.number as int
+    }
+    if v.kind == 'string' {
+        var n = v.text.to_int() catch e {
+            return fallback
+        }
+        return n
+    }
+    return fallback
+}
+
+fn float_value(ref<lang.value_t> v, float fallback):float {
+    if v.kind == 'number' {
+        return v.number
+    }
+    if v.kind == 'string' {
+        var n = v.text.to_float() catch e {
+            return fallback
+        }
+        return n
+    }
+    return fallback
+}
+
+fn gap_value(ref<lang.value_t> v, int fallback):int {
+    if v.kind == 'number' {
+        return v.number as int
+    }
+    if v.kind == 'string' {
+        if v.text == 'none' || v.text == '0' {
+            return 0
+        }
+        if v.text == 'sm' || v.text == 'small' {
+            return 8
+        }
+        if v.text == 'md' || v.text == 'medium' {
+            return 12
+        }
+        if v.text == 'lg' || v.text == 'large' {
+            return 20
+        }
+        var n = v.text.to_int() catch e {
+            return fallback
+        }
+        return n
+    }
+    return fallback
+}
+
+fn align_value(string text):ui.align_t {
+    if text == 'center' {
+        return ui.align_t.CENTER
+    }
+    if text == 'end' || text == 'right' {
+        return ui.align_t.END
+    }
+    return ui.align_t.START
+}
+
+fn is_action(ref<lang.value_t> v):bool {
+    return v.kind == 'action' || v.kind == 'action_list'
+}
+
+fn dispatch_action(ref<render_ctx_t> ctx, ref<lang.value_t> action) {
+    if action.kind == 'action_list' {
+        var i = 0
+        for item in action.items {
+            dispatch_action(ctx, item)
+            i += 1
+        }
+        return
+    }
+    if action.kind != 'action' {
+        return
+    }
+    var name = action.text
+    if name == 'ToAssistant' {
+        var message = value_string(lang.positional(action, 0))
+        push_event(ctx.state, fmt.sprintf('@ToAssistant: %s', message))
+        emit_action('assistant', 'ToAssistant', message)
+        ctx.state.status = 'action: @ToAssistant emitted to assistant callback'
+        ui.invalidate_view_all()
+        return
+    }
+    if name == 'OpenUrl' {
+        var url = value_string(lang.positional(action, 0))
+        push_event(ctx.state, fmt.sprintf('@OpenUrl: %s', url))
+        emit_action('open_url', 'OpenUrl', url)
+        ctx.state.status = 'action: @OpenUrl logged (native URL handoff is not enabled in this MVP)'
+        ui.invalidate_view_all()
+        return
+    }
+    if name == 'Set' {
+        var target = lang.positional(action, 0)
+        var value = lang.positional(action, 1)
+        if target.kind == 'variable' {
+            var text = value_string(value)
+            set_var_value(ctx.state, target.text, text)
+            set_field_value(ctx.state, target.text, text)
+            push_event(ctx.state, fmt.sprintf('@Set $%s = %s', target.text, text))
+            emit_action('state', target.text, text)
+            ctx.state.status = fmt.sprintf('state: $%s = %s', target.text, text)
+            ui.invalidate_view_all()
+        }
+        return
+    }
+    if name == 'Reset' {
+        var i = 0
+        for arg in action.items {
+            if arg.kind == 'variable' {
+                remove_var_value(ctx.state, arg.text)
+                remove_field_value(ctx.state, arg.text)
+                push_event(ctx.state, fmt.sprintf('@Reset $%s', arg.text))
+                emit_action('state', arg.text, 'reset')
+            }
+            i += 1
+        }
+        ctx.state.status = 'state: variables reset to document defaults'
+        ui.invalidate_view_all()
+        return
+    }
+    if name == 'Run' {
+        push_event(ctx.state, '@Run unsupported in this MVP (Query/Mutation are not executed)')
+        ctx.state.runtime_errors.push('@Run is not supported in the native MVP; no mutation was executed')
+        ctx.diagnostics.push(lang.new_diagnostic('runtime-error',
+            '@Run is not supported in the native MVP; no mutation was executed',
+            0, 0, '@Run', true))
+        emit_action('unsupported', 'Run', 'Query/Mutation execution is not available')
+        ctx.state.status = 'action: @Run reported unsupported'
+        ui.invalidate_view_all()
+        return
+    }
+    push_event(ctx.state, fmt.sprintf('@%s unsupported action', name))
+    ctx.state.runtime_errors.push('unsupported action @' + name)
+    ctx.state.status = fmt.sprintf('action: @%s unsupported', name)
+    ctx.diagnostics.push(lang.new_diagnostic('runtime-error',
+        'unsupported action @' + name, 0, 0, '@' + name, true))
+    emit_action('unsupported', name, 'unsupported action')
+    ui.invalidate_view_all()
+}
+
+fn unknown_fallback(ref<render_ctx_t> ctx, ref<lang.value_t> node):ui.node_t {
+    var card = ui.card().border(ui.danger_text_color(), 1)
+    var kids = vec<ui.node_t>.cap_of(2)
+    kids.push(ui.text(fmt.sprintf('Unknown OpenUI component: %s', node.text)).fg(ui.danger_text_color()))
+    kids.push(ui.muted_text('This component was parsed but is not in the MVP library. Valid siblings still render.'))
+    return card.with_children(kids)
+}
+
+fn render_children(ref<render_ctx_t> ctx, [ref<lang.value_t>] items):[ui.node_t] {
+    var out = vec<ui.node_t>.cap_of(items.len())
+    var i = 0
+    for item in items {
+        if item.kind != 'unresolved' && item.kind != 'null' {
+            out.push(render_value(ctx, item))
+        }
+        i += 1
+    }
+    return out
+}
+
+fn render_value(ref<render_ctx_t> ctx, ref<lang.value_t> node):ui.node_t {
+    if node.kind == 'component' {
+        return render_component(ctx, node)
+    }
+    if node.kind == 'array' || node.kind == 'action_list' {
+        return ui.column().gap(6).with_children(render_children(ctx, node.items))
+    }
+    if node.kind == 'object' {
+        return ui.muted_text(lang.value_text(node))
+    }
+    if node.kind == 'string' || node.kind == 'number' || node.kind == 'boolean' {
+        return ui.text(value_string(node))
+    }
+    if node.kind == 'action' {
+        return ui.muted_text(fmt.sprintf('[@%s]', node.text))
+    }
+    return ui.text('')
+}
+
+fn render_stack(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var children = library.get(n, 'children')
+    var direction = value_string(library.get(n, 'direction'))
+    var gap = gap_value(library.get(n, 'gap'), 12)
+    var container = ui.column()
+    if direction == 'row' {
+        container = ui.row()
+    }
+    container = container.gap(gap)
+    if children.kind == 'array' {
+        container = container.with_children(render_children(ctx, children.items))
+    }
+    var align = value_string(library.get(n, 'align'))
+    if align == 'center' || align == 'end' || align == 'start' || align == 'left' || align == 'right' {
+        container = container.align(align_value(align))
+    }
+    if library.get(n, 'wrap').flag {
+        container = container.wrap()
+    }
+    return container
+}
+
+fn render_card(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var children = library.get(n, 'children')
+    var direction = value_string(library.get(n, 'direction'))
+    var gap = gap_value(library.get(n, 'gap'), 12)
+    var card = ui.card().gap(gap)
+    if direction == 'row' {
+        var row = ui.row().gap(gap).pad(16).border(ui.line_color(), 1).radius(12).bg(ui.card_color())
+        if children.kind == 'array' {
+            row = row.with_children(render_children(ctx, children.items))
+        }
+        return row
+    }
+    var variant = value_string(library.get(n, 'variant'))
+    if variant == 'outline' {
+        card = card.bg(ui.paper()).border(ui.line_color(), 1)
+    }
+    if children.kind == 'array' {
+        card = card.with_children(render_children(ctx, children.items))
+    }
+    var align = value_string(library.get(n, 'align'))
+    if align == 'center' || align == 'end' || align == 'start' {
+        card = card.align(align_value(align))
+    }
+    if library.get(n, 'wrap').flag {
+        card = card.wrap()
+    }
+    return card
+}
+
+fn text_font(ref<lang.value_t> size):int {
+    if size.kind == 'number' {
+        return size.number as int
+    }
+    if size.kind == 'string' {
+        if size.text == 'sm' || size.text == 'small' {
+            return 13
+        }
+        if size.text == 'lg' || size.text == 'large' {
+            return 22
+        }
+        if size.text == 'xl' {
+            return 30
+        }
+        var n = size.text.to_int() catch e {
+            return 16
+        }
+        return n
+    }
+    return 16
+}
+
+fn render_text_content(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var text = value_string(library.get(n, 'text'))
+    var size = text_font(library.get(n, 'size'))
+    var node = ui.text(text).font(size).wrap()
+    if size >= 22 {
+        node = node.bold()
+    }
+    return node
+}
+
+fn attach_action(ref<render_ctx_t> ctx, ui.node_t node, ref<lang.value_t> action):ui.node_t {
+    if is_action(action) {
+        return node.on_click(fn() {
+            dispatch_action(ctx, action)
+        })
+    }
+    return node
+}
+
+fn render_button(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var label = value_string(library.get(n, 'label'))
+    var variant = value_string(library.get(n, 'variant'))
+    var node = ui.button(label)
+    if variant == 'primary' {
+        node = ui.primary_button(label)
+    } else if variant == 'destructive' {
+        node = ui.destructive_button(label)
+    } else if variant == 'ghost' {
+        node = ui.ghost_button(label)
+    }
+    return attach_action(ctx, node, library.get(n, 'action'))
+}
+
+fn render_buttons(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var buttons = library.get(n, 'buttons')
+    var direction = value_string(library.get(n, 'direction'))
+    var container = ui.row().gap(8).align(ui.align_t.CENTER)
+    if direction == 'column' {
+        container = ui.column().gap(8)
+    }
+    if buttons.kind == 'array' {
+        container = container.with_children(render_children(ctx, buttons.items))
+    }
+    return container
+}
+
+fn render_input(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var name = value_string(library.get(n, 'name'))
+    var placeholder = value_string(library.get(n, 'placeholder'))
+    var initial = value_string(library.get(n, 'value'))
+    var shown = initial
+    if has_field(ctx.state, name) {
+        shown = field_value(ctx.state, name)
+    }
+    var node = ui.input_value(placeholder, shown).label(name)
+    return node.on_input(fn(string value) {
+        set_field_value(ctx.state, name, value)
+        set_var_value(ctx.state, name, value)
+        ctx.state.status = fmt.sprintf('field: %s = %s', name, value)
+        ui.invalidate_view_all()
+    })
+}
+
+fn option_labels(ref<lang.value_t> items):[string] {
+    var out = vec<string>.cap_of(items.items.len())
+    if items.kind != 'array' {
+        return out
+    }
+    for item in items.items {
+        if item.kind == 'object' {
+            var label = lang.object_get(item, 'label')
+            if label.kind == 'null' || label.kind == 'unresolved' {
+                label = lang.object_get(item, 'name')
+            }
+            if label.kind == 'null' || label.kind == 'unresolved' {
+                label = lang.object_get(item, 'text')
+            }
+            if label.kind != 'null' && label.kind != 'unresolved' {
+                out.push(value_string(label))
+            } else {
+                out.push(lang.value_text(item))
+            }
+        } else {
+            out.push(value_string(item))
+        }
+    }
+    return out
+}
+
+fn selected_index(ref<lang.value_t> items, ref<lang.value_t> value):int {
+    if value.kind == 'number' {
+        return value.number as int
+    }
+    if value.kind == 'string' {
+        var i = 0
+        if items.kind == 'array' {
+            for item in items.items {
+                if value_string(item) == value.text {
+                    return i
+                }
+                i += 1
+            }
+        }
+    }
+    return 0
+}
+
+fn render_select(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var name = value_string(library.get(n, 'name'))
+    var items = library.get(n, 'items')
+    var labels = option_labels(items)
+    var idx = selected_index(items, library.get(n, 'value'))
+    if has_field(ctx.state, name) {
+        var override = field_value(ctx.state, name)
+        var label_idx = -1
+        var i = 0
+        for label in labels {
+            if label == override {
+                label_idx = i
+                break
+            }
+            i += 1
+        }
+        if label_idx >= 0 {
+            idx = label_idx
+        } else {
+            idx = override.to_int() catch e {
+                idx = 0
+            }
+        }
+    }
+    var node = ui.select_menu(labels, idx).label(name)
+    return node.on_select(fn(int selected) {
+        set_field_value(ctx.state, name, fmt.sprintf('%d', selected))
+        if selected >= 0 && selected < labels.len() {
+            set_var_value(ctx.state, name, labels[selected])
+            ctx.state.status = fmt.sprintf('field: %s = %s', name, labels[selected])
+        }
+        ui.invalidate_view_all()
+    })
+}
+
+fn render_form_control(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var label = value_string(library.get(n, 'label'))
+    var hint = value_string(library.get(n, 'hint'))
+    var input = library.get(n, 'input')
+    var kids = vec<ui.node_t>.cap_of(3)
+    kids.push(ui.text(label).font(13).bold())
+    if input.kind == 'component' {
+        kids.push(render_component(ctx, input))
+    } else {
+        kids.push(ui.muted_text('FormControl input is missing or not a component.'))
+    }
+    if hint.len() > 0 {
+        kids.push(ui.muted_text(hint))
+    }
+    return ui.column().gap(6).fill().with_children(kids)
+}
+
+fn render_form(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var name = value_string(library.get(n, 'name'))
+    var fields = library.get(n, 'fields')
+    var buttons = library.get(n, 'buttons')
+    var kids = vec<ui.node_t>.cap_of(fields.items.len() + buttons.items.len() + 3)
+    if name.len() > 0 {
+        kids.push(ui.text(name).font(14).bold())
+    }
+    if fields.kind == 'array' {
+        for field in fields.items {
+            kids.push(render_value(ctx, field))
+        }
+    }
+    if buttons.kind == 'array' && buttons.items.len() > 0 {
+        kids.push(ui.divider())
+        var row = ui.row().gap(8).align(ui.align_t.CENTER)
+        var rendered = vec<ui.node_t>.cap_of(buttons.items.len())
+        for button in buttons.items {
+            rendered.push(render_value(ctx, button))
+        }
+        kids.push(row.with_children(rendered))
+    }
+    return ui.column().gap(10).fill().with_children(kids)
+}
+
+fn data_cell(ref<lang.value_t> data, int index):string {
+    if data.kind != 'array' || index < 0 || index >= data.items.len() {
+        return ''
+    }
+    return value_string(data.items[index])
+}
+
+fn render_table(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var columns_value = library.get(n, 'columns')
+    if columns_value.kind != 'array' {
+        return unknown_fallback(ctx, n.raw)
+    }
+    var columns = vec<ui.table_column_t>.cap_of(columns_value.items.len())
+    var data_sets = vec<ref<lang.value_t>>.cap_of(columns_value.items.len())
+    var labels = vec<string>.cap_of(columns_value.items.len())
+    var max_rows = 0
+    for col in columns_value.items {
+        var label = ''
+        var data = lang.array_value()
+        if col.kind == 'component' && col.text == 'Col' {
+            var cn = library.normalize(col)
+            for d in cn.diagnostics {
+                ctx.diagnostics.push(d)
+            }
+            label = value_string(library.get(cn, 'label'))
+            data = library.get(cn, 'data')
+        } else if col.kind == 'object' {
+            label = value_string(lang.object_get(col, 'label'))
+            data = lang.object_get(col, 'data')
+            if data.kind == 'null' {
+                data = lang.object_get(col, 'values')
+            }
+        } else {
+            var cn = library.normalize(col)
+            for d in cn.diagnostics {
+                ctx.diagnostics.push(d)
+            }
+            label = value_string(library.get(cn, 'label'))
+            data = library.get(cn, 'data')
+        }
+        columns.push(ui.table_column(label))
+        data_sets.push(data)
+        labels.push(label)
+        if data.kind == 'array' && data.items.len() > max_rows {
+            max_rows = data.items.len()
+        }
+    }
+    var rows = vec<ui.node_t>.cap_of(max_rows)
+    var r = 0
+    for r < max_rows {
+        var values = vec<string>.cap_of(data_sets.len())
+        var i = 0
+        for data in data_sets {
+            values.push(data_cell(data, r))
+            i += 1
+        }
+        rows.push(ui.table_row(values))
+        r += 1
+    }
+    if columns.len() == 0 {
+        return ui.muted_text('Table has no columns.')
+    }
+    return ui.table(columns, rows)
+}
+
+fn render_col(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var label = value_string(library.get(n, 'label'))
+    var data = library.get(n, 'data')
+    var kids = vec<ui.node_t>.cap_of(data.items.len() + 1)
+    kids.push(ui.text(label).font(13).bold())
+    if data.kind == 'array' {
+        for item in data.items {
+            kids.push(ui.muted_text(value_string(item)))
+        }
+    }
+    return ui.column().gap(4).with_children(kids)
+}
+
+fn render_image(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var src = value_string(library.get(n, 'src'))
+    if src.len() == 0 {
+        return ui.card().with_children([
+            ui.text('Image is missing src').fg(ui.danger_text_color()),
+        ])
+    }
+    var node = ui.image(src).alt(value_string(library.get(n, 'alt')))
+    var width = int_value(library.get(n, 'width'), 0)
+    var height = int_value(library.get(n, 'height'), 0)
+    if width > 0 {
+        node = node.w(width)
+    }
+    if height > 0 {
+        node = node.h(height)
+    }
+    return node
+}
+
+fn series_values(ref<lang.value_t> series):ref<lang.value_t> {
+    if series.kind != 'array' || series.items.len() == 0 {
+        return lang.array_value()
+    }
+    var first = series.items[0]
+    if first.kind == 'array' {
+        return first
+    }
+    if first.kind == 'object' {
+        var data = lang.object_get(first, 'data')
+        if data.kind == 'array' {
+            return data
+        }
+        data = lang.object_get(first, 'values')
+        if data.kind == 'array' {
+            return data
+        }
+    }
+    return series
+}
+
+fn render_bar_chart(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var labels = library.get(n, 'labels')
+    var series = series_values(library.get(n, 'series'))
+    var chart_height = int_value(library.get(n, 'height'), 220)
+    if chart_height < 120 {
+        chart_height = 120
+    }
+    var count = labels.items.len()
+    if series.items.len() < count {
+        count = series.items.len()
+    }
+    var max_value = 0.0
+    var i = 0
+    for i < series.items.len() {
+        var value = float_value(series.items[i], 0.0)
+        if value > max_value {
+            max_value = value
+        }
+        i += 1
+    }
+    if count == 0 {
+        return ui.muted_text('BarChart has no labels or series data.')
+    }
+    var available = chart_height - 52
+    if available < 20 {
+        available = 20
+    }
+    var bars = vec<ui.node_t>.cap_of(count)
+    var axis = vec<ui.node_t>.cap_of(count)
+    var j = 0
+    for j < count {
+        var value = float_value(series.items[j], 0.0)
+        var ratio = 0.0
+        if max_value > 0.0 {
+            ratio = value / max_value
+        }
+        var bar_h = (ratio * available as float) as int
+        if bar_h < 2 {
+            bar_h = 2
+        }
+        var bar = ui.column().w(26).h(bar_h).bg(ui.accent_color()).radius(4)
+        var value_label = ui.muted_text(lang.value_text(series.items[j]))
+        var label = ui.muted_text(lang.value_text(labels.items[j]))
+        var column = ui.column().gap(3).center().with_children([value_label, bar])
+        bars.push(column)
+        axis.push(label)
+        j += 1
+    }
+    var bar_row = ui.row().gap(10).align(ui.align_t.END).with_children(bars)
+    var axis_row = ui.row().gap(10).center().with_children(axis)
+    var kids = vec<ui.node_t>.cap_of(4)
+    var x_label = value_string(library.get(n, 'xLabel'))
+    var y_label = value_string(library.get(n, 'yLabel'))
+    if y_label.len() > 0 {
+        kids.push(ui.muted_text(y_label))
+    }
+    kids.push(bar_row)
+    kids.push(axis_row)
+    if x_label.len() > 0 {
+        kids.push(ui.muted_text(x_label))
+    }
+    return ui.card().gap(8).with_children(kids)
+}
+
+fn render_component(ref<render_ctx_t> ctx, ref<lang.value_t> node):ui.node_t {
+    if ctx.depth > 96 {
+        ctx.diagnostics.push(lang.new_diagnostic('render-error',
+            'render depth exceeded', node.line, node.col, node.text, false))
+        return ui.muted_text('Render depth exceeded; subtree omitted.')
+    }
+    ctx.depth += 1
+    var n = library.normalize(node)
+    for d in n.diagnostics {
+        ctx.diagnostics.push(d)
+    }
+    if !n.known {
+        ctx.depth -= 1
+        return unknown_fallback(ctx, node)
+    }
+    var out = ui.text('')
+    if n.name == 'Stack' {
+        out = render_stack(ctx, n)
+    } else if n.name == 'Card' {
+        out = render_card(ctx, n)
+    } else if n.name == 'TextContent' {
+        out = render_text_content(ctx, n)
+    } else if n.name == 'Button' {
+        out = render_button(ctx, n)
+    } else if n.name == 'Buttons' {
+        out = render_buttons(ctx, n)
+    } else if n.name == 'Input' {
+        out = render_input(ctx, n)
+    } else if n.name == 'Select' {
+        out = render_select(ctx, n)
+    } else if n.name == 'Form' {
+        out = render_form(ctx, n)
+    } else if n.name == 'FormControl' {
+        out = render_form_control(ctx, n)
+    } else if n.name == 'Table' {
+        out = render_table(ctx, n)
+    } else if n.name == 'Col' {
+        out = render_col(ctx, n)
+    } else if n.name == 'Divider' {
+        var orientation = value_string(library.get(n, 'orientation'))
+        if orientation == 'vertical' {
+            out = ui.column().w(1).h(28).bg(ui.line_color())
+        } else {
+            out = ui.divider()
+        }
+    } else if n.name == 'Image' {
+        out = render_image(ctx, n)
+    } else if n.name == 'BarChart' {
+        out = render_bar_chart(ctx, n)
+    } else {
+        out = unknown_fallback(ctx, node)
+    }
+    ctx.depth -= 1
+    return out
+}
+
+pub fn count_components(ref<lang.value_t> node):int {
+    var count = 0
+    if node.kind == 'component' {
+        count = 1
+    }
+    if node.kind == 'component' || node.kind == 'array' || node.kind == 'action_list' ||
+       node.kind == 'object' {
+        for item in node.items {
+            count += count_components(item)
+        }
+        for item in node.values {
+            count += count_components(item)
+        }
+    }
+    return count
+}
+
+fn diagnostic_error_count([lang.diagnostic_t] diagnostics):int {
+    var count = 0
+    for d in diagnostics {
+        if !d.warning {
+            count += 1
+        }
+    }
+    return count
+}
+
+fn placeholder(string message):ui.node_t {
+    return ui.column().pad(18).gap(8).with_children([
+        ui.muted_text(message),
+        ui.muted_text('The renderer keeps the last coherent tree during streaming and never crashes on partial input.'),
+    ])
+}
+
+pub fn render(ref<state_t> st):ref<render_result_t> {
+    var p = lang.parse(st.source)
+    var overrides = vec<ref<lang.value_t>>.cap_of(st.var_values.len())
+    var vi = 0
+    for value in st.var_values {
+        overrides.push(lang.string_value(value))
+        vi += 1
+    }
+    var e = lang.evaluate(p, st.var_names, overrides)
+    var diagnostics = vec<lang.diagnostic_t>.cap_of(p.diagnostics.len() + e.diagnostics.len())
+    for d in p.diagnostics {
+        diagnostics.push(d)
+    }
+    for d in e.diagnostics {
+        diagnostics.push(d)
+    }
+    for message in st.runtime_errors {
+        diagnostics.push(lang.new_diagnostic('runtime-error', message, 0, 0, '', true))
+    }
+    var ctx = new render_ctx_t(
+        state = st,
+        diagnostics = diagnostics,
+        depth = 0,
+    )
+    var root = ui.column().pad(16).gap(10).fill()
+    if e.has_root {
+        root = root.with_children([render_component(ctx, e.root)])
+    } else {
+        if p.incomplete_pos >= 0 {
+            root = root.with_children([placeholder('Waiting for a complete OpenUI statement...')])
+        } else {
+            root = root.with_children([placeholder('No usable OpenUI root yet. Add `root = Stack([...])`.')])
+        }
+    }
+    var status = ''
+    if p.incomplete_pos >= 0 {
+        status = fmt.sprintf('streaming · incomplete expression @ token %d', p.incomplete_pos)
+    } else if diagnostic_error_count(ctx.diagnostics) > 0 {
+        status = fmt.sprintf('rendered %d statement(s) · %d diagnostic(s)',
+            p.statements.len(), diagnostic_error_count(ctx.diagnostics))
+    } else if e.has_root {
+        status = fmt.sprintf('rendered %d statement(s) · %d component(s)',
+            p.statements.len(), count_components(e.root))
+    } else {
+        status = 'waiting for a root component'
+    }
+    if st.last_event.len() > 0 {
+        status += ' · last: ' + st.last_event
+    }
+    st.status = status
+    st.renders += 1
+    var box = new node_box_t(node = root)
+    var meta = new render_meta_t(diagnostics = ctx.diagnostics)
+    meta.status = status
+    meta.statements = p.statements.len()
+    meta.components = count_components(e.root)
+    meta.incomplete = p.incomplete_pos >= 0
+    meta.has_root = e.has_root
+    var out = new render_result_t(root = box, meta = meta)
+    return out
+}
+
+pub fn root_node(ref<render_result_t> result):ui.node_t {
+    return result.root.node
+}
+
+pub fn render_source(string source):ref<render_result_t> {
+    var st = new_state(source)
+    return render(st)
+}
+
+pub fn diagnostics_text([lang.diagnostic_t] diagnostics):string {
+    var out = ''
+    for d in diagnostics {
+        out += fmt.sprintf('%s @%d:%d %s\n', d.code, d.line, d.col, d.message)
+    }
+    return out
+}
