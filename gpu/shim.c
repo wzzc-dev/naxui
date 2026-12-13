@@ -448,9 +448,15 @@ static int draw_cairo_image(cairo_t *cr, int x, int y, int w, int h,
     if (!cr || !path || w <= 0 || h <= 0 || opacity <= 0) return 0;
     if (!naxui_image_decode(path, &decoded)) return 0;
     size_t count = (size_t) decoded.width * (size_t) decoded.height;
-    if (count == 0 || count > 268435456U) return 0;
+    if (count == 0 || count > 268435456U) {
+        naxui_image_release(&decoded);
+        return 0;
+    }
     unsigned char *pixels = (unsigned char *) malloc(count * 4U);
-    if (!pixels) return 0;
+    if (!pixels) {
+        naxui_image_release(&decoded);
+        return 0;
+    }
     for (size_t i = 0; i < count; ++i) {
         unsigned int a = decoded.rgba[i * 4 + 3];
         pixels[i * 4 + 0] =
@@ -466,6 +472,7 @@ static int draw_cairo_image(cairo_t *cr, int x, int y, int w, int h,
         decoded.width * 4);
     if (!image) {
         free(pixels);
+        naxui_image_release(&decoded);
         return 0;
     }
     cairo_surface_mark_dirty(image);
@@ -479,6 +486,7 @@ static int draw_cairo_image(cairo_t *cr, int x, int y, int w, int h,
     cairo_restore(cr);
     cairo_surface_destroy(image);
     free(pixels);
+    naxui_image_release(&decoded);
     return 1;
 }
 
@@ -815,8 +823,6 @@ void nu_gpu_text(int x, int y, const char *text, int size, int bold, int rgb, in
 
 int nu_gpu_image(int x, int y, int w, int h, const char *path, int opacity) {
     if (!path || w <= 0 || h <= 0 || opacity <= 0) return 0;
-    naxui_image_t decoded;
-    if (!naxui_image_decode(path, &decoded)) return 0;
     if (g_fallback) {
         return draw_cairo_image(g_cr, x, y, w, h, path, opacity) ? 1 : 0;
     }
@@ -825,6 +831,8 @@ int nu_gpu_image(int x, int y, int w, int h, const char *path, int opacity) {
         nu_gpu_note_drop(NAXUI_DROP_IMAGES);
         return 0;
     }
+    naxui_image_t decoded;
+    if (!naxui_image_decode(path, &decoded)) return 0;
     rect_t clip = current_clip();
     image_cmd_t *img = &g_images[g_image_count++];
     img->x = x;
@@ -837,7 +845,9 @@ int nu_gpu_image(int x, int y, int w, int h, const char *path, int opacity) {
     img->clip_w = clip.w;
     img->clip_h = clip.h;
     img->path = strdup(path);
-    return img->path ? 1 : 0;
+    int ok = img->path ? 1 : 0;
+    naxui_image_release(&decoded);
+    return ok;
 }
 
 int nu_gpu_svg(int x, int y, int w, int h, const char *commands, int opacity) {

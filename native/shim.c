@@ -3290,11 +3290,13 @@ int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
     if (count == 0 || count > 268435456U) {
         NAXUI_LOG_WARN("image", "image dimensions exceed the draw budget: %s",
                        path);
+        naxui_image_release(&decoded);
         return 0;
     }
     unsigned char *pixels = (unsigned char *) malloc(count * 4U);
     if (!pixels) {
         NAXUI_LOG_ERROR("image", "out of memory while drawing image: %s", path);
+        naxui_image_release(&decoded);
         return 0;
     }
     for (size_t i = 0; i < count; ++i) {
@@ -3314,6 +3316,7 @@ int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
         NAXUI_LOG_ERROR("image", "could not create Cairo image surface: %s",
                         path);
         free(pixels);
+        naxui_image_release(&decoded);
         return 0;
     }
     cairo_surface_mark_dirty(image);
@@ -3327,6 +3330,7 @@ int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
     cairo_restore(g_cr);
     cairo_surface_destroy(image);
     free(pixels);
+    naxui_image_release(&decoded);
     return 1;
 }
 

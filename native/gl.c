@@ -1127,6 +1127,7 @@ static image_cache_t *find_image_texture(const char *path) {
     unsigned char *premultiplied = (unsigned char *) malloc(count * 4U);
     if (!premultiplied) {
         if (added) g_image_cache_count -= 1;
+        naxui_image_release(&decoded);
         return NULL;
     }
     for (size_t i = 0; i < count; ++i) {
@@ -1144,6 +1145,7 @@ static image_cache_t *find_image_texture(const char *path) {
     if (!texture) {
         free(premultiplied);
         if (added) g_image_cache_count -= 1;
+        naxui_image_release(&decoded);
         return NULL;
     }
     gl_bind_texture(GL_TEXTURE_2D, texture);
@@ -1159,6 +1161,7 @@ static image_cache_t *find_image_texture(const char *path) {
     entry->w = decoded.width;
     entry->h = decoded.height;
     entry->texture = texture;
+    naxui_image_release(&decoded);
     return entry;
 }
 
@@ -1483,7 +1486,9 @@ int ng_image(int x, int y, int w, int h, const char *path, int opacity) {
     img->clip_h = clip.h;
     img->transform = current_transform();
     img->path = strdup(path);
-    return img->path ? 1 : 0;
+    int ok = img->path ? 1 : 0;
+    naxui_image_release(&decoded);
+    return ok;
 }
 
 void ng_push_clip(int x, int y, int w, int h) {

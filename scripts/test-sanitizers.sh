@@ -31,6 +31,14 @@ echo "== build image decode fuzz harness =="
     "$BUILD_DIR/image_decode_fuzz.o" "$BUILD_DIR/image.o" \
     "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_decode_fuzz"
 
+echo "== build image cache lifecycle smoke =="
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/tests/fuzz/image_cache_test.c" \
+    -o "$BUILD_DIR/image_cache_test.o"
+"$CC" -fsanitize=address,undefined -g \
+    "$BUILD_DIR/image_cache_test.o" "$BUILD_DIR/image.o" \
+    "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_cache_test"
+
 echo "== build diagnostics smoke =="
 "$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
     "$ROOT/tests/fuzz/diagnostics_smoke.c" "$ROOT/native/diagnostics.c" \
@@ -51,6 +59,8 @@ export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
 echo "== run image decode fuzz (${ITERATIONS} iterations) =="
 "$BUILD_DIR/image_decode_fuzz" "$ITERATIONS"
+echo "== run image cache lifecycle smoke =="
+"$BUILD_DIR/image_cache_test"
 echo "== run diagnostics smoke =="
 "$BUILD_DIR/diagnostics_smoke"
 echo "== run crash-report smoke =="

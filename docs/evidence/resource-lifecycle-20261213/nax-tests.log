@@ -1,0 +1,133 @@
+== tests/tests.n ==
+Test [1/76] signal stores and notifies ... OK
+Test [2/76] color hex ... OK
+Test [3/76] tree modifiers ... OK
+Test [4/76] dispatch click by path ... OK
+Test [5/76] input and change events ... OK
+Test [6/76] column layout ... OK
+Test [7/76] fill and hit testing ... OK
+Test [8/76] paint through canvas interface ... OK
+Test [9/76] html escapes and wires events ... OK
+Test [10/76] html input and checkbox ... OK
+Test [11/76] tap toggles checkbox and fires buttons ... OK
+Test [12/76] text wrapping ... OK
+Test [13/76] flex grow shares free height ... OK
+Test [14/76] flex shrink respects min width ... OK
+Test [15/76] flex grow respects max width ... OK
+Test [16/76] stretch fills the cross axis ... OK
+Test [17/76] controlled input and text helpers ... OK
+Test [18/76] html checkbox change is on the input ... OK
+Test [19/76] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [20/76] html live input restores focus ... OK
+Test [21/76] box lookup for focus ... OK
+Test [22/76] html emits flex constraints ... OK
+Test [23/76] basis sets column main size ... OK
+Test [24/76] basis sets row main size ... OK
+Test [25/76] row text children keep intrinsic height ... OK
+Test [26/76] row wrap starts a second line ... OK
+Test [27/76] grid places cells by column and row ... OK
+Test [28/76] scroll offset shifts column children ... OK
+Test [29/76] scroll hit testing clips outside children ... OK
+Test [30/76] scroll event reaches the container ... OK
+Test [31/76] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [32/76] utf8 editing helpers stay on boundaries ... OK
+Test [33/76] caret snapping uses utf8 boundaries ... OK
+Test [34/76] injected text measure carries bold and drives wrapping ... OK
+Test [35/76] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [36/76] metric and rich caches key every selector and invalidate on clear ... OK
+Test [37/76] text cache stays bounded under unique labels ... OK
+Test [38/76] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=10
+OK
+Test [39/76] layout cache reuses measure and arrange for identical trees ... OK
+Test [40/76] layout cache invalidates a single subtree edit ... OK
+Test [41/76] layout leaf cache reuses unchanged siblings after an edit ... OK
+Test [42/76] layout leaf cache keys paths instead of content alone ... OK
+Test [43/76] layout leaf cache invalidates on layout revision changes ... OK
+Test [44/76] layout leaf cache skips unchanged siblings in a large single-edit tree ... [layout-leaf-cache-benchmark] leaves=5000 first_arrange_calls=5001 single_edit_arrange_calls=5007 leaf_hits=4995 leaf_misses=5005
+OK
+Test [45/76] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [46/76] layout result cache stays bounded under unique roots ... OK
+Test [47/76] layout subtree cache keys inherited direction ... OK
+Test [48/76] layout cache invalidates when a child becomes floating ... OK
+Test [49/76] layout cache invalidates a single child style edit ... OK
+Test [50/76] text cache reset invalidates dependent layout results ... OK
+Test [51/76] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=685 repeat_layouts=20 repeat_ms=505 root_hits=20 root_misses=1 measure_calls=40001 arrange_calls=20001
+OK
+Test [52/76] paint cache replays identical roots without re-recording ... OK
+Test [53/76] paint hash cache reuses one layout epoch across repaints ... OK
+Test [54/76] paint cache invalidates text, style and arranged box changes ... OK
+Test [55/76] paint cache invalidates a single subtree edit ... OK
+Test [56/76] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [57/76] paint cache invalidates theme revisions ... OK
+Test [58/76] paint cache keys floating layers and sibling z order ... OK
+Test [59/76] paint cache invalidates viewport clip and transform context ... OK
+Test [60/76] paint cache bypasses trees with active animations ... OK
+Test [61/76] paint cache stays bounded under unique keys ... OK
+Test [62/76] paint cache bounds total retained commands across large roots ... OK
+Test [63/76] paint cache rejects an oversized root but still paints it ... OK
+Test [64/76] paint cache accounts for slot replacement exactly ... OK
+Test [65/76] paint cache reset zeros command accounting ... OK
+Test [66/76] paint cache defers image backend state to replay ... OK
+Test [67/76] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=531 repeat_paints=20 repeat_ms=571 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [68/76] accessibility tree exposes roles and hints ... OK
+Test [69/76] open select popup exposes an accessible menu ... OK
+Test [70/76] html emits advanced layout css ... OK
+Test [71/76] html exposes aria role and description ... OK
+Test [72/76] html restores selection on live input ... OK
+Test [73/76] style lookup and int parsing ... OK
+Test [74/76] multiline input layout and line helpers ... OK
+Test [75/76] multiline input renders textarea in html ... OK
+Test [76/76] paint multiline editing through canvas ... OK
+All 76 tests passed.
+== tests/visuals/visuals.n ==
+Test [1/12] default theme uses astryx dark tokens ... OK
+Test [2/12] button hover and disabled state use shared theme tokens ... OK
+Test [3/12] runtime theme changes resolved helper colors ... OK
+Test [4/12] token styles resolve against the active theme at draw time ... OK
+Test [5/12] numeric animation interpolates and eases deterministically ... OK
+Test [6/12] custom clock hook supplies deterministic animation time ... OK
+Test [7/12] fixed clock drives opacity and offset during native paint ... OK
+Test [8/12] animation activity ends at the deterministic boundary ... OK
+Test [9/12] image layout and missing-image fallback use the canvas contract ... OK
+Test [10/12] html theme tokens switch and text backgrounds paint ... OK
+Test [11/12] html emits keyframes and a served image path ... OK
+Test [12/12] icons stroke the shared grid and a button reserves its slot ... OK
+All 12 tests passed.
+== tests/rtl_transform/rtl_transform.n ==
+Test [1/13] direction inherits nearest explicit ancestor and restores ltr ... OK
+Test [2/13] logical padding, margin, and inset resolve per direction ... OK
+Test [3/13] row, wrap, and grid mirror their logical main axis ... OK
+Test [4/13] text start and end alignment follow text direction ... OK
+Test [5/13] transform keeps layout and maps hit geometry ... OK
+Test [6/13] accessibility bounds use the same transformed geometry as hit testing ... OK
+Test [7/13] transformed scroll clip blocks hits outside its bounds ... OK
+Test [8/13] nested transformed scroll clips intersect their effective bounds ... OK
+Test [9/13] sibling hit clips remain isolated ... OK
+Test [10/13] transition settles exactly at its terminal value ... OK
+Test [11/13] repeated transition starts from the current visual value ... OK
+Test [12/13] reduced motion resolves transitions immediately ... OK
+Test [13/13] web css keeps direction, logical edges, transform order, and motion policy ... OK
+All 13 tests passed.
+== tests/overlays/overlays.n ==
+Test [1/20] overlay primitives layout above content and hidden entries do not hit ... OK
+Test [2/20] overlay accessibility prunes closed entries and publishes open state ... OK
+Test [3/20] modal focus scope wraps and excludes the underlay ... OK
+Test [4/20] top overlay dismissal walks the last open layer ... OK
+Test [5/20] popover anchors to its trigger and only open panels hit-test ... OK
+Test [6/20] popover flips above near the bottom edge ... OK
+Test [7/20] popover honors an explicit top placement and can disable flip ... OK
+Test [8/20] popover clamps horizontally at both viewport edges ... OK
+Test [9/20] popover keeps every corner inside the viewport safe area ... OK
+Test [10/20] popover follows a trigger inside a scrolling container ... OK
+Test [11/20] scrolled root keeps the viewport for popover collision ... OK
+Test [12/20] fully clipped trigger does not leave a dangling popover panel ... OK
+Test [13/20] toast expiry uses a deterministic clock and default timeout ... OK
+Test [14/20] toast actions and dismissal dispatch through semantic callbacks ... OK
+Test [15/20] overlay paint orders floating layers last and paints the modal backdrop ... OK
+Test [16/20] paint keeps popover surfaces opaque and modal scrim full-viewport ... OK
+Test [17/20] toast stack enforces default cap and once-only oldest dismissal ... OK
+Test [18/20] toast queue keeps overflow hidden without dismissing it ... OK
+Test [19/20] toast hover pause resumes from remaining time and dismisses once ... OK
+Test [20/20] web overlay markup exposes dialog popup status and stack semantics ... OK
+All 20 tests passed.

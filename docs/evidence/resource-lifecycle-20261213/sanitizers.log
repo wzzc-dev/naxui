@@ -1,0 +1,18 @@
+== build image decode fuzz harness ==
+== build image cache lifecycle smoke ==
+== build diagnostics smoke ==
+== build transform arithmetic smoke ==
+== run image decode fuzz (20000 iterations) ==
+image-decode-fuzz: iterations=20000 decoded=245
+== run image cache lifecycle smoke ==
+image-cache-smoke: all checks passed
+== run diagnostics smoke ==
+[naxui][2026-12-13T17:56:36][debug][diag] initialized level=debug crash=on crash_log=-
+[naxui][2026-12-13T17:56:36][info][smoke] structured logging works
+[naxui][2026-12-13T17:56:36][debug][smoke] value=42
+diagnostics-smoke: ok
+== run crash-report smoke ==
+crash-report-smoke: signal status=139
+== run transform arithmetic smoke ==
+win32-transform-smoke: all checks passed
+sanitizer checks passed

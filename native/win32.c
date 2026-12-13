@@ -6840,6 +6840,7 @@ int nu_image(int x, int y, int width, int height, const char *path,
                 blend_pixel(col, row, pixel[0], pixel[1], pixel[2], alpha);
             }
         }
+        naxui_image_release(&decoded);
         return 1;
     }
     for (int row = 0; row < height; ++row) {
@@ -6857,6 +6858,7 @@ int nu_image(int x, int y, int width, int height, const char *path,
             blend_pixel(x + col, y + row, pixel[0], pixel[1], pixel[2], alpha);
         }
     }
+    naxui_image_release(&decoded);
     return 1;
 }
 
