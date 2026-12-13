@@ -298,7 +298,7 @@ function Assert-ForegroundWindow([IntPtr]$Hwnd, [string]$Label = 'application wi
     Fail-Assertion ("$Label is not the foreground window (foreground=0x{0:x}, target=0x{1:x})" -f $foreground.ToInt64(), $Hwnd.ToInt64())
 }
 
-function Send-VkKey {
+function Send-VkDown {
     param(
         [IntPtr]$Hwnd,
         [int]$VirtualKey,
@@ -310,8 +310,25 @@ function Send-VkKey {
     }
     [void][NaxUIWin32]::SendMessageW($Hwnd, 0x0100, [IntPtr]$VirtualKey, [IntPtr]$downFlags)
     Start-Sleep -Milliseconds 60
+}
+
+function Send-VkUp {
+    param(
+        [IntPtr]$Hwnd,
+        [int]$VirtualKey
+    )
     [void][NaxUIWin32]::SendMessageW($Hwnd, 0x0101, [IntPtr]$VirtualKey, [IntPtr][int64]0xC0000001)
     Start-Sleep -Milliseconds 120
+}
+
+function Send-VkKey {
+    param(
+        [IntPtr]$Hwnd,
+        [int]$VirtualKey,
+        [switch]$Repeat
+    )
+    Send-VkDown -Hwnd $Hwnd -VirtualKey $VirtualKey -Repeat:$Repeat
+    Send-VkUp -Hwnd $Hwnd -VirtualKey $VirtualKey
 }
 
 function Invoke-RealClick([int]$ScreenX, [int]$ScreenY) {

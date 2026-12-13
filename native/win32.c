@@ -68,6 +68,11 @@
 #define NU_WM_TRAY_CALLBACK (WM_APP + 3)
 #define NU_TRAY_ICON_ID 1
 
+#define NU_MOD_SHIFT 0x01
+#define NU_MOD_CTRL 0x02
+#define NU_MOD_ALT 0x04
+#define NU_MOD_META 0x08
+
 #define NU_STATE_UNAVAILABLE 0x00000001
 #define NU_STATE_SELECTED 0x00000002
 #define NU_STATE_FOCUSED 0x00000004
@@ -266,6 +271,7 @@ static int g_queue_tail;
 static int g_queue_count;
 static nu_event_t g_current;
 static int g_key_tokens[NU_MAX_WINDOWS][256];
+static int g_mod_down = 0;
 
 static HMENU g_desktop_menu_bar;
 static HMENU g_desktop_context_menu;
@@ -1041,7 +1047,40 @@ static void event_push_quit(void) {
     event_push_raw(-1, &event);
 }
 
+static int event_vk_mod_bit(int vkey) {
+    switch (vkey) {
+        case VK_SHIFT:
+        case VK_LSHIFT:
+        case VK_RSHIFT:
+            return NU_MOD_SHIFT;
+        case VK_CONTROL:
+        case VK_LCONTROL:
+        case VK_RCONTROL:
+            return NU_MOD_CTRL;
+        case VK_MENU:
+        case VK_LMENU:
+        case VK_RMENU:
+            return NU_MOD_ALT;
+        case VK_LWIN:
+        case VK_RWIN:
+            return NU_MOD_META;
+        default:
+            return 0;
+    }
+}
+
+static void event_track_mod_transition(int vkey, int down) {
+    int bit = event_vk_mod_bit(vkey);
+    if (!bit) return;
+    if (down) {
+        g_mod_down |= bit;
+    } else {
+        g_mod_down &= ~bit;
+    }
+}
+
 static int event_meta_down(void) {
+    if (g_mod_down & NU_MOD_META) return 1;
     return ((GetKeyState(VK_LWIN) & 0x8000) ||
             (GetKeyState(VK_RWIN) & 0x8000))
                ? 1
@@ -1049,9 +1088,18 @@ static int event_meta_down(void) {
 }
 
 static void event_fill_modifiers(nu_event_t *event) {
-    event->shift = (GetKeyState(VK_SHIFT) & 0x8000) ? 1 : 0;
-    event->ctrl = (GetKeyState(VK_CONTROL) & 0x8000) ? 1 : 0;
-    event->alt = (GetKeyState(VK_MENU) & 0x8000) ? 1 : 0;
+    event->shift = ((g_mod_down & NU_MOD_SHIFT) ||
+                    (GetKeyState(VK_SHIFT) & 0x8000))
+                       ? 1
+                       : 0;
+    event->ctrl = ((g_mod_down & NU_MOD_CTRL) ||
+                   (GetKeyState(VK_CONTROL) & 0x8000))
+                      ? 1
+                      : 0;
+    event->alt = ((g_mod_down & NU_MOD_ALT) ||
+                  (GetKeyState(VK_MENU) & 0x8000))
+                     ? 1
+                     : 0;
     event->meta = event_meta_down();
 }
 
@@ -5938,6 +5986,7 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
                 g_active_window = window_id;
                 event_push_redraw(window_id);
             } else {
+                g_mod_down = 0;
                 event_push_pointer_blur(window_id);
             }
             return DefWindowProcW(hwnd, message, wparam, lparam);
@@ -6024,7 +6073,9 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             return 0;
         }
         case WM_KEYDOWN: {
+            event_track_mod_transition((int) wparam, 1);
             int ctrl = (GetKeyState(VK_CONTROL) & 0x8000) ? 1 : 0;
+            if (g_mod_down & NU_MOD_CTRL) ctrl = 1;
             int repeat = (lparam & 0x40000000) ? 1 : 0;
             event_key_token_clear(window_id, (int) wparam);
             if (ctrl) {
@@ -6110,6 +6161,7 @@ static LRESULT CALLBACK naxui_wnd_proc(HWND hwnd, UINT message,
             }
         }
         case WM_KEYUP:
+            event_track_mod_transition((int) wparam, 0);
             event_push_key_up(window_id, (int) wparam);
             return 0;
         case WM_GETOBJECT: {

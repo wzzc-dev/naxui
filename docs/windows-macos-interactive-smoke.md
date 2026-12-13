@@ -94,6 +94,27 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\smoke\session1_exe
 可用 `-Backends gdi -TextModes d2d,gdi` 只跑 GDI 演示路径，但不能替代 D3D11 行。
 产物按组合写入 `build-win\smoke\transform-parity\<backend>-<text>\`。
 
+### 3.4 Windows 键盘 parity smoke
+
+从真实 Session 1 运行：
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\smoke\session1_exec.ps1 `
+  -Script tests\smoke\keyboard_windows_smoke.ps1 `
+  -OutLog build-win\smoke\keyboard\session1.log
+```
+
+脚本聚焦 `keyboard_probe.exe` 的按钮，逐项断言：
+
+- Right keydown/keyup 映射到 `last=1002`，且 `clicks=0`；
+- 带 repeat 位的 keydown 产生 `repeat=1`，随后的 keyup 为 `repeat=0`；
+- Ctrl+A 产生 `last=1010`、`ctrl=1` 的 down/up，未触发 button click；
+- 按住 Win/Meta 时 Right 事件为 `meta=1`，释放后恢复 `meta=0`；
+- 初始/最终窗口截图完整，`WM_CLOSE` 正常退出。
+
+产物默认写入 `build-win\smoke\keyboard\`，包括 `probe.stdout.txt`、
+`probe.stderr.txt`、`initial.png`、`final.png` 和 `summary.txt`。
+
 ## 4. macOS：构建
 
 在已登录的 Aqua 会话中，从仓库根目录执行：
