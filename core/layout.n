@@ -2048,7 +2048,7 @@ fn active_tab_index(node_t n):int {
     return selected
 }
 
-fn node_t.measure(self, int avail):size_t {
+fn node_t.measure(*self, int avail):size_t {
     g_layout_measure_calls += 1
     if self.kind == kind_t.TEXT && self.style.width >= 0 && self.style.height >= 0 {
         return size(
@@ -2056,12 +2056,100 @@ fn node_t.measure(self, int avail):size_t {
             clamp_dim(self.style.height, self.style.min_height, self.style.max_height),
         )
     }
-    var pad = resolved_padding(self)
+    var pad = resolved_padding(*self)
     var pad_x = pad.left + pad.right
     var pad_y = pad.top + pad.bottom
     var inner_avail = avail - pad_x
     if inner_avail < 1 { inner_avail = 1 }
 
+    var content = (*self).measure_content(inner_avail, pad_x, pad_y)
+    var cw = content.w
+    var ch = content.h
+
+    var outer_w = cw + pad_x
+    var outer_h = ch + pad_y
+    var explicit_w = self.style.width >= 0
+    var explicit_h = self.style.height >= 0
+    if explicit_w {
+        outer_w = self.style.width
+    } else if self.style.fill_width {
+        outer_w = avail
+    }
+    if explicit_h {
+        outer_h = self.style.height
+    }
+    if aspect_on(*self) {
+        if explicit_w && !explicit_h {
+            outer_h = aspect_height_for(*self, outer_w, outer_h)
+        } else if explicit_h && !explicit_w {
+            outer_w = aspect_width_for(*self, outer_h, outer_w)
+        } else if !explicit_w && !explicit_h {
+            outer_h = aspect_height_for(*self, outer_w, outer_h)
+        }
+    }
+    outer_w = clamp_dim(outer_w, self.style.min_width, self.style.max_width)
+    outer_h = clamp_dim(outer_h, self.style.min_height, self.style.max_height)
+    return size(outer_w, outer_h)
+}
+
+fn node_t.measure_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+    match self.kind {
+        kind_t.TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.RICH_TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.RICH_EDITOR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.PRIMARY_BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.INPUT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.CHECKBOX -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.RADIO -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SWITCH -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SLIDER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SELECT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.DIVIDER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SPACER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.PROGRESS -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.VIRTUAL_LIST -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.IMAGE -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SVG -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.TABLE_CELL -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.ACCORDION_HEADER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.AVATAR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.BADGE -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.BREADCRUMB_ITEM -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SEGMENTED_ITEM -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.STEPPER_BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.RATING_STAR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.SKELETON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.ICON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
+        kind_t.COLUMN -> { return (*self).measure_flow_column_content(inner_avail, pad_x) }
+        kind_t.CARD -> { return (*self).measure_flow_column_content(inner_avail, pad_x) }
+        kind_t.ROW -> { return (*self).measure_flow_row_content(inner_avail, pad_y) }
+        kind_t.RADIO_GROUP -> { return (*self).measure_flow_stack_content(inner_avail) }
+        kind_t.OVERLAY -> { return (*self).measure_flow_stack_content(inner_avail) }
+        kind_t.TOAST_STACK -> { return (*self).measure_flow_stack_content(inner_avail) }
+        kind_t.ACCORDION -> { return (*self).measure_flow_stack_content(inner_avail) }
+        kind_t.LAYER -> { return (*self).measure_single_child_content(inner_avail) }
+        kind_t.MODAL -> { return (*self).measure_single_child_content(inner_avail) }
+        kind_t.POPOVER -> { return (*self).measure_single_child_content(inner_avail) }
+        kind_t.TAB -> { return (*self).measure_single_child_content(inner_avail) }
+        kind_t.POPOVER_PANEL -> { return (*self).measure_panel_content(inner_avail, pad_x, pad_y) }
+        kind_t.TOAST -> { return (*self).measure_panel_content(inner_avail, pad_x, pad_y) }
+        kind_t.TREE -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.TREE_ITEM -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.TABS -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.TABLE -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.TABLE_ROW -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.GRID -> { return (*self).measure_table_content(inner_avail) }
+        kind_t.BREADCRUMBS -> { return (*self).measure_segments_content(inner_avail) }
+        kind_t.SEGMENTED -> { return (*self).measure_segments_content(inner_avail) }
+        kind_t.STEPPER -> { return (*self).measure_segments_content(inner_avail) }
+        kind_t.RATING -> { return (*self).measure_segments_content(inner_avail) }
+        kind_t.ACCORDION_ITEM -> { return (*self).measure_accordion_item_content(inner_avail) }
+    }
+    return size(0, 0)
+}
+
+fn node_t.measure_text_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2073,7 +2161,7 @@ fn node_t.measure(self, int avail):size_t {
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
             } else {
-                text_avail = wrap_avail(self, text_avail, pad_x)
+                text_avail = wrap_avail(*self, text_avail, pad_x)
             }
             var lines = text_line_count(self.text, font, text_avail, style_weight(self.style))
             if cw > text_avail && text_avail > 0 {
@@ -2086,7 +2174,7 @@ fn node_t.measure(self, int avail):size_t {
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
             } else {
-                text_avail = wrap_avail(self, text_avail, pad_x)
+                text_avail = wrap_avail(*self, text_avail, pad_x)
             }
             var lines = wrap_rich_text(
                 self.runs,
@@ -2162,23 +2250,6 @@ fn node_t.measure(self, int avail):size_t {
             cw = 20 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(20, line_height(font))
         }
-        kind_t.RADIO_GROUP -> {
-            var widest = 0
-            var total_h = 0
-            var first = true
-            for child in self.children {
-                if !in_flow(child) {
-                    continue
-                }
-                var ms = child.measure(inner_avail)
-                if ms.w > widest { widest = ms.w }
-                if !first { total_h += self.style.gap }
-                total_h += ms.h
-                first = false
-            }
-            cw = widest
-            ch = total_h
-        }
         kind_t.SWITCH -> {
             cw = 40 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(24, line_height(font))
@@ -2195,129 +2266,6 @@ fn node_t.measure(self, int avail):size_t {
             // the tail adds, so the content branch stays at one line.
             ch = line_height(font)
         }
-        kind_t.TREE -> {
-            var metrics = tree_measure_nodes(self.children, inner_avail)
-            cw = metrics.w
-            ch = metrics.h
-        }
-        kind_t.TREE_ITEM -> {
-            cw = tree_row_width(self)
-            ch = tree_row_height(self)
-            if self.expanded && self.children.len() > 0 {
-                var child = tree_measure_nodes(self.children, inner_avail)
-                if child.w > cw { cw = child.w }
-                ch += child.h
-            }
-        }
-        kind_t.OVERLAY -> {
-            var total_h = 0
-            var widest = 0
-            var first = true
-            for c in self.children {
-                if c.style.floating {
-                    continue
-                }
-                if !in_flow(c) {
-                    continue
-                }
-                var ms = c.measure(inner_avail)
-                widest = max_int(widest, ms.w)
-                if !first {
-                    total_h += self.style.gap
-                }
-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
-                if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
-                    var known_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
-                    if c.style.fill_width || c.style.stretch {
-                        known_w = clamp_dim(inner_avail, c.style.min_width, c.style.max_width)
-                    }
-                    child_h = main_base(c, aspect_height_for(c, known_w, child_h))
-                }
-                total_h += child_h
-                first = false
-            }
-            cw = widest
-            ch = total_h
-        }
-        kind_t.LAYER -> {
-            if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
-                cw = ms.w
-                ch = ms.h
-            } else {
-                cw = inner_avail
-                ch = self.style.height
-                if ch < 0 { ch = 0 }
-            }
-        }
-        kind_t.MODAL -> {
-            if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
-                cw = ms.w
-                ch = ms.h
-            }
-        }
-        kind_t.POPOVER -> {
-            if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
-                cw = ms.w
-                ch = ms.h
-            }
-        }
-        kind_t.POPOVER_PANEL -> {
-            var widest = 0
-            var total_h = 0
-            var first = true
-            for c in self.children {
-                if !in_flow(c) {
-                    continue
-                }
-                var ms = c.measure(inner_avail)
-                widest = max_int(widest, ms.w)
-                if !first {
-                    total_h += self.style.gap
-                }
-                total_h += ms.h
-                first = false
-            }
-            cw = widest + pad_x
-            ch = total_h + pad_y
-        }
-        kind_t.TOAST -> {
-            cw = self.style.width
-            if cw < 0 { cw = 340 }
-            var inner_w = cw - pad_x
-            if inner_w < 1 { inner_w = 1 }
-            var title_h = line_height(self.style.font_size)
-            var desc_h = 0
-            if self.description.len() > 0 {
-                var lines = wrap_text_weighted(self.description, 13, inner_w, 400)
-                desc_h = lines.len() * line_height(13) + 4
-            }
-            ch = pad_y + title_h + desc_h + 8 + 32
-        }
-        kind_t.TOAST_STACK -> {
-            var widest = 0
-            var total_h = 0
-            var first = true
-            for c in self.children {
-                if !c.open {
-                    continue
-                }
-                if !in_flow(c) {
-                    continue
-                }
-                var ms = c.measure(inner_avail)
-                widest = max_int(widest, ms.w)
-                if !first {
-                    total_h += self.style.gap
-                }
-                total_h += ms.h
-                first = false
-            }
-            cw = widest
-            ch = total_h
-        }
         kind_t.DIVIDER -> {
             cw = inner_avail
             ch = 1
@@ -2331,60 +2279,6 @@ fn node_t.measure(self, int avail):size_t {
             cw = inner_avail
             ch = self.style.height
             if ch < 1 { ch = 10 }
-        }
-        kind_t.TABS -> {
-            var labels_w = 0
-            var gap = 4
-            var first = true
-            for child in self.children {
-                if child.kind == kind_t.TAB {
-                    if !first { labels_w += gap }
-                    labels_w += tab_label_width(child)
-                    first = false
-                }
-            }
-            var active = active_tab_index(self)
-            var active_w = 0
-            var active_h = 0
-            var i = 0
-            for child in self.children {
-                if i == active && child.children.len() > 0 {
-                    var content = child.children[0].measure(inner_avail)
-                    active_w = content.w
-                    active_h = content.h
-                }
-                i += 1
-            }
-            cw = max_int(labels_w, active_w)
-            ch = tab_height() + 10 + active_h
-        }
-        kind_t.TAB -> {
-            if self.children.len() > 0 {
-                var content = self.children[0].measure(inner_avail)
-                cw = content.w
-                ch = content.h
-            }
-        }
-        kind_t.TABLE -> {
-            var widths = table_widths(self, inner_avail)
-            var total_w = 0
-            for w in widths {
-                total_w += w
-            }
-            cw = total_w
-            ch = table_header_height(self) + self.children.len() * self.item_height
-        }
-        kind_t.TABLE_ROW -> {
-            var widest = 0
-            var tallest = 0
-            for child in self.children {
-                var ms = child.measure(inner_avail)
-                widest += ms.w
-                tallest = max_int(tallest, ms.h)
-            }
-            cw = widest
-            ch = tallest
-            if self.item_height > ch { ch = self.item_height }
         }
         kind_t.TABLE_CELL -> {
             cw = text_width_weighted(self.text, self.style.font_size, style_weight(self.style))
@@ -2405,85 +2299,117 @@ fn node_t.measure(self, int avail):size_t {
             cw = svg_intrinsic_width(self.svg_doc)
             ch = svg_intrinsic_height(self.svg_doc, cw)
         }
-        kind_t.COLUMN -> {
-            var total_h = 0
-            var widest = 0
-            var first = true
-            var known_col_w = -1
-            if self.style.width >= 0 {
-                known_col_w = self.style.width - pad_x
-                if known_col_w < 0 { known_col_w = 0 }
-            }
-            for c in self.children {
-                if !in_flow(c) {
-                    continue
-                }
-                var child_avail = inner_avail
-                if known_col_w >= 0 { child_avail = known_col_w }
-                var ms = c.measure(child_avail)
-                var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
-                widest = max_int(widest, child_w)
-                if !first {
-                    total_h += self.style.gap
-                }
-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
-                if aspect_height_known(c) {
-                    if known_col_w >= 0 {
-                        child_w = clamp_dim(known_col_w, c.style.min_width, c.style.max_width)
-                        widest = max_int(widest, child_w)
-                        child_h = main_base(c, aspect_height_for(c, child_w, child_h))
-                    } else if c.style.fill_width || c.style.stretch {
-                        var known_w = clamp_dim(child_avail, c.style.min_width, c.style.max_width)
-                        child_h = main_base(c, aspect_height_for(c, known_w, child_h))
-                    }
-                }
-                total_h += child_h
-                first = false
-            }
-            cw = widest
-            ch = total_h
+        kind_t.ACCORDION_HEADER -> {
+            cw = text_width_weighted(self.text, font, style_weight(self.style)) + 36
+            ch = max_int(40, line_height(font) + 16)
         }
-        kind_t.CARD -> {
-            var total_h = 0
-            var widest = 0
-            var first = true
-            var known_col_w = -1
-            if self.style.width >= 0 {
-                known_col_w = self.style.width - pad_x
-                if known_col_w < 0 { known_col_w = 0 }
-            }
-            for c in self.children {
-                if !in_flow(c) {
-                    continue
-                }
-                var child_avail = inner_avail
-                if known_col_w >= 0 { child_avail = known_col_w }
-                var ms = c.measure(child_avail)
-                var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
-                widest = max_int(widest, child_w)
-                if !first {
-                    total_h += self.style.gap
-                }
-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
-                if aspect_height_known(c) {
-                    if known_col_w >= 0 {
-                        child_w = clamp_dim(known_col_w, c.style.min_width, c.style.max_width)
-                        widest = max_int(widest, child_w)
-                        child_h = main_base(c, aspect_height_for(c, child_w, child_h))
-                    } else if c.style.fill_width || c.style.stretch {
-                        var known_w = clamp_dim(child_avail, c.style.min_width, c.style.max_width)
-                        child_h = main_base(c, aspect_height_for(c, known_w, child_h))
-                    }
-                }
-                total_h += child_h
-                first = false
-            }
-            cw = widest
-            ch = total_h
+        kind_t.AVATAR -> {
+            cw = self.style.width
+            ch = self.style.height
         }
+        kind_t.BADGE -> {
+            // Content box only: the tail of this function adds `pad_x`/`pad_y`,
+            // so folding padding in here too is what made the badge measure
+            // text+2*padding and drift wider than the reference pill.
+            cw = text_width_weighted(self.text, font, style_weight(self.style))
+            ch = max_int(16, line_height(font))
+        }
+        kind_t.BREADCRUMB_ITEM -> {
+            cw = text_width_weighted(self.text, font, style_weight(self.style))
+            ch = max_int(20, line_height(font) + 4)
+        }
+        kind_t.SEGMENTED_ITEM -> {
+            // Measured at the *bold* width because the selected chip is drawn
+            // at 600 weight: sizing the box off the regular weight left the
+            // selected label one pixel wider than the chip it sits in.
+            cw = text_width_weighted(self.text, font, 700)
+            // Content height only: 20 + the item's 8px of vertical padding is
+            // the 28px Astryx segment, and the groove adds its own 2px on top.
+            ch = line_height(font)
+        }
+        kind_t.STEPPER_BUTTON -> {
+            cw = max_int(24, self.style.width)
+            ch = max_int(24, self.style.height)
+        }
+        kind_t.RATING_STAR -> {
+            cw = max_int(20, self.style.width)
+            ch = max_int(20, self.style.height)
+        }
+        kind_t.SKELETON -> {
+            cw = self.style.width
+            if cw < 0 { cw = inner_avail }
+            ch = self.style.height
+            if ch < 0 {
+                if self.skeleton_variant == skeleton_variant_t.CIRCLE {
+                    ch = cw
+                } else if self.skeleton_variant == skeleton_variant_t.RECT {
+                    ch = 80
+                } else {
+                    ch = 12
+                }
+            }
+        }
+        kind_t.ICON -> {
+            // The glyph box is square by default and takes its size from the
+            // style, so an icon scales without a second measurement pass.
+            cw = self.style.width
+            if cw < 0 { cw = 16 }
+            ch = self.style.height
+            if ch < 0 { ch = 16 }
+        }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_flow_column_content(*self, int inner_avail, int pad_x):size_t {
+    var total_h = 0
+    var widest = 0
+    var first = true
+    var known_col_w = -1
+    if self.style.width >= 0 {
+        known_col_w = self.style.width - pad_x
+        if known_col_w < 0 { known_col_w = 0 }
+    }
+    for c in self.children {
+        if !in_flow(c) {
+            continue
+        }
+        var child_avail = inner_avail
+        if known_col_w >= 0 { child_avail = known_col_w }
+        var ms = c.measure(child_avail)
+        var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+        widest = max_int(widest, child_w)
+        if !first {
+            total_h += self.style.gap
+        }
+        var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+        if aspect_height_known(c) {
+            if known_col_w >= 0 {
+                child_w = clamp_dim(known_col_w, c.style.min_width, c.style.max_width)
+                widest = max_int(widest, child_w)
+                child_h = main_base(c, aspect_height_for(c, child_w, child_h))
+            } else if c.style.fill_width || c.style.stretch {
+                var known_w = clamp_dim(child_avail, c.style.min_width, c.style.max_width)
+                child_h = main_base(c, aspect_height_for(c, known_w, child_h))
+            }
+        }
+        total_h += child_h
+        first = false
+    }
+    return size(widest, total_h)
+}
+
+fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
         kind_t.ROW -> {
             if self.style.wrap {
-                var wrapped = row_wrap_size(self, inner_avail)
+                var wrapped = row_wrap_size(*self, inner_avail)
                 cw = wrapped.w
                 ch = wrapped.h
             } else {
@@ -2519,10 +2445,86 @@ fn node_t.measure(self, int avail):size_t {
                 ch = tallest
             }
         }
-        kind_t.GRID -> {
-            var metrics = grid_size(self, inner_avail)
-            cw = metrics.w
-            ch = metrics.h
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.RADIO_GROUP -> {
+            var widest = 0
+            var total_h = 0
+            var first = true
+            for child in self.children {
+                if !in_flow(child) {
+                    continue
+                }
+                var ms = child.measure(inner_avail)
+                if ms.w > widest { widest = ms.w }
+                if !first { total_h += self.style.gap }
+                total_h += ms.h
+                first = false
+            }
+            cw = widest
+            ch = total_h
+        }
+        kind_t.OVERLAY -> {
+            var total_h = 0
+            var widest = 0
+            var first = true
+            for c in self.children {
+                if c.style.floating {
+                    continue
+                }
+                if !in_flow(c) {
+                    continue
+                }
+                var ms = c.measure(inner_avail)
+                widest = max_int(widest, ms.w)
+                if !first {
+                    total_h += self.style.gap
+                }
+                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+                if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
+                    var known_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+                    if c.style.fill_width || c.style.stretch {
+                        known_w = clamp_dim(inner_avail, c.style.min_width, c.style.max_width)
+                    }
+                    child_h = main_base(c, aspect_height_for(c, known_w, child_h))
+                }
+                total_h += child_h
+                first = false
+            }
+            cw = widest
+            ch = total_h
+        }
+        kind_t.TOAST_STACK -> {
+            var widest = 0
+            var total_h = 0
+            var first = true
+            for c in self.children {
+                if !c.open {
+                    continue
+                }
+                if !in_flow(c) {
+                    continue
+                }
+                var ms = c.measure(inner_avail)
+                widest = max_int(widest, ms.w)
+                if !first {
+                    total_h += self.style.gap
+                }
+                total_h += ms.h
+                first = false
+            }
+            cw = widest
+            ch = total_h
         }
         kind_t.ACCORDION -> {
             var widest = 0
@@ -2541,6 +2543,253 @@ fn node_t.measure(self, int avail):size_t {
             if self.style.fill_width { cw = inner_avail }
             ch = total_h
         }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_single_child_content(*self, int inner_avail):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.LAYER -> {
+            if self.children.len() > 0 {
+                var ms = self.children[0].measure(inner_avail)
+                cw = ms.w
+                ch = ms.h
+            } else {
+                cw = inner_avail
+                ch = self.style.height
+                if ch < 0 { ch = 0 }
+            }
+        }
+        kind_t.MODAL -> {
+            if self.children.len() > 0 {
+                var ms = self.children[0].measure(inner_avail)
+                cw = ms.w
+                ch = ms.h
+            }
+        }
+        kind_t.POPOVER -> {
+            if self.children.len() > 0 {
+                var ms = self.children[0].measure(inner_avail)
+                cw = ms.w
+                ch = ms.h
+            }
+        }
+        kind_t.TAB -> {
+            if self.children.len() > 0 {
+                var content = self.children[0].measure(inner_avail)
+                cw = content.w
+                ch = content.h
+            }
+        }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_panel_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.POPOVER_PANEL -> {
+            var widest = 0
+            var total_h = 0
+            var first = true
+            for c in self.children {
+                if !in_flow(c) {
+                    continue
+                }
+                var ms = c.measure(inner_avail)
+                widest = max_int(widest, ms.w)
+                if !first {
+                    total_h += self.style.gap
+                }
+                total_h += ms.h
+                first = false
+            }
+            cw = widest + pad_x
+            ch = total_h + pad_y
+        }
+        kind_t.TOAST -> {
+            cw = self.style.width
+            if cw < 0 { cw = 340 }
+            var inner_w = cw - pad_x
+            if inner_w < 1 { inner_w = 1 }
+            var title_h = line_height(self.style.font_size)
+            var desc_h = 0
+            if self.description.len() > 0 {
+                var lines = wrap_text_weighted(self.description, 13, inner_w, 400)
+                desc_h = lines.len() * line_height(13) + 4
+            }
+            ch = pad_y + title_h + desc_h + 8 + 32
+        }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_table_content(*self, int inner_avail):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.TREE -> {
+            var metrics = tree_measure_nodes(self.children, inner_avail)
+            cw = metrics.w
+            ch = metrics.h
+        }
+        kind_t.TREE_ITEM -> {
+            cw = tree_row_width(*self)
+            ch = tree_row_height(*self)
+            if self.expanded && self.children.len() > 0 {
+                var child = tree_measure_nodes(self.children, inner_avail)
+                if child.w > cw { cw = child.w }
+                ch += child.h
+            }
+        }
+        kind_t.TABS -> {
+            var labels_w = 0
+            var gap = 4
+            var first = true
+            for child in self.children {
+                if child.kind == kind_t.TAB {
+                    if !first { labels_w += gap }
+                    labels_w += tab_label_width(child)
+                    first = false
+                }
+            }
+            var active = active_tab_index(*self)
+            var active_w = 0
+            var active_h = 0
+            var i = 0
+            for child in self.children {
+                if i == active && child.children.len() > 0 {
+                    var content = child.children[0].measure(inner_avail)
+                    active_w = content.w
+                    active_h = content.h
+                }
+                i += 1
+            }
+            cw = max_int(labels_w, active_w)
+            ch = tab_height() + 10 + active_h
+        }
+        kind_t.TABLE -> {
+            var widths = table_widths(*self, inner_avail)
+            var total_w = 0
+            for w in widths {
+                total_w += w
+            }
+            cw = total_w
+            ch = table_header_height(*self) + self.children.len() * self.item_height
+        }
+        kind_t.TABLE_ROW -> {
+            var widest = 0
+            var tallest = 0
+            for child in self.children {
+                var ms = child.measure(inner_avail)
+                widest += ms.w
+                tallest = max_int(tallest, ms.h)
+            }
+            cw = widest
+            ch = tallest
+            if self.item_height > ch { ch = self.item_height }
+        }
+        kind_t.GRID -> {
+            var metrics = grid_size(*self, inner_avail)
+            cw = metrics.w
+            ch = metrics.h
+        }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_segments_content(*self, int inner_avail):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
+        kind_t.BREADCRUMBS -> {
+            var sep_w = text_width_weighted(' / ', font, 400)
+            var total = 0
+            var i = 0
+            for child in self.children {
+                if i > 0 { total += sep_w }
+                total += child.measure(inner_avail).w
+                i += 1
+            }
+            cw = total
+            if cw > inner_avail { cw = inner_avail }
+            if self.style.fill_width { cw = inner_avail }
+            ch = max_int(20, line_height(font) + 6)
+        }
+        kind_t.SEGMENTED -> {
+            var total_w = 0
+            var tallest = 0
+            var first = true
+            for child in self.children {
+                var ms = child.measure(inner_avail)
+                if !first { total_w += self.style.gap }
+                total_w += ms.w
+                tallest = max_int(tallest, ms.h)
+                first = false
+            }
+            cw = total_w
+            if cw > inner_avail { cw = inner_avail }
+            ch = tallest
+        }
+        kind_t.STEPPER -> {
+            var total_w = 0
+            var tallest = 0
+            var first = true
+            for child in self.children {
+                var ms = child.measure(inner_avail)
+                if !first { total_w += self.style.gap }
+                total_w += ms.w
+                tallest = max_int(tallest, ms.h)
+                first = false
+            }
+            cw = total_w
+            ch = max_int(32, tallest)
+        }
+        kind_t.RATING -> {
+            var total_w = 0
+            var tallest = 0
+            var first = true
+            for child in self.children {
+                var ms = child.measure(inner_avail)
+                if !first { total_w += self.style.gap }
+                total_w += ms.w
+                tallest = max_int(tallest, ms.h)
+                first = false
+            }
+            cw = total_w
+            ch = max_int(24, tallest)
+        }
+            _ -> { }
+    }
+
+    return size(cw, ch)
+}
+
+fn node_t.measure_accordion_item_content(*self, int inner_avail):size_t {
+    var cw = 0
+    var ch = 0
+    var font = self.style.font_size
+
+    match self.kind {
         kind_t.ACCORDION_ITEM -> {
             var header_h = 40
             var body_h = 0
@@ -2561,147 +2810,10 @@ fn node_t.measure(self, int avail):size_t {
             if self.style.fill_width { cw = inner_avail }
             ch = header_h + body_h
         }
-        kind_t.ACCORDION_HEADER -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style)) + 36
-            ch = max_int(40, line_height(font) + 16)
-        }
-        kind_t.AVATAR -> {
-            cw = self.style.width
-            ch = self.style.height
-        }
-        kind_t.BADGE -> {
-            // Content box only: the tail of this function adds `pad_x`/`pad_y`,
-            // so folding padding in here too is what made the badge measure
-            // text+2*padding and drift wider than the reference pill.
-            cw = text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(16, line_height(font))
-        }
-        kind_t.BREADCRUMBS -> {
-            var sep_w = text_width_weighted(' / ', font, 400)
-            var total = 0
-            var i = 0
-            for child in self.children {
-                if i > 0 { total += sep_w }
-                total += child.measure(inner_avail).w
-                i += 1
-            }
-            cw = total
-            if cw > inner_avail { cw = inner_avail }
-            if self.style.fill_width { cw = inner_avail }
-            ch = max_int(20, line_height(font) + 6)
-        }
-        kind_t.BREADCRUMB_ITEM -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(20, line_height(font) + 4)
-        }
-        kind_t.SEGMENTED -> {
-            var total_w = 0
-            var tallest = 0
-            var first = true
-            for child in self.children {
-                var ms = child.measure(inner_avail)
-                if !first { total_w += self.style.gap }
-                total_w += ms.w
-                tallest = max_int(tallest, ms.h)
-                first = false
-            }
-            cw = total_w
-            if cw > inner_avail { cw = inner_avail }
-            ch = tallest
-        }
-        kind_t.SEGMENTED_ITEM -> {
-            // Measured at the *bold* width because the selected chip is drawn
-            // at 600 weight: sizing the box off the regular weight left the
-            // selected label one pixel wider than the chip it sits in.
-            cw = text_width_weighted(self.text, font, 700)
-            // Content height only: 20 + the item's 8px of vertical padding is
-            // the 28px Astryx segment, and the groove adds its own 2px on top.
-            ch = line_height(font)
-        }
-        kind_t.STEPPER -> {
-            var total_w = 0
-            var tallest = 0
-            var first = true
-            for child in self.children {
-                var ms = child.measure(inner_avail)
-                if !first { total_w += self.style.gap }
-                total_w += ms.w
-                tallest = max_int(tallest, ms.h)
-                first = false
-            }
-            cw = total_w
-            ch = max_int(32, tallest)
-        }
-        kind_t.STEPPER_BUTTON -> {
-            cw = max_int(24, self.style.width)
-            ch = max_int(24, self.style.height)
-        }
-        kind_t.RATING -> {
-            var total_w = 0
-            var tallest = 0
-            var first = true
-            for child in self.children {
-                var ms = child.measure(inner_avail)
-                if !first { total_w += self.style.gap }
-                total_w += ms.w
-                tallest = max_int(tallest, ms.h)
-                first = false
-            }
-            cw = total_w
-            ch = max_int(24, tallest)
-        }
-        kind_t.RATING_STAR -> {
-            cw = max_int(20, self.style.width)
-            ch = max_int(20, self.style.height)
-        }
-        kind_t.SKELETON -> {
-            cw = self.style.width
-            if cw < 0 { cw = inner_avail }
-            ch = self.style.height
-            if ch < 0 {
-                if self.skeleton_variant == skeleton_variant_t.CIRCLE {
-                    ch = cw
-                } else if self.skeleton_variant == skeleton_variant_t.RECT {
-                    ch = 80
-                } else {
-                    ch = 12
-                }
-            }
-        }
-        kind_t.ICON -> {
-            // The glyph box is square by default and takes its size from the
-            // style, so an icon scales without a second measurement pass.
-            cw = self.style.width
-            if cw < 0 { cw = 16 }
-            ch = self.style.height
-            if ch < 0 { ch = 16 }
-        }
+            _ -> { }
     }
 
-    var outer_w = cw + pad_x
-    var outer_h = ch + pad_y
-    var explicit_w = self.style.width >= 0
-    var explicit_h = self.style.height >= 0
-    if explicit_w {
-        outer_w = self.style.width
-    } else if self.style.fill_width {
-        outer_w = avail
-    }
-    if explicit_h {
-        outer_h = self.style.height
-    }
-    if aspect_on(self) {
-        if explicit_w && !explicit_h {
-            outer_h = aspect_height_for(self, outer_w, outer_h)
-        } else if explicit_h && !explicit_w {
-            outer_w = aspect_width_for(self, outer_h, outer_w)
-        } else if !explicit_w && !explicit_h {
-            outer_h = aspect_height_for(self, outer_w, outer_h)
-        }
-    }
-    outer_w = clamp_dim(outer_w, self.style.min_width, self.style.max_width)
-    outer_h = clamp_dim(outer_h, self.style.min_height, self.style.max_height)
-    return size(outer_w, outer_h)
+    return size(cw, ch)
 }
 
 fn align_x(align_t a, int x, int avail, int w):int {

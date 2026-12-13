@@ -1142,7 +1142,7 @@ test 'tracked layout does not reuse a scope across context revisions' {
 test 'tracked layout rehashes ancestors in a deep tree' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
-    var depth = 4
+    var depth = 16
     var root = ui.column().with_children([
         ui.text('deep leaf').font(12),
         ui.text('sibling-0').font(12),
