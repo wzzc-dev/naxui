@@ -90,12 +90,22 @@ run_backend() {
         cat "$err" >&2
         return 1
     fi
-    grep -F 'keyboard-probe down=1 ups=0 clicks=0 last=13 direction=down' \
-        "$out" >/dev/null
-    grep -F 'keyboard-probe down=1 ups=1 clicks=0 last=13 direction=up' \
-        "$out" >/dev/null
     cp "$out" "$OUTDIR/$name.out"
     cp "$err" "$OUTDIR/$name.err"
+    if ! grep -F 'event=down down=1 ups=0 repeats=0 clicks=0 key=13' \
+            "$out" >/dev/null; then
+        echo "error: $name missing keydown assertion" >&2
+        cat "$out" >&2
+        cat "$err" >&2
+        return 1
+    fi
+    if ! grep -F 'event=up down=1 ups=1 repeats=0 clicks=0 key=13' \
+            "$out" >/dev/null; then
+        echo "error: $name missing keyup assertion" >&2
+        cat "$out" >&2
+        cat "$err" >&2
+        return 1
+    fi
     printf '%s-key-bridge=PASS\n' "$name"
 }
 
