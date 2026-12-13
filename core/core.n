@@ -2523,6 +2523,10 @@ pub type widget_control_t = enum {
     BUTTON,
     INPUT,
     CHECKBOX,
+    SWITCH,
+    SLIDER,
+    SELECT,
+    PROGRESS,
 }
 
 pub type widget_desc_t = struct {
@@ -2571,6 +2575,46 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             registered: true,
             control: widget_control_t.CHECKBOX,
             role: 'checkbox',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    if kind == kind_t.SWITCH {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.SWITCH,
+            role: 'switch',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    if kind == kind_t.SLIDER {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.SLIDER,
+            role: 'slider',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    if kind == kind_t.SELECT {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.SELECT,
+            role: 'combobox',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+        }
+    }
+    if kind == kind_t.PROGRESS {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.PROGRESS,
+            role: 'progressbar',
             hit_target: true,
             focusable: true,
             editable: false,

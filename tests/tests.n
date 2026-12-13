@@ -295,6 +295,72 @@ test 'widget descriptors keep controls on one semantic contract' {
     testing.assert(fake.texts >= 3)
 }
 
+test 'widget descriptors cover switch slider select and progress' {
+    var toggle = ui.widget_desc(ui.kind_t.SWITCH)
+    var slider = ui.widget_desc(ui.kind_t.SLIDER)
+    var picker = ui.widget_desc(ui.kind_t.SELECT)
+    var meter = ui.widget_desc(ui.kind_t.PROGRESS)
+    testing.assert(toggle.registered)
+    testing.assert(slider.registered)
+    testing.assert(picker.registered)
+    testing.assert(meter.registered)
+    testing.assert(toggle.control == ui.widget_control_t.SWITCH)
+    testing.assert(slider.control == ui.widget_control_t.SLIDER)
+    testing.assert(picker.control == ui.widget_control_t.SELECT)
+    testing.assert(meter.control == ui.widget_control_t.PROGRESS)
+    testing.assert(toggle.role == 'switch')
+    testing.assert(slider.role == 'slider')
+    testing.assert(picker.role == 'combobox')
+    testing.assert(meter.role == 'progressbar')
+    testing.assert(toggle.hit_target)
+    testing.assert(slider.hit_target)
+    testing.assert(picker.hit_target)
+    testing.assert(meter.hit_target)
+    testing.assert(toggle.focusable)
+    testing.assert(slider.focusable)
+    testing.assert(picker.focusable)
+    testing.assert(meter.focusable)
+    testing.assert(!toggle.editable)
+    testing.assert(!slider.editable)
+    testing.assert(!picker.editable)
+    testing.assert(!meter.editable)
+
+    var root = ui.column().with_children([
+        ui.switch('Notifications', true),
+        ui.slider(70, 0, 100, 5),
+        ui.select_menu(['Alpha', 'Beta'], 0),
+        ui.progress(50),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var hits = ui.hit_test(root, b)
+    var saw_toggle = false
+    var saw_slider = false
+    var saw_picker = false
+    var saw_meter = false
+    for hit in hits {
+        if hit.path == '0.0' {
+            saw_toggle = hit.focusable
+        }
+        if hit.path == '0.1' {
+            saw_slider = hit.focusable
+        }
+        if hit.path == '0.2' {
+            saw_picker = hit.focusable
+        }
+        if hit.path == '0.3' {
+            saw_meter = hit.focusable
+        }
+    }
+    testing.assert(saw_toggle)
+    testing.assert(saw_slider)
+    testing.assert(saw_picker)
+    testing.assert(saw_meter)
+    testing.assert(ui.default_role(ui.switch('Notifications', true)) == 'switch')
+    testing.assert(ui.default_role(ui.slider(70, 0, 100, 5)) == 'slider')
+    testing.assert(ui.default_role(ui.select_menu(['Alpha', 'Beta'], 0)) == 'combobox')
+    testing.assert(ui.default_role(ui.progress(50)) == 'progressbar')
+}
+
 test 'html escapes and wires events' {
     var root = ui.column().with_children([
         ui.text('<NaxUI & "friends">'),
