@@ -38,6 +38,8 @@ fn make_session():fn():ui.node_t {
     var wheel_y = ui.signal<int>(0)
     var focus_count = ui.signal<int>(0)
     var blur_count = ui.signal<int>(0)
+    var click_ancestor_count = ui.signal<int>(0)
+    var click_child_count = ui.signal<int>(0)
 
     var record_pointer = fn(string kind, ui.pointer_lifecycle_ev_t p) {
         pointer_kind.set(kind)
@@ -129,6 +131,11 @@ fn make_session():fn():ui.node_t {
                 )).named('wheel-state'),
                 ui.text(fmt.sprintf('focus F=%d B=%d', focus_count.get(), blur_count.get()))
                     .named('focus-state'),
+                ui.text(fmt.sprintf(
+                    'click ancestor=%d child=%d',
+                    click_ancestor_count.get(),
+                    click_child_count.get(),
+                )).named('click-target-state'),
                 ui.primary_button('Pointer target')
                     .named('pointer-target')
                     .on_pointer_down(fn(ui.pointer_lifecycle_ev_t p) {
@@ -225,6 +232,25 @@ fn make_session():fn():ui.node_t {
                                 .on_click(fn() {
                                     blocked_target.set(blocked_target.get() + 1)
                                     blocked_order.set(blocked_order.get() + 'T')
+                                }),
+                        ]),
+                ]),
+                ui.card().named('click-target-card').with_children([
+                    ui.text('Click target: blank and tooltip descendants belong to the ancestor').bold(),
+                    ui.column()
+                        .named('click-ancestor')
+                        .pad(16)
+                        .on_click(fn() {
+                            click_ancestor_count.set(click_ancestor_count.get() + 1)
+                        })
+                        .with_children([
+                            ui.text('click blank descendant')
+                                .named('click-blank')
+                                .tooltip('blank help'),
+                            ui.primary_button('Click child')
+                                .named('click-child')
+                                .on_click(fn() {
+                                    click_child_count.set(click_child_count.get() + 1)
                                 }),
                         ]),
                 ]),

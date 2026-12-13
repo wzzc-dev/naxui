@@ -491,6 +491,70 @@ test 'web marks only actual click targets as clickable' {
     testing.assert(html.render_root(target).contains('data-click="1"'))
 }
 
+test 'native click target skips non-clickable interactive descendants' {
+    var ancestor_clicks = ui.signal<int>(0)
+    var root = ui.column()
+        .w(200)
+        .h(80)
+        .on_click(fn() {
+            ancestor_clicks.set(ancestor_clicks.get() + 1)
+        })
+        .with_children([
+            ui.text('Label').tooltip('Help'),
+        ])
+
+    var b = ui.layout(root, 0, 0, 200)
+    var hits = ui.hit_test(root, b)
+    match ui.hit_node_at(hits, 5, 5) {
+        is ui.hit_t deepest -> {
+            testing.assert(deepest.path == '0.0')
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+    match ui.hit_click_target_at(hits, 5, 5) {
+        is ui.hit_t target -> {
+            testing.assert(target.path == '0')
+            ui.tap_at(root, target.path, 5, 5)
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+    testing.assert(ancestor_clicks.get() == 1)
+}
+
+test 'native click target stays on the deepest clickable node' {
+    var ancestor_clicks = ui.signal<int>(0)
+    var child_clicks = ui.signal<int>(0)
+    var root = ui.column()
+        .w(200)
+        .h(80)
+        .on_click(fn() {
+            ancestor_clicks.set(ancestor_clicks.get() + 1)
+        })
+        .with_children([
+            ui.primary_button('Child').on_click(fn() {
+                child_clicks.set(child_clicks.get() + 1)
+            }),
+        ])
+
+    var b = ui.layout(root, 0, 0, 200)
+    var hits = ui.hit_test(root, b)
+    match ui.hit_click_target_at(hits, 5, 5) {
+        is ui.hit_t target -> {
+            testing.assert(target.path == '0.0')
+            ui.tap_at(root, target.path, 5, 5)
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+    testing.assert(ancestor_clicks.get() == 0)
+    testing.assert(child_clicks.get() == 1)
+}
+
 test 'native hit testing includes pointer and wheel handlers' {
     var root = ui.column().w(100).h(240).with_children([
         ui.column().w(100).h(60).on_pointer_down(fn(ui.pointer_lifecycle_ev_t p) {

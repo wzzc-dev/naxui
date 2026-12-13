@@ -67,6 +67,10 @@ function eventPosts(page) {
   return posts;
 }
 
+function clickPosts(posts) {
+  return posts.filter((body) => new URLSearchParams(body).get("event") === "click");
+}
+
 async function capture(page, testInfo, name) {
   fs.mkdirSync(EVIDENCE_DIR, { recursive: true });
   await page.screenshot({
@@ -145,4 +149,39 @@ test("click propagation: capture target bubble and stop", async ({
   expect(posts[1]).toBe(`path=${encodeURIComponent(blockedPath)}&event=click&value=`);
 
   await capture(page, testInfo, "events");
+});
+
+test("click target: non-clickable tooltip descendant stays with clickable ancestor", async ({
+  page,
+}) => {
+  await page.goto(url, { waitUntil: "networkidle" });
+  await expect(page).toHaveTitle("NaxUI Web Click Propagation");
+
+  const ancestor = page.locator('[data-key="click-ancestor"]');
+  const blank = page.getByText("click blank descendant", { exact: true });
+  const child = page.getByRole("button", { name: "Click child" });
+  const state = page.locator('[data-key="click-target-state"]');
+  const posts = eventPosts(page);
+
+  await expect(ancestor).toHaveAttribute("data-click", "1");
+  await expect(child).toHaveAttribute("data-click", "1");
+  await expect(state).toHaveText("click ancestor=0 child=0");
+
+  const ancestorPath = await ancestor.getAttribute("data-path");
+  const childPath = await child.getAttribute("data-path");
+  expect(childPath.startsWith(`${ancestorPath}.`)).toBe(true);
+
+  await blank.click();
+  await expect(state).toHaveText("click ancestor=1 child=0");
+  await expect.poll(() => clickPosts(posts).length).toBe(1);
+  expect(clickPosts(posts)[0]).toBe(
+    `path=${encodeURIComponent(ancestorPath)}&event=click&value=`,
+  );
+
+  await child.click();
+  await expect(state).toHaveText("click ancestor=1 child=1");
+  await expect.poll(() => clickPosts(posts).length).toBe(2);
+  expect(clickPosts(posts)[1]).toBe(
+    `path=${encodeURIComponent(childPath)}&event=click&value=`,
+  );
 });

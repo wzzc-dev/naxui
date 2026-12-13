@@ -4158,6 +4158,26 @@ pub fn hit_node_at([hit_t] hits, int px, int py):hit_t? {
     return found
 }
 
+// Deepest hit that can own a click. Hit testing also includes hover, tooltip
+// and pointer-only targets; using the deepest hit directly would let a
+// non-clickable descendant swallow an ancestor button click. Fall back to the
+// deepest hit when nothing is clickable so focus-only widgets (for example a
+// progress row) still receive the press.
+pub fn hit_click_target_at([hit_t] hits, int px, int py):hit_t? {
+    hit_t? found = null
+    var found_clickable = false
+    for h in hits {
+        if h.clickable && hit_contains(h, px, py) {
+            found = h
+            found_clickable = true
+        }
+    }
+    if found_clickable {
+        return found
+    }
+    return hit_node_at(hits, px, py)
+}
+
 pub fn scroll_at([hit_t] hits, int px, int py):string {
     var found = ''
     for h in hits {

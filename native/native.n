@@ -3348,8 +3348,14 @@ fn handle_window_pointer_press(ref<run_window_t> w) {
         }
     }
     match ui.hit_node_at(w.hits, px, py) {
+        is ui.hit_t pointer_hit -> {
+            window_pointer_down(w, pointer_hit.path, px, py)
+        }
+        is null -> {
+        }
+    }
+    match ui.hit_click_target_at(w.hits, px, py) {
         is ui.hit_t hit -> {
-            window_pointer_down(w, hit.path, px, py)
             if hit.editable {
                 var same = w.state.focus == hit.path
                 if !same {
