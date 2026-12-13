@@ -102,6 +102,7 @@ jobs:
           bash -n tests/smoke/macos_desktop_smoke.sh
           bash -n tests/smoke/color_emoji_linux_smoke.sh
           bash -n tests/smoke/event_linux_smoke.sh
+          bash -n tests/smoke/scroll_interaction_linux_smoke.sh
           bash -n tests/smoke/keyboard_linux_smoke.sh
           bash -n tests/smoke/multiwindow_linux_smoke.sh
           bash -n tests/smoke/monitor_linux_smoke.sh
@@ -120,6 +121,7 @@ jobs:
               "atspi_a11y_probe.py",
               "atspi_focus_action_probe.py",
               "atspi_text_write_probe.py",
+              "linux_a11y_query.py",
           ):
               path = pathlib.Path("tests/smoke") / name
               compile(path.read_text(), str(path), "exec")
@@ -465,6 +467,18 @@ jobs:
         env:
           NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/events
         run: ./tests/smoke/event_linux_smoke.sh
+
+      - name: Build Linux scroll-interaction example
+        run: |
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            examples/scroll_interaction/scroll_interaction.n \
+            build-linux/scroll-interaction
+
+      - name: Linux scroll interaction Xvfb smoke
+        env:
+          NAXUI_SMOKE_BIN: ${{ github.workspace }}/build-linux/scroll-interaction
+          NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/scroll-interaction
+        run: ./tests/smoke/scroll_interaction_linux_smoke.sh
 
       - name: Build Linux window-state probe
         run: |

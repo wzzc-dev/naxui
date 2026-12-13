@@ -190,10 +190,12 @@ typedef struct {
 // stable numeric ABI instead of requiring development headers.
 #define NX_GDK_POINTER_MOTION_MASK 4u
 #define NX_GDK_BUTTON_PRESS_MASK 256u
+#define NX_GDK_BUTTON_RELEASE_MASK 512u
 #define NX_GDK_KEY_PRESS_MASK 1024u
 #define NX_GDK_KEY_RELEASE_MASK 2048u
 #define NX_GDK_ENTER_NOTIFY_MASK 4096u
 #define NX_GDK_LEAVE_NOTIFY_MASK 8192u
+#define NX_GDK_SCROLL_MASK 2097152u
 
 typedef gboolean (*PFN_gtk_init_check)(int *, char ***);
 typedef void *(*PFN_gtk_window_new)(int);
@@ -1550,17 +1552,23 @@ static gboolean gtk_scroll_cb(void *widget, void *event, void *data) {
 
 static gboolean gtk_motion_cb(void *widget, void *event, void *data) {
     double x = 0, y = 0;
+    GdkModifierType state = 0;
     (void) widget;
     nax_enter_signal_window(data);
     if (!event) return 0;
     if (gdk_event_get_coords) gdk_event_get_coords(event, &x, &y);
+    if (gdk_event_get_state) gdk_event_get_state(event, &state);
     g_event_x = (int) x;
     g_event_y = (int) y;
-    g_event_shift = 0;
-    g_event_ctrl = 0;
-    g_event_alt = 0;
-    g_event_meta = 0;
-    nax_emit_signal_event(data, NU_EVENT_POINTER_MOVE);
+    g_event_shift = (state & 1) ? 1 : 0;
+    g_event_ctrl = (state & 4) ? 1 : 0;
+    g_event_alt = (state & 8) ? 1 : 0;
+    g_event_meta = (state & ((1u << 26) | (1u << 27) | (1u << 28))) ? 1 : 0;
+    if (state & 256) {
+        nax_emit_signal_event(data, 13);
+    } else {
+        nax_emit_signal_event(data, NU_EVENT_POINTER_MOVE);
+    }
     return 1;
 }
 
@@ -1653,11 +1661,13 @@ static int gtk_open(int w, int h, const char *title) {
     gtk_gl_area_set_has_depth_buffer(g_gtk_area, 0);
     gtk_widget_add_events(g_gtk_area,
                           NX_GDK_BUTTON_PRESS_MASK |
+                          NX_GDK_BUTTON_RELEASE_MASK |
                           NX_GDK_KEY_PRESS_MASK |
                           NX_GDK_KEY_RELEASE_MASK |
                           NX_GDK_POINTER_MOTION_MASK |
                           NX_GDK_ENTER_NOTIFY_MASK |
-                          NX_GDK_LEAVE_NOTIFY_MASK);
+                          NX_GDK_LEAVE_NOTIFY_MASK |
+                          NX_GDK_SCROLL_MASK);
     gtk_widget_set_can_focus(g_gtk_area, 1);
     gtk_container_add(g_gtk_window, g_gtk_area);
     void *window_data = nax_window_signal_data(g_current_window);

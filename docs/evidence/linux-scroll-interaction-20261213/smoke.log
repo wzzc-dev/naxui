@@ -1,0 +1,49 @@
+== launch real GTK3/GtkGLArea scroll-interaction window ==
+PASS window id=4194307 title=NaxUI Scroll Interaction
+PASS initial screenshot /tmp/naxui-scroll-smoke-V1EbEW/initial.png hash=2747576009598ee494d4addd08be404cb10c36848e42f5d7da3fe9865fd52022
+PASS state inner=0 outer=0 tree=0
+PASS state inner=0 outer=40 tree=0
+PASS state inner=0 outer=80 tree=0
+PASS state inner=0 outer=40 tree=0
+PASS state inner=0 outer=0 tree=0
+PASS wheel scroll drives the outer container and returns to top
+PASS scrollbar hover idle=797979/525252 hover=6d9cfe/ffffff
+PASS state inner=0 outer=168 tree=0
+PASS thumb drag scrolls to the outer limit and releases
+PASS thumb pixels moved top=525252 bottom=797979
+PASS state inner=0 outer=0 tree=0
+PASS scrollbar consumes clicks that overlap tree content
+PASS focus focus target
+PASS state inner=40 outer=0 tree=0
+PASS state inner=80 outer=0 tree=0
+PASS state inner=90 outer=30 tree=0
+PASS nested keyboard Down consumes inner then parent actual deltas
+PASS state inner=30 outer=30 tree=0
+PASS state inner=0 outer=0 tree=0
+PASS state inner=0 outer=0 tree=0
+PASS PageUp consumes inner then parent without duplicate delta
+PASS state inner=90 outer=0 tree=0
+PASS state inner=90 outer=168 tree=0
+PASS state inner=90 outer=168 tree=0
+PASS End reaches nested bounds and falls back to root
+PASS state inner=0 outer=168 tree=0
+PASS state inner=0 outer=0 tree=0
+PASS state inner=0 outer=0 tree=0
+PASS Home unwinds inner, parent, then root
+PASS state inner=60 outer=0 tree=0
+PASS state inner=90 outer=30 tree=0
+PASS PageDown consumes inner then parent actual deltas
+PASS focus text target
+PASS state inner=90 outer=30 tree=0
+PASS text input keeps its keyboard handling
+PASS focus Root
+PASS focus Leaf A
+PASS state inner=90 outer=30 tree=0
+PASS tree keeps its keyboard handling
+PASS focus one
+PASS focus two
+PASS focus Nested select
+PASS state inner=90 outer=30 tree=0
+PASS select popup keeps its keyboard handling and does not scroll
+PASS screenshots initial hover after-drag final
+PASS logs /tmp/naxui-scroll-smoke-V1EbEW/app.log screenshots /tmp/naxui-scroll-smoke-V1EbEW
