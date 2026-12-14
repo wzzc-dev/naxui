@@ -1,5 +1,11 @@
 # Web CSP nonce hardening evidence (2026-12-13)
 
+> Superseded for the style-attribute residual: the
+> [`web-style-nonce-20261214`](../web-style-nonce-20261214/README.md) run
+> removes inline `style="..."` attributes and changes CSP to
+> `style-src-attr 'none'`. The rest of this document records the nonce
+> hardening baseline that preceded it.
+
 Baseline: `main` / `f3eb4d38bdbff57bc9cedff0977dfa8d2d98e994`.
 The commands below ran against a worktree containing this branch's changes.
 Final PR head is the commit recorded in the PR body.
@@ -123,5 +129,6 @@ Result: all checks passed, including `html-csp=present` and
   the CSP/nonce behavior but not Safari's exact CSP implementation.
 - The full cross-spec suite still reports the previously recorded full matrix;
   this evidence is the focused strict-CSP/auth subset.
-- `style-src-attr 'unsafe-inline'` is still present pending migration of inline
-  style attributes.
+- At the time of this run `style-src-attr 'unsafe-inline'` was still present
+  pending migration of inline style attributes; that migration is recorded in
+  the superseding evidence above.

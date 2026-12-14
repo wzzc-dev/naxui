@@ -1,0 +1,16 @@
+GET / (web_e2e)
+bytes=124068
+inline_style_attrs=0
+data_nax_style_occurrences=166
+attribute_markers=83
+externalized_rules=83
+
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Cache-Control: no-store
+Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-c09f8cec430365a9837d062b723bbc2be47ea1a2d8add5b3756c29959119ea1b'; style-src-attr 'none'; script-src 'self' 'nonce-c09f8cec430365a9837d062b723bbc2be47ea1a2d8add5b3756c29959119ea1b'; script-src-attr 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Content-Type: text/html; charset=utf-8
+
+<style data-naxui-dynamic="1" nonce="c09f8cec430365a9837d062b723bbc2be47ea1a2d8add5b3756c29959119ea1b"

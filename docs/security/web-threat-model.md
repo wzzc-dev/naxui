@@ -80,17 +80,23 @@ or SVG content reaches the DOM as markup.
   base `<style>`, the dynamic `<style data-naxui-dynamic="1">`, and the client
   `<script>`. `csp_policy()` uses the same nonce in `style-src` and
   `script-src`; no `'unsafe-inline'` remains in either directive.
+- Per-node presentation is emitted as `data-nax-style="N"` markers plus
+  `#naxui-root [data-nax-style="N"]{…}` rules in the nonced dynamic
+  stylesheet, so no `style="…"` attribute reaches the DOM. Runtime
+  tooltip/popover positioning appends its rules to the same nonced sheet.
+- `style-src-attr 'none'` blocks style attributes entirely.
 - `script-src-attr 'none'` blocks inline event handlers. Image error fallback
   is installed through a capture-phase `error` listener instead of
   `onerror="..."`.
 - The CSP also sets `default-src 'self'`, `frame-ancestors 'none'`,
   `object-src 'none'`, `base-uri 'none'`, and `form-action 'self'`.
 
-**Residual risk:** `style-src-attr 'unsafe-inline'` is still required because
-the renderer emits many `style="..."` attributes. This does not permit inline
-scripts or event handlers, but an HTML injection that survives escaping could
-still alter presentation. Migrating style attributes to generated classes or
-hashes is a P1 hardening item, not evidence of an existing injection.
+**Residual risk:** the attribute-based style channel is closed:
+`style-src-attr 'none'`, and the renderer no longer emits `style="..."` (the
+marker/rule split is enforced by `tests/smoke/web_smoke.sh` and the serializer
+suite). Presentation is still driven by server-generated CSS, so a compromised
+theme token could change appearance, but an HTML injection that survives
+escaping cannot add style attributes or event handlers.
 
 ### 4.2 Cross-site request forgery (CSRF)
 
@@ -228,8 +234,9 @@ covered by `tests/web/e2e` and should be extended with proxy-level tests.
 
 ## 6. Recommended P1 follow-ups
 
-- Migrate the remaining inline `style="..."` attributes to generated classes
-  or hashes, then remove `style-src-attr 'unsafe-inline'`.
+- Keep the `data-nax-style` marker/nonced-rule contract enforced by
+  `tests/smoke/web_smoke.sh` and the serializer suite when new renderers are
+  added; `style-src-attr 'none'` is now unconditional.
 - Add login rate limiting and lockout/backoff.
 - Add explicit request-body and header size limits in the HTTP server, plus a
   slowloris regression test.
