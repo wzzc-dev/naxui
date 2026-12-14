@@ -2637,7 +2637,7 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
-            clickable: false,
+            clickable: true,
             actionable: false,
         }
     }
@@ -2661,7 +2661,7 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
-            clickable: false,
+            clickable: true,
             actionable: false,
         }
     }

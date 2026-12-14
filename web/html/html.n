@@ -179,6 +179,7 @@ fn theme_css():string {
     out += '--nax-color-accent:' + ui.accent_color().css() + ';'
     out += '--nax-color-on-accent:' + ui.on_accent_color().css() + ';'
     out += '--nax-color-overlay-hover:' + ui.overlay_hover_color().css() + ';'
+    out += '--nax-color-overlay-pressed:' + ui.overlay_pressed_color().css() + ';'
     out += '--nax-color-text-disabled:' + ui.text_disabled_color().css() + ';'
     out += '--nax-duration-fast:' + ms_css(ui.duration_fast_ms()) + ';'
     out += '--nax-duration-medium:' + ms_css(ui.duration_medium_ms()) + ';'
@@ -2965,8 +2966,8 @@ body{min-height:100vh;min-height:100dvh;padding:32px;padding:max(32px,env(safe-a
 #naxui-root{max-width:760px;margin:0 auto;}
 [data-naxui-patching-scroll]{overflow-anchor:none;}
 .nax-button{font-family:inherit;cursor:pointer;transition:box-shadow var(--nax-duration-fast,175ms) ease,transform var(--nax-duration-fast,175ms) ease;}
-.nax-button:hover{box-shadow:inset 0 0 0 999px var(--nax-color-overlay-hover);}
-.nax-button:active{transform:translateY(1px);}
+.nax-button:hover:not(:disabled){box-shadow:inset 0 0 0 999px var(--nax-color-overlay-hover);}
+.nax-button:active:not(:disabled){box-shadow:inset 0 0 0 999px var(--nax-color-overlay-pressed);transform:translateY(1px);}
 .nax-button:disabled{color:var(--nax-color-text-disabled,#919191);cursor:not-allowed;}
 .nax-input{outline:none;}
 .nax-input:focus,.nax-input:focus-visible{border-color:var(--nax-color-accent,#1b1b1b);box-shadow:0 0 0 3px var(--nax-color-accent-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--nax-color-accent,#1b1b1b) 22%,transparent);}

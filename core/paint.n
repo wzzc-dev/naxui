@@ -137,6 +137,7 @@ type paint_cache_context_t = struct {
     int offset_x
     int offset_y
     [string] hover_chain
+    string pressed
     string scrollbar_hover
     string scrollbar_drag
     string rating_hover
@@ -883,6 +884,7 @@ fn paint_context_hash(paint_cache_context_t ctx):layout_hash_t {
     h = layout_hash_int(h, ctx.offset_x)
     h = layout_hash_int(h, ctx.offset_y)
     h = paint_hash_chain(h, ctx.hover_chain)
+    h = layout_hash_string(h, ctx.pressed)
     h = layout_hash_string(h, ctx.scrollbar_hover)
     h = layout_hash_string(h, ctx.scrollbar_drag)
     h = layout_hash_string(h, ctx.rating_hover)
@@ -987,7 +989,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
         cache.animated_bypasses += 1
         paint_alpha(
             n, b, c, at_ms, ctx.alpha, ctx.offset_x, ctx.offset_y,
-            ctx.hover_chain, ctx.scrollbar_hover, ctx.scrollbar_drag,
+            ctx.hover_chain, ctx.pressed, ctx.scrollbar_hover, ctx.scrollbar_drag,
             ctx.rating_hover, ctx.rating_preview,
         )
         return
@@ -1011,7 +1013,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
     canvas_t rec_canvas = rec
     paint_alpha(
         n, b, rec_canvas, at_ms, ctx.alpha, ctx.offset_x, ctx.offset_y,
-        ctx.hover_chain, ctx.scrollbar_hover, ctx.scrollbar_drag,
+        ctx.hover_chain, ctx.pressed, ctx.scrollbar_hover, ctx.scrollbar_drag,
         ctx.rating_hover, ctx.rating_preview,
     )
     g_paint_recorder = null
@@ -1023,7 +1025,8 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
 }
 
 fn paint_context(bool clip_active, int clip_x, int clip_y, int clip_w, int clip_h,
-                 [string] hover_chain, string scrollbar_hover, string scrollbar_drag,
+                 [string] hover_chain, string pressed,
+                 string scrollbar_hover, string scrollbar_drag,
                  string rating_hover, int rating_preview):paint_cache_context_t {
     return paint_cache_context_t{
         clip_active: clip_active,
@@ -1035,6 +1038,7 @@ fn paint_context(bool clip_active, int clip_x, int clip_y, int clip_w, int clip_
         offset_x: 0,
         offset_y: 0,
         hover_chain: hover_chain,
+        pressed: pressed,
         scrollbar_hover: scrollbar_hover,
         scrollbar_drag: scrollbar_drag,
         rating_hover: rating_hover,
@@ -1597,7 +1601,7 @@ fn paint_button_label(node_t n, box_t b, canvas_t c, int x, int y, color_t label
 }
 
 fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int offset_x, int offset_y,
-               [string] hover_chain, string scrollbar_hover, string scrollbar_drag,
+               [string] hover_chain, string pressed, string scrollbar_hover, string scrollbar_drag,
                string rating_hover, int rating_preview) {
     if g_row_replay is paint_replay_fn_t {
         if n.virtual_layout is ref<virtual_row_layout_t> {
@@ -1658,8 +1662,19 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
     if bg.a > 0 {
         c.rect(x, y, b.w, b.h, n.style.radius, bg)
     }
-    if !n.disabled && descriptor.registered && descriptor.control == widget_control_t.BUTTON &&
-       hovered_path(hover_chain, b.path) {
+    if !n.disabled && descriptor.registered && descriptor.clickable && pressed == b.path {
+        // Pressed is the stronger Astryx overlay. While a control is held the
+        // hover wash is suppressed so the two layers never stack.
+        c.rect(
+            x,
+            y,
+            b.w,
+            b.h,
+            n.style.radius,
+            scaled(overlay_pressed_color(), alpha),
+        )
+    } else if !n.disabled && descriptor.registered && descriptor.clickable &&
+              hovered_path(hover_chain, b.path) {
         // Astryx applies --color-overlay-hover across the whole control through
         // a background-color layer, so the hover wash covers the full face
         // (same rect and radius as the fill) rather than an inset ring.
@@ -2182,7 +2197,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     child_preview = -1
                 }
                 paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
-                            hover_chain, scrollbar_hover, scrollbar_drag, rating_hover,
+                            hover_chain, pressed, scrollbar_hover, scrollbar_drag, rating_hover,
                             child_preview)
             }
         }
@@ -2203,7 +2218,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     child_preview = -1
                 }
                 paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
-                            hover_chain, scrollbar_hover, scrollbar_drag, rating_hover,
+                            hover_chain, pressed, scrollbar_hover, scrollbar_drag, rating_hover,
                             child_preview)
             }
         }
@@ -2217,7 +2232,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
 }
 
 pub fn paint(node_t n, box_t b, canvas_t c) {
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), 0)
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1), 0)
 }
 
 pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
@@ -2227,7 +2242,7 @@ pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
 pub fn paint_root_hashed(node_t n, box_t b, canvas_t c, int w, int h,
                          int hash_epoch) {
     c.clear(w, h, paper())
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), hash_epoch)
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1), hash_epoch)
 }
 
 pub fn paint_root_viewport(node_t n, box_t b, canvas_t c, int w, int h, int x, int y, int vw, int vh) {
@@ -2238,12 +2253,13 @@ pub fn paint_root_viewport_hashed(node_t n, box_t b, canvas_t c, int w, int h,
                                   int x, int y, int vw, int vh, int hash_epoch) {
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', -1), hash_epoch)
+    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', '', -1), hash_epoch)
     c.pop_clip()
 }
 
 pub type scrollbar_paint_state_t = struct {
     [string] hover_chain
+    string pressed
     string hover
     string drag
     string rating_hover
@@ -2273,6 +2289,7 @@ pub fn paint_root_viewport_state_hashed(node_t n, box_t b, canvas_t c, int w, in
             vw,
             vh,
             scrollbar.hover_chain,
+            scrollbar.pressed,
             scrollbar.hover,
             scrollbar.drag,
             scrollbar.rating_hover,
@@ -2292,7 +2309,7 @@ pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,
     // an outer display list here would omit those commands on the next hit.
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain,
+    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain, scrollbar.pressed,
                 scrollbar.hover, scrollbar.drag, scrollbar.rating_hover, scrollbar.rating_preview)
     c.pop_clip()
     g_row_replay = previous
@@ -2308,7 +2325,7 @@ pub fn paint_tooltip(string text, box_t trigger, canvas_t c, int w, int h, int v
         layout.box,
         c,
         now_ms(),
-        paint_context(true, vx, vy, vw, vh, [], '', '', '', -1),
+        paint_context(true, vx, vy, vw, vh, [], '', '', '', '', -1),
         0,
     )
     c.pop_clip()

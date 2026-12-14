@@ -1,0 +1,8 @@
+PASS: hover wash visible: #46505f -> #4f5967
+PASS: pressed wash visible: #4f5967 -> #59626f
+PASS: released hover stable at #4f5967
+PASS: rest state stable at #46505f
+PASS: disabled ignores hover stable at #46505f
+PASS: tone button click callback fired once
+interactive-state-linux-smoke PASS
+artifacts=/tmp/naxui-interactive-state/docs/evidence/linux-interactive-state-20261214/x11

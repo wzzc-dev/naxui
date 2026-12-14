@@ -1210,6 +1210,7 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                   select_ui_state_t{cursor: 0, query: ''}, '',
                   ui.scrollbar_paint_state_t{
                       hover_chain: [],
+                      pressed: '',
                       hover: '',
                       drag: '',
                       rating_hover: '',
@@ -1962,6 +1963,7 @@ type run_window_t = struct {
     int pointer_y
     string scrollbar_hover
     string scrollbar_drag
+    string pressed
     bool scrollbar_drag_x
     int scrollbar_drag_pointer_x
     int scrollbar_drag_thumb_x
@@ -2449,6 +2451,29 @@ fn window_pointer_cancel(ref<run_window_t> w, string path, int x, int y) {
         1,
         ui.pointer_cancel(path, x, y, -1, false, false, false, false),
     )
+}
+
+fn pointer_feedback_path(ui.node_t root, [ui.hit_t] hits, int px, int py):string {
+    match ui.hit_click_target_at(hits, px, py) {
+        is ui.hit_t hit -> {
+            match ui.node_at_path(root, hit.path) {
+                is ui.node_t node -> {
+                    var descriptor = ui.widget_desc(node.kind)
+                    if !node.disabled && descriptor.registered && descriptor.clickable {
+                        return hit.path
+                    }
+                    return ''
+                }
+                is null -> {
+                    return ''
+                }
+            }
+        }
+        is null -> {
+            return ''
+        }
+    }
+    return ''
 }
 
 fn window_wheel(ref<run_window_t> w, int x, int y, int delta_x, int delta_y) {
@@ -3004,6 +3029,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                         active_tooltip,
                         ui.scrollbar_paint_state_t{
                             hover_chain: w.hover,
+                            pressed: w.pressed,
                             hover: w.scrollbar_hover,
                             drag: w.scrollbar_drag,
                             rating_hover: w.rating_hover,
@@ -3323,6 +3349,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
                 nu_event_y(),
             )
         }
+        w.pressed = ''
         w.state.drag_slider = ''
         w.scrollbar_drag = ''
         w.scrollbar_drag_x = false
@@ -3392,6 +3419,9 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         ui.toast_pause_hover(w.root, [], ui.now_ms())
         dispatch_hover_transition(w.root, w.hover, [], w.pointer_x, w.pointer_y)
         w.hover = []
+        if !w.pointer_capture.active {
+            w.pressed = ''
+        }
         w.pointer_inside = false
         w.rating_hover = ''
         w.rating_preview = -1
@@ -3411,6 +3441,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
                 w.pointer_y,
             )
         }
+        w.pressed = ''
         w.window_blurred = ui.dispatch_window_focus_loss(
             w.root, w.state.focus, w.window_blurred,
         )
@@ -3713,6 +3744,11 @@ fn handle_window_pointer_press(ref<run_window_t> w) {
         }
         is null -> {
         }
+    }
+    var pressed = pointer_feedback_path(w.root, w.hits, px, py)
+    if pressed != w.pressed {
+        w.pressed = pressed
+        w.state.dirty = true
     }
     match ui.hit_node_at(w.hits, px, py) {
         is ui.hit_t pointer_hit -> {

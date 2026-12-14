@@ -1,0 +1,4 @@
+[interactive-probe] ready
+[interactive-probe] click=1
+[interactive-probe] click=2
+[interactive-probe] exit ok=1 clicks=2
