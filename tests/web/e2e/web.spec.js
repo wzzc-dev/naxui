@@ -222,7 +222,7 @@ function expectSecurityHeaders(headers, label, requireNonce = true) {
   const csp = headers.get("content-security-policy") || "";
   expect(csp, label).toContain("default-src 'self'");
   expect(csp, label).toContain("frame-ancestors 'none'");
-  expect(csp, label).toContain("style-src-attr 'unsafe-inline'");
+  expect(csp, label).toContain("style-src-attr 'none'");
   expect(csp, label).toContain("script-src-attr 'none'");
   expect(csp, label).toContain("object-src 'none'");
   expect(cspDirective(csp, "style-src"), label).not.toContain(
@@ -625,6 +625,22 @@ test("strict CSP delegates image errors without inline handlers", async ({
   await page.goto(urls.fixture);
   await expectRendered(page, "NaxUI Web E2E");
   expect(await page.locator("[onerror], [onclick], [onload]").count()).toBe(0);
+  const styleContract = await page.evaluate(() => {
+    const dynamic = document.querySelector('style[data-naxui-dynamic="1"]');
+    const styled = [...document.querySelectorAll("[data-nax-style]")];
+    const css = dynamic ? dynamic.textContent : "";
+    return {
+      inlineStyleCount: document.querySelectorAll("[style]").length,
+      styledCount: styled.length,
+      missingStyleId: styled.filter((el) => !el.getAttribute("data-nax-style"))
+        .length,
+      styleRuleCount: (css.match(/\[data-nax-style="/g) || []).length,
+    };
+  });
+  expect(styleContract.inlineStyleCount).toBe(0);
+  expect(styleContract.styledCount).toBeGreaterThan(0);
+  expect(styleContract.missingStyleId).toBe(0);
+  expect(styleContract.styleRuleCount).toBeGreaterThan(0);
   await page.evaluate(() => {
     const wrapper = document.createElement("div");
     wrapper.className = "nax-image";

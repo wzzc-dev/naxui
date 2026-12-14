@@ -663,7 +663,7 @@ fn csp_policy(string nonce):string {
         script_src += " 'nonce-" + nonce + "'"
     }
     return "default-src 'self'; img-src 'self' data:; style-src " + style_src +
-           "; style-src-attr 'unsafe-inline'; script-src " + script_src +
+           "; style-src-attr 'none'; script-src " + script_src +
            "; script-src-attr 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 }
 

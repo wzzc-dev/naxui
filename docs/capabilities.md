@@ -389,7 +389,7 @@ var root = ui.card()
 - `naxui.native`：Linux GTK3 + `GtkGLArea`、Windows Win32 + D3D11/DXGI（GDI/DIB 回退，文本优先 DirectWrite/D2D color-glyph）、macOS Cocoa + Metal present（CoreText R8 glyph atlas 普通文本 + 独立 RGBA color-glyph texture path；CoreGraphics 非文字图元与回退）。
 - `naxui.gpu`：EGL/GLES2 pbuffer 离屏渲染和 PNG 快照；缺少 EGL 时回退 Cairo。
 - `naxui.headless`：不创建窗口或 DOM，直接输出节点树和布局盒，适合无头 CI 和界面审查。
-- `naxui.web`：Nax `std/http` 服务端 HTML、逐键 input、滚动事件、焦点/光标恢复、独立会话、CSRF 与同源校验、PBKDF2 认证和磁盘持久化。普通与认证 session 默认监听 `127.0.0.1`，非 loopback 需显式设置 `NAXUI_WEB_BIND_ADDR` 并在启动日志中标注；HTML/session 响应带 CSP、`no-store`、XFO、Referrer-Policy、Permissions-Policy 和 `nosniff`。
+- `naxui.web`：Nax `std/http` 服务端 HTML、逐键 input、滚动事件、焦点/光标恢复、独立会话、CSRF 与同源校验、PBKDF2 认证和磁盘持久化。普通与认证 session 默认监听 `127.0.0.1`，非 loopback 需显式设置 `NAXUI_WEB_BIND_ADDR` 并在启动日志中标注；HTML/session 响应带 CSP、`no-store`、XFO、Referrer-Policy、Permissions-Policy 和 `nosniff`。每响应 nonce 保护 `style-src`/`script-src`；节点样式以 `data-nax-style` 标记外置到 nonce 保护的动态 stylesheet，`style-src-attr 'none'`、`script-src-attr 'none'`，响应式 tooltip/popover 定位规则也写入同一 nonce sheet。
 - `naxui.webview`：Linux GTK3/WebKitGTK 4.1、Windows Win32/WebView2、macOS arm64 Cocoa/WKWebView；支持 HTML 注入、JS 执行、page ↔ native 双向消息，以及 schema 生成的 typed request/response、事件订阅和受控导航/下载/打印/权限/协议/拖放 host boundary。
 - `naxui.portable`：保留全部 `nu_*` 符号的编译期脚手架；它不创建窗口，也不是可用的 native 后端。
 - `naxui.desktop` / `naxui.desktop.model`：`menu_item_t`、菜单栏/右键菜单、native 文件/消息对话框、通知和全局快捷键 facade；菜单回调经事件码 `11` 回到同一个 immediate-mode 视图函数。

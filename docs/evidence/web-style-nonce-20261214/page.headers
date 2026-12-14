@@ -1,0 +1,13 @@
+HTTP/1.1 200 OK
+Connection: close
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+X-Frame-Options: DENY
+Permissions-Policy: camera=(), microphone=(), geolocation=()
+Cache-Control: no-store
+Vary: Cookie
+Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-c09f8cec430365a9837d062b723bbc2be47ea1a2d8add5b3756c29959119ea1b'; style-src-attr 'none'; script-src 'self' 'nonce-c09f8cec430365a9837d062b723bbc2be47ea1a2d8add5b3756c29959119ea1b'; script-src-attr 'none'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+Set-Cookie: naxui_session=<redacted>; Path=/; HttpOnly; SameSite=Lax; Max-Age=1800
+Content-Length: 124068
+Content-Type: text/html; charset=utf-8
+

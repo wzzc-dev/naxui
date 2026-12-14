@@ -121,6 +121,7 @@ function expectCspNonces(result, label) {
   expect(csp, label).toContain("script-src-attr 'none'");
   expect(csp, label).not.toMatch(/(?:^|; )script-src [^;]*'unsafe-inline'/);
   expect(csp, label).not.toMatch(/(?:^|; )style-src [^;]*'unsafe-inline'/);
+  expect(csp, label).toContain("style-src-attr 'none'");
   const scriptNonce = csp.match(
     /(?:^|; )script-src [^;]*'nonce-([0-9a-f]{64})'/,
   )?.[1];

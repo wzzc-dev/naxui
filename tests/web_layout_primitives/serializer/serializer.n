@@ -51,6 +51,23 @@ test 'web transform order and explicit transition policy serialize without downg
     testing.assert(full.contains('@media (prefers-reduced-motion:reduce)'))
 }
 
+test 'web emits nonce stylesheet rules instead of inline style attributes' {
+    var root = ui.column().w(320).with_children([
+        ui.button('Action').named('action'),
+        ui.text('styled').w(120).padding_start(12),
+        ui.table([ui.table_column('Name').w(120)], [ui.table_row(['Ada'])]),
+    ])
+    var out = html.render_root(root)
+    var nonce = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    var full = html.page_with_csrf_nonce('Styles', root, 'csrf', nonce)
+    check('no inline style attributes in fragment', !out.contains(' style="'))
+    check('no inline style attributes in page', !full.contains(' style="'))
+    check('style ids are emitted', out.contains('data-nax-style="'))
+    check('style rules are scoped', out.contains('#naxui-root [data-nax-style="'))
+    check('dynamic style is nonced', full.contains(
+        '<style data-naxui-dynamic="1" nonce="' + nonce + '">'))
+}
+
 fn assert_registered_semantics(ui.node_t node):void! {
     var descriptor = ui.widget_desc(node.kind)
     check('registered ' + descriptor.role, descriptor.registered)

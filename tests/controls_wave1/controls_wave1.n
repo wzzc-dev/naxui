@@ -106,7 +106,7 @@ test 'avatar initials badge tones and counts stay visual only' {
     testing.assert(out.contains('class="nax-badge"'))
     testing.assert(out.contains('99+'))
     testing.assert(out.contains('class="nax-skeleton" aria-hidden="true"'))
-    testing.assert(!out.contains('tabindex="0" style="width:160px;height:12px'))
+    testing.assert(!out.contains('tabindex="0" data-nax-style="'))
 }
 
 test 'breadcrumbs distinguish current item and fit narrow widths' {

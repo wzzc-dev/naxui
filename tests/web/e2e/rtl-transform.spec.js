@@ -140,15 +140,28 @@ test("rtl transform: logical main axis, grid, inset, and padding mirror", async 
   expect(ltrPaddingInner.x).toBeCloseTo(ltrPadding.x + 24, 0);
   expect(ltrPaddingInner.width).toBeCloseTo(ltrPadding.width - 32, 0);
 
-  const insetStyle = await page
-    .locator('[data-key="inset-target"]')
-    .getAttribute("style");
-  const paddingStyle = await page
-    .locator('[data-key="padding-box"]')
-    .getAttribute("style");
-  expect(insetStyle).toContain("inset-inline-start:20px");
-  expect(paddingStyle).toContain("padding-inline-start:24px");
-  expect(paddingStyle).toContain("padding-inline-end:8px");
+  const logicalStyles = await page.evaluate(() => {
+    const inset = document.querySelector('[data-key="inset-target"]');
+    const padding = document.querySelector('[data-key="padding-box"]');
+    const insetStyle = getComputedStyle(inset);
+    const paddingStyle = getComputedStyle(padding);
+    return {
+      insetInlineStart: insetStyle.insetInlineStart,
+      paddingInlineStart: paddingStyle.paddingInlineStart,
+      paddingInlineEnd: paddingStyle.paddingInlineEnd,
+      inlineStyleAttrs: [inset, padding].map((el) =>
+        el.getAttribute("style"),
+      ),
+      styleIds: [inset, padding].map((el) =>
+        el.getAttribute("data-nax-style"),
+      ),
+    };
+  });
+  expect(logicalStyles.insetInlineStart).toBe("20px");
+  expect(logicalStyles.paddingInlineStart).toBe("24px");
+  expect(logicalStyles.paddingInlineEnd).toBe("8px");
+  expect(logicalStyles.inlineStyleAttrs).toEqual([null, null]);
+  expect(logicalStyles.styleIds).not.toContain(null);
   await screenshot(page, testInfo, "ltr");
 
   await setDirection(page, "rtl");

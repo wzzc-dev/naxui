@@ -1129,7 +1129,7 @@ test 'html emits disabled controls, native checkbox semantics, and favicon' {
     var full = html.page('Disabled', root)
     testing.assert(full.contains('autocomplete="off" disabled value='))
     testing.assert(full.contains('data-change="1" checked disabled aria-label="done"'))
-    testing.assert(full.contains('<label class="nax-checkbox" style='))
+    testing.assert(full.contains('<label class="nax-checkbox" data-nax-style='))
     testing.assert(full.contains('.nax-input:disabled{'))
     testing.assert(full.contains('<link rel="icon" type="image/png" sizes="192x192" href="/asset?path=packaging/icons/naxui-192.png">'))
 }

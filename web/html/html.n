@@ -253,6 +253,35 @@ type style_buffer_t = struct {
     string tooltips
 }
 
+fn externalize_style_attributes(string markup, ref<style_buffer_t> styles):string {
+    var out = ''
+    var i = 0
+    var style_id = 0
+    for i < markup.len() {
+        if i + 8 <= markup.len() && markup.slice(i, i + 8) == ' style="' {
+            var end = i + 8
+            for end < markup.len() && markup[end] != 34 {
+                end += 1
+            }
+            var declarations = markup.slice(i + 8, end)
+            var id = fmt.sprintf('%d', style_id)
+            var selector = '[data-nax-style="' + id + '"]'
+            out += ' data-nax-style="' + id + '"'
+            // Scope the generated rule with the root id so it outranks the
+            // component selectors without !important, while keeping the
+            // response stylesheet from leaking outside this UI tree.
+            styles.css += '#naxui-root ' + selector
+            styles.css += '{' + declarations + '}'
+            style_id += 1
+            i = end + 1
+        } else {
+            out += markup.slice(i, i + 1)
+            i += 1
+        }
+    }
+    return out
+}
+
 fn alpha_css(int value):string {
     var v = value
     if v < 0 { v = 0 }
@@ -1127,8 +1156,8 @@ fn button_css(ui.node_t n):string {
     var out = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;'
     out += fmt.sprintf('font-size:%dpx;font-family:inherit;', s.font_size)
     // Astryx marks a disabled control on the label with --color-text-disabled
-    // and keeps the fill, so the label token is emitted inline (an inline
-    // color would otherwise win over the .nax-button:disabled rule).
+    // and keeps the fill, so the label token is emitted as a per-node style
+    // rule (it outranks .nax-button:disabled without affecting the fill).
     var label_color = style_fg_css(s)
     if n.disabled {
         label_color = token_var(ui.color_token_t.TEXT_DISABLED)
@@ -2944,12 +2973,13 @@ pub fn render_root_with_nonce(ui.node_t root, string nonce):string {
     styles.tooltips = ''
     var resolved = ui.resolve_directions(root)
     var body = render(resolved, '0', styles)
+    var markup = externalize_style_attributes(body + styles.tooltips, styles)
     var nonce_attr = ''
     if nonce.len() > 0 {
         nonce_attr = ' nonce="' + escape(nonce) + '"'
     }
     return '<style data-naxui-dynamic="1"' + nonce_attr + '>' + theme_css() + styles.css + '</style><div id="naxui-root"' +
-           direction_attr(resolved.resolved_direction) + '>' + body + styles.tooltips + '</div>'
+           direction_attr(resolved.resolved_direction) + '>' + markup + '</div>'
 }
 
 const BASE_CSS = `*{box-sizing:border-box}
@@ -3143,6 +3173,9 @@ const BASE_JS = `(function(){
 let naxuiNonce="";
 try{naxuiNonce=document.currentScript&&document.currentScript.nonce?document.currentScript.nonce:"";}catch(_error){}
 if(!naxuiNonce){const initialScript=document.querySelector("script[nonce]");if(initialScript){naxuiNonce=initialScript.nonce||"";}}
+let naxuiServerCss="";
+let naxuiRuntimeRules={};
+let naxuiStyleInitialized=false;
 let seq=0;
 let sendQueue=Promise.resolve();
 let toastTimers={};
@@ -4096,8 +4129,7 @@ above=true;
 }
 }
 top=Math.max(margin,Math.min(top,vh-th-margin));
-tip.style.left=Math.round(left)+"px";
-tip.style.top=Math.round(top)+"px";
+setRuntimeRule(tip.id?("#naxui-root #"+tip.id):"","left:"+Math.round(left)+"px;top:"+Math.round(top)+"px;");
 tip.setAttribute("data-placement",above?"above":"below");
 }
 function renderTooltipState(){
@@ -4170,25 +4202,24 @@ const align=wrapper.getAttribute("data-popover-align")||"start";
 const allowFlip=wrapper.getAttribute("data-popover-flip")==="1";
 const availW=Math.max(1,vw-margin*2);
 const availH=Math.max(1,vh-margin*2);
-panel.style.right="auto";
-panel.style.transform="none";
-panel.style.left="0px";
-panel.style.top="0px";
-panel.style.maxWidth=availW+"px";
-panel.style.minWidth=Math.min(triggerRect.width,availW)+"px";
+const panelSelector=panel.id?("#naxui-root #"+panel.id):"";
+let panelRule="right:auto;transform:none;left:0px;top:0px;max-width:"+availW+"px;min-width:"+Math.min(triggerRect.width,availW)+"px;";
+setRuntimeRule(panelSelector,panelRule);
 let pw=Math.ceil(panel.offsetWidth);
 let ph=Math.ceil(panel.offsetHeight);
+let clampedWidth=false;
+let clampedHeight=false;
 if(pw>availW){
-panel.style.width=availW+"px";
+panelRule+="width:"+availW+"px;";
+setRuntimeRule(panelSelector,panelRule);
 pw=availW;
+clampedWidth=true;
 }
 if(ph>availH){
-panel.style.maxHeight=availH+"px";
-panel.style.overflow="auto";
+panelRule+="max-height:"+availH+"px;overflow:auto;";
+setRuntimeRule(panelSelector,panelRule);
 ph=Math.ceil(panel.offsetHeight);
-} else {
-panel.style.maxHeight="";
-panel.style.overflow="";
+clampedHeight=true;
 }
 const preferTop=pref.indexOf("top-")===0;
 let x=triggerRect.left;
@@ -4218,8 +4249,11 @@ else if(!preferTop&&roomAbove>roomBelow){useTop=true;}
 let y=useTop?above:below;
 y=Math.max(margin,Math.min(y,vh-ph-margin));
 const wrapperRect=wrapper.getBoundingClientRect();
-panel.style.left=Math.round(x-wrapperRect.left)+"px";
-panel.style.top=Math.round(y-wrapperRect.top)+"px";
+panelRule="right:auto;transform:none;left:"+Math.round(x-wrapperRect.left)+"px;top:"+Math.round(y-wrapperRect.top)+"px;";
+panelRule+="max-width:"+availW+"px;min-width:"+Math.min(triggerRect.width,availW)+"px;";
+if(clampedWidth){panelRule+="width:"+availW+"px;";}
+if(clampedHeight){panelRule+="max-height:"+availH+"px;overflow:auto;";}
+setRuntimeRule(panelSelector,panelRule);
 panel.setAttribute("data-placement",useTop?"above":"below");
 panel.setAttribute("data-collision",useTop===preferTop?"clamped":"flipped");
 });
@@ -4485,6 +4519,30 @@ if(img.complete&&img.naturalWidth===0){revealMissingImage(img);}
 function dynamicStyleElement(){
 return document.querySelector('style[data-naxui-dynamic="1"]');
 }
+function runtimeCssText(){
+let out="";
+for(const selector in naxuiRuntimeRules){
+out+=selector+"{"+naxuiRuntimeRules[selector]+"}";
+}
+return out;
+}
+function syncDynamicStyle(){
+const style=dynamicStyleElement();
+if(!style){return null;}
+if(!naxuiStyleInitialized){
+naxuiServerCss=style.textContent;
+naxuiStyleInitialized=true;
+}
+const next=naxuiServerCss+runtimeCssText();
+if(style.textContent!==next){style.textContent=next;}
+return style;
+}
+function setRuntimeRule(selector,declarations){
+if(!selector||!declarations){return;}
+if(naxuiRuntimeRules[selector]===declarations){return;}
+naxuiRuntimeRules[selector]=declarations;
+syncDynamicStyle();
+}
 function applyServerStyle(nextStyle){
 if(!nextStyle){return;}
 let style=dynamicStyleElement();
@@ -4496,7 +4554,10 @@ if(naxuiNonce){style.setAttribute("nonce",naxuiNonce);}
 if(root&&root.parentNode){root.parentNode.insertBefore(style,root);}
 else{document.head.appendChild(style);}
 }
-if(style.textContent!==nextStyle.textContent){style.textContent=nextStyle.textContent;}
+naxuiServerCss=nextStyle.textContent;
+naxuiStyleInitialized=true;
+const next=naxuiServerCss+runtimeCssText();
+if(style.textContent!==next){style.textContent=next;}
 document.querySelectorAll('style[data-naxui-dynamic="1"]').forEach(function(el){
 if(el!==style){el.remove();}
 });
