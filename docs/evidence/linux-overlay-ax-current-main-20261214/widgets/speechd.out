@@ -1,0 +1,6 @@
+[Mon Dec 14 09:34:01 2026 : 330995] speechd: Speech Dispatcher 0.12.0-rc2 starting
+[Mon Dec 14 09:34:01 2026 : 331121] speechd:    Trying to find /tmp/naxui-orca-current-2ef7859/widgets/rt/speech-dispatcher
+[Mon Dec 14 09:34:01 2026 : 331254] speechd:    Using directory: /tmp/naxui-orca-current-2ef7859/widgets/rt/speech-dispatcher for pidfile and logging
+[Mon Dec 14 09:34:01 2026 : 331264] speechd:    User module dir is /tmp/naxui-orca-current-2ef7859/widgets/home/.local/share/../libexec/speech-dispatcher-modules
+[Mon Dec 14 09:34:01 2026 : 331346] speechd:    Reading Speech Dispatcher configuration from /tmp/naxui-orca-current-2ef7859/widgets/config/speechd.conf
+[Mon Dec 14 09:34:01 2026 : 331431] speechd:     Config file include path is: /tmp/naxui-orca-current-2ef7859/widgets/config

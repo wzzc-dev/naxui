@@ -315,6 +315,24 @@ raise SystemExit(1)
 PY
     }
 
+    wait_json_status() {
+        local label="$1"
+        local wanted="$2"
+        local attempts="${3:-50}"
+        local json="$out/a11y-$label.json"
+        local err="$out/a11y-$label.err"
+        local attempt=0
+        while ((attempt < attempts)); do
+            attempt=$((attempt + 1))
+            if "$helpers/x11_ctl" a11y "$title" >"$json" 2>"$err" &&
+                    grep -Fq "$wanted" "$json"; then
+                return 0
+            fi
+            sleep 0.1
+        done
+        return 1
+    }
+
     text_has() {
         local file="$1"
         local wanted="$2"
@@ -745,7 +763,7 @@ PY
             sleep 1
             probe_focus show-toast-after-dialog "Show toast" focused
             send_keys enter
-            sleep 2
+            wait_json_status toast-open "toast=open" 100 || true
             snapshot_json toast-open
             if json_status_contains "$out/a11y-toast-open.json" "toast=open"; then
                 record_pass "overlay-toast-open" "toast=open"
