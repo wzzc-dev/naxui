@@ -1,0 +1,70 @@
+mod typography
+
+import naxui.core as ui
+import naxui.web.html
+import testing
+
+test 'default web typography adds no family or tracking declarations' {
+    var out = html.render_root(ui.text('plain'))
+    testing.assert(!out.contains('font-family:"'))
+    testing.assert(!out.contains('letter-spacing:'))
+}
+
+test 'explicit family is quoted and escaped for css and html' {
+    var out = html.render_root(ui.text('hello').font_family('Noto Sans CJK SC'))
+    testing.assert(out.contains('font-family:"Noto Sans CJK SC";'))
+
+    var unsafe = html.render_root(ui.text('x').font_family('A "B" \\ C & D'))
+    testing.assert(unsafe.contains('font-family:"A \\&quot;B\\&quot; \\\\ C &amp; D";'))
+}
+
+test 'letter spacing serializes exact positive negative and sub-pixel values' {
+    var positive = html.render_root(ui.text('x').letter_spacing(2.0))
+    testing.assert(positive.contains('letter-spacing:2.000px;'))
+
+    var negative = html.render_root(ui.text('x').letter_spacing(-1.5))
+    testing.assert(negative.contains('letter-spacing:-1.500px;'))
+
+    var milli = html.render_root(ui.text('x').letter_spacing_milli(1))
+    testing.assert(milli.contains('letter-spacing:0.001px;'))
+}
+
+test 'rich text carries node family and tracking on the container' {
+    var rich = html.render_root(ui.rich_text([
+        ui.text_run('styled').italic(),
+    ]).font_family('IBM Plex Sans').letter_spacing(0.5))
+    testing.assert(rich.contains('font-family:"IBM Plex Sans";'))
+    testing.assert(rich.contains('letter-spacing:0.500px;'))
+}
+
+test 'form controls carry node family and tracking' {
+    var input = html.render_root(ui.input('Name').font_family('Inter').letter_spacing(1.0))
+    testing.assert(input.contains('font-family:"Inter";'))
+    testing.assert(input.contains('letter-spacing:1.000px;'))
+
+    var area = html.render_root(ui.input('Notes').rows(3).font_family('Inter').letter_spacing(1.0))
+    testing.assert(area.contains('font-family:"Inter";'))
+    testing.assert(area.contains('letter-spacing:1.000px;'))
+
+    var picker = html.render_root(ui.select_menu(['Alpha', 'Beta'], 0)
+        .font_family('Inter').letter_spacing(1.0))
+    testing.assert(picker.contains('font-family:"Inter";'))
+    testing.assert(picker.contains('letter-spacing:1.000px;'))
+
+    var button = html.render_root(ui.button('Run').font_family('Inter').letter_spacing(0.25))
+    testing.assert(button.contains('font-family:"Inter";'))
+    testing.assert(button.contains('letter-spacing:0.250px;'))
+}
+
+test 'node-owned composite text surfaces carry family and tracking' {
+    var tabs = html.render_root(ui.tabs([
+        ui.tab('One', ui.text('body')).font_family('Inter').letter_spacing(0.25),
+    ]))
+    testing.assert(tabs.contains('font-family:"Inter";'))
+    testing.assert(tabs.contains('letter-spacing:0.250px;'))
+
+    var badge = html.render_root(ui.badge('New', ui.badge_tone_t.PRIMARY)
+        .font_family('Inter').letter_spacing(0.25))
+    testing.assert(badge.contains('font-family:"Inter";'))
+    testing.assert(badge.contains('letter-spacing:0.250px;'))
+}
