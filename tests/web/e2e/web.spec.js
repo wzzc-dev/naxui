@@ -1346,6 +1346,72 @@ test("fixture: disabled, checkbox, scroll, a11y, multiline, alignment", async ({
   await capture(page, testInfo, "fixture");
 });
 
+test("fixture: pressed button wash follows hover/active and skips disabled", async ({
+  page,
+}) => {
+  await page.goto(urls.fixture, { waitUntil: "networkidle" });
+  await expectRendered(page, "NaxUI Web E2E");
+
+  const counter = page.locator('[data-key="counter-card"]');
+  const enabled = counter.getByRole("button", { name: "+1", exact: true });
+  const disabled = counter.getByRole("button", { name: "Disabled action" });
+
+  const overlays = await page.evaluate(() => {
+    const rootStyles = getComputedStyle(document.documentElement);
+    const resolveToken = (token) => {
+      const probe = document.createElement("span");
+      probe.style.color = `var(${token})`;
+      probe.style.position = "absolute";
+      probe.style.visibility = "hidden";
+      document.body.appendChild(probe);
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    };
+    return {
+      hoverToken: rootStyles.getPropertyValue("--nax-color-overlay-hover").trim(),
+      pressedToken: rootStyles
+        .getPropertyValue("--nax-color-overlay-pressed")
+        .trim(),
+      hover: resolveToken("--nax-color-overlay-hover"),
+      pressed: resolveToken("--nax-color-overlay-pressed"),
+    };
+  });
+  expect(overlays.hoverToken).toMatch(/^rgba?\(/);
+  expect(overlays.pressedToken).toMatch(/^rgba?\(/);
+  expect(overlays.pressed).not.toBe(overlays.hover);
+
+  const shadow = (locator) =>
+    locator.evaluate((el) => getComputedStyle(el).boxShadow);
+  const expectWash = async (locator, color) => {
+    await expect
+      .poll(async () => {
+        const value = await shadow(locator);
+        return value.includes("999px") && value.includes(color);
+      })
+      .toBe(true);
+  };
+
+  await expect(enabled).toHaveCSS("box-shadow", "none");
+  await enabled.hover();
+  await expectWash(enabled, overlays.hover);
+
+  await page.mouse.down();
+  await expectWash(enabled, overlays.pressed);
+
+  await page.mouse.up();
+  await expectWash(enabled, overlays.hover);
+
+  await disabled.hover();
+  await expect(disabled).toHaveCSS("box-shadow", "none");
+  await page.mouse.down();
+  await expect(disabled).toHaveCSS("box-shadow", "none");
+  await page.mouse.up();
+
+  await page.mouse.move(0, 0);
+  await expect(enabled).toHaveCSS("box-shadow", "none");
+});
+
 test("widgets: tabs, table rows, and the 10k virtual window", async ({
   page,
 }, testInfo) => {

@@ -651,8 +651,8 @@ test 'html theme tokens switch and text backgrounds paint' {
     testing.assert(!dark.contains('--nax-color-paper:rgb(244,246,250)'))
     var page = html.page('tokens', root)
     testing.assert(page.contains('--nax-color-overlay-pressed:'))
-    testing.assert(page.contains('.nax-button:hover:not(:disabled)'))
-    testing.assert(page.contains('.nax-button:active:not(:disabled)'))
+    testing.assert(page.contains('.nax-button:hover:not(:disabled){box-shadow:inset 0 0 0 999px var(--nax-color-overlay-hover);}'))
+    testing.assert(page.contains('.nax-button:active:not(:disabled){box-shadow:inset 0 0 0 999px var(--nax-color-overlay-pressed);transform:translateY(1px);}'))
     testing.assert(page.contains('var(--nax-color-overlay-pressed)'))
     ui.set_theme(ui.light_theme())
 }
