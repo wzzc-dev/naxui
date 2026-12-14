@@ -129,3 +129,22 @@ test 'theme css declares motion and disabled tokens in css units' {
     testing.assert(out.contains('--nax-color-text-disabled:rgb(82,82,82);'))
     testing.assert(out.contains('--nax-color-overlay-hover:rgba(255,255,255,0.050);'))
 }
+
+test 'render families preserve control and flow markup' {
+    var root = ui.column().with_children([
+        ui.primary_button('Save'),
+        ui.row().with_children([ui.text('left'), ui.text('right')]),
+        ui.progress(60),
+        ui.select_menu(['One', 'Two'], 1).label('Pick'),
+        ui.stepper(3, 0, 9, 1).label('Count'),
+        ui.badge('New', ui.badge_tone_t.PRIMARY),
+    ])
+    var out = html.page('families', root)
+    testing.assert(out.contains('<button type="button" class="nax-button"'))
+    testing.assert(out.contains('<div class="nax-row"'))
+    testing.assert(out.contains('role="progressbar"'))
+    testing.assert(out.contains('aria-valuenow="60"'))
+    testing.assert(out.contains('<select class="nax-select"'))
+    testing.assert(out.contains('role="spinbutton"'))
+    testing.assert(out.contains('class="nax-badge"'))
+}
