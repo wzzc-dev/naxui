@@ -153,14 +153,28 @@ skips are the existing Chromium-only safe-area inset test
 (`Chromium applies safe-area inset overrides`), which is skipped by design on
 Firefox and WebKit.
 
+### Full cross-spec suite
+
+The complete `tests/web/e2e` directory (all 17 fixture binaries, built from the
+same rebased head) was also run per engine:
+
+| Engine | Passed | Skipped | Failed | Exit | Raw log |
+|---|---:|---:|---:|---:|---|
+| Chromium | 94 | 0 | 0 | 0 | [`chromium-full.log`](chromium-full.log) |
+| Firefox | 93 | 1 | 0 | 0 | [`firefox-full.log`](firefox-full.log) |
+| WebKit | 93 | 1 | 0 | 0 | [`webkit-full.log`](webkit-full.log) |
+
+Total: **280 passed / 2 skipped / 0 failed** over 282 engine-cases. This
+supersedes the earlier 277-case baseline (one test was added by the current
+`main`); the only skips remain the Chromium-only safe-area case.
+
 ## Boundaries
 
 - This is real-browser HTML/CSP verification, not native GUI runtime
   evidence. Native window/AT-SPI evidence is recorded separately.
-- The run is the focused five-spec style/CSP/overlay/overlay-positioning
-  subset. The full cross-spec matrix (277 passed / 2 skipped baseline) is
-  exercised by the `web.yml` CI job for each engine; this directory does not
-  claim a fresh full-matrix count.
+- Both the focused five-spec subset and the full cross-spec suite were run
+  locally against the rebased head; `web.yml` re-runs the full suite per engine
+  in CI.
 - Playwright WebKit is a real WebKit engine, not real Safari; Safari-specific
   CSP behavior is not claimed.
 - The `style-src-attr 'unsafe-inline'` residual is closed by this change; no
