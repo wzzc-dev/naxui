@@ -254,6 +254,41 @@ test 'disabled rating stars inherit state and use disabled tokens' {
     testing.assert(empty_node.last_text_color.pack() == ui.line_color().pack())
 }
 
+test 'disabled select arrows and tabs use disabled label and track tokens' {
+    ui.reset_theme()
+    var select_node = ui.select_menu(['Apple', 'Banana'], 0).set_disabled(true)
+    var select_box = ui.layout(select_node, 0, 0, 260)
+    var select_canvas_node = new fake_canvas_t()
+    ui.canvas_t select_canvas = select_canvas_node
+    ui.paint_root_viewport_state(select_node, select_box, select_canvas, 300, 80, 0, 0, 300, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(select_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
+    testing.assert(select_canvas_node.last_line_color.pack() == ui.text_disabled_color().pack())
+
+    var tabs_node = ui.tabs([
+        ui.tab('Tab', ui.column()).set_disabled(true),
+    ])
+    var tabs_box = ui.layout(tabs_node, 0, 0, 240)
+    var tabs_canvas_node = new fake_canvas_t()
+    ui.canvas_t tabs_canvas = tabs_canvas_node
+    ui.paint_root_viewport_state(tabs_node, tabs_box, tabs_canvas, 280, 120, 0, 0, 280, 120,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(tabs_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
+    testing.assert(tabs_canvas_node.last_rect_color.pack() == ui.track_color().pack())
+}
+
 test 'runtime theme changes resolved helper colors' {
     var light = ui.light_theme()
     var dark = ui.dark_theme()
