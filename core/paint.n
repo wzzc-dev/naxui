@@ -715,6 +715,7 @@ fn paint_hash_style_paint(layout_hash_t h, style_t s):layout_hash_t {
     a = a * (LAYOUT_HASH_A_MUL as u64) + ((s.fg_token as int) as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + ((s.border_token as int) as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.opacity as u64)
+    a = a * (LAYOUT_HASH_A_MUL as u64) + (s.line_height as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.offset_x as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.offset_y as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.translate_x as u64)
@@ -1088,7 +1089,7 @@ fn center_text_x(string s, int font, int weight, int x, int w):int {
 // one pixel low; the cap box is what the eye reads as centred. Backends that
 // cannot report a cap box fall back to the line-box placement, which is what
 // the fake canvas in the tests gets.
-fn center_text_y(int font, int weight, int y, int h):int {
+fn center_text_y_line(int font, int weight, int y, int h, int line_h):int {
     var cap = text_cap_height('H', font, weight)
     var offset = -1
     if cap > 0 {
@@ -1097,7 +1098,20 @@ fn center_text_y(int font, int weight, int y, int h):int {
     if cap > 0 && offset >= 0 {
         return y + (h - cap) / 2 - offset
     }
-    return y + (h - line_height(font)) / 2
+    return y + (h - line_h) / 2
+}
+
+fn center_text_y(int font, int weight, int y, int h):int {
+    return center_text_y_line(font, weight, y, h, line_height(font))
+}
+
+// Automatic leading keeps the existing cap-box centring. An explicit line box
+// is the typography contract, so its top edge is what gets centred.
+fn center_text_y_style(style_t s, int weight, int y, int h):int {
+    if s.line_height > 0 {
+        return y + (h - s.line_height) / 2
+    }
+    return center_text_y(s.font_size, weight, y, h)
 }
 
 fn shifted_box(box_t b, int x, int y):box_t {
@@ -1176,7 +1190,7 @@ fn paint_checkbox(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if b.rtl {
         tx = bx - 8 - text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
     }
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     var text_col = fg
     if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
@@ -1236,7 +1250,7 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if b.rtl {
         tx = bx - 8 - text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
     }
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     var text_col = fg
     if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
@@ -1267,7 +1281,7 @@ fn paint_switch(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if b.rtl {
         label_x = tx - 8 - text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
     }
-    var label_y = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var label_y = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     var text_col = fg
     if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(label_x, label_y, n.text, n.style.font_size, style_weight(n.style), text_col)
@@ -1316,7 +1330,7 @@ fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if b.text_rtl {
         tx = b.x + b.w - b.padding_right - text_width_weighted(text, n.style.font_size, style_weight(n.style))
     }
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     var color = fg
     if n.value < 0 { color = scaled(muted(), alpha) }
     if n.disabled { color = scaled(text_disabled_color(), alpha) }
@@ -1364,7 +1378,7 @@ fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
             weight_for_bold(n.tree_selected || n.style.bold),
         )
     }
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.tree_selected || n.style.bold), scaled(color, row_alpha))
 }
 
@@ -1378,7 +1392,7 @@ fn paint_accordion_header(node_t n, box_t b, canvas_t c, int alpha) {
     }
     c.text(
         tx,
-        center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h),
+        center_text_y_style(n.style, style_weight(n.style), b.y, b.h),
         n.text,
         n.style.font_size,
         700,
@@ -1410,7 +1424,7 @@ fn paint_avatar(node_t n, box_t b, canvas_t c, int alpha) {
     var label = n.text
     if label.len() > 0 {
         var tx = x + (s - text_width_weighted(label, n.style.font_size, 700)) / 2
-        var ty = y + (s - line_height(n.style.font_size)) / 2
+        var ty = y + (s - style_line_height(n.style)) / 2
         c.text(tx, ty, label, n.style.font_size, 700, scaled(primary_color(), alpha))
     }
     c.pop_clip()
@@ -1432,7 +1446,7 @@ fn paint_badge(node_t n, box_t b, canvas_t c, int alpha) {
     // tinted one keeps the same-hue text color.
     var fg = n.style.fg
     var tx = b.x + (b.w - text_width_weighted(n.text, n.style.font_size, 700)) / 2
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     c.text(tx, ty, n.text, n.style.font_size, 700, scaled(fg, alpha))
 }
 
@@ -1444,7 +1458,7 @@ fn paint_breadcrumb_item(node_t n, box_t b, canvas_t c, int alpha) {
     if b.text_rtl {
         tx = b.x + b.w - text_width_weighted(n.text, n.style.font_size, weight_for_bold(n.checked || n.style.bold))
     }
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     c.push_clip(b.x, b.y, b.w, b.h)
     c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked || n.style.bold), scaled(fg, alpha))
     if n.checked {
@@ -1467,7 +1481,7 @@ fn paint_segmented_item(node_t n, box_t b, canvas_t c, int alpha) {
         c.rect(b.x, b.y, b.w, b.h, n.style.radius, scaled(card_color(), alpha))
     }
     var tx = b.x + (b.w - text_width_weighted(n.text, n.style.font_size, weight_for_bold(n.checked))) / 2
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     var text_alpha = alpha
     if n.disabled { text_alpha = alpha * 120 / 255 }
     c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked), scaled(fg, text_alpha))
@@ -1485,7 +1499,7 @@ fn paint_stepper_button(node_t n, box_t b, canvas_t c, int alpha) {
         c.stroke(b.x, b.y, b.w, b.h, n.style.radius, 1, scaled(line_color(), alpha))
     }
     var tx = b.x + (b.w - text_width_weighted(n.text, n.style.font_size, 700)) / 2
-    var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
+    var ty = center_text_y_style(n.style, style_weight(n.style), b.y, b.h)
     c.text(tx, ty, n.text, n.style.font_size, 700, scaled(fg, alpha))
 }
 
@@ -1614,7 +1628,7 @@ fn paint_button_label(node_t n, box_t b, canvas_t c, int x, int y, color_t label
     }
     var group_w = slot + text_width_weighted(n.text, n.style.font_size, weight)
     var tx = x + (b.w - group_w) / 2 + slot
-    var ty = center_text_y(n.style.font_size, weight, y, b.h)
+    var ty = center_text_y_style(n.style, weight, y, b.h)
     c.text(tx, ty, n.text, n.style.font_size, weight, label_color)
 }
 
@@ -1731,7 +1745,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                    g_paragraph_draw is paragraph_draw_fn_t {
                     var draw = g_paragraph_draw as paragraph_draw_fn_t
                     drawn = draw(x + pad_left, y + pad_top, plain, n.style.font_size,
-                                 weight, inner_w, line_height(n.style.font_size),
+                                 weight, inner_w, style_line_height(n.style),
                                  n.style.align, label_color)
                 }
                 if !drawn {
@@ -1741,7 +1755,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                         var line_w = text_width_weighted(line, n.style.font_size, weight)
                         var tx = align_x_dir(n.style.align, x + pad_left, inner_w, line_w, text_dir)
                         c.text(tx, ty, line, n.style.font_size, weight, label_color)
-                        ty += line_height(n.style.font_size)
+                        ty += style_line_height(n.style)
                     }
                 }
             }
@@ -1749,12 +1763,13 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
         kind_t.RICH_TEXT -> {
             if inner_w < 0 { inner_w = 0 }
             var paragraph_fg = fg
-            var lines = wrap_rich_text(
+            var lines = wrap_rich_text_with_line_height(
                 n.runs,
                 n.style.font_size,
                 n.style.bold,
                 inner_w,
                 paragraph_fg,
+                n.style.line_height,
             )
             var ty = y + pad_top
             for line in lines {
@@ -1817,12 +1832,13 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     scaled(muted(), alpha),
                 )
             } else {
-                var lines = rich_editor_layout(
+                var lines = rich_editor_layout_with_line_height(
                     n.editor,
                     n.style.font_size,
                     n.style.bold,
                     inner_w,
                     paragraph_fg,
+                    n.style.line_height,
                 )
                 var ty = y + pad_top
                 for line in lines {
@@ -1896,14 +1912,14 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                         tx = x + b.w - pad_right - text_width_weighted(line, n.style.font_size, 400)
                     }
                     c.text(tx, ty, line, n.style.font_size, 400, col)
-                    ty += line_height(n.style.font_size)
+                    ty += style_line_height(n.style)
                 }
             } else {
                 var tx = x + pad_left
                 if b.text_rtl {
                     tx = x + b.w - pad_right - text_width_weighted(label, n.style.font_size, 400)
                 }
-                c.text(tx, y + (b.h - line_height(n.style.font_size)) / 2, label, n.style.font_size, 400, col)
+                c.text(tx, y + (b.h - style_line_height(n.style)) / 2, label, n.style.font_size, 400, col)
             }
         }
         kind_t.CHECKBOX -> {
@@ -1983,7 +1999,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                 underline_color = track_color()
             }
             var tx = center_text_x(n.text, n.style.font_size, weight_for_bold(n.checked), x, b.w)
-            var ty = center_text_y(n.style.font_size, style_weight(n.style), y, b.h)
+            var ty = center_text_y_style(n.style, style_weight(n.style), y, b.h)
             c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked), color)
             if n.checked {
                 var underline = b.w - 24
@@ -2041,7 +2057,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
         kind_t.TABLE_CELL -> {
             var tw = text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
             var tx = align_x_dir(n.style.align, x + 12, b.w - 24, tw, text_direction(b))
-            var ty = center_text_y(n.style.font_size, style_weight(n.style), y, b.h)
+            var ty = center_text_y_style(n.style, style_weight(n.style), y, b.h)
             c.push_clip(x, y, b.w, b.h)
             c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), scaled(style_fg_at(n.style, at_ms), alpha))
             c.pop_clip()
@@ -2081,7 +2097,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     title_x = x + b.w - pad_right - text_width_weighted(n.text, n.style.font_size, 700)
                 }
                 c.text(title_x, title_y, n.text, n.style.font_size, 700, fg)
-                var desc_y = title_y + line_height(n.style.font_size) + 4
+                var desc_y = title_y + style_line_height(n.style) + 4
                 if n.description.len() > 0 {
                     var lines = wrap_text_weighted(n.description, 13, b.w - pad_left - pad_right, 400)
                     for line in lines {
@@ -2381,6 +2397,18 @@ fn caret_x_in_box(box_t bb, string text, int index, int font, int pad_x, int wei
 }
 
 pub fn paint_editing_rows(box_t b, canvas_t c, string path, string text, int font, int pad_x, int pad_y, int anchor, int caret, int rows, int weight) {
+    paint_editing_rows_with_line_height(
+        b, c, path, text, font, pad_x, pad_y, anchor, caret, rows, weight, 0,
+    )
+}
+
+// line_height_override 0 keeps the historical auto leading. A positive value
+// is the node's explicit line box and also centres a single-line caret in it.
+pub fn paint_editing_rows_with_line_height(box_t b, canvas_t c, string path,
+                                           string text, int font, int pad_x,
+                                           int pad_y, int anchor, int caret,
+                                           int rows, int weight,
+                                           int line_height_override) {
     match box_at_path(b, path) {
         is box_t bb -> {
             var start = anchor
@@ -2393,10 +2421,16 @@ pub fn paint_editing_rows(box_t b, canvas_t c, string path, string text, int fon
             if start < 0 { start = 0 }
             if end > text.len() { end = text.len() }
             var line_h = line_height(font)
+            if line_height_override > 0 {
+                line_h = line_height_override
+            }
             if rows <= 1 {
                 // Same placement as the value painted underneath: the caret and
                 // the selection rect have to sit on the cap box the label uses.
                 var ty = center_text_y(font, weight, bb.y, bb.h)
+                if line_height_override > 0 {
+                    ty = bb.y + (bb.h - line_h) / 2
+                }
                 if start < end {
                     var sx = caret_x_in_box(bb, text, start, font, pad_x, weight)
                     var ex = caret_x_in_box(bb, text, end, font, pad_x, weight)
@@ -2477,16 +2511,29 @@ pub fn paint_rich_editor_editing(box_t b, canvas_t c, string path,
                                  rich_editor_t editor, int font, int pad_x,
                                  int pad_y, int anchor, int caret,
                                  bool paragraph_bold, color_t inherited) {
+    paint_rich_editor_editing_with_line_height(
+        b, c, path, editor, font, pad_x, pad_y, anchor, caret,
+        paragraph_bold, inherited, 0,
+    )
+}
+
+pub fn paint_rich_editor_editing_with_line_height(box_t b, canvas_t c, string path,
+                                                  rich_editor_t editor, int font,
+                                                  int pad_x, int pad_y, int anchor,
+                                                  int caret, bool paragraph_bold,
+                                                  color_t inherited,
+                                                  int paragraph_line_height) {
     match box_at_path(b, path) {
         is box_t bb -> {
             var avail = bb.w - pad_x * 2
             if avail < 0 { avail = 0 }
-            var lines = rich_editor_layout(
+            var lines = rich_editor_layout_with_line_height(
                 editor,
                 font,
                 paragraph_bold,
                 avail,
                 inherited,
+                paragraph_line_height,
             )
             var start = anchor
             var end = caret
@@ -2524,13 +2571,14 @@ pub fn paint_rich_editor_editing(box_t b, canvas_t c, string path,
                 }
                 line_y += line.height
             }
-            var point = rich_editor_caret_point(
+            var point = rich_editor_caret_point_with_line_height(
                 editor,
                 caret,
                 font,
                 paragraph_bold,
                 avail,
                 inherited,
+                paragraph_line_height,
             )
             var cx = bb.x + pad_x + point.x
             if bb.text_rtl {

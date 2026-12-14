@@ -1551,6 +1551,30 @@ test 'layout cache invalidates a single subtree edit' {
     testing.assert(second.children[2].x == first.children[2].x)
 }
 
+test 'layout cache invalidates when only line height changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.text('ab\ncd').font(16)
+    var first = ui.layout(root, 0, 0, 200)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.root_misses == 1)
+    var cached_box = ui.layout(root, 0, 0, 200)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+    testing.assert(cached.arrange_calls == before.arrange_calls)
+    testing.assert(cached_box.h == first.h)
+
+    var edited = root
+    edited.style.line_height = 30
+    var second = ui.layout(edited, 0, 0, 200)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.root_hits == 1)
+    testing.assert(stats.leaf_misses > cached.leaf_misses)
+    testing.assert(first.h == ui.line_height(16) * 2)
+    testing.assert(second.h == 60)
+}
+
 test 'layout leaf cache reuses unchanged siblings after an edit' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
@@ -2568,6 +2592,34 @@ test 'paint hash cache reuses one layout epoch across repaints' {
     testing.assert(hashes.misses == 2)
     testing.assert(hashes.hits == 1)
     testing.assert(hashes.size == 2)
+}
+
+test 'paint cache invalidates when only line height changes' {
+    ui.reset_paint_cache()
+    var root = ui.text('ab\ncd').font(16).h(80)
+    var box = ui.layout(root, 0, 0, 200)
+    var first_canvas = new fake_canvas_t()
+    ui.canvas_t first_surface = first_canvas
+    var epoch = ui.layout_epoch()
+    ui.paint_root_hashed(root, box, first_surface, 200, 80, epoch)
+    var first = ui.paint_cache_stats()
+    testing.assert(first.misses == 1)
+    testing.assert(first.hits == 0)
+    testing.assert(first_canvas.last_text_y == ui.line_height(16))
+
+    var edited = root
+    edited.style.line_height = 30
+    var edited_box = ui.layout(edited, 0, 0, 200)
+    var edited_epoch = ui.layout_epoch()
+    testing.assert(edited_epoch > epoch)
+    testing.assert(edited_box.h == box.h)
+    var second_canvas = new fake_canvas_t()
+    ui.canvas_t second_surface = second_canvas
+    ui.paint_root_hashed(edited, edited_box, second_surface, 200, 80, edited_epoch)
+    var second = ui.paint_cache_stats()
+    testing.assert(second.misses == 2)
+    testing.assert(second.hits == 0)
+    testing.assert(second_canvas.last_text_y == 30)
 }
 
 test 'decimal grid fallback repaints updated values and palette on the same layout' {

@@ -407,6 +407,45 @@ test 'layout maps styled runs, wrapped lines, and carets to byte offsets' {
     ui.clear_rich_text_hooks()
 }
 
+test 'explicit line height applies to editor rows and caret placement' {
+    ui.set_rich_text_metrics(fake_editor_metrics)
+    var editor = ui.rich_editor_value([
+        ui.text_run('a').size(10),
+        ui.text_run('\nb').size(24),
+    ], 0, 0)
+    var automatic = ui.rich_editor_layout(editor, 16, false, 1000, ui.ink())
+    check_int(automatic[0].height, ui.line_height(10), 'automatic first row')
+    check_int(automatic[1].height, ui.line_height(24), 'automatic second row')
+
+    var fixed = ui.rich_editor_layout_with_line_height(
+        editor, 16, false, 1000, ui.ink(), 40,
+    )
+    check_int(fixed[0].height, 40, 'fixed first row')
+    check_int(fixed[1].height, 40, 'fixed second row')
+    var point = ui.rich_editor_caret_point_with_line_height(
+        editor, 2, 16, false, 1000, ui.ink(), 40,
+    )
+    check_int(point.y, 40, 'fixed caret row y')
+    check_int(point.height, 40, 'fixed caret row height')
+    check_int(
+        ui.rich_editor_caret_at_with_line_height(
+            editor, 0, 15, 16, false, 1000, ui.ink(), 40,
+        ),
+        0,
+        'fixed hit stays on the first row',
+    )
+    check_int(
+        ui.rich_editor_caret_at(editor, 0, 15, 16, false, 1000, ui.ink()),
+        2,
+        'automatic hit advances past the first row',
+    )
+
+    var node = ui.rich_editor(editor).font(16).line_height(40)
+    var box = ui.layout(node, 0, 0, 200)
+    check_int(box.h, 100, 'editor box uses fixed row heights')
+    ui.clear_rich_text_hooks()
+}
+
 test 'editor dispatch is controlled and style events apply to the value' {
     var state = ui.signal<ui.rich_editor_t>(ui.rich_editor_value([
         ui.text_run('abcd'),

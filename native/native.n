@@ -560,8 +560,8 @@ fn log_tooltip_geometry(string path, ui.node_t root, ui.box_t box, int w, int h)
     }
 }
 
-fn select_row_height(int font_size):int {
-    var row = ui.line_height(font_size) + 12
+fn select_row_height(ui.style_t style):int {
+    var row = ui.style_line_height(style) + 12
     if row < 30 { row = 30 }
     return row
 }
@@ -594,7 +594,7 @@ fn select_popup_box(ui.node_t root, ui.box_t box, string path, string query):ui.
             if node.kind == ui.kind_t.SELECT && node.options.len() > 0 {
                 match ui.box_at_path(box, path) {
                     is ui.box_t b -> {
-                        var row = select_row_height(node.style.font_size)
+                        var row = select_row_height(node.style)
                         var rows = select_popup_rows(node, query)
                         var extra = 0
                         if node.search_enabled {
@@ -627,7 +627,7 @@ fn select_popup_index(ui.node_t root, ui.box_t box, string path, string query, i
                py >= popup.y && py < popup.y + popup.h {
                 match ui.node_at_path(root, path) {
                     is ui.node_t node -> {
-                        var row = select_row_height(node.style.font_size)
+                        var row = select_row_height(node.style)
                         var top = popup.y + 4
                         if node.search_enabled {
                             top += row + 4
@@ -658,7 +658,7 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
         is ui.box_t popup -> {
             match ui.node_at_path(root, path) {
                 is ui.node_t node -> {
-                    var row = select_row_height(node.style.font_size)
+                    var row = select_row_height(node.style)
                     nu_flush_text()
                     canvas.push_clip(24, 24, vw, vh)
                     canvas.rect(popup.x + 2, popup.y + 3, popup.w, popup.h, 8, ui.rgba(0, 0, 0, 42))
@@ -671,7 +671,7 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
                         var sw = popup.w - 8
                         canvas.rect(sx, sy, sw, row, 5, ui.track_color())
                         canvas.stroke(sx, sy, sw, row, 5, 1, ui.primary_color())
-                        var ty = sy + (row - ui.line_height(node.style.font_size)) / 2
+                        var ty = sy + (row - ui.style_line_height(node.style)) / 2
                         var text_x = sx + node.style.padding_x
                         if query.len() == 0 {
                             canvas.text(
@@ -697,7 +697,7 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
                             caret_x,
                             ty - 1,
                             1,
-                            ui.line_height(node.style.font_size),
+                            ui.style_line_height(node.style),
                             0,
                             ui.primary_color(),
                         )
@@ -717,7 +717,7 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
                         } else if selected {
                             canvas.rect(popup.x + 4, ry, popup.w - 8, row, 5, ui.track_color())
                         }
-                        var ty = ry + (row - ui.line_height(node.style.font_size)) / 2
+                        var ty = ry + (row - ui.style_line_height(node.style)) / 2
                         var color = ui.style_fg_at(node.style, ui.now_ms())
                         if selected { color = ui.primary_color() }
                         canvas.text(
@@ -741,7 +741,7 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
                         position += 1
                     }
                     if node.search_enabled && matches.len() == 0 {
-                        var ty = top + (row - ui.line_height(node.style.font_size)) / 2
+                        var ty = top + (row - ui.style_line_height(node.style)) / 2
                         var empty = 'No matches'
                         if node.options.len() == 0 {
                             empty = 'No options'
@@ -1042,7 +1042,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             match ui.node_at_path(node, focus) {
                 is ui.node_t focused -> {
                     if focused.kind == ui.kind_t.RICH_EDITOR {
-                        ui.paint_rich_editor_editing(
+                        ui.paint_rich_editor_editing_with_line_height(
                             box,
                             canvas,
                             focus,
@@ -1054,10 +1054,11 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                             caret,
                             style.bold,
                             ui.rgba(0, 0, 0, 255),
+                            style.line_height,
                         )
                     } else {
                         var value = ui.node_text_at(node, focus)
-                        ui.paint_editing_rows(box, canvas, focus, value, style.font_size, style.padding_x, style.padding_y, anchor, caret, style.rows, ui.style_weight(style))
+                        ui.paint_editing_rows_with_line_height(box, canvas, focus, value, style.font_size, style.padding_x, style.padding_y, anchor, caret, style.rows, ui.style_weight(style), style.line_height)
                     }
                 }
                 is null -> {
@@ -1073,7 +1074,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         var style = ui.style_at(node, focus)
         match ui.box_at_path(box, focus) {
             is ui.box_t bb -> {
-                var line_h = ui.line_height(style.font_size)
+                var line_h = ui.style_line_height(style)
                 var px = bb.x + style.padding_x
                 var py = bb.y + style.padding_y
                 var caret_height = line_h
@@ -1082,13 +1083,14 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                         if focused.kind == ui.kind_t.RICH_EDITOR {
                             var avail = bb.w - style.padding_x * 2
                             if avail < 0 { avail = 0 }
-                            var point = ui.rich_editor_caret_point(
+                            var point = ui.rich_editor_caret_point_with_line_height(
                                 focused.editor,
                                 caret,
                                 style.font_size,
                                 style.bold,
                                 avail,
                                 ui.rgba(0, 0, 0, 255),
+                                style.line_height,
                             )
                             px += point.x
                             py += point.y
@@ -1323,7 +1325,7 @@ fn select_popup_a11y_json(ui.node_t node, ui.box_t box, string focus,
             match ui.node_at_path(node, open_select) {
                 is ui.node_t select_node -> {
                     if select_node.kind == ui.kind_t.SELECT {
-                        var row = select_row_height(select_node.style.font_size)
+                        var row = select_row_height(select_node.style)
                         var top = popup.y + 4
                         if select_node.search_enabled {
                             top += row + 4
@@ -1781,7 +1783,7 @@ fn caret_position([ui.hit_t] hits, ui.node_t root, ui.box_t box, string path, in
                     if node.kind == ui.kind_t.RICH_EDITOR {
                         var avail = bb.w - style.padding_x * 2
                         if avail < 0 { avail = 0 }
-                        return ui.rich_editor_caret_at(
+                        return ui.rich_editor_caret_at_with_line_height(
                             node.editor,
                             local,
                             (pointer.y as int) - bb.y - style.padding_y,
@@ -1789,6 +1791,7 @@ fn caret_position([ui.hit_t] hits, ui.node_t root, ui.box_t box, string path, in
                             style.bold,
                             avail,
                             ui.rgba(0, 0, 0, 255),
+                            style.line_height,
                         )
                     }
                 }
@@ -1797,7 +1800,7 @@ fn caret_position([ui.hit_t] hits, ui.node_t root, ui.box_t box, string path, in
             }
             if style.rows > 1 {
                 var lines = ui.split_lines(value)
-                var row = ((pointer.y as int) - bb.y - style.padding_y) / ui.line_height(style.font_size)
+                var row = ((pointer.y as int) - bb.y - style.padding_y) / ui.style_line_height(style)
                 if row < 0 { row = 0 }
                 if row >= lines.len() { row = lines.len() - 1 }
                 var start = line_offset(value, row)
