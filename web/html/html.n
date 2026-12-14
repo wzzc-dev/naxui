@@ -67,20 +67,23 @@ fn explicit_line_height_css(int height):string {
 }
 
 // The core contract rejects control characters, but a family can still carry
-// a quote, a backslash or an ampersand. Escape the CSS string first, then the
-// HTML style attribute, so neither parser can terminate the declaration early.
+// a quote, a backslash or an ampersand. CSS hex escapes keep the value parser
+// safe both in an inline style attribute and after the nonce stylesheet moves
+// the declarations into a real CSS file (HTML entities are not decoded there).
 fn css_string_escaped(string s):string {
     var out = ''
     var start = 0
     var i = 0
     for i < s.len() {
         var ch = s[i] as int
-        if ch == 34 || ch == 92 {
+        if ch == 34 || ch == 92 || ch == 38 {
             out += s.slice(start, i)
             if ch == 34 {
-                out += '\\"'
+                out += '\\22 '
+            } else if ch == 38 {
+                out += '\\26 '
             } else {
-                out += '\\\\'
+                out += '\\5c '
             }
             start = i + 1
         }
@@ -96,7 +99,7 @@ fn font_family_css(string family):string {
     if family.len() == 0 {
         return ''
     }
-    return 'font-family:"' + escape(css_string_escaped(family)) + '";'
+    return 'font-family:"' + css_string_escaped(family) + '";'
 }
 
 // milli-pixels keep the web declaration identical to the native contract.
