@@ -66,6 +66,61 @@ fn explicit_line_height_css(int height):string {
     return ''
 }
 
+// The core contract rejects control characters, but a family can still carry
+// a quote, a backslash or an ampersand. Escape the CSS string first, then the
+// HTML style attribute, so neither parser can terminate the declaration early.
+fn css_string_escaped(string s):string {
+    var out = ''
+    var start = 0
+    var i = 0
+    for i < s.len() {
+        var ch = s[i] as int
+        if ch == 34 || ch == 92 {
+            out += s.slice(start, i)
+            if ch == 34 {
+                out += '\\"'
+            } else {
+                out += '\\\\'
+            }
+            start = i + 1
+        }
+        i += 1
+    }
+    if start == 0 {
+        return s
+    }
+    return out + s.slice(start, s.len())
+}
+
+fn font_family_css(string family):string {
+    if family.len() == 0 {
+        return ''
+    }
+    return 'font-family:"' + escape(css_string_escaped(family)) + '";'
+}
+
+// milli-pixels keep the web declaration identical to the native contract.
+fn letter_spacing_css(int milli):string {
+    if milli == 0 {
+        return ''
+    }
+    var sign = ''
+    var value = milli
+    if value < 0 {
+        sign = '-'
+        value = -value
+    }
+    var whole = value / 1000
+    var frac = value - whole * 1000
+    var digits = fmt.sprintf('%d', frac)
+    if frac < 10 {
+        digits = '00' + digits
+    } else if frac < 100 {
+        digits = '0' + digits
+    }
+    return 'letter-spacing:' + sign + fmt.sprintf('%d', whole) + '.' + digits + 'px;'
+}
+
 fn ms_css(int v):string {
     return fmt.sprintf('%dms', v)
 }
@@ -1126,6 +1181,7 @@ fn text_css(ui.node_t n):string {
     if weight != 400 {
         out += fmt.sprintf('font-weight:%d;', weight)
     }
+    out += font_family_css(s.font_family) + letter_spacing_css(s.letter_spacing)
     out += line_height_css(s.line_height) + 'white-space:pre-wrap;'
     if s.align_set {
         out += 'text-align:' + text_align_css(s.align) + ';'
@@ -1155,6 +1211,7 @@ fn button_css(ui.node_t n):string {
     var s = n.style
     var out = 'display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;'
     out += fmt.sprintf('font-size:%dpx;font-family:inherit;', s.font_size)
+    out += font_family_css(s.font_family) + letter_spacing_css(s.letter_spacing)
     // Astryx marks a disabled control on the label with --color-text-disabled
     // and keeps the fill, so the label token is emitted as a per-node style
     // rule (it outranks .nax-button:disabled without affecting the fill).
@@ -1257,6 +1314,7 @@ fn render_tabs(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             }
             attrs += ' aria-controls="' + panel_id(path, tab_index) + '"'
             var style = 'font:inherit;font-size:' + px(child.style.font_size) + ';'
+            style += font_family_css(child.style.font_family) + letter_spacing_css(child.style.letter_spacing)
             style += explicit_line_height_css(child.style.line_height)
             style += 'height:38px;padding:0 12px;'
             style += 'border:0;border-radius:0;cursor:pointer;white-space:nowrap;'
@@ -1352,6 +1410,7 @@ fn render_table(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             var cell_fg = style_fg_css(cell.style)
             out += '<td' + data_attrs(cell, cell_path) + ' style="height:' + px(n.item_height)
             out += ';padding:0 12px;font-size:' + px(cell.style.font_size)
+            out += font_family_css(cell.style.font_family) + letter_spacing_css(cell.style.letter_spacing)
             out += explicit_line_height_css(cell.style.line_height)
             out += ';color:' + cell_fg
             out += ';text-align:' + text_align_css(cell_align(row, cell_index))
@@ -1401,6 +1460,7 @@ fn radio_group_css(ui.node_t n):string {
 fn radio_css(ui.node_t n):string {
     var out = 'display:flex;align-items:center;gap:8px;box-sizing:border-box;cursor:pointer;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += flex_css(n)
@@ -1453,6 +1513,7 @@ fn render_radio_group(ui.node_t n, string path, ref<style_buffer_t> styles):stri
 fn switch_css(ui.node_t n):string {
     var out = 'display:inline-flex;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += flex_css(n)
@@ -1604,6 +1665,7 @@ fn render_avatar(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     out += 'width:' + px(size) + ';height:' + px(size) + ';border-radius:50%;overflow:hidden;'
     out += 'background:' + token_var(ui.color_token_t.ACCENT_SOFT) + ';color:' + token_var(ui.color_token_t.PRIMARY) + ';'
     out += 'font-size:' + px(n.style.font_size) + ';font-weight:700;user-select:none;flex:none;'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += motion_css(n, path, styles) + '">'
     out += '<span aria-hidden="true">' + escape(n.text) + '</span>'
@@ -1629,6 +1691,7 @@ fn render_badge(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     out += ' style="display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;'
     out += 'min-height:20px;padding:2px ' + px(n.style.padding_x) + ';border-radius:999px;'
     out += 'font-size:' + px(n.style.font_size) + ';font-weight:700;line-height:1;white-space:nowrap;'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += 'background:' + badge_bg_css(n) + ';color:' + badge_fg_css(n) + ';'
     out += motion_css(n, path, styles) + '">' + escape(label) + '</span>'
@@ -1651,6 +1714,7 @@ fn render_breadcrumbs(ui.node_t n, string path, ref<style_buffer_t> styles):stri
             out += '<span class="nax-breadcrumb-item nax-breadcrumb-current" data-path="' + escape(child_path) + '"'
             out += ' aria-current="page" aria-disabled="true" style="flex:none;color:' + token_var(ui.color_token_t.INK) + ';'
             out += 'font-size:' + px(child.style.font_size) + ';'
+            out += font_family_css(child.style.font_family) + letter_spacing_css(child.style.letter_spacing)
             out += explicit_line_height_css(child.style.line_height)
             out += 'font-weight:700;">' + escape(child.text) + '</span>'
         } else {
@@ -1658,6 +1722,7 @@ fn render_breadcrumbs(ui.node_t n, string path, ref<style_buffer_t> styles):stri
             out += ' data-click="1" aria-label="' + escape(child.text) + '"'
             out += ' style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;'
             out += 'color:' + token_var(ui.color_token_t.PRIMARY) + ';font-size:' + px(child.style.font_size) + ';'
+            out += font_family_css(child.style.font_family) + letter_spacing_css(child.style.letter_spacing)
             out += explicit_line_height_css(child.style.line_height)
             out += 'text-decoration:none;">' + escape(child.text) + '</a>'
         }
@@ -1687,6 +1752,7 @@ fn render_segmented(ui.node_t n, string path, ref<style_buffer_t> styles):string
             if child.checked { out += ' tabindex="0"' } else { out += ' tabindex="-1"' }
             if child.disabled { out += ' disabled aria-disabled="true"' }
             out += ' style="font:inherit;box-sizing:border-box;font-size:' + px(child.style.font_size) + ';'
+            out += font_family_css(child.style.font_family) + letter_spacing_css(child.style.letter_spacing)
             out += explicit_line_height_css(child.style.line_height)
             if child.checked {
                 out += 'background:' + token_var(ui.color_token_t.CARD) + ';color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
@@ -1793,6 +1859,7 @@ fn render_skeleton(ui.node_t n, string path, ref<style_buffer_t> styles):string 
 
 fn select_css(ui.node_t n):string {
     var out = 'display:block;box-sizing:border-box;font-family:inherit;font-size:' + px(n.style.font_size) + ';'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += 'border-radius:' + px(n.style.radius) + ';'
@@ -1857,6 +1924,7 @@ fn render_select_menu(ui.node_t n, string path, ref<style_buffer_t> styles):stri
     var out = '<div class="nax-combobox"' + hover_wrapper_attrs(n, path)
     out += ' data-select-root="' + escape(path) + '" data-select-open="0"'
     out += ' style="position:relative;display:block;box-sizing:border-box;'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     if n.style.width >= 0 {
         out += 'width:' + px(n.style.width) + ';'
     }
@@ -1938,6 +2006,7 @@ fn tree_row_css(ui.node_t n):string {
     var out = 'display:flex;align-items:center;gap:6px;box-sizing:border-box;'
     out += 'min-height:24px;padding:2px 6px;border-radius:5px;cursor:pointer;user-select:none;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     if n.tree_selected {
         out += 'background:' + token_var(ui.color_token_t.ACCENT_SOFT) + ';color:' + token_var(ui.color_token_t.PRIMARY) + ';'
@@ -2236,11 +2305,13 @@ fn render_toast(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     }
     out += '<span aria-hidden="true" data-toast-level="' + level + '" style="position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:' + accent + ';"></span>'
     out += '<div style="padding-left:10px;font-size:' + px(n.style.font_size) + ';'
+    out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
     out += explicit_line_height_css(n.style.line_height)
     out += 'font-weight:700;color:' + token_var(ui.color_token_t.INK) + ';">'
     out += escape(n.text) + '</div>'
     if n.description.len() > 0 {
-        out += '<div style="padding-left:10px;font-size:13px;color:' + token_var(ui.color_token_t.MUTED) + ';">'
+        out += '<div style="padding-left:10px;font-size:13px;color:' + token_var(ui.color_token_t.MUTED) + ';'
+        out += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing) + '">'
         out += escape(n.description) + '</div>'
     }
     out += '<div class="nax-toast-footer" style="display:flex;align-items:center;gap:8px;justify-content:flex-end;padding-left:10px;margin-top:4px;">'
@@ -2660,6 +2731,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     }
     if render_family == ui.widget_render_t.TAB {
         var tab_style = 'display:inline-flex;align-items:center;box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
+        tab_style += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
         tab_style += explicit_line_height_css(n.style.line_height)
         if n.checked {
             tab_style += 'padding:0 12px;color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
@@ -2683,6 +2755,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     }
     if render_family == ui.widget_render_t.TABLE_CELL {
         var cell_style = 'box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
+        cell_style += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
         cell_style += explicit_line_height_css(n.style.line_height)
         cell_style += 'color:' + style_fg_css(n.style) + ';'
         cell_style += flex_css(n)
@@ -2829,6 +2902,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         var s = n.style
         var style = 'box-sizing:border-box;font-family:inherit;font-size:' + px(s.font_size)
+        style += font_family_css(s.font_family) + letter_spacing_css(s.letter_spacing)
         style += ';' + node_padding_css(n) + margin_css(n)
         style += 'border-radius:' + px(s.radius) + ';'
         style += 'color:' + style_fg_css(s) + ';'
@@ -2865,6 +2939,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         var style = 'display:flex;align-items:center;gap:8px;box-sizing:border-box;'
         style += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+        style += font_family_css(n.style.font_family) + letter_spacing_css(n.style.letter_spacing)
         style += explicit_line_height_css(n.style.line_height)
         style += node_padding_css(n) + margin_css(n) + 'cursor:pointer;'
         style += flex_css(n)
