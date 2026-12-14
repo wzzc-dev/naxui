@@ -1,0 +1,6 @@
+native: GTK3 + GtkGLArea window backend (:99)
+native: color-emoji state=monochrome font="" file=""
+
+** (overlay-app:1430083): WARNING **: 07:48:14.896: atk-bridge: Couldn't listen on dbus server: Socket name too long
+
+native: notification path=0.3.0 text=Draft saved
