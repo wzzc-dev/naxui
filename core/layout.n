@@ -48,13 +48,21 @@ fn min_int(int a, int b):int {
 // keys on a structural subtree fingerprint (not object identity), the
 // constraints handed to measure/arrange, and the global viewport/clip context
 // that popover placement reads. Results are bounded: 256 whole-root layout
-// results, 256 root measurements, 512 arranged subtree boxes, and a
+// results, 32,768 path-keyed measurements, 512 arranged subtree boxes, and a
 // 32,768-entry four-way leaf-box cache. Paint has its own separate bounded
 // display-list cache in core/paint.n.
 // ---------------------------------------------------------------------------
 
 const LAYOUT_ROOT_CACHE_CAPACITY = 256
-const LAYOUT_MEASURE_CACHE_CAPACITY = 256
+// Path-keyed measurements are stored for every visited node, not just the
+// root. 32k entries match the leaf table so a 20k-node root can warm every
+// node in one pass without evicting its own entries.
+const LAYOUT_MEASURE_CACHE_CAPACITY = 32768
+// Linear probing is bounded so a full table cannot turn every cache miss into
+// a 32k-entry scan. At 20k live nodes the load factor is low enough that the
+// probe limit is not reached; when the table is full, the start slot is
+// replaced instead of growing or scanning without bound.
+const LAYOUT_MEASURE_PROBE_LIMIT = 64
 const LAYOUT_SUBTREE_CACHE_CAPACITY = 512
 const LAYOUT_KEY_CAPACITY = 32768
 const LAYOUT_LEAF_CACHE_CAPACITY = 32768
@@ -1732,20 +1740,60 @@ fn layout_measure_slot(layout_hash_t fp, int avail):int {
     return layout_hash_slot(s, LAYOUT_MEASURE_CACHE_CAPACITY)
 }
 
-fn layout_measure_cached(node_t n, int avail, layout_hash_t fp):size_t {
+fn layout_measure_lookup_slot(layout_hash_t fp, int avail):int {
     var cache = layout_cache_state()
     var slot = layout_measure_slot(fp, avail)
-    var entry = cache.measures[slot]
-    if entry.valid && entry.revision == g_layout_context_revision &&
-       entry.fp_a == fp.a && entry.fp_b == fp.b && entry.avail == avail {
+    var step = 0
+    for step < LAYOUT_MEASURE_PROBE_LIMIT {
+        var entry = cache.measures[slot]
+        if !entry.valid || entry.revision != g_layout_context_revision {
+            return -1
+        }
+        if entry.fp_a == fp.a && entry.fp_b == fp.b && entry.avail == avail {
+            return slot
+        }
+        slot = (slot + 1) % LAYOUT_MEASURE_CACHE_CAPACITY
+        step += 1
+    }
+    return -1
+}
+
+fn layout_measure_store_slot(layout_hash_t fp, int avail):int {
+    var cache = layout_cache_state()
+    var slot = layout_measure_slot(fp, avail)
+    var step = 0
+    for step < LAYOUT_MEASURE_PROBE_LIMIT {
+        var entry = cache.measures[slot]
+        if !entry.valid || entry.revision != g_layout_context_revision {
+            return slot
+        }
+        if entry.fp_a == fp.a && entry.fp_b == fp.b && entry.avail == avail {
+            return slot
+        }
+        slot = (slot + 1) % LAYOUT_MEASURE_CACHE_CAPACITY
+        step += 1
+    }
+    return layout_measure_slot(fp, avail)
+}
+
+fn layout_measure_cache_get(layout_hash_t fp, int avail):size_t? {
+    var cache = layout_cache_state()
+    var slot = layout_measure_lookup_slot(fp, avail)
+    if slot >= 0 {
         cache.measure_hits += 1
-        return entry.measured
+        return cache.measures[slot].measured
     }
     cache.measure_misses += 1
-    var measured = n.measure(avail)
-    if g_layout_depth_exceeded {
-        return measured
+    return null
+}
+
+fn layout_measure_cache_put(layout_hash_t fp, int avail, size_t measured) {
+    var cache = layout_cache_state()
+    var slot = layout_measure_store_slot(fp, avail)
+    if slot < 0 {
+        return
     }
+    var entry = cache.measures[slot]
     if !entry.valid {
         cache.measure_size += 1
     }
@@ -1757,7 +1805,6 @@ fn layout_measure_cached(node_t n, int avail, layout_hash_t fp):size_t {
         avail: avail,
         measured: measured,
     }
-    return measured
 }
 
 fn layout_arrange_context():layout_hash_t {
@@ -2168,17 +2215,20 @@ fn distribute_shrink([int] sizes, [int] shrinks, [int] mins, int overflow):[int]
     return out
 }
 
-fn row_wrap_size(node_t self, int avail):size_t {
+fn row_wrap_size(node_t self, string path, int avail):size_t {
     var gap = self.style.gap
     var line_w = 0
     var line_h = 0
     var widest = 0
     var total_h = 0
+    var index = 0
     for c in self.children {
         if !in_flow(c) {
+            index += 1
             continue
         }
-        var ms = c.measure(avail)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, avail)
         var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
@@ -2195,22 +2245,26 @@ fn row_wrap_size(node_t self, int avail):size_t {
         }
         line_w += bw
         line_h = max_int(line_h, bh)
+        index += 1
     }
     widest = max_int(widest, line_w)
     return size(widest, total_h + line_h)
 }
 
-fn grid_size(node_t self, int avail):size_t {
+fn grid_size(node_t self, string path, int avail):size_t {
     var cols = grid_columns(self)
     var gap = self.style.gap
     var col_w = 0
     var row_heights = vec<int>.cap_of(4)
     var idx = 0
+    var index = 0
     for c in self.children {
         if !in_flow(c) {
+            index += 1
             continue
         }
-        var ms = c.measure(avail)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, avail)
         var bw = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         if bw > col_w { col_w = bw }
@@ -2221,6 +2275,7 @@ fn grid_size(node_t self, int avail):size_t {
             row_heights[row] = bh
         }
         idx += 1
+        index += 1
     }
     var total_h = 0
     var i = 0
@@ -2367,12 +2422,50 @@ fn node_t.measure(*self, int avail):size_t {
         return size(0, 0)
     }
     g_layout_measure_depth += 1
-    var measured = (*self).measure_guarded(avail)
+    var measured = (*self).measure_guarded_at('', avail)
     g_layout_measure_depth -= 1
     return measured
 }
 
-fn node_t.measure_guarded(*self, int avail):size_t {
+// Path-aware measure. The node tree is value-semantic, so the only stable key
+// is the path resolved by the layout fingerprint pass. Every recursive child
+// measure goes through this entry point, which lets an unchanged sibling
+// return its cached size even when another leaf in the tree changed.
+fn node_t.measure_at(*self, string path, int avail):size_t {
+    if g_layout_depth_exceeded {
+        return size(0, 0)
+    }
+    if g_layout_keys_ready {
+        var key = layout_key_lookup(path)
+        match key {
+            is layout_hash_t fp -> {
+                match layout_measure_cache_get(fp, avail) {
+                    is size_t cached -> {
+                        return cached
+                    }
+                    is null -> {
+                    }
+                }
+                if g_layout_measure_depth >= LAYOUT_MAX_DEPTH {
+                    g_layout_depth_exceeded = true
+                    return size(0, 0)
+                }
+                g_layout_measure_depth += 1
+                var measured = (*self).measure_guarded_at(path, avail)
+                g_layout_measure_depth -= 1
+                if !g_layout_depth_exceeded {
+                    layout_measure_cache_put(fp, avail, measured)
+                }
+                return measured
+            }
+            is null -> {
+            }
+        }
+    }
+    return (*self).measure(avail)
+}
+
+fn node_t.measure_guarded_at(*self, string path, int avail):size_t {
     g_layout_measure_calls += 1
     if self.kind == kind_t.TEXT && self.style.width >= 0 && self.style.height >= 0 {
         return size(
@@ -2386,7 +2479,7 @@ fn node_t.measure_guarded(*self, int avail):size_t {
     var inner_avail = avail - pad_x
     if inner_avail < 1 { inner_avail = 1 }
 
-    var content = (*self).measure_content(inner_avail, pad_x, pad_y)
+    var content = (*self).measure_content_at(path, inner_avail, pad_x, pad_y)
     var cw = content.w
     var ch = content.h
 
@@ -2416,68 +2509,68 @@ fn node_t.measure_guarded(*self, int avail):size_t {
     return size(outer_w, outer_h)
 }
 
-fn node_t.measure_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+fn node_t.measure_content_at(*self, string path, int inner_avail, int pad_x, int pad_y):size_t {
     var descriptor = widget_desc(self.kind)
     if descriptor.registered {
-        return (*self).measure_text_content(inner_avail, pad_x, pad_y)
+        return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y)
     }
     match self.kind {
-        kind_t.TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.RICH_TEXT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.RICH_EDITOR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.PRIMARY_BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.INPUT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.CHECKBOX -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.RADIO -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SWITCH -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SLIDER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SELECT -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.DIVIDER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SPACER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.PROGRESS -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.VIRTUAL_LIST -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.IMAGE -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SVG -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.TABLE_CELL -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.ACCORDION_HEADER -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.AVATAR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.BADGE -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.BREADCRUMB_ITEM -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SEGMENTED_ITEM -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.STEPPER_BUTTON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.RATING_STAR -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.SKELETON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.ICON -> { return (*self).measure_text_content(inner_avail, pad_x, pad_y) }
-        kind_t.COLUMN -> { return (*self).measure_flow_column_content(inner_avail, pad_x) }
-        kind_t.CARD -> { return (*self).measure_flow_column_content(inner_avail, pad_x) }
-        kind_t.ROW -> { return (*self).measure_flow_row_content(inner_avail, pad_y) }
-        kind_t.RADIO_GROUP -> { return (*self).measure_flow_stack_content(inner_avail) }
-        kind_t.OVERLAY -> { return (*self).measure_flow_stack_content(inner_avail) }
-        kind_t.TOAST_STACK -> { return (*self).measure_flow_stack_content(inner_avail) }
-        kind_t.ACCORDION -> { return (*self).measure_flow_stack_content(inner_avail) }
-        kind_t.LAYER -> { return (*self).measure_single_child_content(inner_avail) }
-        kind_t.MODAL -> { return (*self).measure_single_child_content(inner_avail) }
-        kind_t.POPOVER -> { return (*self).measure_single_child_content(inner_avail) }
-        kind_t.TAB -> { return (*self).measure_single_child_content(inner_avail) }
-        kind_t.POPOVER_PANEL -> { return (*self).measure_panel_content(inner_avail, pad_x, pad_y) }
-        kind_t.TOAST -> { return (*self).measure_panel_content(inner_avail, pad_x, pad_y) }
-        kind_t.TREE -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.TREE_ITEM -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.TABS -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.TABLE -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.TABLE_ROW -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.GRID -> { return (*self).measure_table_content(inner_avail) }
-        kind_t.BREADCRUMBS -> { return (*self).measure_segments_content(inner_avail) }
-        kind_t.SEGMENTED -> { return (*self).measure_segments_content(inner_avail) }
-        kind_t.STEPPER -> { return (*self).measure_segments_content(inner_avail) }
-        kind_t.RATING -> { return (*self).measure_segments_content(inner_avail) }
-        kind_t.ACCORDION_ITEM -> { return (*self).measure_accordion_item_content(inner_avail) }
+        kind_t.TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.RICH_TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.RICH_EDITOR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.PRIMARY_BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.INPUT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.CHECKBOX -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.RADIO -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SWITCH -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SLIDER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SELECT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.DIVIDER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SPACER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.PROGRESS -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.VIRTUAL_LIST -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.IMAGE -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SVG -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.TABLE_CELL -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.ACCORDION_HEADER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.AVATAR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.BADGE -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.BREADCRUMB_ITEM -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SEGMENTED_ITEM -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.STEPPER_BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.RATING_STAR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.SKELETON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.ICON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.COLUMN -> { return (*self).measure_flow_column_content_at(path, inner_avail, pad_x) }
+        kind_t.CARD -> { return (*self).measure_flow_column_content_at(path, inner_avail, pad_x) }
+        kind_t.ROW -> { return (*self).measure_flow_row_content_at(path, inner_avail, pad_y) }
+        kind_t.RADIO_GROUP -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
+        kind_t.OVERLAY -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
+        kind_t.TOAST_STACK -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
+        kind_t.ACCORDION -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
+        kind_t.LAYER -> { return (*self).measure_single_child_content_at(path, inner_avail) }
+        kind_t.MODAL -> { return (*self).measure_single_child_content_at(path, inner_avail) }
+        kind_t.POPOVER -> { return (*self).measure_single_child_content_at(path, inner_avail) }
+        kind_t.TAB -> { return (*self).measure_single_child_content_at(path, inner_avail) }
+        kind_t.POPOVER_PANEL -> { return (*self).measure_panel_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.TOAST -> { return (*self).measure_panel_content_at(path, inner_avail, pad_x, pad_y) }
+        kind_t.TREE -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.TREE_ITEM -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.TABS -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.TABLE -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.TABLE_ROW -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.GRID -> { return (*self).measure_table_content_at(path, inner_avail) }
+        kind_t.BREADCRUMBS -> { return (*self).measure_segments_content_at(path, inner_avail) }
+        kind_t.SEGMENTED -> { return (*self).measure_segments_content_at(path, inner_avail) }
+        kind_t.STEPPER -> { return (*self).measure_segments_content_at(path, inner_avail) }
+        kind_t.RATING -> { return (*self).measure_segments_content_at(path, inner_avail) }
+        kind_t.ACCORDION_ITEM -> { return (*self).measure_accordion_item_content_at(path, inner_avail) }
     }
     return size(0, 0)
 }
 
-fn node_t.measure_text_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x, int pad_y):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2691,22 +2784,25 @@ fn node_t.measure_text_content(*self, int inner_avail, int pad_x, int pad_y):siz
     return size(cw, ch)
 }
 
-fn node_t.measure_flow_column_content(*self, int inner_avail, int pad_x):size_t {
+fn node_t.measure_flow_column_content_at(*self, string path, int inner_avail, int pad_x):size_t {
     var total_h = 0
     var widest = 0
     var first = true
     var known_col_w = -1
+    var index = 0
     if self.style.width >= 0 {
         known_col_w = self.style.width - pad_x
         if known_col_w < 0 { known_col_w = 0 }
     }
     for c in self.children {
         if !in_flow(c) {
+            index += 1
             continue
         }
         var child_avail = inner_avail
         if known_col_w >= 0 { child_avail = known_col_w }
-        var ms = c.measure(child_avail)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, child_avail)
         var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
         widest = max_int(widest, child_w)
         if !first {
@@ -2725,11 +2821,12 @@ fn node_t.measure_flow_column_content(*self, int inner_avail, int pad_x):size_t 
         }
         total_h += child_h
         first = false
+        index += 1
     }
     return size(widest, total_h)
 }
 
-fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
+fn node_t.measure_flow_row_content_at(*self, string path, int inner_avail, int pad_y):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2737,7 +2834,7 @@ fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
     match self.kind {
         kind_t.ROW -> {
             if self.style.wrap {
-                var wrapped = row_wrap_size(*self, inner_avail)
+                var wrapped = row_wrap_size(*self, path, inner_avail)
                 cw = wrapped.w
                 ch = wrapped.h
             } else {
@@ -2749,11 +2846,14 @@ fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
                     known_row_h = self.style.height - pad_y
                     if known_row_h < 0 { known_row_h = 0 }
                 }
+                var index = 0
                 for c in self.children {
                     if !in_flow(c) {
+                        index += 1
                         continue
                     }
-                    var ms = c.measure(inner_avail)
+                    var child_path = path + '.' + decimal(index)
+                    var ms = c.measure_at(child_path, inner_avail)
                     if !first {
                         total_w += self.style.gap
                     }
@@ -2768,6 +2868,7 @@ fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
                     tallest = max_int(tallest, child_h)
                     total_w += child_w
                     first = false
+                    index += 1
                 }
                 cw = total_w
                 ch = tallest
@@ -2779,7 +2880,7 @@ fn node_t.measure_flow_row_content(*self, int inner_avail, int pad_y):size_t {
     return size(cw, ch)
 }
 
-fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
+fn node_t.measure_flow_stack_content_at(*self, string path, int inner_avail):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2789,15 +2890,19 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
             var widest = 0
             var total_h = 0
             var first = true
+            var index = 0
             for child in self.children {
                 if !in_flow(child) {
+                    index += 1
                     continue
                 }
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 if ms.w > widest { widest = ms.w }
                 if !first { total_h += self.style.gap }
                 total_h += ms.h
                 first = false
+                index += 1
             }
             cw = widest
             ch = total_h
@@ -2806,14 +2911,18 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
             var total_h = 0
             var widest = 0
             var first = true
+            var index = 0
             for c in self.children {
                 if c.style.floating {
+                    index += 1
                     continue
                 }
                 if !in_flow(c) {
+                    index += 1
                     continue
                 }
-                var ms = c.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = c.measure_at(child_path, inner_avail)
                 widest = max_int(widest, ms.w)
                 if !first {
                     total_h += self.style.gap
@@ -2828,6 +2937,7 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
                 }
                 total_h += child_h
                 first = false
+                index += 1
             }
             cw = widest
             ch = total_h
@@ -2836,20 +2946,25 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
             var widest = 0
             var total_h = 0
             var first = true
+            var index = 0
             for c in self.children {
                 if !c.open {
+                    index += 1
                     continue
                 }
                 if !in_flow(c) {
+                    index += 1
                     continue
                 }
-                var ms = c.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = c.measure_at(child_path, inner_avail)
                 widest = max_int(widest, ms.w)
                 if !first {
                     total_h += self.style.gap
                 }
                 total_h += ms.h
                 first = false
+                index += 1
             }
             cw = widest
             ch = total_h
@@ -2858,14 +2973,17 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
             var widest = 0
             var total_h = 0
             var first = true
+            var index = 0
             for child in self.children {
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 widest = max_int(widest, ms.w)
                 if !first {
                     total_h += self.style.gap
                 }
                 total_h += ms.h
                 first = false
+                index += 1
             }
             cw = widest
             if self.style.fill_width { cw = inner_avail }
@@ -2877,7 +2995,7 @@ fn node_t.measure_flow_stack_content(*self, int inner_avail):size_t {
     return size(cw, ch)
 }
 
-fn node_t.measure_single_child_content(*self, int inner_avail):size_t {
+fn node_t.measure_single_child_content_at(*self, string path, int inner_avail):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2885,7 +3003,7 @@ fn node_t.measure_single_child_content(*self, int inner_avail):size_t {
     match self.kind {
         kind_t.LAYER -> {
             if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
+                var ms = self.children[0].measure_at(path + '.0', inner_avail)
                 cw = ms.w
                 ch = ms.h
             } else {
@@ -2896,21 +3014,21 @@ fn node_t.measure_single_child_content(*self, int inner_avail):size_t {
         }
         kind_t.MODAL -> {
             if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
+                var ms = self.children[0].measure_at(path + '.0', inner_avail)
                 cw = ms.w
                 ch = ms.h
             }
         }
         kind_t.POPOVER -> {
             if self.children.len() > 0 {
-                var ms = self.children[0].measure(inner_avail)
+                var ms = self.children[0].measure_at(path + '.0', inner_avail)
                 cw = ms.w
                 ch = ms.h
             }
         }
         kind_t.TAB -> {
             if self.children.len() > 0 {
-                var content = self.children[0].measure(inner_avail)
+                var content = self.children[0].measure_at(path + '.0', inner_avail)
                 cw = content.w
                 ch = content.h
             }
@@ -2921,7 +3039,7 @@ fn node_t.measure_single_child_content(*self, int inner_avail):size_t {
     return size(cw, ch)
 }
 
-fn node_t.measure_panel_content(*self, int inner_avail, int pad_x, int pad_y):size_t {
+fn node_t.measure_panel_content_at(*self, string path, int inner_avail, int pad_x, int pad_y):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -2931,17 +3049,21 @@ fn node_t.measure_panel_content(*self, int inner_avail, int pad_x, int pad_y):si
             var widest = 0
             var total_h = 0
             var first = true
+            var index = 0
             for c in self.children {
                 if !in_flow(c) {
+                    index += 1
                     continue
                 }
-                var ms = c.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = c.measure_at(child_path, inner_avail)
                 widest = max_int(widest, ms.w)
                 if !first {
                     total_h += self.style.gap
                 }
                 total_h += ms.h
                 first = false
+                index += 1
             }
             cw = widest + pad_x
             ch = total_h + pad_y
@@ -2965,7 +3087,7 @@ fn node_t.measure_panel_content(*self, int inner_avail, int pad_x, int pad_y):si
     return size(cw, ch)
 }
 
-fn node_t.measure_table_content(*self, int inner_avail):size_t {
+fn node_t.measure_table_content_at(*self, string path, int inner_avail):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -3002,7 +3124,9 @@ fn node_t.measure_table_content(*self, int inner_avail):size_t {
             var i = 0
             for child in self.children {
                 if i == active && child.children.len() > 0 {
-                    var content = child.children[0].measure(inner_avail)
+                    var content = child.children[0].measure_at(
+                        path + '.' + decimal(i) + '.0', inner_avail,
+                    )
                     active_w = content.w
                     active_h = content.h
                 }
@@ -3023,17 +3147,20 @@ fn node_t.measure_table_content(*self, int inner_avail):size_t {
         kind_t.TABLE_ROW -> {
             var widest = 0
             var tallest = 0
+            var index = 0
             for child in self.children {
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 widest += ms.w
                 tallest = max_int(tallest, ms.h)
+                index += 1
             }
             cw = widest
             ch = tallest
             if self.item_height > ch { ch = self.item_height }
         }
         kind_t.GRID -> {
-            var metrics = grid_size(*self, inner_avail)
+            var metrics = grid_size(*self, path, inner_avail)
             cw = metrics.w
             ch = metrics.h
         }
@@ -3043,7 +3170,7 @@ fn node_t.measure_table_content(*self, int inner_avail):size_t {
     return size(cw, ch)
 }
 
-fn node_t.measure_segments_content(*self, int inner_avail):size_t {
+fn node_t.measure_segments_content_at(*self, string path, int inner_avail):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -3055,7 +3182,8 @@ fn node_t.measure_segments_content(*self, int inner_avail):size_t {
             var i = 0
             for child in self.children {
                 if i > 0 { total += sep_w }
-                total += child.measure(inner_avail).w
+                var child_path = path + '.' + decimal(i)
+                total += child.measure_at(child_path, inner_avail).w
                 i += 1
             }
             cw = total
@@ -3067,12 +3195,15 @@ fn node_t.measure_segments_content(*self, int inner_avail):size_t {
             var total_w = 0
             var tallest = 0
             var first = true
+            var index = 0
             for child in self.children {
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 if !first { total_w += self.style.gap }
                 total_w += ms.w
                 tallest = max_int(tallest, ms.h)
                 first = false
+                index += 1
             }
             cw = total_w
             if cw > inner_avail { cw = inner_avail }
@@ -3082,12 +3213,15 @@ fn node_t.measure_segments_content(*self, int inner_avail):size_t {
             var total_w = 0
             var tallest = 0
             var first = true
+            var index = 0
             for child in self.children {
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 if !first { total_w += self.style.gap }
                 total_w += ms.w
                 tallest = max_int(tallest, ms.h)
                 first = false
+                index += 1
             }
             cw = total_w
             ch = max_int(32, tallest)
@@ -3096,12 +3230,15 @@ fn node_t.measure_segments_content(*self, int inner_avail):size_t {
             var total_w = 0
             var tallest = 0
             var first = true
+            var index = 0
             for child in self.children {
-                var ms = child.measure(inner_avail)
+                var child_path = path + '.' + decimal(index)
+                var ms = child.measure_at(child_path, inner_avail)
                 if !first { total_w += self.style.gap }
                 total_w += ms.w
                 tallest = max_int(tallest, ms.h)
                 first = false
+                index += 1
             }
             cw = total_w
             ch = max_int(24, tallest)
@@ -3112,7 +3249,7 @@ fn node_t.measure_segments_content(*self, int inner_avail):size_t {
     return size(cw, ch)
 }
 
-fn node_t.measure_accordion_item_content(*self, int inner_avail):size_t {
+fn node_t.measure_accordion_item_content_at(*self, string path, int inner_avail):size_t {
     var cw = 0
     var ch = 0
     var font = self.style.font_size
@@ -3125,10 +3262,12 @@ fn node_t.measure_accordion_item_content(*self, int inner_avail):size_t {
             var i = 0
             for child in self.children {
                 if i == 0 {
-                    var hs = child.measure(inner_avail)
+                    var header_path = path + '.0'
+                    var hs = child.measure_at(header_path, inner_avail)
                     header_h = max_int(40, hs.h)
                 } else if self.expanded {
-                    var bs = child.measure(inner_avail)
+                    var body_path = path + '.' + decimal(i)
+                    var bs = child.measure_at(body_path, inner_avail)
                     body_h = bs.h
                     body_w = bs.w
                 }
@@ -3322,7 +3461,7 @@ fn node_baseline_offset(node_t c, int box_h):int {
 }
 
 fn node_t.arrange_absolute(*self, string path, int px, int py, int pw, int ph):box_t {
-    var ms = self.measure(pw)
+    var ms = self.measure_at(path, pw)
     var w = clamp_dim(ms.w, self.style.min_width, self.style.max_width)
     var h = clamp_dim(ms.h, self.style.min_height, self.style.max_height)
     var x = px + self.style.abs_x
@@ -3396,11 +3535,14 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
     var maxs = vec<int>.cap_of(children.len())
     var total = 0
     var count = 0
+    var index = 0
     for c in children {
         if !in_flow(c) {
+            index += 1
             continue
         }
-        var ms = c.measure(cw)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, cw)
         var base_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
         var base_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
         if aspect_height_known(c) {
@@ -3420,6 +3562,7 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
         if count > 0 { total += gap }
         total += base_h
         count += 1
+        index += 1
     }
     var free = ch - total
     if self.style.scroll {
@@ -3506,11 +3649,14 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
     var maxs = vec<int>.cap_of(children.len())
     var total = 0
     var count = 0
+    var index = 0
     for c in children {
         if !in_flow(c) {
+            index += 1
             continue
         }
-        var ms = c.measure(cw)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, cw)
         var margin = c.margins()
         var base_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
@@ -3523,6 +3669,7 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
         if count > 0 { total += gap }
         total += margin.left + base_w + margin.right
         count += 1
+        index += 1
     }
     var free = cw - total
     if free > 0 {
@@ -3625,12 +3772,15 @@ fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t
     var line_w = 0
     var line = 0
     var cinfo = 0
+    var index = 0
     for c in children {
         if !in_flow(c) {
             cinfo += 1
+            index += 1
             continue
         }
-        var ms = c.measure(cw)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, cw)
         var margin = c.margins()
         var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
@@ -3645,6 +3795,7 @@ fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t
         natural_w.push(bw)
         natural_h.push(bh)
         cinfo += 1
+        index += 1
     }
     var kids = vec<box_t>.cap_of(children.len())
     var abs_idx = 0
@@ -3773,12 +3924,15 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
     var row_heights = vec<int>.cap_of(rows)
     var col_w = 0
     var idx = 0
+    var index = 0
     var measures = vec<size_t>.cap_of(children.len())
     for c in children {
         if !in_flow(c) {
+            index += 1
             continue
         }
-        var ms = c.measure(cw)
+        var child_path = path + '.' + decimal(index)
+        var ms = c.measure_at(child_path, cw)
         measures.push(ms)
         var margin = c.margins()
         var bw = clamp_dim(ms.w, c.style.min_width, c.style.max_width) + margin.left + margin.right
@@ -3791,6 +3945,7 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
             row_heights[row] = bh
         }
         idx += 1
+        index += 1
     }
     var share = col_w
     if cols > 0 {
@@ -4077,7 +4232,7 @@ fn node_t.arrange_overlay(*self, string path, int x, int y, int w, int h):box_t 
         } else if c.style.floating {
             kids.push(c.arrange(child_path, cx, cy, cw, ch))
         } else {
-            var ms = c.measure(cw)
+            var ms = c.measure_at(child_path, cw)
             var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
             if c.style.fill_width || c.style.stretch {
                 child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
@@ -4116,7 +4271,7 @@ fn node_t.arrange_modal(*self, string path, int x, int y, int w, int h):box_t {
         var max_h = h - 48
         if max_h < 1 { max_h = 1 }
         var body = self.children[0]
-        var ms = body.measure(max_w)
+        var ms = body.measure_at(path + '.0', max_w)
         var bw = clamp_dim(ms.w, body.style.min_width, body.style.max_width)
         if bw > max_w { bw = max_w }
         var bh = clamp_dim(ms.h, body.style.min_height, body.style.max_height)
@@ -4134,7 +4289,7 @@ fn node_t.arrange_popover(*self, string path, int x, int y, int w, int h):box_t 
         return b
     }
     var trigger = self.children[0]
-    var trigger_ms = trigger.measure(w)
+    var trigger_ms = trigger.measure_at(path + '.0', w)
     var trigger_w = clamp_dim(trigger_ms.w, trigger.style.min_width, trigger.style.max_width)
     if trigger.style.fill_width || trigger.style.stretch {
         trigger_w = w
@@ -4161,7 +4316,7 @@ fn node_t.arrange_popover(*self, string path, int x, int y, int w, int h):box_t 
             return b
         }
         var panel = self.children[1]
-        var natural = panel.measure(w)
+        var natural = panel.measure_at(path + '.1', w)
         var panel_w = natural.w
         if panel_w < trigger_box.w {
             panel_w = trigger_box.w
@@ -4184,7 +4339,7 @@ fn node_t.arrange_popover(*self, string path, int x, int y, int w, int h):box_t 
         } else if panel_w > w {
             panel_w = w
         }
-        var panel_ms = panel.measure(panel_w)
+        var panel_ms = panel.measure_at(path + '.1', panel_w)
         var panel_h = panel_ms.h
         if collision {
             var max_h = vh - margin * 2
@@ -4262,12 +4417,13 @@ fn node_t.arrange_popover_panel(*self, string path, int x, int y, int w, int h):
     var offset = 0
     var idx = 0
     for c in self.children {
-        var ms = c.measure(cw)
+        var child_path = path + '.' + decimal(idx)
+        var ms = c.measure_at(child_path, cw)
         var child_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
         if c.style.fill_width || c.style.stretch {
             child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
         }
-        kids.push(c.arrange(path + '.' + decimal(idx),
+        kids.push(c.arrange(child_path,
                             x + pad.left, y + pad.top + offset, child_w, ms.h))
         offset += ms.h + self.style.gap
         idx += 1
@@ -4283,7 +4439,8 @@ fn node_t.arrange_toast(*self, string path, int x, int y, int w, int h):box_t {
     var kids = vec<box_t>.cap_of(self.children.len())
     var idx = 0
     for c in self.children {
-        var ms = c.measure(w)
+        var child_path = path + '.' + decimal(idx)
+        var ms = c.measure_at(child_path, w)
         var bw = ms.w
         var bh = 32
         if c.style.width >= 0 {
@@ -4302,7 +4459,7 @@ fn node_t.arrange_toast(*self, string path, int x, int y, int w, int h):box_t {
         } else if self.resolved_direction == direction_t.RTL {
             bx = x + w - pad.right - bw
         }
-        kids.push(c.arrange(path + '.' + decimal(idx), bx, button_y, bw, bh))
+        kids.push(c.arrange(child_path, bx, button_y, bw, bh))
         idx += 1
     }
     b.children = kids
@@ -4320,7 +4477,8 @@ fn node_t.arrange_toast_stack(*self, string path, int x, int y, int w, int h):bo
     var idx = 0
     for c in self.children {
         if toast_child_visible(*self, idx) {
-            var ms = c.measure(avail_w)
+            var child_path = path + '.' + decimal(idx)
+            var ms = c.measure_at(child_path, avail_w)
             total_h += ms.h
             gaps += 1
         }
@@ -4338,7 +4496,7 @@ fn node_t.arrange_toast_stack(*self, string path, int x, int y, int w, int h):bo
     idx = 0
     for c in self.children {
         var child_path = path + '.' + decimal(idx)
-        var ms = c.measure(avail_w)
+        var ms = c.measure_at(child_path, avail_w)
         var child_w = ms.w
         if child_w > avail_w { child_w = avail_w }
         var child_x = align_x_dir(self.style.align, x + inset, avail_w, child_w,
@@ -4423,7 +4581,7 @@ fn node_t.arrange_accordion(*self, string path, int x, int y, int w, int h):box_
             var body_w = cw
             var header_h = 40
             if child.kind == kind_t.ACCORDION_HEADER {
-                var hs = child.measure(cw)
+                var hs = child.measure_at(child_path, cw)
                 header_h = max_int(40, hs.h)
             }
             if idx == 0 {
@@ -4432,7 +4590,7 @@ fn node_t.arrange_accordion(*self, string path, int x, int y, int w, int h):box_
                 cursor = cy + header_h
             } else {
                 if self.expanded {
-                    var bs = child.measure(cw)
+                    var bs = child.measure_at(child_path, cw)
                     body_h = bs.h
                     body_w = bs.w
                     if body_w < cw && child.style.fill_width { body_w = cw }
@@ -4444,7 +4602,7 @@ fn node_t.arrange_accordion(*self, string path, int x, int y, int w, int h):box_
                 }
             }
         } else {
-            var ms = child.measure(cw)
+            var ms = child.measure_at(child_path, cw)
             var ch = ms.h
             if child.style.fill_width { ms.w = cw }
             var cb = child.arrange(child_path, cx, cursor, ms.w, ch)
@@ -4486,7 +4644,7 @@ fn node_t.arrange_compact_row(*self, string path, int x, int y, int w, int h):bo
             if i < start {
                 kids.push(box_t{path: child_path, x: cx, y: cy, w: 0, h: 0, children: []})
             } else {
-                var ms = child.measure(cw)
+                var ms = child.measure_at(child_path, cw)
                 var bx = cx + offset
                 if self.resolved_direction == direction_t.RTL {
                     bx = cx + cw - offset - ms.w
@@ -4509,7 +4667,7 @@ fn node_t.arrange_compact_row(*self, string path, int x, int y, int w, int h):bo
     var i = 0
     for child in self.children {
         var child_path = path + '.' + fmt.sprintf('%d', i)
-        var ms = child.measure(cw)
+        var ms = child.measure_at(child_path, cw)
         var item_w = clamp_dim(ms.w, child.style.min_width, child.style.max_width)
         var item_h = clamp_dim(ms.h, child.style.min_height, child.style.max_height)
         if item_h > ch { item_h = ch }
@@ -4631,10 +4789,6 @@ pub fn layout(node_t root, int x, int y, int avail):box_t {
         }
     }
     var resolved = resolve_directions(root)
-    var ms = layout_measure_cached(resolved, avail, fp)
-    if g_layout_depth_exceeded {
-        return layout_empty_box()
-    }
     layout_cache_prepare_incremental(
         resolved,
         layout_fingerprint_result_t{
@@ -4643,6 +4797,10 @@ pub fn layout(node_t root, int x, int y, int avail):box_t {
             dirty_paths: vec<string>.cap_of(0),
         },
     )
+    var ms = resolved.measure_at('0', avail)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4666,12 +4824,13 @@ pub fn layout_tracked(node_t root, string scope, int generation,
         }
     }
     var resolved = resolve_directions(root)
-    var ms = layout_measure_cached(resolved, avail, fp)
-    if g_layout_depth_exceeded {
-        return layout_empty_box()
-    }
     layout_scope_activate(scope)
     layout_cache_prepare_incremental(resolved, result)
+    var ms = resolved.measure_at('0', avail)
+    if g_layout_depth_exceeded {
+        layout_scope_deactivate()
+        return layout_empty_box()
+    }
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {
@@ -4702,10 +4861,6 @@ pub fn layout_scrolled(node_t root, int x, int y, int avail, int scroll_y):box_t
         }
     }
     var resolved = resolve_directions(root)
-    var ms = layout_measure_cached(resolved, avail, fp)
-    if g_layout_depth_exceeded {
-        return layout_empty_box()
-    }
     layout_cache_prepare_incremental(
         resolved,
         layout_fingerprint_result_t{
@@ -4714,6 +4869,10 @@ pub fn layout_scrolled(node_t root, int x, int y, int avail, int scroll_y):box_t
             dirty_paths: vec<string>.cap_of(0),
         },
     )
+    var ms = resolved.measure_at('0', avail)
+    if g_layout_depth_exceeded {
+        return layout_empty_box()
+    }
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4737,12 +4896,13 @@ pub fn layout_scrolled_tracked(node_t root, string scope, int generation,
         }
     }
     var resolved = resolve_directions(root)
-    var ms = layout_measure_cached(resolved, avail, fp)
-    if g_layout_depth_exceeded {
-        return layout_empty_box()
-    }
     layout_scope_activate(scope)
     layout_cache_prepare_incremental(resolved, result)
+    var ms = resolved.measure_at('0', avail)
+    if g_layout_depth_exceeded {
+        layout_scope_deactivate()
+        return layout_empty_box()
+    }
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {
@@ -4833,12 +4993,13 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
         }
     }
     var resolved = resolve_directions(root)
-    var ms = layout_measure_cached(resolved, avail, fp)
-    if g_layout_depth_exceeded {
-        return layout_empty_box()
-    }
     layout_scope_activate(scope)
     layout_cache_prepare_incremental(resolved, result)
+    var ms = resolved.measure_at('0', avail)
+    if g_layout_depth_exceeded {
+        layout_scope_deactivate()
+        return layout_empty_box()
+    }
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {

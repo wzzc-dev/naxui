@@ -1242,6 +1242,41 @@ test 'tracked prepare rebuilds only the dirty leaf and its ancestors' {
     ))
 }
 
+test 'path-keyed measure cache skips unchanged siblings after a leaf edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('measure-row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    var first = ui.layout(root, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.measure_calls == 5001)
+    testing.assert(before.measure_size == 5001)
+    testing.assert(before.measure_hits == 5000)
+
+    var edited = root
+    edited.children[2500].text = 'measure-row-2500 edited'
+    var second = ui.layout(edited, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.measure_calls - before.measure_calls <= 2)
+    testing.assert(stats.measure_hits - before.measure_hits >= 9990)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].y == first.children[2500].y)
+    testing.assert(second.children[2500].w > first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[path-measure-benchmark] leaves=%d measure_calls=%d measure_hits=%d measure_size=%d',
+        5000,
+        stats.measure_calls - before.measure_calls,
+        stats.measure_hits - before.measure_hits,
+        stats.measure_size,
+    ))
+}
+
 test 'tracked prepare falls back to a full tree on structural insert and delete' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
@@ -1696,6 +1731,8 @@ test 'layout result cache stays bounded under unique roots' {
     testing.assert(stats.leaf_capacity == 32768)
     testing.assert(stats.leaf_size > 0)
     testing.assert(stats.leaf_size <= stats.leaf_capacity)
+    testing.assert(stats.measure_capacity == 32768)
+    testing.assert(stats.measure_size <= stats.measure_capacity)
     ui.clear_text_measure()
 }
 
@@ -1794,11 +1831,14 @@ test 'repeated 20k-node layout benchmark reuses the cached root' {
         rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
         i += 1
     }
-    var root = ui.column().with_children(rows)
+    var root = ui.column().w(320).with_children(rows)
     var start = time.now().ms_timestamp()
     var first = ui.layout(root, 0, 0, 320)
     var first_ms = time.now().ms_timestamp() - start
     var after_first = ui.layout_cache_stats()
+    // One recursive measure pass plus cache hits during arrange: the first
+    // layout must not measure every leaf twice.
+    testing.assert(after_first.measure_calls <= 20020)
     testing.assert(after_first.leaf_misses > 0)
     testing.assert(after_first.leaf_size > 0)
     testing.assert(after_first.leaf_evictions > 0)
