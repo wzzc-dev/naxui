@@ -2560,6 +2560,45 @@ pub type widget_desc_t = struct {
     bool actionable
 }
 
+pub type widget_action_t = enum {
+    NONE,
+    CLICK,
+    CHANGE,
+    SWITCH,
+    RADIO,
+    SELECT,
+    RANGE,
+    ACCORDION,
+}
+
+pub fn widget_action(widget_control_t control):widget_action_t {
+    if control == widget_control_t.BUTTON {
+        return widget_action_t.CLICK
+    }
+    if control == widget_control_t.CHECKBOX {
+        return widget_action_t.CHANGE
+    }
+    if control == widget_control_t.SWITCH {
+        return widget_action_t.SWITCH
+    }
+    if control == widget_control_t.RADIO {
+        return widget_action_t.RADIO
+    }
+    if control == widget_control_t.SELECT || control == widget_control_t.SEGMENTED_ITEM {
+        return widget_action_t.SELECT
+    }
+    if control == widget_control_t.ACCORDION_HEADER {
+        return widget_action_t.ACCORDION
+    }
+    if control == widget_control_t.STEPPER_BUTTON {
+        return widget_action_t.CLICK
+    }
+    if control == widget_control_t.RATING_STAR {
+        return widget_action_t.RANGE
+    }
+    return widget_action_t.NONE
+}
+
 fn empty_widget_desc():widget_desc_t {
     return widget_desc_t{
         registered: false,
@@ -8335,6 +8374,96 @@ pub fn key_handler_present(node_t root, string path, bool down):bool {
 }
 
 fn node_t.tap_local_at(self, [int] path, int depth) {
+    if depth >= path.len() {
+        if self.disabled { return }
+        var descriptor = widget_desc(self.kind)
+        if descriptor.registered {
+            var action = widget_action(descriptor.control)
+            if action != widget_action_t.NONE {
+                self.tap_registered_action(action)
+                return
+            }
+        }
+    }
+    self.tap_local_at_fallback(path, depth)
+}
+
+fn node_t.tap_registered_action(self, widget_action_t action) {
+    if action == widget_action_t.CLICK {
+        for f in self.clicks {
+            f()
+        }
+        return
+    }
+    if action == widget_action_t.CHANGE {
+        if self.changes.len() > 0 {
+            for f in self.changes {
+                f(!self.checked)
+            }
+        } else {
+            for f in self.row_clicks {
+                f(self.value)
+            }
+            for f in self.selects {
+                f(self.value)
+            }
+            for f in self.clicks {
+                f()
+            }
+        }
+        return
+    }
+    if action == widget_action_t.SWITCH {
+        var next = !self.checked
+        for f in self.changes {
+            f(next)
+        }
+        for f in self.clicks {
+            f()
+        }
+        return
+    }
+    if action == widget_action_t.RADIO {
+        for f in self.changes {
+            f(true)
+        }
+        for f in self.selects {
+            f(self.value)
+        }
+        for f in self.clicks {
+            f()
+        }
+        return
+    }
+    if action == widget_action_t.SELECT {
+        for f in self.selects {
+            f(self.value)
+        }
+        for f in self.clicks {
+            f()
+        }
+        return
+    }
+    if action == widget_action_t.RANGE {
+        for f in self.ranges {
+            f(self.value)
+        }
+        for f in self.clicks {
+            f()
+        }
+        return
+    }
+    if action == widget_action_t.ACCORDION {
+        for f in self.toggles {
+            f(self.value, !self.expanded)
+        }
+        for f in self.clicks {
+            f()
+        }
+    }
+}
+
+fn node_t.tap_local_at_fallback(self, [int] path, int depth) {
     if depth >= path.len() {
         if self.disabled { return }
         if self.kind == kind_t.ACCORDION_HEADER {
