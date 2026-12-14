@@ -1,4 +1,3 @@
-== tests/typography/typography.n ==
 Test [1/6] default web typography adds no family or tracking declarations ... OK
 Test [2/6] explicit family is quoted and escaped for css and html ... OK
 Test [3/6] letter spacing serializes exact positive negative and sub-pixel values ... OK
