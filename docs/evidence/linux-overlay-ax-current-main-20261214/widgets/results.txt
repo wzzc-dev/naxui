@@ -1,0 +1,8 @@
+PASS	focus-initial	tree captured
+PASS	widgets-tab	focused control reached
+PASS	widgets-roles	semantic roles mapped
+PASS	screenshot	/tmp/naxui-orca-current-2ef7859/widgets/screenshot.png
+PASS	orca-speech-startup	Screen reader on.
+PASS	orca-speech-widgets-frame	NaxUI Widgets frame.
+PASS	speech-audio	/tmp/naxui-orca-current-2ef7859/widgets/speech.wav
+PASS	orca-speech-log	/tmp/naxui-orca-current-2ef7859/widgets/orca-speech.log
