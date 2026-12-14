@@ -982,7 +982,7 @@ fn rating_preview_for([ui.hit_t] hits, ui.node_t root, ui.box_t box,
 fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int anchor, int caret,
                  string open_select, select_ui_state_t popup,
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
-                 int hash_epoch, [ui.hit_t] hits) {
+                 int hash_epoch, [ui.hit_t] hits, bool focus_ring) {
     if focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
        draw_composited_list(node, box, w, h, scrollbar) {
         return
@@ -1034,7 +1034,9 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             is null -> {
             }
         }
-        ui.paint_focus(box, canvas, focus)
+        if focus_ring {
+            ui.paint_focus(box, canvas, focus)
+        }
         if caret >= 0 {
             var style = ui.style_at(node, focus)
             match ui.node_at_path(node, focus) {
@@ -1217,7 +1219,8 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                       rating_preview: -1,
                   },
                   layout_epoch,
-                  [])
+                  [],
+                  true)
 }
 
 fn draw_plain(ui.node_t node, int w, int h, string focus) {
@@ -1974,6 +1977,7 @@ type run_window_t = struct {
     ui.tooltip_session_t pointer_tip
     ui.tooltip_session_t focus_tip
     bool focus_from_keyboard
+    bool focus_visible
     string last_focus
     string key_down_target
     int key_down_token
@@ -3037,6 +3041,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                         },
                         hash_epoch,
                         w.hits,
+                        w.focus_visible || w.state.focus_editable,
                     )
                     w.painted_epoch = w.layout_epoch
                 }
@@ -3457,6 +3462,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         w.pointer_tip = ui.tooltip_session_clear()
         w.focus_tip = ui.tooltip_session_clear()
         w.focus_from_keyboard = false
+        w.focus_visible = false
         w.state.drag_slider = ''
         w.scrollbar_drag = ''
         w.scrollbar_drag_x = false
@@ -3638,6 +3644,7 @@ fn handle_window_pointer_press(ref<run_window_t> w) {
     w.pointer_tip = ui.tooltip_session_clear()
     w.focus_tip = ui.tooltip_session_clear()
     w.focus_from_keyboard = false
+    w.focus_visible = false
     if w.state.open_select.len() > 0 {
         var option_index = select_popup_index(
             w.root, w.box, w.state.open_select, w.state.select_query, px, py,
@@ -3998,6 +4005,7 @@ fn handle_window_key_up(ref<run_window_t> w) {
 fn handle_window_key(ref<run_window_t> w) {
     w.window_blurred = false
     w.focus_from_keyboard = true
+    w.focus_visible = true
     var key = nu_event_key()
     if key == 32 {
         w.space_key_seen = true

@@ -6671,6 +6671,12 @@ pub fn node_t.set_expanded(self, bool v):node_t {
 
 pub fn node_t.set_disabled(self, bool v):node_t {
     self.disabled = v
+    if self.kind == kind_t.RATING {
+        var stars = self.children
+        disable_nodes(stars, v)
+        self.children = stars
+        return self
+    }
     if v && (self.kind == kind_t.RADIO_GROUP || self.kind == kind_t.TREE) {
         var kids = self.children
         disable_nodes(kids, v)

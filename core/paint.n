@@ -1159,9 +1159,15 @@ fn paint_checkbox(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if n.checked {
         // Astryx fills the checked box with the accent and draws the tick in
         // `--color-on-accent`, so the pair inverts cleanly between themes.
-        c.rect(bx, by, s, s, 4, scaled(accent_color(), alpha))
-        c.line(bx + 5, by + 10, bx + 8, by + 14, 2, scaled(on_accent_color(), alpha))
-        c.line(bx + 8, by + 14, bx + 15, by + 6, 2, scaled(on_accent_color(), alpha))
+        var fill = accent_color()
+        var tick = on_accent_color()
+        if n.disabled {
+            fill = track_color()
+            tick = ink()
+        }
+        c.rect(bx, by, s, s, 4, scaled(fill, alpha))
+        c.line(bx + 5, by + 10, bx + 8, by + 14, 2, scaled(tick, alpha))
+        c.line(bx + 8, by + 14, bx + 15, by + 6, 2, scaled(tick, alpha))
     } else {
         c.rect(bx, by, s, s, 4, scaled(card_color(), alpha))
         c.stroke(bx, by, s, s, 4, 1, scaled(line_color(), alpha))
@@ -1171,7 +1177,9 @@ fn paint_checkbox(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
         tx = bx - 8 - text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
     }
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
-    c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), fg)
+    var text_col = fg
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
+    c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
     if clipped {
         c.pop_clip()
     }
@@ -1198,7 +1206,7 @@ fn select_text(node_t n):string {
 }
 
 fn fg_for_tree(node_t n, int at_ms):color_t {
-    if n.disabled { return muted() }
+    if n.disabled { return text_disabled_color() }
     return style_fg_at(n.style, at_ms)
 }
 
@@ -1209,6 +1217,7 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     var by = b.y + (b.h - s) / 2
     var ring = line_color()
     var fill = card_color()
+    var dot = on_accent_color()
     if n.checked {
         ring = accent_color()
         fill = accent_color()
@@ -1216,11 +1225,12 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if n.disabled {
         ring = line_color()
         fill = track_color()
+        dot = ink()
     }
     c.rect(bx, by, s, s, s / 2, scaled(fill, alpha))
     c.stroke(bx, by, s, s, s / 2, 1, scaled(ring, alpha))
     if n.checked {
-        c.rect(bx + 6, by + 6, 8, 8, 4, scaled(on_accent_color(), alpha))
+        c.rect(bx + 6, by + 6, 8, 8, 4, scaled(dot, alpha))
     }
     var tx = bx + s + 8
     if b.rtl {
@@ -1228,7 +1238,7 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     }
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var text_col = fg
-    if n.disabled { text_col = scaled(muted(), alpha) }
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
 }
 
@@ -1259,7 +1269,7 @@ fn paint_switch(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     }
     var label_y = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var text_col = fg
-    if n.disabled { text_col = scaled(muted(), alpha) }
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(label_x, label_y, n.text, n.style.font_size, style_weight(n.style), text_col)
 }
 
@@ -1294,8 +1304,10 @@ fn paint_slider(node_t n, box_t b, canvas_t c, int alpha) {
     if b.rtl { knob_x = x + w - fw - 7 }
     if knob_x < x { knob_x = x }
     if knob_x + 14 > x + w { knob_x = x + w - 14 }
+    var knob_stroke = accent_color()
+    if n.disabled { knob_stroke = line_color() }
     c.rect(knob_x, y - 7, 14, 14, 7, scaled(card_color(), alpha))
-    c.stroke(knob_x, y - 7, 14, 14, 7, 1, scaled(accent_color(), alpha))
+    c.stroke(knob_x, y - 7, 14, 14, 7, 1, scaled(knob_stroke, alpha))
 }
 
 fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
@@ -1307,13 +1319,15 @@ fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var color = fg
     if n.value < 0 { color = scaled(muted(), alpha) }
-    if n.disabled { color = scaled(muted(), alpha) }
+    if n.disabled { color = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, text, n.style.font_size, style_weight(n.style), color)
     var cx = b.x + b.w - b.padding_right - 8
     if b.rtl { cx = b.x + b.padding_left + 8 }
     var cy = b.y + b.h / 2
-    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(muted(), alpha))
-    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(muted(), alpha))
+    var arrow = muted()
+    if n.disabled { arrow = text_disabled_color() }
+    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(arrow, alpha))
+    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(arrow, alpha))
 }
 
 fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
@@ -1356,7 +1370,7 @@ fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
 
 fn paint_accordion_header(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = ink()
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     c.rect(b.x, b.y, b.w, b.h, 0, scaled(card_color(), alpha))
     var tx = b.x + 14
     if b.text_rtl {
@@ -1425,7 +1439,7 @@ fn paint_badge(node_t n, box_t b, canvas_t c, int alpha) {
 fn paint_breadcrumb_item(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = primary_color()
     if n.checked { fg = ink() }
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     var tx = b.x
     if b.text_rtl {
         tx = b.x + b.w - text_width_weighted(n.text, n.style.font_size, weight_for_bold(n.checked || n.style.bold))
@@ -1448,7 +1462,7 @@ fn paint_segmented_item(node_t n, box_t b, canvas_t c, int alpha) {
     // the brand color, so selection reads as elevation rather than as a link.
     var fg = muted()
     if n.checked { fg = ink() }
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     if n.checked {
         c.rect(b.x, b.y, b.w, b.h, n.style.radius, scaled(card_color(), alpha))
     }
@@ -1464,7 +1478,7 @@ fn paint_stepper_button(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = ink()
     if n.disabled {
         bg = track_color()
-        fg = muted()
+        fg = text_disabled_color()
     }
     c.rect(b.x, b.y, b.w, b.h, n.style.radius, scaled(bg, alpha))
     if !n.disabled {
@@ -1480,8 +1494,12 @@ fn paint_rating_star(node_t n, box_t b, canvas_t c, int alpha, int preview) {
     if preview > 0 { filled = n.value <= preview }
     var glyph = '☆'
     if filled { glyph = '★' }
-    var color = muted()
+    var color = line_color()
     if filled { color = warning_color() }
+    if n.disabled {
+        color = line_color()
+        if filled { color = text_disabled_color() }
+    }
     var font = max_int(16, min_int(b.w, b.h) - 2)
     var tx = b.x + (b.w - text_width_weighted(glyph, font, 700)) / 2
     var ty = b.y + (b.h - line_height(font)) / 2
@@ -1706,7 +1724,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             var single_width = fitting_line_width(plain, n.style.font_size, inner_w, weight)
             if single_width >= 0 {
                 var tx = align_x_dir(n.style.align, x + pad_left, inner_w, single_width, text_dir)
-                c.text(tx, y + pad_top, plain, n.style.font_size, weight, fg)
+                c.text(tx, y + pad_top, plain, n.style.font_size, weight, label_color)
             } else {
                 var drawn = false
                 if !paint_recording() && text_dir == direction_t.LTR && plain.len() > 64 &&
@@ -1714,7 +1732,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     var draw = g_paragraph_draw as paragraph_draw_fn_t
                     drawn = draw(x + pad_left, y + pad_top, plain, n.style.font_size,
                                  weight, inner_w, line_height(n.style.font_size),
-                                 n.style.align, fg)
+                                 n.style.align, label_color)
                 }
                 if !drawn {
                     var lines = wrap_text_weighted(plain, n.style.font_size, inner_w, weight)
@@ -1722,7 +1740,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     for line in lines {
                         var line_w = text_width_weighted(line, n.style.font_size, weight)
                         var tx = align_x_dir(n.style.align, x + pad_left, inner_w, line_w, text_dir)
-                        c.text(tx, ty, line, n.style.font_size, weight, fg)
+                        c.text(tx, ty, line, n.style.font_size, weight, label_color)
                         ty += line_height(n.style.font_size)
                     }
                 }
@@ -1863,10 +1881,11 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
         }
         kind_t.INPUT -> {
             var label = n.text
-            var col = fg
+            var col = label_color
             if label.len() == 0 {
                 label = n.placeholder_text
                 col = scaled(muted(), alpha)
+                if n.disabled { col = label_color }
             }
             if n.style.rows > 1 {
                 var lines = split_lines(label)
@@ -1958,13 +1977,18 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             // by the same 12px inline padding the label uses.
             var color = scaled(muted(), alpha)
             if n.checked { color = scaled(ink(), alpha) }
+            var underline_color = accent_color()
+            if n.disabled {
+                color = scaled(text_disabled_color(), alpha)
+                underline_color = track_color()
+            }
             var tx = center_text_x(n.text, n.style.font_size, weight_for_bold(n.checked), x, b.w)
             var ty = center_text_y(n.style.font_size, style_weight(n.style), y, b.h)
             c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked), color)
             if n.checked {
                 var underline = b.w - 24
                 if underline < 0 { underline = 0 }
-                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(accent_color(), alpha))
+                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(underline_color, alpha))
             }
         }
         kind_t.TABLE -> {
@@ -2168,7 +2192,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             paint_skeleton(n, shifted, c, alpha, at_ms)
         }
         kind_t.ICON -> {
-            paint_icon(n.text, x, y, b.w, b.h, n.style.border_width, c, fg)
+            paint_icon(n.text, x, y, b.w, b.h, n.style.border_width, c, label_color)
         }
     }
 
