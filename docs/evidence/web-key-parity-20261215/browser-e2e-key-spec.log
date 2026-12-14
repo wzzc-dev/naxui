@@ -1,11 +1,11 @@
 
 Running 2 tests using 1 worker
 
-(node:1392585) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(node:1399583) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  1 [chromium] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (1.2s)
-(node:1392694) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+  ✓  1 [chromium] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (1.1s)
+(node:1399701) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  2 [firefox] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (2.6s)
+  ✓  2 [firefox] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (2.7s)
 
-  2 passed (6.6s)
+  2 passed (6.5s)
