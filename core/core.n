@@ -1545,6 +1545,8 @@ pub type rich_editor_line_t = struct {
     int height
     int ascent
     int descent
+    string font_family
+    int letter_spacing
 }
 
 fn rich_editor_line_from(rich_line_t line, int start, int end):rich_editor_line_t {
@@ -1556,6 +1558,8 @@ fn rich_editor_line_from(rich_line_t line, int start, int end):rich_editor_line_
         height: line.height,
         ascent: line.ascent,
         descent: line.descent,
+        font_family: line.font_family,
+        letter_spacing: line.letter_spacing,
     }
 }
 
@@ -1577,6 +1581,19 @@ pub fn rich_editor_layout_with_line_height(rich_editor_t editor, int paragraph_s
                                            bool paragraph_bold, int avail,
                                            color_t inherited,
                                            int paragraph_line_height):[rich_editor_line_t] {
+    return rich_editor_layout_with_line_height_styled(
+        editor, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height, '', 0,
+    )
+}
+
+pub fn rich_editor_layout_with_line_height_styled(rich_editor_t editor,
+                                                  int paragraph_size,
+                                                  bool paragraph_bold, int avail,
+                                                  color_t inherited,
+                                                  int paragraph_line_height,
+                                                  string font_family,
+                                                  int letter_spacing):[rich_editor_line_t] {
     var lines = vec<rich_editor_line_t>.cap_of(4)
     var current = vec<rich_glyph_t>.cap_of(16)
     var width = 0
@@ -1594,10 +1611,10 @@ pub fn rich_editor_layout_with_line_height(rich_editor_t editor, int paragraph_s
         for i < run.text.len() {
             var bytes = char_bytes(run.text[i] as int)
             var ch = run.text.slice(i, i + bytes)
-            var glyph = rich_glyph(ch, size, bold, run.is_italic, color)
+            var glyph = rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing)
             if ch == '\n' {
                 var finished = rich_line_from_glyphs(
-                    current, paragraph_size, paragraph_line_height,
+                    current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
                 )
                 lines.push(rich_editor_line_from(finished, line_start, offset))
                 offset += bytes
@@ -1610,7 +1627,7 @@ pub fn rich_editor_layout_with_line_height(rich_editor_t editor, int paragraph_s
             }
             if avail > 0 && current.len() > 0 && width + glyph.width > avail {
                 var wrapped = rich_line_from_glyphs(
-                    current, paragraph_size, paragraph_line_height,
+                    current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
                 )
                 lines.push(rich_editor_line_from(wrapped, line_start, offset))
                 line_start = offset
@@ -1626,7 +1643,7 @@ pub fn rich_editor_layout_with_line_height(rich_editor_t editor, int paragraph_s
     }
     if ended_with_newline || current.len() > 0 || lines.len() == 0 {
         var last = rich_line_from_glyphs(
-            current, paragraph_size, paragraph_line_height,
+            current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
         )
         lines.push(rich_editor_line_from(last, line_start, offset))
     }
@@ -1644,11 +1661,13 @@ fn rich_editor_line_x(rich_editor_line_t line, int at):int {
         if at >= seg_end {
             x += segment.width
         } else if at > offset {
-            x += rich_text_width(
+            x += rich_text_width_styled(
                 segment.text.slice(0, at - offset),
                 segment.font_size,
                 segment.is_bold,
                 segment.is_italic,
+                line.font_family,
+                line.letter_spacing,
             )
             return x
         } else {
@@ -1703,9 +1722,23 @@ pub fn rich_editor_caret_at_with_line_height(rich_editor_t editor, int x, int y,
                                              int paragraph_size, bool paragraph_bold,
                                              int avail, color_t inherited,
                                              int paragraph_line_height):int {
-    var lines = rich_editor_layout_with_line_height(
+    return rich_editor_caret_at_with_line_height_styled(
+        editor, x, y, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height, '', 0,
+    )
+}
+
+pub fn rich_editor_caret_at_with_line_height_styled(rich_editor_t editor,
+                                                    int x, int y,
+                                                    int paragraph_size,
+                                                    bool paragraph_bold,
+                                                    int avail, color_t inherited,
+                                                    int paragraph_line_height,
+                                                    string font_family,
+                                                    int letter_spacing):int {
+    var lines = rich_editor_layout_with_line_height_styled(
         editor, paragraph_size, paragraph_bold, avail, inherited,
-        paragraph_line_height,
+        paragraph_line_height, font_family, letter_spacing,
     )
     var row = 0
     var line_y = 0
@@ -1742,9 +1775,23 @@ pub fn rich_editor_caret_point_with_line_height(rich_editor_t editor, int caret,
                                                 int paragraph_size, bool paragraph_bold,
                                                 int avail, color_t inherited,
                                                 int paragraph_line_height):rich_editor_point_t {
-    var lines = rich_editor_layout_with_line_height(
+    return rich_editor_caret_point_with_line_height_styled(
+        editor, caret, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height, '', 0,
+    )
+}
+
+pub fn rich_editor_caret_point_with_line_height_styled(rich_editor_t editor,
+                                                       int caret,
+                                                       int paragraph_size,
+                                                       bool paragraph_bold,
+                                                       int avail, color_t inherited,
+                                                       int paragraph_line_height,
+                                                       string font_family,
+                                                       int letter_spacing):rich_editor_point_t {
+    var lines = rich_editor_layout_with_line_height_styled(
         editor, paragraph_size, paragraph_bold, avail, inherited,
-        paragraph_line_height,
+        paragraph_line_height, font_family, letter_spacing,
     )
     var line_y = 0
     var index = 0
@@ -2350,6 +2397,8 @@ pub type style_t = struct {
     int scroll_x
     int font_size
     int line_height
+    string font_family
+    int letter_spacing
     int radius
     int rows
     int border_width
@@ -2437,6 +2486,8 @@ fn base_style():style_t {
         scroll_x: 0,
         font_size: 16,
         line_height: 0,
+        font_family: '',
+        letter_spacing: 0,
         radius: 0,
         rows: 1,
         border_width: 0,
@@ -6135,24 +6186,31 @@ pub fn breadcrumbs([breadcrumb_item_t] items):node_t {
 }
 
 pub fn breadcrumb_visible_count([string] labels, int avail, int font):int {
+    return breadcrumb_visible_count_styled(labels, avail, font, '', 0)
+}
+
+pub fn breadcrumb_visible_count_styled([string] labels, int avail, int font,
+                                       string font_family, int letter_spacing):int {
     if labels.len() == 0 { return 0 }
     var total = 0
-    var sep_w = text_width_weighted(' / ', font, 400)
+    var sep_w = text_width_styled(' / ', font, 400, font_family, letter_spacing)
     var i = 0
     for label in labels {
         if i > 0 { total += sep_w }
-        total += text_width_weighted(label, font, weight_for_bold(i == labels.len() - 1))
+        total += text_width_styled(label, font, weight_for_bold(i == labels.len() - 1),
+                                   font_family, letter_spacing)
         i += 1
     }
     if total <= avail {
         return labels.len()
     }
-    var ell = text_width_weighted('...', font, 400) + sep_w
+    var ell = text_width_styled('...', font, 400, font_family, letter_spacing) + sep_w
     var used = ell
     var count = 0
     i = labels.len() - 1
     for i >= 0 {
-        var w = text_width_weighted(labels[i], font, weight_for_bold(i == labels.len() - 1))
+        var w = text_width_styled(labels[i], font, weight_for_bold(i == labels.len() - 1),
+                                  font_family, letter_spacing)
         if count > 0 { w += sep_w }
         if used + w > avail && count > 0 { break }
         used += w
@@ -6951,6 +7009,54 @@ pub fn node_t.line_height(self, int height):node_t {
     if height >= 0 {
         self.style.line_height = height
     }
+    return self
+}
+
+// Empty keeps the backend's default family. An explicit value is one concrete
+// family name (not a CSS stack); excessively long or control-character names
+// are rejected so layout/cache keys stay bounded and printable.
+pub fn node_t.font_family(self, string family):node_t {
+    if family.len() <= 128 {
+        var valid = true
+        var i = 0
+        for i < family.len() {
+            var code = family[i] as int
+            if code < 32 || code == 127 {
+                valid = false
+                break
+            }
+            i += 1
+        }
+        if valid {
+            self.style.font_family = family
+        }
+    }
+    return self
+}
+
+// Stored in milli-pixels so layout and paint share an integer contract.
+// 1000 = 1 px. The clamp prevents a single text node from creating an
+// unbounded line box.
+pub fn node_t.letter_spacing(self, float pixels):node_t {
+    var milli = (pixels * 1000.0) as int
+    if milli < -2000 {
+        milli = -2000
+    }
+    if milli > 5000 {
+        milli = 5000
+    }
+    self.style.letter_spacing = milli
+    return self
+}
+
+pub fn node_t.letter_spacing_milli(self, int milli):node_t {
+    if milli < -2000 {
+        milli = -2000
+    }
+    if milli > 5000 {
+        milli = 5000
+    }
+    self.style.letter_spacing = milli
     return self
 }
 
@@ -10830,6 +10936,11 @@ pub fn weight_for_bold(bool bold):int {
 pub type text_measure_fn_t = fn(string, int, int):int
 text_measure_fn_t? g_text_measure = null
 
+// Styled metrics keep the legacy ABI as a fallback. The trailing family and
+// milli-pixel tracking arguments are copied synchronously by the backend.
+pub type text_measure_styled_fn_t = fn(string, int, int, string, int):int
+text_measure_styled_fn_t? g_text_measure_styled = null
+
 // Layout repeatedly measures the same labels, list rows, punctuation and rich
 // runs. A direct-mapped cache keeps lookup O(1); the capacity is deliberately
 // bounded so a long-lived process cannot retain an unbounded font cache.
@@ -10849,6 +10960,8 @@ type text_cache_entry_t = struct {
     int font_size
     int weight
     int selector
+    string font_family
+    int letter_spacing
     int value
 }
 
@@ -10870,6 +10983,8 @@ fn text_cache_new():ref<text_cache_t> {
         font_size: 0,
         weight: 0,
         selector: 0,
+        font_family: '',
+        letter_spacing: 0,
         value: 0,
     }, TEXT_CACHE_CAPACITY)
     return cache
@@ -10882,7 +10997,8 @@ fn text_cache_state():ref<text_cache_t> {
     return g_text_cache as ref<text_cache_t>
 }
 
-fn text_cache_slot(string s, int kind, int font_size, int weight, int selector):int {
+fn text_cache_slot(string s, int kind, int font_size, int weight, int selector,
+                   string font_family, int letter_spacing):int {
     var h = 5381
     var i = 0
     for i < s.len() {
@@ -10893,15 +11009,25 @@ fn text_cache_slot(string s, int kind, int font_size, int weight, int selector):
     h = (h * 33 + font_size) % 104729
     h = (h * 33 + weight) % 104729
     h = (h * 33 + selector) % 104729
+    var i_family = 0
+    for i_family < font_family.len() {
+        h = (h * 33 + (font_family[i_family] as int)) % 104729
+        i_family += 1
+    }
+    h = (h * 33 + letter_spacing) % 104729
     return h % TEXT_CACHE_CAPACITY
 }
 
-fn text_cache_get(string s, int kind, int font_size, int weight, int selector):int? {
+fn text_cache_get(string s, int kind, int font_size, int weight, int selector,
+                  string font_family, int letter_spacing):int? {
     var cache = text_cache_state()
-    var entry = cache.entries[text_cache_slot(s, kind, font_size, weight, selector)]
+    var entry = cache.entries[text_cache_slot(
+        s, kind, font_size, weight, selector, font_family, letter_spacing,
+    )]
     if entry.valid && entry.kind == kind && entry.text == s &&
        entry.font_size == font_size && entry.weight == weight &&
-       entry.selector == selector {
+       entry.selector == selector && entry.font_family == font_family &&
+       entry.letter_spacing == letter_spacing {
         cache.hits += 1
         return entry.value
     }
@@ -10909,13 +11035,16 @@ fn text_cache_get(string s, int kind, int font_size, int weight, int selector):i
     return null
 }
 
-fn text_cache_put(string s, int kind, int font_size, int weight, int selector, int value) {
+fn text_cache_put(string s, int kind, int font_size, int weight, int selector,
+                  string font_family, int letter_spacing, int value) {
     // Missing metrics are represented by -1 and must not become cache hits.
     if value < 0 {
         return
     }
     var cache = text_cache_state()
-    var slot = text_cache_slot(s, kind, font_size, weight, selector)
+    var slot = text_cache_slot(
+        s, kind, font_size, weight, selector, font_family, letter_spacing,
+    )
     if !cache.entries[slot].valid {
         cache.size += 1
     }
@@ -10926,6 +11055,8 @@ fn text_cache_put(string s, int kind, int font_size, int weight, int selector, i
         font_size: font_size,
         weight: weight,
         selector: selector,
+        font_family: font_family,
+        letter_spacing: letter_spacing,
         value: value,
     }
 }
@@ -10963,9 +11094,13 @@ pub fn text_cache_stats():text_cache_stats_t {
 pub type text_metrics_fn_t = fn(string, int, int, int):int
 text_metrics_fn_t? g_text_metrics = null
 
+pub type text_metrics_styled_fn_t = fn(string, int, int, int, string, int):int
+text_metrics_styled_fn_t? g_text_metrics_styled = null
+
 pub fn set_text_measure(fn(string, int, int):int measure) {
     g_layout_metrics_revision += 1
     g_text_measure = measure as text_measure_fn_t
+    g_text_measure_styled = null
     g_text_wrap = null
     g_single_line_width = null
     g_paragraph_draw = null
@@ -10976,6 +11111,7 @@ pub fn set_text_measure(fn(string, int, int):int measure) {
 pub fn clear_text_measure() {
     g_layout_metrics_revision += 1
     g_text_measure = null
+    g_text_measure_styled = null
     g_text_wrap = null
     g_single_line_width = null
     g_paragraph_draw = null
@@ -10983,9 +11119,24 @@ pub fn clear_text_measure() {
     text_cache_clear()
 }
 
+pub fn set_text_measure_styled(fn(string, int, int, string, int):int measure) {
+    g_layout_metrics_revision += 1
+    g_text_measure_styled = measure as text_measure_styled_fn_t
+    layout_context_bump()
+    text_cache_clear()
+}
+
+pub fn clear_text_measure_styled() {
+    g_layout_metrics_revision += 1
+    g_text_measure_styled = null
+    layout_context_bump()
+    text_cache_clear()
+}
+
 pub fn set_text_metrics(fn(string, int, int, int):int metrics) {
     g_layout_metrics_revision += 1
     g_text_metrics = metrics as text_metrics_fn_t
+    g_text_metrics_styled = null
     layout_context_bump()
     text_cache_clear()
 }
@@ -10993,6 +11144,21 @@ pub fn set_text_metrics(fn(string, int, int, int):int metrics) {
 pub fn clear_text_metrics() {
     g_layout_metrics_revision += 1
     g_text_metrics = null
+    g_text_metrics_styled = null
+    layout_context_bump()
+    text_cache_clear()
+}
+
+pub fn set_text_metrics_styled(fn(string, int, int, int, string, int):int metrics) {
+    g_layout_metrics_revision += 1
+    g_text_metrics_styled = metrics as text_metrics_styled_fn_t
+    layout_context_bump()
+    text_cache_clear()
+}
+
+pub fn clear_text_metrics_styled() {
+    g_layout_metrics_revision += 1
+    g_text_metrics_styled = null
     layout_context_bump()
     text_cache_clear()
 }
@@ -11005,7 +11171,7 @@ pub fn text_ascent(string s, int font_size, int weight):int {
     if g_text_metrics is null {
         return -1
     }
-    var cached = text_cache_get(s, 1, font_size, weight, 1)
+    var cached = text_cache_get(s, 1, font_size, weight, 1, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11014,7 +11180,7 @@ pub fn text_ascent(string s, int font_size, int weight):int {
         }
     }
     var measured = (g_text_metrics as text_metrics_fn_t)(s, font_size, weight, 1)
-    text_cache_put(s, 1, font_size, weight, 1, measured)
+    text_cache_put(s, 1, font_size, weight, 1, '', 0, measured)
     return measured
 }
 
@@ -11022,7 +11188,7 @@ pub fn text_descent(string s, int font_size, int weight):int {
     if g_text_metrics is null {
         return -1
     }
-    var cached = text_cache_get(s, 1, font_size, weight, 2)
+    var cached = text_cache_get(s, 1, font_size, weight, 2, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11031,7 +11197,7 @@ pub fn text_descent(string s, int font_size, int weight):int {
         }
     }
     var measured = (g_text_metrics as text_metrics_fn_t)(s, font_size, weight, 2)
-    text_cache_put(s, 1, font_size, weight, 2, measured)
+    text_cache_put(s, 1, font_size, weight, 2, '', 0, measured)
     return measured
 }
 
@@ -11043,7 +11209,7 @@ pub fn text_cap_height(string s, int font_size, int weight):int {
     if g_text_metrics is null {
         return -1
     }
-    var cached = text_cache_get(s, 1, font_size, weight, 3)
+    var cached = text_cache_get(s, 1, font_size, weight, 3, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11052,7 +11218,7 @@ pub fn text_cap_height(string s, int font_size, int weight):int {
         }
     }
     var measured = (g_text_metrics as text_metrics_fn_t)(s, font_size, weight, 3)
-    text_cache_put(s, 1, font_size, weight, 3, measured)
+    text_cache_put(s, 1, font_size, weight, 3, '', 0, measured)
     return measured
 }
 
@@ -11060,7 +11226,7 @@ pub fn text_cap_offset(string s, int font_size, int weight):int {
     if g_text_metrics is null {
         return -1
     }
-    var cached = text_cache_get(s, 1, font_size, weight, 4)
+    var cached = text_cache_get(s, 1, font_size, weight, 4, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11069,8 +11235,70 @@ pub fn text_cap_offset(string s, int font_size, int weight):int {
         }
     }
     var measured = (g_text_metrics as text_metrics_fn_t)(s, font_size, weight, 4)
-    text_cache_put(s, 1, font_size, weight, 4, measured)
+    text_cache_put(s, 1, font_size, weight, 4, '', 0, measured)
     return measured
+}
+
+fn text_metric_styled(string s, int font_size, int weight, int selector,
+                      string font_family, int letter_spacing):int {
+    if font_family.len() == 0 && letter_spacing == 0 {
+        if selector == 1 { return text_ascent(s, font_size, weight) }
+        if selector == 2 { return text_descent(s, font_size, weight) }
+        if selector == 3 { return text_cap_height(s, font_size, weight) }
+        return text_cap_offset(s, font_size, weight)
+    }
+    var cached = text_cache_get(
+        s, 1, font_size, weight, selector, font_family, letter_spacing,
+    )
+    match cached {
+        is int value -> {
+            return value
+        }
+        is null -> {
+        }
+    }
+    if g_text_metrics_styled is text_metrics_styled_fn_t {
+        var measured = (g_text_metrics_styled as text_metrics_styled_fn_t)(
+            s, font_size, weight, selector, font_family, letter_spacing,
+        )
+        text_cache_put(
+            s, 1, font_size, weight, selector, font_family, letter_spacing,
+            measured,
+        )
+        return measured
+    }
+    note_text_style_loss()
+    if g_text_metrics is text_metrics_fn_t {
+        var legacy = (g_text_metrics as text_metrics_fn_t)(
+            s, font_size, weight, selector,
+        )
+        text_cache_put(
+            s, 1, font_size, weight, selector, font_family, letter_spacing,
+            legacy,
+        )
+        return legacy
+    }
+    return -1
+}
+
+pub fn text_ascent_styled(string s, int font_size, int weight,
+                          string font_family, int letter_spacing):int {
+    return text_metric_styled(s, font_size, weight, 1, font_family, letter_spacing)
+}
+
+pub fn text_descent_styled(string s, int font_size, int weight,
+                           string font_family, int letter_spacing):int {
+    return text_metric_styled(s, font_size, weight, 2, font_family, letter_spacing)
+}
+
+pub fn text_cap_height_styled(string s, int font_size, int weight,
+                              string font_family, int letter_spacing):int {
+    return text_metric_styled(s, font_size, weight, 3, font_family, letter_spacing)
+}
+
+pub fn text_cap_offset_styled(string s, int font_size, int weight,
+                              string font_family, int letter_spacing):int {
+    return text_metric_styled(s, font_size, weight, 4, font_family, letter_spacing)
 }
 
 pub fn text_width(string s, int font_size):int {
@@ -11078,7 +11306,7 @@ pub fn text_width(string s, int font_size):int {
 }
 
 pub fn text_width_weighted(string s, int font_size, int weight):int {
-    var cached = text_cache_get(s, 0, font_size, weight, 0)
+    var cached = text_cache_get(s, 0, font_size, weight, 0, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11089,28 +11317,79 @@ pub fn text_width_weighted(string s, int font_size, int weight):int {
     if g_text_measure is null {
         var width = estimated_text_width(s, font_size)
         width += text_weight_bonus_for(s, font_size, weight)
-        text_cache_put(s, 0, font_size, weight, 0, width)
+        text_cache_put(s, 0, font_size, weight, 0, '', 0, width)
         return width
     }
     var measured = (g_text_measure as text_measure_fn_t)(s, font_size, weight)
-    text_cache_put(s, 0, font_size, weight, 0, measured)
+    text_cache_put(s, 0, font_size, weight, 0, '', 0, measured)
     return measured
+}
+
+// Explicit family/tracking widths use the same bounded cache, but include both
+// values in the key. Backends without the styled hook still return a finite
+// fallback and increment the style-loss counter instead of claiming parity.
+pub fn text_width_styled(string s, int font_size, int weight,
+                         string font_family, int letter_spacing):int {
+    if font_family.len() == 0 && letter_spacing == 0 {
+        return text_width_weighted(s, font_size, weight)
+    }
+    var cached = text_cache_get(
+        s, 0, font_size, weight, 0, font_family, letter_spacing,
+    )
+    match cached {
+        is int value -> {
+            return value
+        }
+        is null -> {
+        }
+    }
+    if g_text_measure_styled is text_measure_styled_fn_t {
+        var measured = (g_text_measure_styled as text_measure_styled_fn_t)(
+            s, font_size, weight, font_family, letter_spacing,
+        )
+        text_cache_put(
+            s, 0, font_size, weight, 0, font_family, letter_spacing, measured,
+        )
+        return measured
+    }
+    note_text_style_loss()
+    if g_text_measure is null {
+        var estimated = estimated_text_width(s, font_size)
+        estimated += text_weight_bonus_for(s, font_size, weight)
+        estimated += (s.len() * letter_spacing) / 1000
+        if estimated < 1 { estimated = 1 }
+        text_cache_put(
+            s, 0, font_size, weight, 0, font_family, letter_spacing, estimated,
+        )
+        return estimated
+    }
+    var legacy = (g_text_measure as text_measure_fn_t)(s, font_size, weight)
+    text_cache_put(
+        s, 0, font_size, weight, 0, font_family, letter_spacing, legacy,
+    )
+    return legacy
 }
 
 // Rich text uses a separate injection point because italic advances are not
 // representable by the legacy bold-only metric ABI.
 pub type rich_text_metrics_fn_t = fn(string, int, bool, bool, int):int
 rich_text_metrics_fn_t? g_rich_text_metrics = null
+pub type rich_text_metrics_styled_fn_t = fn(string, int, bool, bool, int, string, int):int
+rich_text_metrics_styled_fn_t? g_rich_text_metrics_styled = null
 
 // A styled draw hook keeps canvas_t's public method set unchanged. The callback
 // returns 1 when it drew the run and 0 when the caller must fall back.
 pub type rich_text_draw_fn_t = fn(int, int, string, int, bool, bool, color_t, int):int
 rich_text_draw_fn_t? g_rich_text_draw = null
+pub type rich_text_draw_styled_fn_t = fn(int, int, string, int, bool, bool,
+                                          string, int, color_t, int):int
+rich_text_draw_styled_fn_t? g_rich_text_draw_styled = null
 int g_rich_text_style_loss_count = 0
 
 pub fn set_rich_text_metrics(fn(string, int, bool, bool, int):int metrics) {
     g_layout_metrics_revision += 1
     g_rich_text_metrics = metrics as rich_text_metrics_fn_t
+    g_rich_text_metrics_styled = null
     layout_context_bump()
     text_cache_clear()
 }
@@ -11118,6 +11397,21 @@ pub fn set_rich_text_metrics(fn(string, int, bool, bool, int):int metrics) {
 pub fn clear_rich_text_metrics() {
     g_layout_metrics_revision += 1
     g_rich_text_metrics = null
+    g_rich_text_metrics_styled = null
+    layout_context_bump()
+    text_cache_clear()
+}
+
+pub fn set_rich_text_metrics_styled(fn(string, int, bool, bool, int, string, int):int metrics) {
+    g_layout_metrics_revision += 1
+    g_rich_text_metrics_styled = metrics as rich_text_metrics_styled_fn_t
+    layout_context_bump()
+    text_cache_clear()
+}
+
+pub fn clear_rich_text_metrics_styled() {
+    g_layout_metrics_revision += 1
+    g_rich_text_metrics_styled = null
     layout_context_bump()
     text_cache_clear()
 }
@@ -11134,13 +11428,40 @@ pub fn clear_rich_text_draw() {
     g_rich_text_draw = null
 }
 
+pub fn set_rich_text_draw_styled(fn(int, int, string, int, bool, bool, string, int, color_t, int):int draw) {
+    g_rich_text_draw_styled = draw as rich_text_draw_styled_fn_t
+}
+
+pub fn clear_rich_text_draw_styled() {
+    g_rich_text_draw_styled = null
+}
+
 pub fn clear_rich_text_hooks() {
     clear_rich_text_metrics()
     clear_rich_text_draw()
+    clear_rich_text_draw_styled()
 }
 
 pub fn rich_text_draw_available():bool {
     return g_rich_text_draw is rich_text_draw_fn_t
+}
+
+pub fn rich_text_draw_styled_available():bool {
+    return g_rich_text_draw_styled is rich_text_draw_styled_fn_t
+}
+
+int g_text_style_loss_count = 0
+
+pub fn note_text_style_loss() {
+    g_text_style_loss_count += 1
+}
+
+pub fn text_style_loss_count():int {
+    return g_text_style_loss_count
+}
+
+pub fn reset_text_style_loss() {
+    g_text_style_loss_count = 0
 }
 
 // Text may be queued by a native backend and rasterized after shape commands.
@@ -11187,7 +11508,7 @@ fn rich_text_metric(string s, int font_size, bool bold, bool italic, int selecto
     if italic {
         flags += 2
     }
-    var cached = text_cache_get(s, 2, font_size, flags, selector)
+    var cached = text_cache_get(s, 2, font_size, flags, selector, '', 0)
     match cached {
         is int value -> {
             return value
@@ -11197,7 +11518,7 @@ fn rich_text_metric(string s, int font_size, bool bold, bool italic, int selecto
     }
     if g_rich_text_metrics is rich_text_metrics_fn_t {
         var measured = (g_rich_text_metrics as rich_text_metrics_fn_t)(s, font_size, bold, italic, selector)
-        text_cache_put(s, 2, font_size, flags, selector, measured)
+        text_cache_put(s, 2, font_size, flags, selector, '', 0, measured)
         return measured
     }
     if selector == 0 {
@@ -11205,14 +11526,67 @@ fn rich_text_metric(string s, int font_size, bool bold, bool italic, int selecto
         if bold {
             width += text_weight_bonus(s, font_size)
         }
-        text_cache_put(s, 2, font_size, flags, 0, width)
+        text_cache_put(s, 2, font_size, flags, 0, '', 0, width)
         return width
     }
     return -1
 }
 
+// Rich runs have no per-run family API: every run inherits the node's family
+// and tracking. Width reuses the plain styled metrics hook, which keeps a
+// custom family measurable even when no rich-specific backend hook exists.
+fn rich_text_metric_styled(string s, int font_size, bool bold, bool italic,
+                           int selector, string font_family, int letter_spacing):int {
+    if font_family.len() == 0 && letter_spacing == 0 {
+        return rich_text_metric(s, font_size, bold, italic, selector)
+    }
+    var flags = 0
+    if bold { flags += 1 }
+    if italic { flags += 2 }
+    var cached = text_cache_get(s, 2, font_size, flags, selector, font_family, letter_spacing)
+    match cached {
+        is int value -> {
+            return value
+        }
+        is null -> {
+        }
+    }
+    var measured = -1
+    if g_rich_text_metrics_styled is rich_text_metrics_styled_fn_t {
+        measured = (g_rich_text_metrics_styled as rich_text_metrics_styled_fn_t)(
+            s, font_size, bold, italic, selector, font_family, letter_spacing,
+        )
+    } else {
+        if italic {
+            note_rich_text_style_loss()
+        }
+        var weight = 400
+        if bold { weight = 700 }
+        if selector == 0 {
+            measured = text_width_styled(s, font_size, weight, font_family, letter_spacing)
+        } else {
+            measured = text_metric_styled(s, font_size, weight, selector, font_family, letter_spacing)
+        }
+    }
+    if measured < 0 && selector == 0 {
+        measured = estimated_text_width(s, font_size)
+        if bold {
+            measured += text_weight_bonus(s, font_size)
+        }
+        measured += s.len() * letter_spacing / 1000
+        if measured < 0 { measured = 0 }
+    }
+    text_cache_put(s, 2, font_size, flags, selector, font_family, letter_spacing, measured)
+    return measured
+}
+
 pub fn rich_text_width(string s, int font_size, bool bold, bool italic):int {
     return rich_text_metric(s, font_size, bold, italic, 0)
+}
+
+fn rich_text_width_styled(string s, int font_size, bool bold, bool italic,
+                          string font_family, int letter_spacing):int {
+    return rich_text_metric_styled(s, font_size, bold, italic, 0, font_family, letter_spacing)
 }
 
 fn rich_text_ascent(string s, int font_size, bool bold, bool italic):int {
@@ -11223,8 +11597,26 @@ fn rich_text_ascent(string s, int font_size, bool bold, bool italic):int {
     return line_height(font_size) * 3 / 4
 }
 
+fn rich_text_ascent_styled(string s, int font_size, bool bold, bool italic,
+                           string font_family, int letter_spacing):int {
+    var measured = rich_text_metric_styled(s, font_size, bold, italic, 1, font_family, letter_spacing)
+    if measured >= 0 {
+        return measured
+    }
+    return line_height(font_size) * 3 / 4
+}
+
 fn rich_text_descent(string s, int font_size, bool bold, bool italic):int {
     var measured = rich_text_metric(s, font_size, bold, italic, 2)
+    if measured >= 0 {
+        return measured
+    }
+    return line_height(font_size) / 4
+}
+
+fn rich_text_descent_styled(string s, int font_size, bool bold, bool italic,
+                            string font_family, int letter_spacing):int {
+    var measured = rich_text_metric_styled(s, font_size, bold, italic, 2, font_family, letter_spacing)
     if measured >= 0 {
         return measured
     }
@@ -11248,6 +11640,8 @@ pub type rich_line_t = struct {
     int height
     int ascent
     int descent
+    string font_family
+    int letter_spacing
 }
 
 type rich_glyph_t = struct {
@@ -11261,7 +11655,8 @@ type rich_glyph_t = struct {
     int descent
 }
 
-fn rich_glyph(string text, int font_size, bool bold, bool italic, color_t color):rich_glyph_t {
+fn rich_glyph(string text, int font_size, bool bold, bool italic, color_t color,
+              string font_family, int letter_spacing):rich_glyph_t {
     if text == '\n' {
         return rich_glyph_t{
             text: text,
@@ -11280,9 +11675,9 @@ fn rich_glyph(string text, int font_size, bool bold, bool italic, color_t color)
         is_bold: bold,
         is_italic: italic,
         color: color,
-        width: rich_text_width(text, font_size, bold, italic),
-        ascent: rich_text_ascent(text, font_size, bold, italic),
-        descent: rich_text_descent(text, font_size, bold, italic),
+        width: rich_text_width_styled(text, font_size, bold, italic, font_family, letter_spacing),
+        ascent: rich_text_ascent_styled(text, font_size, bold, italic, font_family, letter_spacing),
+        descent: rich_text_descent_styled(text, font_size, bold, italic, font_family, letter_spacing),
     }
 }
 
@@ -11297,7 +11692,7 @@ fn rich_resolve_color(text_run_t run, color_t inherited):color_t {
 }
 
 fn rich_collect_glyphs([text_run_t] runs, int paragraph_size, bool paragraph_bold,
-                       color_t inherited):[rich_glyph_t] {
+                       color_t inherited, string font_family, int letter_spacing):[rich_glyph_t] {
     var out = vec<rich_glyph_t>.cap_of(16)
     for run in runs {
         var size = paragraph_size
@@ -11310,7 +11705,7 @@ fn rich_collect_glyphs([text_run_t] runs, int paragraph_size, bool paragraph_bol
         for i < run.text.len() {
             var width = char_bytes(run.text[i] as int)
             var ch = run.text.slice(i, i + width)
-            out.push(rich_glyph(ch, size, bold, run.is_italic, color))
+            out.push(rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing))
             i += width
         }
     }
@@ -11327,13 +11722,16 @@ fn rich_line_height(int paragraph_size, int paragraph_line_height, int max_size)
     return line_height(paragraph_size)
 }
 
-fn rich_line_empty(int paragraph_size, int paragraph_line_height):rich_line_t {
+fn rich_line_empty(int paragraph_size, int paragraph_line_height,
+                   string font_family, int letter_spacing):rich_line_t {
     return rich_line_t{
         segments: [],
         width: 0,
         height: rich_line_height(paragraph_size, paragraph_line_height, 0),
-        ascent: rich_text_ascent('', paragraph_size, false, false),
-        descent: rich_text_descent('', paragraph_size, false, false),
+        ascent: rich_text_ascent_styled('', paragraph_size, false, false, font_family, letter_spacing),
+        descent: rich_text_descent_styled('', paragraph_size, false, false, font_family, letter_spacing),
+        font_family: font_family,
+        letter_spacing: letter_spacing,
     }
 }
 
@@ -11348,9 +11746,10 @@ fn rich_same_style(rich_segment_t segment, rich_glyph_t glyph):bool {
 }
 
 fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size,
-                         int paragraph_line_height):rich_line_t {
+                         int paragraph_line_height, string font_family,
+                         int letter_spacing):rich_line_t {
     if glyphs.len() == 0 {
-        return rich_line_empty(paragraph_size, paragraph_line_height)
+        return rich_line_empty(paragraph_size, paragraph_line_height, font_family, letter_spacing)
     }
     var first = glyphs[0]
     var current = rich_segment_t{
@@ -11412,6 +11811,8 @@ fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size,
         height: rich_line_height(paragraph_size, paragraph_line_height, max_size),
         ascent: line_ascent,
         descent: line_descent,
+        font_family: font_family,
+        letter_spacing: letter_spacing,
     }
 }
 
@@ -11433,7 +11834,20 @@ pub fn wrap_rich_text_with_line_height([text_run_t] runs, int paragraph_size,
                                        bool paragraph_bold, int avail,
                                        color_t inherited,
                                        int paragraph_line_height):[rich_line_t] {
-    var glyphs = rich_collect_glyphs(runs, paragraph_size, paragraph_bold, inherited)
+    return wrap_rich_text_with_line_height_styled(
+        runs, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height, '', 0,
+    )
+}
+
+pub fn wrap_rich_text_with_line_height_styled([text_run_t] runs, int paragraph_size,
+                                              bool paragraph_bold, int avail,
+                                              color_t inherited,
+                                              int paragraph_line_height,
+                                              string font_family, int letter_spacing):[rich_line_t] {
+    var glyphs = rich_collect_glyphs(
+        runs, paragraph_size, paragraph_bold, inherited, font_family, letter_spacing,
+    )
     var lines = vec<rich_line_t>.cap_of(4)
     var current = vec<rich_glyph_t>.cap_of(16)
     var width = 0
@@ -11441,7 +11855,7 @@ pub fn wrap_rich_text_with_line_height([text_run_t] runs, int paragraph_size,
     for glyph in glyphs {
         if glyph.text == '\n' {
             lines.push(rich_line_from_glyphs(
-                current, paragraph_size, paragraph_line_height,
+                current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
             ))
             current = vec<rich_glyph_t>.cap_of(16)
             width = 0
@@ -11450,7 +11864,7 @@ pub fn wrap_rich_text_with_line_height([text_run_t] runs, int paragraph_size,
         }
         if avail > 0 && current.len() > 0 && width + glyph.width > avail {
             lines.push(rich_line_from_glyphs(
-                current, paragraph_size, paragraph_line_height,
+                current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
             ))
             current = vec<rich_glyph_t>.cap_of(16)
             width = 0
@@ -11461,7 +11875,7 @@ pub fn wrap_rich_text_with_line_height([text_run_t] runs, int paragraph_size,
     }
     if ended_with_newline || current.len() > 0 || lines.len() == 0 {
         lines.push(rich_line_from_glyphs(
-            current, paragraph_size, paragraph_line_height,
+            current, paragraph_size, paragraph_line_height, font_family, letter_spacing,
         ))
     }
     return lines
@@ -11541,6 +11955,29 @@ pub fn style_line_height(style_t s):int {
         return s.line_height
     }
     return line_height(s.font_size)
+}
+
+pub fn style_font_family(style_t s):string {
+    return s.font_family
+}
+
+pub fn style_letter_spacing(style_t s):int {
+    return s.letter_spacing
+}
+
+pub fn text_width_for_style(string s, int font_size, int weight, style_t style):int {
+    return text_width_styled(s, font_size, weight,
+        style.font_family, style.letter_spacing)
+}
+
+pub fn text_ascent_for_style(string s, int font_size, int weight, style_t style):int {
+    return text_ascent_styled(s, font_size, weight,
+        style.font_family, style.letter_spacing)
+}
+
+pub fn text_descent_for_style(string s, int font_size, int weight, style_t style):int {
+    return text_descent_styled(s, font_size, weight,
+        style.font_family, style.letter_spacing)
 }
 
 fn char_bytes(int b):int {
@@ -11807,8 +12244,31 @@ fn measure_wrapped_text(string s, int font_size, int avail, int weight):size_t {
     return size(natural_width, wrap_text_fallback(s, font_size, avail, weight).len())
 }
 
+fn measure_wrapped_text_styled(string s, int font_size, int avail, int weight,
+                               string font_family, int letter_spacing):size_t {
+    if font_family.len() == 0 && letter_spacing == 0 {
+        return measure_wrapped_text(s, font_size, avail, weight)
+    }
+    var natural_width = text_width_styled(
+        s, font_size, weight, font_family, letter_spacing,
+    )
+    if s.len() == 0 { return size(natural_width, 1) }
+    if avail <= 0 { return size(natural_width, split_lines(s).len()) }
+    var lines = wrap_text_fallback_styled(
+        s, font_size, avail, weight, font_family, letter_spacing,
+    )
+    return size(natural_width, lines.len())
+}
+
 fn text_line_count(string s, int font_size, int avail, int weight):int {
     return measure_wrapped_text(s, font_size, avail, weight).h
+}
+
+fn text_line_count_styled(string s, int font_size, int avail, int weight,
+                          string font_family, int letter_spacing):int {
+    return measure_wrapped_text_styled(
+        s, font_size, avail, weight, font_family, letter_spacing,
+    ).h
 }
 
 pub fn wrap_text_weighted(string s, int font_size, int avail, int weight):[string] {
@@ -11827,6 +12287,18 @@ pub fn wrap_text_weighted(string s, int font_size, int avail, int weight):[strin
     return wrap_text_fallback(s, font_size, avail, weight)
 }
 
+pub fn wrap_text_weighted_styled(string s, int font_size, int avail, int weight,
+                                 string font_family, int letter_spacing):[string] {
+    if font_family.len() == 0 && letter_spacing == 0 {
+        return wrap_text_weighted(s, font_size, avail, weight)
+    }
+    if s.len() == 0 { return [s] }
+    if avail <= 0 { return split_lines(s) }
+    return wrap_text_fallback_styled(
+        s, font_size, avail, weight, font_family, letter_spacing,
+    )
+}
+
 // Word-aware: a line ends at the last space that still fits, so text never
 // breaks mid-word unless a single word is wider than `avail` (then the break
 // falls on a cluster boundary to keep progress). Breaking on clusters alone
@@ -11842,6 +12314,37 @@ fn wrap_text_fallback(string s, int font_size, int avail, int weight):[string] {
             var next = next_text_cluster(line, i)
             var overflows = avail > 0 && i > start &&
                 text_width_weighted(line.slice(start, next), font_size, weight) > avail
+            if overflows {
+                var cut = i
+                if break_at > start { cut = break_at }
+                out.push(line.slice(start, cut))
+                start = cut
+                break_at = -1
+                i = cut
+            } else {
+                if line.slice(i, next) == ' ' { break_at = next }
+                i = next
+            }
+        }
+        out.push(line.slice(start, line.len()))
+    }
+    return out
+}
+
+fn wrap_text_fallback_styled(string s, int font_size, int avail, int weight,
+                             string font_family, int letter_spacing):[string] {
+    var out = vec<string>.cap_of(4)
+    for line in split_lines(s) {
+        var start = 0
+        var break_at = -1
+        var i = 0
+        for i < line.len() {
+            var next = next_text_cluster(line, i)
+            var overflows = avail > 0 && i > start &&
+                text_width_styled(
+                    line.slice(start, next), font_size, weight,
+                    font_family, letter_spacing,
+                ) > avail
             if overflows {
                 var cut = i
                 if break_at > start { cut = break_at }
@@ -11954,13 +12457,18 @@ pub fn caret_for_x(string s, int px, int font_size):int {
 }
 
 pub fn caret_for_x_weighted(string s, int px, int font_size, int weight):int {
+    return caret_for_x_styled(s, px, font_size, weight, '', 0)
+}
+
+pub fn caret_for_x_styled(string s, int px, int font_size, int weight,
+                          string font_family, int letter_spacing):int {
     if px <= 0 { return 0 }
     var i = 0
     for i < s.len() {
         var next = next_text_cluster(s, i)
-        var w = text_width_weighted(s.slice(0, next), font_size, weight)
+        var w = text_width_styled(s.slice(0, next), font_size, weight, font_family, letter_spacing)
         if px < w {
-            var prev_w = text_width_weighted(s.slice(0, i), font_size, weight)
+            var prev_w = text_width_styled(s.slice(0, i), font_size, weight, font_family, letter_spacing)
             if px - prev_w < w - px {
                 return i
             }
@@ -11976,10 +12484,15 @@ pub fn x_for_caret(string s, int caret, int font_size):int {
 }
 
 pub fn x_for_caret_weighted(string s, int caret, int font_size, int weight):int {
+    return x_for_caret_styled(s, caret, font_size, weight, '', 0)
+}
+
+pub fn x_for_caret_styled(string s, int caret, int font_size, int weight,
+                          string font_family, int letter_spacing):int {
     var at = caret
     if at < 0 { at = 0 }
     if at > s.len() { at = s.len() }
-    return text_width_weighted(s.slice(0, at), font_size, weight)
+    return text_width_styled(s.slice(0, at), font_size, weight, font_family, letter_spacing)
 }
 
 // Split a controlled input value on '\n'. Always returns at least one line so

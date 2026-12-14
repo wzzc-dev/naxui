@@ -71,10 +71,19 @@ fn row_style_static(style_t style):bool {
 fn virtual_row_matches(ptr<virtual_row_part_t> part, ptr<node_t> node):bool {
     // Nodes and their public child vectors can be edited after construction.
     // A byte difference (including a paint-only change) just causes a miss.
+    var part_style = part.style
+    var node_style = node.style
+    var part_family = part_style.font_family
+    var node_family = node_style.font_family
+    // A string field is pointer-backed, so raw bytes must not decide identity.
+    // Blank the field in both copies and compare the actual family explicitly.
+    part_style.font_family = ''
+    node_style.font_family = ''
     if part.kind != node.kind || part.children.len() != node.children.len() ||
        part.direction != node.resolved_direction || part.text_direction != node.resolved_text_direction ||
        part.text != node.text || part.placeholder_text != node.placeholder_text ||
-       libc.memcmp(&part.style as anyptr, &node.style as anyptr, @sizeof(style_t) as u64) != 0 {
+       part_family != node_family ||
+       libc.memcmp(&part_style as anyptr, &node_style as anyptr, @sizeof(style_t) as u64) != 0 {
         return false
     }
     for int i = 0; i < part.children.len(); i += 1 {

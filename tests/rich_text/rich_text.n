@@ -102,6 +102,10 @@ bool g_capture_bold = false
 bool g_capture_italic = false
 ui.color_t g_capture_color = ui.color_t{r: 0, g: 0, b: 0, a: 0}
 int g_capture_alpha = 0
+int g_styled_capture_calls = 0
+string g_styled_capture_family = ''
+int g_styled_capture_spacing = 0
+bool g_styled_capture_italic = false
 
 fn reset_capture() {
     g_capture_calls = 0
@@ -127,6 +131,37 @@ fn capture_draw(int x, int y, string s, int size, bool bold, bool italic,
     g_capture_color = color
     g_capture_alpha = alpha
     return 1
+}
+
+fn capture_draw_styled(int x, int y, string s, int size, bool bold, bool italic,
+                       string family, int spacing, ui.color_t color, int alpha):int {
+    g_styled_capture_calls += 1
+    g_styled_capture_family = family
+    g_styled_capture_spacing = spacing
+    g_styled_capture_italic = italic
+    return 1
+}
+
+fn fake_rich_styled_metrics(string s, int size, bool bold, bool italic,
+                            int selector, string family, int spacing):int {
+    if selector == 0 {
+        var width = ui.char_count(s) * size
+        if family == 'Mono' {
+            width += size * 2
+        }
+        if italic {
+            width += size / 3
+        }
+        width += (spacing * ui.char_count(s)) / 1000
+        return width
+    }
+    if selector == 1 {
+        return size * 3 / 4
+    }
+    if selector == 2 {
+        return size / 4
+    }
+    return -1
 }
 
 fn paint_rich_x(ui.node_t n):int {
@@ -340,6 +375,39 @@ test 'styled draw hook receives exact run styles and paragraph alpha' {
     testing.assert(g_capture_italic == true)
     testing.assert(g_capture_color.pack() == ui.primary_color().pack())
     testing.assert(g_capture_alpha == 128)
+    ui.clear_rich_text_hooks()
+}
+
+test 'styled rich metrics keep family tracking and italic' {
+    ui.reset_text_cache()
+    ui.reset_rich_text_style_loss()
+    ui.set_rich_text_metrics_styled(fake_rich_styled_metrics)
+    var node = ui.rich_text([ui.text_run('ab').italic()])
+        .font(10).font_family('Mono').letter_spacing_milli(2000)
+    var box = ui.layout(node, 0, 0, 200)
+    testing.assert(box.w == 70)
+    testing.assert(box.h == ui.line_height(10))
+    testing.assert(ui.rich_text_style_loss_count() == 0)
+    ui.clear_rich_text_hooks()
+}
+
+test 'styled rich draw hook receives italic family and tracking' {
+    ui.set_rich_text_metrics_styled(fake_rich_styled_metrics)
+    var node = ui.rich_text([ui.text_run('ab').italic()])
+        .font(10).font_family('Mono').letter_spacing_milli(2000)
+    var b = ui.layout(node, 0, 0, 200)
+    var canvas_impl = new rich_canvas_t()
+    ui.canvas_t canvas = canvas_impl
+    g_styled_capture_calls = 0
+    g_styled_capture_family = ''
+    g_styled_capture_spacing = 0
+    g_styled_capture_italic = false
+    ui.set_rich_text_draw_styled(capture_draw_styled)
+    ui.paint_root(node, b, canvas, 200, 80)
+    testing.assert(g_styled_capture_calls == 1)
+    testing.assert(g_styled_capture_family == 'Mono')
+    testing.assert(g_styled_capture_spacing == 2000)
+    testing.assert(g_styled_capture_italic == true)
     ui.clear_rich_text_hooks()
 }
 

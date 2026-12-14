@@ -897,6 +897,13 @@ fn layout_hash_style(layout_hash_t h, style_t s):layout_hash_t {
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.font_size as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.line_height as u64)
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.line_height as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
+    var family_hash = layout_hash_string(
+        layout_hash_t{a: a as int, b: b as int}, s.font_family,
+    )
+    a = family_hash.a as u64
+    b = family_hash.b as u64
+    a = a * (LAYOUT_HASH_A_MUL as u64) + (s.letter_spacing as u64)
+    b = b * (LAYOUT_HASH_B_MUL as u64) + (s.letter_spacing as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.rows as u64)
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.rows as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.border_width as u64)
@@ -2345,13 +2352,13 @@ pub fn table_widths(node_t n, int avail):[int] {
     for c in cols {
         var w = c.width
         if w < 0 {
-            w = text_width_weighted(c.title, 14, 700) + 28
+            w = text_width_for_style(c.title, 14, 700, n.style) + 28
             var row_index = 0
             for row in n.children {
                 if row_index < n.children.len() {
                     var cells = row.children
                     if col < cells.len() {
-                        var cell_w = text_width_weighted(cells[col].text, 14, 400) + 28
+                        var cell_w = text_width_for_style(cells[col].text, 14, 400, cells[col].style) + 28
                         if cell_w > w { w = cell_w }
                     }
                 }
@@ -2409,7 +2416,7 @@ fn tab_height():int {
 fn tab_label_width(node_t n):int {
     // Astryx pads a tab by `--spacing-3` (12) on each side, so the label box is
     // the text plus 24 and the same 12px inset drives the selected underline.
-    var w = text_width_weighted(n.text, n.style.font_size, style_weight(n.style)) + 24
+    var w = text_width_for_style(n.text, n.style.font_size, style_weight(n.style), n.style) + 24
     if w < 48 { w = 48 }
     return w
 }
@@ -2424,7 +2431,7 @@ fn tree_row_height(node_t n):int {
 
 fn tree_row_width(node_t n):int {
     var indent = 20 + n.tree_depth * 16
-    return indent + text_width_weighted(n.text, n.style.font_size, style_weight(n.style)) + 16
+    return indent + text_width_for_style(n.text, n.style.font_size, style_weight(n.style), n.style) + 16
 }
 
 fn tree_measure_nodes([node_t] nodes, int avail):size_t {
@@ -2596,7 +2603,9 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
                 text_avail = wrap_avail(*self, text_avail, pad_x)
             }
             var text_size = measure_text_lines(self.text, font, text_avail,
-                                               style_weight(self.style))
+                                               style_weight(self.style),
+                                               self.style.font_family,
+                                               self.style.letter_spacing)
             cw = text_size.w
             if cw > text_avail && text_avail > 0 {
                 cw = text_avail
@@ -2610,13 +2619,15 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             } else {
                 text_avail = wrap_avail(*self, text_avail, pad_x)
             }
-            var lines = wrap_rich_text_with_line_height(
+            var lines = wrap_rich_text_with_line_height_styled(
                 self.runs,
                 font,
                 self.style.bold,
                 text_avail,
                 rgba(0, 0, 0, 255),
                 self.style.line_height,
+                self.style.font_family,
+                self.style.letter_spacing,
             )
             var natural_w = 0
             var natural_h = 0
@@ -2635,13 +2646,15 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
             }
-            var lines = rich_editor_layout_with_line_height(
+            var lines = rich_editor_layout_with_line_height_styled(
                 self.editor,
                 font,
                 self.style.bold,
                 text_avail,
                 rgba(0, 0, 0, 255),
                 self.style.line_height,
+                self.style.font_family,
+                self.style.letter_spacing,
             )
             var natural_w = 0
             var natural_h = 0
@@ -2656,7 +2669,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             ch = natural_h
         }
         widget_intrinsic_t.BUTTON -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style)) + self.style.border_width * 2
+            cw = text_width_for_style(self.text, font, style_weight(self.style), self.style) + self.style.border_width * 2
             if self.icon_name.len() > 0 {
                 // The leading icon is part of the label group, so the box grows
                 // by the icon box plus the 6px spacing step.
@@ -2672,11 +2685,11 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             ch = style_line_height(self.style) * rows + 2
         }
         widget_intrinsic_t.TOGGLE -> {
-            cw = 20 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
+            cw = 20 + 8 + text_width_for_style(self.text, font, style_weight(self.style), self.style)
             ch = max_int(20, style_line_height(self.style))
         }
         widget_intrinsic_t.SWITCH -> {
-            cw = 40 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
+            cw = 40 + 8 + text_width_for_style(self.text, font, style_weight(self.style), self.style)
             ch = max_int(24, style_line_height(self.style))
         }
         widget_intrinsic_t.SLIDER -> {
@@ -2706,7 +2719,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             if ch < 1 { ch = 10 }
         }
         widget_intrinsic_t.TABLE_CELL -> {
-            cw = text_width_weighted(self.text, self.style.font_size, style_weight(self.style))
+            cw = text_width_for_style(self.text, self.style.font_size, style_weight(self.style), self.style)
             ch = style_line_height(self.style)
         }
         widget_intrinsic_t.VIRTUAL_LIST -> {
@@ -2725,7 +2738,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             ch = svg_intrinsic_height(self.svg_doc, cw)
         }
         widget_intrinsic_t.ACCORDION_HEADER -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style)) + 36
+            cw = text_width_for_style(self.text, font, style_weight(self.style), self.style) + 36
             ch = max_int(40, style_line_height(self.style) + 16)
         }
         widget_intrinsic_t.AVATAR -> {
@@ -2736,18 +2749,18 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             // Content box only: the tail of this function adds `pad_x`/`pad_y`,
             // so folding padding in here too is what made the badge measure
             // text+2*padding and drift wider than the reference pill.
-            cw = text_width_weighted(self.text, font, style_weight(self.style))
+            cw = text_width_for_style(self.text, font, style_weight(self.style), self.style)
             ch = max_int(16, style_line_height(self.style))
         }
         widget_intrinsic_t.BREADCRUMB_ITEM -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style))
+            cw = text_width_for_style(self.text, font, style_weight(self.style), self.style)
             ch = max_int(20, style_line_height(self.style) + 4)
         }
         widget_intrinsic_t.SEGMENTED_ITEM -> {
             // Measured at the *bold* width because the selected chip is drawn
             // at 600 weight: sizing the box off the regular weight left the
             // selected label one pixel wider than the chip it sits in.
-            cw = text_width_weighted(self.text, font, 700)
+            cw = text_width_for_style(self.text, font, 700, self.style)
             // Content height only: 20 + the item's 8px of vertical padding is
             // the 28px Astryx segment, and the groove adds its own 2px on top.
             ch = style_line_height(self.style)
@@ -3181,7 +3194,7 @@ fn node_t.measure_segments_content_at(*self, string path, int inner_avail):size_
 
     match self.kind {
         kind_t.BREADCRUMBS -> {
-            var sep_w = text_width_weighted(' / ', font, 400)
+            var sep_w = text_width_for_style(' / ', font, 400, self.style)
             var total = 0
             var i = 0
             for child in self.children {
@@ -3403,13 +3416,15 @@ fn node_baseline_offset(node_t c, int box_h):int {
         if avail < 0 {
             avail = 1000000
         }
-        var lines = wrap_rich_text_with_line_height(
+        var lines = wrap_rich_text_with_line_height_styled(
             c.runs,
             c.style.font_size,
             c.style.bold,
             avail,
             rgba(0, 0, 0, 255),
             c.style.line_height,
+            c.style.font_family,
+            c.style.letter_spacing,
         )
         if lines.len() == 0 {
             return -1
@@ -3424,13 +3439,15 @@ fn node_baseline_offset(node_t c, int box_h):int {
         if avail < 0 {
             avail = 1000000
         }
-        var lines = rich_editor_layout_with_line_height(
+        var lines = rich_editor_layout_with_line_height_styled(
             c.editor,
             c.style.font_size,
             c.style.bold,
             avail,
             rgba(0, 0, 0, 255),
             c.style.line_height,
+            c.style.font_family,
+            c.style.letter_spacing,
         )
         if lines.len() == 0 {
             return -1
@@ -4627,10 +4644,10 @@ fn node_t.arrange_compact_row(*self, string path, int x, int y, int w, int h):bo
             labels.push(child.text)
         }
         var font = self.style.font_size
-        var visible = breadcrumb_visible_count(labels, cw, font)
+        var visible = breadcrumb_visible_count_styled(labels, cw, font, self.style.font_family, self.style.letter_spacing)
         var start = self.children.len() - visible
-        var sep_w = text_width_weighted(' / ', font, 400)
-        var ell_w = text_width_weighted('...', font, 400) + sep_w
+        var sep_w = text_width_for_style(' / ', font, 400, self.style)
+        var ell_w = text_width_for_style('...', font, 400, self.style) + sep_w
         var offset = 0
         if start > 0 { offset = ell_w }
         var i = 0

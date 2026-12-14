@@ -9,6 +9,10 @@ import testing
 int g_text_measure_calls = 0
 int g_text_metric_calls = 0
 int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
 
 test 'integer constant folding preserves the 64-bit range' {
     testing.assert((-9223372036854775807 - 1) < 0)
@@ -32,6 +36,15 @@ fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selecto
     if bold { extra += 1 }
     if italic { extra += 2 }
     return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
 }
 
 test 'fixed-point formatting preserves the sign, decimal scale and full int range' {
@@ -1573,6 +1586,108 @@ test 'layout cache invalidates when only line height changes' {
     testing.assert(stats.leaf_misses > cached.leaf_misses)
     testing.assert(first.h == ui.line_height(16) * 2)
     testing.assert(second.h == 60)
+}
+
+test 'font family and letter spacing builders keep bounded contracts' {
+    var styled = ui.text('x').font_family('Inter').letter_spacing(1.25)
+    testing.assert(styled.style.font_family == 'Inter')
+    testing.assert(styled.style.letter_spacing == 1250)
+    testing.assert(ui.style_font_family(styled.style) == 'Inter')
+    testing.assert(ui.style_letter_spacing(styled.style) == 1250)
+
+    testing.assert(ui.text('x').font_family('bad\nname').style.font_family == '')
+    var long = ''
+    var i = 0
+    for i < 129 {
+        long += 'a'
+        i += 1
+    }
+    testing.assert(ui.text('x').font_family(long).style.font_family == '')
+    testing.assert(ui.text('x').letter_spacing(-8.0).style.letter_spacing == -2000)
+    testing.assert(ui.text('x').letter_spacing(8.0).style.letter_spacing == 5000)
+    testing.assert(ui.text('x').letter_spacing_milli(-9000).style.letter_spacing == -2000)
+    testing.assert(ui.text('x').letter_spacing_milli(9000).style.letter_spacing == 5000)
+}
+
+test 'styled text hook measures family and tracking independently' {
+    ui.reset_text_cache()
+    ui.reset_text_style_loss()
+    ui.set_text_measure_styled(fn(string s, int size, int weight,
+                                  string family, int spacing):int {
+        var width = ui.text_cluster_count(s) * size
+        if family == 'Mono' {
+            width += size * 2
+        }
+        width += (spacing * ui.text_cluster_count(s)) / 1000
+        return width
+    })
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Inter', 0) == 20)
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Mono', 0) == 40)
+    testing.assert(ui.text_width_styled('ab', 10, 400, '', 1000) == 22)
+    var stats = ui.text_cache_stats()
+    testing.assert(stats.misses == 3)
+    testing.assert(stats.hits == 0)
+    testing.assert(ui.text_style_loss_count() == 0)
+    ui.clear_text_measure()
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Mono', 0) >= 1)
+    testing.assert(ui.text_style_loss_count() >= 1)
+}
+
+test 'live text paint uses the styled draw hook for family and tracking' {
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    ui.reset_text_style_loss()
+    ui.set_text_draw_styled(counting_styled_draw)
+    g_styled_draw_calls = 0
+    g_styled_draw_family = ''
+    g_styled_draw_spacing = 0
+    var root = ui.text('ab').font(10).font_family('Mono').letter_spacing_milli(2000).h(20)
+    var box = ui.layout(root, 0, 0, 200)
+    ui.reset_text_style_loss()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 200, 20)
+    testing.assert(g_styled_draw_calls == 1)
+    testing.assert(g_styled_draw_family == 'Mono')
+    testing.assert(g_styled_draw_spacing == 2000)
+    testing.assert(g_styled_draw_weight == 400)
+    testing.assert(fake.texts == 0)
+    testing.assert(ui.text_style_loss_count() == 0)
+    ui.clear_text_draw_styled()
+}
+
+test 'layout cache invalidates when only font family or tracking changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    ui.set_text_measure_styled(fn(string s, int size, int weight,
+                                  string family, int spacing):int {
+        var width = ui.text_cluster_count(s) * size
+        if family == 'Mono' {
+            width += size * 3
+        }
+        width += (spacing * ui.text_cluster_count(s)) / 1000
+        return width
+    })
+    var root = ui.text('abcd').font(10).font_family('Inter')
+    var first = ui.layout(root, 0, 0, 200)
+    ui.layout(root, 0, 0, 200)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+
+    var family_edit = root
+    family_edit.style.font_family = 'Mono'
+    var second = ui.layout(family_edit, 0, 0, 200)
+    var family_stats = ui.layout_cache_stats()
+    testing.assert(family_stats.root_misses == 2)
+    testing.assert(second.w > first.w)
+
+    var spacing_edit = root
+    spacing_edit.style.letter_spacing = 1000
+    var third = ui.layout(spacing_edit, 0, 0, 200)
+    var spacing_stats = ui.layout_cache_stats()
+    testing.assert(spacing_stats.root_misses == 3)
+    testing.assert(third.w > first.w)
+    ui.clear_text_measure()
 }
 
 test 'layout leaf cache reuses unchanged siblings after an edit' {
