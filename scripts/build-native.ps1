@@ -94,6 +94,15 @@ function Invoke-NaxBuild([string[]]$Arguments) {
 }
 
 $zig = Resolve-Zig
+# setup-zig points both Zig cache variables at the same directory so its action
+# cache can restore compiled artifacts. On Windows that shared cache can retain
+# a manifest after its object was evicted, which makes the next compile fail
+# with FileNotFound. Keep the build's local/global caches distinct and scoped to
+# this checkout so a cold build never consumes a poisoned object entry.
+$zigCacheRoot = Join-Path $Root '.zig-cache\naxui-native'
+$env:ZIG_GLOBAL_CACHE_DIR = Join-Path $zigCacheRoot 'global'
+$env:ZIG_LOCAL_CACHE_DIR = Join-Path $zigCacheRoot 'local'
+New-Item -ItemType Directory -Force -Path $env:ZIG_GLOBAL_CACHE_DIR, $env:ZIG_LOCAL_CACHE_DIR | Out-Null
 $env:NAX_ROOT = (Resolve-Path $NaxSrc).Path
 $msys = 'C:\msys64\ucrt64\bin'
 if (Test-Path $msys) {
