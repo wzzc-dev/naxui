@@ -42,8 +42,8 @@ probe under `xvfb-run` when `DISPLAY` is unset.
 ```
 
 - `tests/tests.n`: 98/98 passed
-- `tests/visuals/visuals.n`: 18/18 passed (includes the three new disabled-token
-  cases)
+- `tests/visuals/visuals.n`: 19/19 passed (includes the four new disabled-token
+  cases, including disabled select-arrow and tab-underline coverage)
 - `tests/controls_wave1/controls_wave1.n`: 13/13 passed
 
 ## Runtime assertions
