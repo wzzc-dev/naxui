@@ -107,6 +107,7 @@ pub type layout_cache_stats_t = struct {
     int fingerprint_fallbacks
     int fingerprint_full_nodes
     int fingerprint_incremental_nodes
+    int prepare_nodes
 }
 
 // Two independent modular hashes make a collision between different subtrees
@@ -187,6 +188,9 @@ type layout_path_entry_t = struct {
     bool resolved_valid
     int resolved_a
     int resolved_b
+    int resolved_children
+    int resolved_direction
+    int resolved_text_direction
 }
 
 type layout_path_table_t = struct {
@@ -285,6 +289,7 @@ int g_layout_fingerprint_incremental_walks = 0
 int g_layout_fingerprint_fallbacks = 0
 int g_layout_fingerprint_full_nodes = 0
 int g_layout_fingerprint_incremental_nodes = 0
+int g_layout_prepare_nodes = 0
 
 fn layout_empty_box():box_t {
     return box_t{
@@ -392,6 +397,9 @@ fn layout_path_table_state():ref<layout_path_table_t> {
             resolved_valid: false,
             resolved_a: 0,
             resolved_b: 0,
+            resolved_children: -1,
+            resolved_direction: 0,
+            resolved_text_direction: 0,
         }, LAYOUT_PATH_TABLE_CAPACITY)
         g_layout_path_table = table
     }
@@ -434,6 +442,7 @@ pub fn reset_layout_cache() {
     g_layout_fingerprint_fallbacks = 0
     g_layout_fingerprint_full_nodes = 0
     g_layout_fingerprint_incremental_nodes = 0
+    g_layout_prepare_nodes = 0
     view_dirty_clear()
 }
 
@@ -467,6 +476,7 @@ pub fn layout_cache_stats():layout_cache_stats_t {
             fingerprint_fallbacks: g_layout_fingerprint_fallbacks,
             fingerprint_full_nodes: g_layout_fingerprint_full_nodes,
             fingerprint_incremental_nodes: g_layout_fingerprint_incremental_nodes,
+            prepare_nodes: g_layout_prepare_nodes,
         }
     }
     var cache = g_layout_cache as ref<layout_cache_t>
@@ -498,6 +508,7 @@ pub fn layout_cache_stats():layout_cache_stats_t {
         fingerprint_fallbacks: g_layout_fingerprint_fallbacks,
         fingerprint_full_nodes: g_layout_fingerprint_full_nodes,
         fingerprint_incremental_nodes: g_layout_fingerprint_incremental_nodes,
+        prepare_nodes: g_layout_prepare_nodes,
     }
 }
 
@@ -582,6 +593,9 @@ fn layout_path_put_raw(string scope, string path, layout_hash_t h, int children)
                 resolved_valid: false,
                 resolved_a: 0,
                 resolved_b: 0,
+                resolved_children: -1,
+                resolved_direction: 0,
+                resolved_text_direction: 0,
             }
             return true
         }
@@ -615,7 +629,9 @@ fn layout_path_children(string scope, string path):int? {
     return layout_path_table_state().entries[slot].children
 }
 
-fn layout_path_put_resolved(string scope, string path, layout_hash_t h):bool {
+fn layout_path_put_resolved(string scope, string path, layout_hash_t h,
+                            int children, int direction,
+                            int text_direction):bool {
     var slot = layout_path_table_find(scope, path)
     if slot < 0 {
         return false
@@ -625,6 +641,9 @@ fn layout_path_put_resolved(string scope, string path, layout_hash_t h):bool {
     entry.resolved_valid = true
     entry.resolved_a = h.a
     entry.resolved_b = h.b
+    entry.resolved_children = children
+    entry.resolved_direction = direction
+    entry.resolved_text_direction = text_direction
     table.entries[slot] = entry
     return true
 }
@@ -639,6 +658,18 @@ fn layout_path_get_resolved(string scope, string path):layout_hash_t? {
         return null
     }
     return layout_hash_t{a: entry.resolved_a, b: entry.resolved_b}
+}
+
+fn layout_path_get_resolved_entry(string scope, string path):layout_path_entry_t? {
+    var slot = layout_path_table_find(scope, path)
+    if slot < 0 {
+        return null
+    }
+    var entry = layout_path_table_state().entries[slot]
+    if !entry.resolved_valid {
+        return null
+    }
+    return entry
 }
 
 fn layout_scope_table_slot(string scope):int {
@@ -1348,9 +1379,18 @@ fn layout_key_begin() {
     g_layout_keys_ready = true
 }
 
-fn layout_key_put(string path, layout_hash_t h) {
+fn layout_key_put(string path, layout_hash_t h, int children, int direction,
+                  int text_direction):bool {
+    var path_stored = true
     if g_layout_tracked && g_layout_scope.len() > 0 {
-        layout_path_put_resolved(g_layout_scope, path, h)
+        path_stored = layout_path_put_resolved(
+            g_layout_scope,
+            path,
+            h,
+            children,
+            direction,
+            text_direction,
+        )
     }
     var table = layout_key_table_state()
     var slot = layout_path_slot(path)
@@ -1364,17 +1404,18 @@ fn layout_key_put(string path, layout_hash_t h) {
                 a: h.a,
                 b: h.b,
             }
-            return
+            return path_stored
         }
         if entry.path == path {
             entry.a = h.a
             entry.b = h.b
             table.entries[slot] = entry
-            return
+            return path_stored
         }
         slot = (slot + 1) % LAYOUT_KEY_CAPACITY
         step += 1
     }
+    return false
 }
 
 fn layout_key_lookup(string path):layout_hash_t? {
@@ -1417,8 +1458,214 @@ fn layout_cache_prepare(node_t n, string path):layout_hash_t {
         h = layout_hash_child(h, i, layout_cache_prepare(n.children[i], child_path))
         i += 1
     }
-    layout_key_put(path, h)
+    layout_key_put(
+        path,
+        h,
+        n.children.len(),
+        n.resolved_direction as int,
+        n.resolved_text_direction as int,
+    )
+    g_layout_prepare_nodes += 1
     return h
+}
+
+fn layout_path_ancestor_at_depth(string path, int depth):string {
+    var dots = 0
+    var i = 0
+    for i < path.len() {
+        if (path[i] as int) == 46 {
+            if dots == depth {
+                return path.slice(0, i)
+            }
+            dots += 1
+        }
+        i += 1
+    }
+    return path
+}
+
+fn layout_path_list_contains([string] paths, string path):bool {
+    for existing in paths {
+        if existing == path {
+            return true
+        }
+    }
+    return false
+}
+
+// Rebuild every resolved key below one dirty path. Structural insert/delete
+// shows up as a child-count mismatch against the last prepared snapshot, and
+// a newly inserted path has no resolved entry yet; both fail closed.
+fn layout_cache_prepare_subtree(node_t n, string path):layout_hash_t? {
+    var stored = layout_path_get_resolved_entry(g_layout_scope, path)
+    match stored {
+        is layout_path_entry_t found -> {
+            if found.resolved_children != n.children.len() {
+                return null
+            }
+        }
+        is null -> {
+            return null
+        }
+    }
+    var h = layout_node_hash(n)
+    h = layout_hash_int(h, n.resolved_direction as int)
+    h = layout_hash_int(h, n.resolved_text_direction as int)
+    h = layout_hash_int(h, n.children.len())
+    var i = 0
+    for i < n.children.len() {
+        var child_path = path + '.' + decimal(i)
+        var child = layout_cache_prepare_subtree(n.children[i], child_path)
+        match child {
+            is layout_hash_t found -> {
+                h = layout_hash_child(h, i, found)
+            }
+            is null -> {
+                return null
+            }
+        }
+        i += 1
+    }
+    if !layout_key_put(
+        path,
+        h,
+        n.children.len(),
+        n.resolved_direction as int,
+        n.resolved_text_direction as int,
+    ) {
+        return null
+    }
+    g_layout_prepare_nodes += 1
+    return h
+}
+
+// Rebuild one ancestor from the already-refreshed child keys. An inherited
+// direction change above the dirty subtree would leave those child keys
+// stale, so it also fails closed.
+fn layout_cache_prepare_cached(node_t root, string path):bool {
+    var current = node_at_path(root, path)
+    match current {
+        is node_t n -> {
+            var stored = layout_path_get_resolved_entry(g_layout_scope, path)
+            var reusable = false
+            match stored {
+                is layout_path_entry_t found -> {
+                    reusable = found.resolved_children == n.children.len() &&
+                        found.resolved_direction == (n.resolved_direction as int) &&
+                        found.resolved_text_direction ==
+                            (n.resolved_text_direction as int)
+                }
+                is null -> {
+                    reusable = false
+                }
+            }
+            if !reusable {
+                return false
+            }
+            var h = layout_node_hash(n)
+            h = layout_hash_int(h, n.resolved_direction as int)
+            h = layout_hash_int(h, n.resolved_text_direction as int)
+            h = layout_hash_int(h, n.children.len())
+            var i = 0
+            for i < n.children.len() {
+                var child_path = path + '.' + decimal(i)
+                var child = layout_path_get_resolved(g_layout_scope, child_path)
+                match child {
+                    is layout_hash_t found -> {
+                        h = layout_hash_child(h, i, found)
+                    }
+                    is null -> {
+                        return false
+                    }
+                }
+                i += 1
+            }
+            if !layout_key_put(
+                path,
+                h,
+                n.children.len(),
+                n.resolved_direction as int,
+                n.resolved_text_direction as int,
+            ) {
+                return false
+            }
+            g_layout_prepare_nodes += 1
+            return true
+        }
+        is null -> {
+            return false
+        }
+    }
+}
+
+fn layout_cache_prepare_incremental(node_t root,
+                                    layout_fingerprint_result_t result) {
+    if !result.incremental || g_layout_scope.len() == 0 {
+        layout_cache_prepare_root(root)
+        return
+    }
+    var start = g_layout_prepare_nodes
+    layout_key_begin()
+    var dirty = result.dirty_paths
+    var ok = true
+    var max_depth = -1
+    for path in dirty {
+        if !layout_valid_path(path) {
+            ok = false
+        } else {
+            var depth = path_depth(path)
+            if depth > max_depth {
+                max_depth = depth
+            }
+        }
+    }
+    if ok {
+        for path in dirty {
+            var current = node_at_path(root, path)
+            match current {
+                is node_t n -> {
+                    var rebuilt = layout_cache_prepare_subtree(n, path)
+                    var rebuilt_ok = false
+                    match rebuilt {
+                        is layout_hash_t found -> {
+                            rebuilt_ok = true
+                        }
+                        is null -> {
+                            rebuilt_ok = false
+                        }
+                    }
+                    if !rebuilt_ok {
+                        ok = false
+                    }
+                }
+                is null -> {
+                    ok = false
+                }
+            }
+        }
+    }
+    if ok {
+        var level = max_depth - 1
+        for level >= 0 {
+            var visited = vec<string>.cap_of(dirty.len())
+            for path in dirty {
+                if path_depth(path) > level {
+                    var ancestor = layout_path_ancestor_at_depth(path, level)
+                    if !layout_path_list_contains(visited, ancestor) {
+                        visited.push(ancestor)
+                        if !layout_cache_prepare_cached(root, ancestor) {
+                            ok = false
+                        }
+                    }
+                }
+            }
+            level -= 1
+        }
+    }
+    if !ok {
+        g_layout_prepare_nodes = start
+        layout_cache_prepare_root(root)
+    }
 }
 
 fn layout_root_slot(layout_hash_t fp, int mode, int x, int y, int w, int h, int extra):int {
@@ -4388,7 +4635,14 @@ pub fn layout(node_t root, int x, int y, int avail):box_t {
     if g_layout_depth_exceeded {
         return layout_empty_box()
     }
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(
+        resolved,
+        layout_fingerprint_result_t{
+            fp: fp,
+            incremental: false,
+            dirty_paths: vec<string>.cap_of(0),
+        },
+    )
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4417,7 +4671,7 @@ pub fn layout_tracked(node_t root, string scope, int generation,
         return layout_empty_box()
     }
     layout_scope_activate(scope)
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(resolved, result)
     var b = resolved.arrange('0', x, y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {
@@ -4452,7 +4706,14 @@ pub fn layout_scrolled(node_t root, int x, int y, int avail, int scroll_y):box_t
     if g_layout_depth_exceeded {
         return layout_empty_box()
     }
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(
+        resolved,
+        layout_fingerprint_result_t{
+            fp: fp,
+            incremental: false,
+            dirty_paths: vec<string>.cap_of(0),
+        },
+    )
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4481,7 +4742,7 @@ pub fn layout_scrolled_tracked(node_t root, string scope, int generation,
         return layout_empty_box()
     }
     layout_scope_activate(scope)
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(resolved, result)
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {
@@ -4520,7 +4781,7 @@ fn layout_viewport_result(node_t root, int x, int y, int w, int h,
         bh = aspect_height_for(resolved, w, h)
     }
     layout_scope_activate(scope)
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(resolved, result)
     var b = resolved.arrange('0', x, y, w, bh)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {
@@ -4577,7 +4838,7 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
         return layout_empty_box()
     }
     layout_scope_activate(scope)
-    layout_cache_prepare_root(resolved)
+    layout_cache_prepare_incremental(resolved, result)
     var b = resolved.arrange('0', x, y - scroll_y, ms.w, ms.h)
     layout_scope_deactivate()
     if g_layout_depth_exceeded {

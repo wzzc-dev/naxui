@@ -1116,11 +1116,168 @@ test 'tracked layout falls back when a dirty path is missing' {
     var before = ui.layout_cache_stats()
     var marker = ui.signal_scoped<string>('scope-missing-path', '0.9', 'missing')
     marker.set('missing')
-    var second = ui.layout_tracked(root, 'scope-missing-path', 2, 0, 0, 300)
+    var second = ui.layout_tracked(root, 'scope-missing-path', 2, 0, 0, 320)
     var stats = ui.layout_cache_stats()
     testing.assert(second.children.len() == 1)
     testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks + 1)
     testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.prepare_nodes == before.prepare_nodes + 2)
+}
+
+test 'tracked prepare rebuilds only the dirty leaf and its ancestors' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var groups = vec<ui.node_t>.cap_of(50)
+    var group = 0
+    for group < 50 {
+        var leaves = vec<ui.node_t>.cap_of(100)
+        var i = 0
+        for i < 100 {
+            leaves.push(ui.text(fmt.sprintf('row-%d-%d', group, i)).font(12))
+            i += 1
+        }
+        groups.push(ui.column().w(300).with_children(leaves))
+        group += 1
+    }
+    var root = ui.column().w(320).with_children(groups)
+    var first = ui.layout_tracked(root, 'scope-prepare-leaf', 1, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.prepare_nodes == 5051)
+
+    var edited = root
+    edited.children[25].children[50].text = 'row-25-50 edited'
+    var marker = ui.signal_scoped<string>(
+        'scope-prepare-leaf', '0.25.50', 'row-25-50',
+    )
+    marker.set('row-25-50 edited')
+    var second = ui.layout_tracked(edited, 'scope-prepare-leaf', 2, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.prepare_nodes == before.prepare_nodes + 3)
+    testing.assert(stats.prepare_nodes < before.prepare_nodes + 10)
+    var incremental_walks = stats.fingerprint_incremental_walks - before.fingerprint_incremental_walks
+    testing.assert(incremental_walks == 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(stats.subtree_hits >= before.subtree_hits + 49)
+    testing.assert(stats.leaf_hits >= before.leaf_hits + 90)
+    testing.assert(stats.arrange_calls - before.arrange_calls <= 10)
+    var edited_wider = second.children[25].children[50].w > first.children[25].children[50].w
+    var prior_leaf_stable = second.children[25].children[49].y == first.children[25].children[49].y
+    testing.assert(edited_wider)
+    testing.assert(prior_leaf_stable)
+    testing.assert(second.children[26].y == first.children[26].y)
+    println(fmt.sprintf(
+        '[prepare-leaf-benchmark] leaves=%d prepare_nodes=%d incremental_nodes=%d subtree_hits=%d leaf_hits=%d arrange_calls=%d',
+        5000,
+        stats.prepare_nodes - before.prepare_nodes,
+        stats.fingerprint_incremental_nodes,
+        stats.subtree_hits - before.subtree_hits,
+        stats.leaf_hits - before.leaf_hits,
+        stats.arrange_calls - before.arrange_calls,
+    ))
+}
+
+test 'tracked prepare falls back to a full tree on structural insert and delete' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var row0_leaves = vec<ui.node_t>.cap_of(100)
+    var row1_leaves = vec<ui.node_t>.cap_of(100)
+    var i = 0
+    for i < 100 {
+        row0_leaves.push(ui.text(fmt.sprintf('a-%d', i)).font(12))
+        row1_leaves.push(ui.text(fmt.sprintf('b-%d', i)).font(12))
+        i += 1
+    }
+    var row1 = ui.row().w(300).with_children(row1_leaves)
+    var root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(row0_leaves),
+        row1,
+    ])
+    ui.layout_tracked(root, 'scope-prepare-struct', 1, 0, 0, 320)
+    var first = ui.layout_cache_stats()
+    testing.assert(first.prepare_nodes == 203)
+
+    var inserted_leaves = vec<ui.node_t>.cap_of(101)
+    for leaf in row0_leaves {
+        inserted_leaves.push(leaf)
+    }
+    inserted_leaves.push(ui.text('inserted').font(12))
+    var inserted_root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(inserted_leaves),
+        row1,
+    ])
+    var insert_marker = ui.signal_scoped<string>(
+        'scope-prepare-struct', '0.0', 'row0',
+    )
+    insert_marker.set('insert')
+    var inserted = ui.layout_tracked(
+        inserted_root, 'scope-prepare-struct', 2, 0, 0, 320,
+    )
+    var after_insert = ui.layout_cache_stats()
+    testing.assert(inserted.children[0].children.len() == 101)
+    testing.assert(after_insert.prepare_nodes == first.prepare_nodes + 204)
+    var insert_walks = after_insert.fingerprint_incremental_walks - first.fingerprint_incremental_walks
+    testing.assert(insert_walks == 1)
+    testing.assert(after_insert.fingerprint_fallbacks == first.fingerprint_fallbacks)
+
+    var deleted_root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(row0_leaves),
+        row1,
+    ])
+    var delete_marker = ui.signal_scoped<string>(
+        'scope-prepare-struct', '0.0', 'row0',
+    )
+    delete_marker.set('delete')
+    var deleted = ui.layout_tracked(
+        deleted_root, 'scope-prepare-struct', 3, 0, 0, 321,
+    )
+    var after_delete = ui.layout_cache_stats()
+    testing.assert(deleted.children[0].children.len() == 100)
+    testing.assert(after_delete.prepare_nodes == after_insert.prepare_nodes + 203)
+    var delete_walks = after_delete.fingerprint_incremental_walks - first.fingerprint_incremental_walks
+    testing.assert(delete_walks == 2)
+    testing.assert(after_delete.fingerprint_fallbacks == first.fingerprint_fallbacks)
+}
+
+test 'tracked prepare rebuilds inherited direction keys without stale reuse' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.row().w(300).with_children([
+            ui.text('a').w(40).h(20),
+            ui.text('b').w(40).h(20),
+        ]),
+        ui.row().w(300).with_children([
+            ui.text('c').w(40).h(20),
+            ui.text('d').w(40).h(20),
+        ]),
+    ])
+    var first = ui.layout_tracked(root, 'scope-prepare-dir', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.prepare_nodes == 7)
+
+    var rtl_root = root.direction(ui.direction_t.RTL)
+    var rtl_marker = ui.signal_scoped<string>('scope-prepare-dir', '0', 'root')
+    rtl_marker.set('rtl')
+    var rtl = ui.layout_tracked(rtl_root, 'scope-prepare-dir', 2, 0, 0, 300)
+    var after_rtl = ui.layout_cache_stats()
+    testing.assert(after_rtl.prepare_nodes == before.prepare_nodes + 7)
+    testing.assert(rtl.children[0].rtl)
+    var rtl_first_x = rtl.children[0].children[0].x
+    var first_first_x = first.children[0].children[0].x
+    testing.assert(rtl_first_x != first_first_x)
+
+    var ltr_marker = ui.signal_scoped<string>('scope-prepare-dir', '0', 'root')
+    ltr_marker.set('ltr')
+    var ltr = ui.layout_scrolled_tracked(
+        root, 'scope-prepare-dir', 3, 0, 0, 300, 0,
+    )
+    var after_ltr = ui.layout_cache_stats()
+    testing.assert(after_ltr.prepare_nodes == after_rtl.prepare_nodes + 7)
+    var direction_walks = after_ltr.fingerprint_incremental_walks - before.fingerprint_incremental_walks
+    testing.assert(direction_walks == 2)
+    testing.assert(after_ltr.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(!ltr.children[0].rtl)
+    testing.assert(ltr.children[0].children[0].x == first_first_x)
 }
 
 test 'public scoped wrappers reuse generation-zero fingerprints' {
