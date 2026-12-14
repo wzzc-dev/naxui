@@ -1,7 +1,7 @@
 # Linux interactive-state X11 evidence (2026-12-14)
 
 Implementation branch: `wzzc-dev/naxui-interactive-state`
-Validated implementation head: `146387432d1b2a43aca3d0c70d1c692e658c05d5`
+Validated implementation head: `5b72dc5c65079884eda0a97be84b30f53fd65292`
 Baseline: `origin/main` at `3baca32b0edc56a76a202710e46a56a2addddf93`
 
 This is real GTK3/X11 runtime evidence for the descriptor-driven hover and
