@@ -1,0 +1,19 @@
+ydotool:
+  Installed: (none)
+  Candidate: 0.1.8-3build1
+  Version table:
+     0.1.8-3build1 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages
+wtype:
+  Installed: (none)
+  Candidate: 0.4-3
+  Version table:
+     0.4-3 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages
+weston:
+  Installed: 13.0.0-4build3
+  Candidate: 13.0.0-4build3
+  Version table:
+ *** 13.0.0-4build3 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages
+        100 /var/lib/dpkg/status

@@ -1,0 +1,109 @@
+Baseline: NaxUI 368416f89e5e8e884f585035a9a1a9c0c87200e6
+Worktree: /tmp/naxui-linux-p1-ax-seat-20261214
+Host toolchain: /home/chuang/Code/NaxUI/.toolchain/nax-src
+
+== Toolchain identity ==
+cat /home/chuang/Code/NaxUI/.toolchain/nax-src/.nax-pin
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+  /home/chuang/Code/NaxUI/.toolchain/nax-src/build/nax --version
+
+== System-level Fcitx5 attempt ==
+command -v fcitx5
+dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' fcitx5
+sudo -n true; echo "sudo_rc=$?"
+apt-get install -y fcitx5
+# captures: fcitx5-system-install.stdout.log, .stderr.log, .exit-status
+
+== Local-prefix Fcitx5 pass (real engine, not system install) ==
+export NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src
+export PKG_CONFIG_PATH=/tmp/naxui-gtk-dev/root/usr/lib/x86_64-linux-gnu/pkgconfig
+unset PKG_CONFIG_SYSROOT_DIR
+export NAXUI_FCITX5_PREFIX=/tmp/fcitx5-local/root
+export NAXUI_FCITX5_PATCHED_LIB_DIR=/tmp/fcitx5-local/patched-libime:/tmp/fcitx5-local/patched
+export NAXUI_FCITX5_ARTIFACT_DIR="$PWD/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local"
+export NAXUI_LINUX_NATIVE_DIR="$(mktemp -d /tmp/naxui-p1-fcitx-native.XXXXXX)"
+export NAXUI_FORCE_REBUILD=1
+timeout 900 bash tests/smoke/fcitx5_ime_smoke.sh \
+  >docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local.stdout.log \
+  2>docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local.stderr.log
+echo $? >docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local.exit-status
+
+== Second AT-SPI consumer (independent pyatspi GUI) ==
+export NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src
+export PKG_CONFIG_PATH=/tmp/naxui-gtk-dev/root/usr/lib/x86_64-linux-gnu/pkgconfig
+unset PKG_CONFIG_SYSROOT_DIR
+export PYTHONPATH=/tmp/naxui-pyatspi/root/usr/lib/python3/dist-packages
+export NAXUI_LINUX_NATIVE_DIR="$(mktemp -d /tmp/naxui-p1-atspi-native.XXXXXX)"
+export NAXUI_FORCE_REBUILD=1
+export NAXUI_BUILD_SUPPORT_BINARIES=0
+export NAXUI_ATSPI_ARTIFACT_DIR=/tmp/naxui-p1-atspi-evidence/artifacts
+timeout 900 bash tests/smoke/atspi_smoke.sh \
+  >/tmp/naxui-p1-atspi-evidence/atspi-smoke.stdout.log \
+  2>/tmp/naxui-p1-atspi-evidence/atspi-smoke.stderr.log
+echo $? >/tmp/naxui-p1-atspi-evidence/atspi-smoke.exit-status
+
+== Second screen reader availability/blocker ==
+type -a orca
+/usr/bin/orca --version
+dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' orca speech-dispatcher espeak-ng
+for p in accerciser fenrir brltty emacspeak python3-pyatspi; do
+  dpkg-query -W -f='${Status}' "$p" 2>/dev/null || echo "$p not-installed"
+  apt-cache policy "$p"
+done
+python3 -c 'import pyatspi'
+apt-get install -y accerciser
+# captures: accerciser-install.stdout.log, .stderr.log, .exit-status
+
+== Physical seat: node permissions and open errors ==
+ls -l /dev/uinput /dev/dri/card0 /dev/input/event1
+getfacl -p /dev/dri/card0 /dev/input/event1
+for p in /dev/uinput /dev/dri/card0 /dev/input/event1; do
+  [ -w "$p" ] && echo "$p writable=yes" || echo "$p writable=no"
+done
+python3 - <<'PY'
+import os
+for path, flags in [('/dev/uinput', os.O_RDWR|os.O_NONBLOCK),
+                    ('/dev/dri/card0', os.O_RDWR|os.O_CLOEXEC),
+                    ('/dev/input/event1', os.O_RDONLY|os.O_NONBLOCK)]:
+    try:
+        fd = os.open(path, flags); print('OPEN_OK', path, fd); os.close(fd)
+    except OSError as e:
+        print('OPEN_FAIL', path, 'errno=', e.errno, 'strerror=', repr(e.strerror))
+PY
+
+== Physical seat: Weston DRM ==
+rt=$(mktemp -d /tmp/naxui-p1-weston-drm.XXXXXX); chmod 700 "$rt"
+XDG_RUNTIME_DIR="$rt" timeout 10s weston --backend=drm --idle-time=0 \
+  --log=/tmp/naxui-p1-seat-evidence/weston-drm.log
+
+== Physical seat: ydotool/wtype local package probe ==
+mkdir -p /tmp/naxui-p1-seat-evidence/pkgs /tmp/naxui-p1-seat-evidence/input-root
+cd /tmp/naxui-p1-seat-evidence/pkgs
+apt-get download ydotool wtype
+cd /tmp/naxui-p1-seat-evidence
+dpkg-deb -x pkgs/wtype_0.4-3_amd64.deb input-root
+dpkg-deb -x pkgs/ydotool_0.1.8-3build1_amd64.deb input-root
+input-root/usr/bin/ydotool type hello
+# captures: ydotool-type.stdout.log, .stderr.log, .exit-status
+
+== Physical seat: wtype against Weston headless ==
+rt=$(mktemp -d /tmp/naxui-p1-weston-headless.XXXXXX); chmod 700 "$rt"
+XDG_RUNTIME_DIR="$rt" weston --backend=headless --renderer=pixman \
+  --shell=kiosk --socket=p1-wtype --width=800 --height=600 --no-config \
+  --log="$rt/weston.log" &
+WAYLAND_DISPLAY=p1-wtype input-root/usr/bin/wtype -M ctrl -k a -m ctrl
+# captures: wtype.stdout.log, .stderr.log, .exit-status, weston-headless.log
+
+== Optional nested Weston X11 fallback (not physical) ==
+rt=$(mktemp -d /tmp/naxui-p1-weston-x11.XXXXXX); chmod 700 "$rt"
+XDG_RUNTIME_DIR="$rt" DISPLAY=:1 weston --backend=x11 --renderer=pixman \
+  --shell=kiosk --socket=p1-nested2 --width=900 --height=700 --no-config \
+  --log=/tmp/naxui-p1-seat-evidence/weston-x11b.log &
+env -u DISPLAY XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY=p1-nested2 \
+  GDK_BACKEND=wayland NAXUI_NATIVE=gtk \
+  /tmp/naxui-p1-seat-evidence/keyboard_probe >/tmp/naxui-p1-seat-evidence/keyboard-nested2.log 2>&1 &
+wid=$(DISPLAY=:1 xdotool search --class weston | head -1)
+DISPLAY=:1 xdotool windowfocus --sync "$wid"
+DISPLAY=:1 xdotool key --clearmodifiers Tab
+DISPLAY=:1 xdotool key --clearmodifiers a
+# captures: keyboard-nested2.log, nested-injection-diagnostics.txt, weston-x11b.log

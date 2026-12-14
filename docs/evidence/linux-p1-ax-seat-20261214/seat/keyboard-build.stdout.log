@@ -1,0 +1,8 @@
+compiled atspi.o
+compiled shim.o
+compiled gl.o
+compiled image.o
+compiled text.o
+compiled platform.o
+compiled diagnostics.o
+== link keyboard_probe ==

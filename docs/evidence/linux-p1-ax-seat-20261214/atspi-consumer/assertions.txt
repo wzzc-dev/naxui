@@ -1,0 +1,3 @@
+atspi-selection: PASS
+atspi-write: PASS
+atspi: PASS

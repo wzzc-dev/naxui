@@ -1,0 +1,62 @@
+compiled atspi.o
+compiled shim.o
+compiled gl.o
+compiled image.o
+compiled text.o
+compiled platform.o
+compiled diagnostics.o
+== link native_counter ==
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.fcitx.Fcitx5' requested by ':1.0' (uid=1000 pid=871634 comm="fcitx5-remote" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activated service 'org.fcitx.Fcitx5' failed: Failed to execute program org.fcitx.Fcitx5: No such file or directory
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.freedesktop.portal.Desktop' requested by ':1.1' (uid=1000 pid=871632 comm="fcitx5 -D --replace" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.freedesktop.portal.Documents' requested by ':1.8' (uid=1000 pid=871644 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.freedesktop.impl.portal.PermissionStore' requested by ':1.10' (uid=1000 pid=871652 comm="/usr/libexec/xdg-document-portal" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.freedesktop.impl.portal.PermissionStore'
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.freedesktop.portal.Documents'
+Ignoring invalid max threads value 4294967295 > max (100000).
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.628: Choosing gtk.portal for org.freedesktop.impl.portal.Lockdown as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.628: The preferred method to match portal implementations to desktop environments is to use the portals.conf(5) configuration file
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.freedesktop.impl.portal.desktop.gtk' requested by ':1.8' (uid=1000 pid=871644 comm="/usr/libexec/xdg-desktop-portal" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.a11y.Bus' requested by ':1.12' (uid=1000 pid=871680 comm="/usr/libexec/xdg-desktop-portal-gtk" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.a11y.Bus'
+dbus-daemon[871693]: Activating service name='org.a11y.atspi.Registry' requested by ':1.0' (uid=1000 pid=871680 comm="/usr/libexec/xdg-desktop-portal-gtk" label="unconfined")
+dbus-daemon[871693]: Successfully activated service 'org.a11y.atspi.Registry'
+SpiRegistry daemon is running with well-known name - org.a11y.atspi.Registry
+dbus-daemon[871625]: [session uid=1000 pid=871625] Activating service name='org.gtk.vfs.Daemon' requested by ':1.16' (uid=1000 pid=871656 comm="/tmp/naxui-linux-p1-ax-seat-20261214/native_counte" label="unconfined")
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.gtk.vfs.Daemon'
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.freedesktop.impl.portal.desktop.gtk'
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.791: No skeleton to export
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.791: Choosing gtk.portal for org.freedesktop.impl.portal.FileChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.793: Choosing gtk.portal for org.freedesktop.impl.portal.AppChooser as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.794: Choosing gtk.portal for org.freedesktop.impl.portal.Print as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.795: Choosing gtk.portal for org.freedesktop.impl.portal.Notification as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.796: Choosing gtk.portal for org.freedesktop.impl.portal.Inhibit as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.797: Choosing gtk.portal for org.freedesktop.impl.portal.Access as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.804: Choosing gtk.portal for org.freedesktop.impl.portal.Account as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.805: Choosing gtk.portal for org.freedesktop.impl.portal.Email as a last-resort fallback
+
+(/usr/libexec/xdg-desktop-portal:871644): xdg-desktop-portal-WARNING **: 21:49:10.806: Choosing gtk.portal for org.freedesktop.impl.portal.DynamicLauncher as a last-resort fallback
+dbus-daemon[871625]: [session uid=1000 pid=871625] Successfully activated service 'org.freedesktop.portal.Desktop'
+capture=480x620 distinct=4135 bytes=32083 path=/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-preedit.png
+capture=1024x800 distinct=4912 bytes=40580 path=/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-preedit-screen.png
+capture=480x620 distinct=4246 bytes=32925 path=/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-commit.png
+naxui-ime: preedit active=1 text=n caret=0
+naxui-ime: preedit active=1 text=ni caret=0
+naxui-ime: preedit active=1 text=ni h caret=0
+naxui-ime: preedit active=1 text=ni ha caret=0
+naxui-ime: preedit active=1 text=ni hao caret=0
+naxui-ime: commit text=你好 bytes=6
+fcitx5-ime: engine=pinyin preedit=naxui-ime: preedit active=1 text=ni hao caret=0 commit=naxui-ime: commit text=你好 bytes=6 value=你好
+fcitx5-ime: evidence=/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-preedit.png,/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-preedit-screen.png,/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-commit.png,/tmp/naxui-linux-p1-ax-seat-20261214/docs/evidence/linux-p1-ax-seat-20261214/fcitx5-local/fcitx5-a11y.json
+A connection to the bus can't be made

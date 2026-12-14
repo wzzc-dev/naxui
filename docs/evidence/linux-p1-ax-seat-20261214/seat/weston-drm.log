@@ -1,0 +1,39 @@
+Date: 2026-12-14 CST
+[21:48:21.420] weston 13.0.0
+               https://wayland.freedesktop.org
+               Bug reports to: https://gitlab.freedesktop.org/wayland/weston/issues/
+               Build: 13.0.0
+[21:48:21.420] Command line: weston --backend=drm --idle-time=0 --log=/tmp/naxui-p1-seat-evidence/weston-drm.log
+[21:48:21.420] OS: Linux, 6.8.0-147-generic, #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026, x86_64
+[21:48:21.420] Flight recorder: enabled
+[21:48:21.420] Starting with no config file.
+[21:48:21.420] Output repaint window is 7 ms maximum.
+[21:48:21.421] Loading module '/usr/lib/x86_64-linux-gnu/libweston-13/drm-backend.so'
+[21:48:21.424] initializing drm backend
+[21:48:21.424] Trying libseat launcher...
+[21:48:21.424] [libseat/backend/seatd.c:64] Could not connect to socket /run/seatd.sock: No such file or directory
+[21:48:21.424] [libseat/libseat.c:76] Backend 'seatd' failed to open seat, skipping
+[21:48:21.424] [libseat/libseat.c:76] Backend 'logind' failed to open seat, skipping
+[21:48:21.425] [seatd/seat.c:39] Created VT-bound seat seat0
+[21:48:21.425] [seatd/server.c:145] New client connected (pid: 871329, uid: 1000, gid: 1000)
+[21:48:21.425] [libseat/backend/seatd.c:633] Started embedded seatd
+[21:48:21.425] [common/terminal.c:162] Could not open target tty: Permission denied
+[21:48:21.425] [seatd/seat.c:61] Could not open tty0 to update VT: Permission denied
+[21:48:21.425] [seatd/seat.c:170] Added client 0 to seat0
+[21:48:21.425] [common/terminal.c:162] Could not open target tty: Permission denied
+[21:48:21.425] [seatd/seat.c:72] Could not open terminal for VT 0: Permission denied
+[21:48:21.425] [seatd/seat.c:461] Could not open VT for client
+[21:48:21.425] [common/terminal.c:162] Could not open target tty: Permission denied
+[21:48:21.425] [seatd/seat.c:86] Could not open terminal to clean up VT 0: Permission denied
+[21:48:21.425] [libseat/libseat.c:73] Seat opened with backend 'builtin'
+[21:48:21.425] libseat: session control granted
+[21:48:21.426] [seatd/seat.c:222] Could open device: client is not active
+[21:48:21.426] [seatd/client.c:238] Could not open device: Operation not permitted
+[21:48:21.426] no drm device found
+[21:48:21.426] [common/terminal.c:162] Could not open target tty: Permission denied
+[21:48:21.426] [seatd/seat.c:86] Could not open terminal to clean up VT 0: Permission denied
+[21:48:21.426] [seatd/seat.c:524] Closed client 0 on seat0
+[21:48:21.426] [seatd/seat.c:192] Removed client 0 from seat0
+[21:48:21.426] fatal: failed to create compositor backend
+[21:48:21.426] [seatd/client.c:471] Client disconnected
+[21:48:21.426] [libseat/backend/seatd.c:645] Stopped embedded seatd

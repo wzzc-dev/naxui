@@ -1,0 +1,4 @@
+PASS fcitx5-preedit-active text=ni hao
+PASS fcitx5-commit-text=你好
+PASS fcitx5-atspi-value=你好
+PASS fcitx5-engine=pinyin

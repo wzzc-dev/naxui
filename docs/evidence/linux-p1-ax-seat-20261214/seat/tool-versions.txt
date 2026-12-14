@@ -1,0 +1,4 @@
+weston=weston 13.0.0
+wtype_pkg=0.4-3
+ydotool_pkg=0.1.8-3build1
+xtest=XTEST version 2.2 opcode: 132

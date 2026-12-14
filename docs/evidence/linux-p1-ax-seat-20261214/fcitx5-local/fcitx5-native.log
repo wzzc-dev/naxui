@@ -1,0 +1,10 @@
+native: color-emoji state=monochrome font="" file=""
+[NaxUI] wrote ./naxui-native.png
+native: GTK3 + GtkGLArea window backend (:365)
+naxui-ime: preedit active=1 text=n caret=0
+naxui-ime: preedit active=1 text=ni caret=0
+naxui-ime: preedit active=1 text=ni h caret=0
+naxui-ime: preedit active=1 text=ni ha caret=0
+naxui-ime: preedit active=1 text=ni hao caret=0
+naxui-ime: commit text=你好 bytes=6
+naxui-ime: preedit active=0 text= caret=0

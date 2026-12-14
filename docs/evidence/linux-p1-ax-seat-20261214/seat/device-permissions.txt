@@ -1,0 +1,39 @@
+--- node metadata ---
+crw-rw----+ 1 root video 226,   0 Nov 25 15:02 /dev/dri/card0
+crw-rw----  1 root input  13,  65 Nov 25 15:02 /dev/input/event1
+crw-rw----  1 root input  13,  66 Nov 25 15:02 /dev/input/event2
+crw-------  1 root root   10, 223 Nov 25 15:02 /dev/uinput
+--- ACL ---
+# file: /dev/dri/card0
+# owner: root
+# group: video
+user::rw-
+group::rw-
+mask::rw-
+other::---
+
+# file: /dev/input/event1
+# owner: root
+# group: input
+user::rw-
+group::rw-
+other::---
+
+--- shell access tests ---
+/dev/uinput readable=no
+/dev/uinput writable=no
+/dev/dri/card0 readable=no
+/dev/dri/card0 writable=no
+/dev/input/event1 readable=no
+/dev/input/event1 writable=no
+--- seat socket/session ---
+ls: cannot access '/run/seatd.sock': No such file or directory
+ls: cannot access '/run/user/1000/seatd.sock': No such file or directory
+Seat=seat0
+TTY=tty1
+Type=tty
+Active=no
+--- python open probes ---
+OPEN_FAIL /dev/uinput errno=13 strerror='Permission denied'
+OPEN_FAIL /dev/dri/card0 errno=13 strerror='Permission denied'
+OPEN_FAIL /dev/input/event1 errno=13 strerror='Permission denied'

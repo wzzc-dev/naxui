@@ -1,0 +1,7 @@
+Usage: ydotool <cmd> <args>
+Available commands:
+  type
+  recorder
+  mousemove
+  key
+  click

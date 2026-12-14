@@ -1,0 +1,57 @@
+timestamp=2026-12-14T13:39:18Z
+cwd=/tmp/naxui-linux-p1-ax-seat-20261214
+git_head=368416f89e5e8e884f585035a9a1a9c0c87200e6
+git_status=1 dirty_paths
+uid=1000 user=chuang groups=chuang adm cdrom sudo dip plugdev lxd docker
+XDG_SESSION_TYPE=tty WAYLAND_DISPLAY=<unset> DISPLAY=<unset>
+Linux ubunutu2404 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+PRETTY_NAME="Ubuntu 24.04.3 LTS"
+NAME="Ubuntu"
+VERSION_ID="24.04"
+VERSION="24.04.3 LTS (Noble Numbat)"
+VERSION_CODENAME=noble
+nax_pin:
+tag=weekly.2026.50
+commit=f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+platform=linux-amd64
+tarball=https://codeload.github.com/naxlang/nax/tar.gz/refs/tags/weekly.2026.50
+sha256=ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568
+patches=scripts/patches/nax-float-constant-key.patch+scripts/patches/nax-windows-int64-fold.patch+scripts/patches/nax-windows-rename-replace.patch
+nax_version: nax v0.7.4 - release build 2026-12-14
+nax_sha256=6f7ec2c4410e6e1a756ff941fb9e1dde39c0260ad7bd2dc16787e7653b4dc433
+--- loginctl session/seat ---
+Seat=seat0
+TTY=tty1
+Type=tty
+Class=user
+Active=no
+seat0
+Sessions: 1
+ Devices: n/a
+         ├─/sys/devices/LNXSYSTM:00/LNXPWRBN:00/input/input0
+         │ input:input0 "Power Button"
+         ├─/sys/devices/pci0000:00/0000:00:01.0/drm/card0
+         │ [MASTER] drm:card0
+         │ └─/sys/devices/pci0000:00/0000:00:01.0/drm/card0/card0-Virtual-1
+         │   [MASTER] drm:card0-Virtual-1
+         ├─/sys/devices/pci0000:00/0000:00:01.0/graphics/fb0
+         │ graphics:fb0 "bochs-drmdrmfb"
+         ├─/sys/devices/pci0000:00/0000:00:02.1/0000:02:00.0/usb1
+         │ usb:usb1
+         │ └─/sys/devices/pci0000:00/0000:00:02.1/0000:02:00.0/usb1/1-1
+         │   usb:1-1
+         │   └─/sys/devices/pci0000:00/0000:00:02.1/0000:02:00.0/usb1/1-1/1-1:1.0/0003:0627:0001.0001/input/input5
+         │     input:input5 "QEMU QEMU USB Tablet"
+         ├─/sys/devices/pci0000:00/0000:00:02.1/0000:02:00.0/usb2
+         │ usb:usb2
+         ├─/sys/devices/pci0000:00/0000:00:02.6/0000:07:00.0/virtio5/host0/target0:0:0/0:0:0:0/block/sr0
+--- device permissions ---
+crw-rw----+ 1 root video 226,   0 Nov 25 15:02 /dev/dri/card0
+crw-rw----  1 root input  13,  65 Nov 25 15:02 /dev/input/event1
+crw-------  1 root root   10, 223 Nov 25 15:02 /dev/uinput
+--- fcitx5 system binary/package ---
+command -v fcitx5: MISSING
+dpkg-query: no packages found matching fcitx5
+--- sudo noninteractive ---
+sudo: a password is required
+sudo_rc=1

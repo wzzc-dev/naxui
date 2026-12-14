@@ -1,0 +1,22 @@
+--- orca identity ---
+orca is /home/chuang/.orca/cli/bin/orca
+orca is /usr/bin/orca
+orca is /bin/orca
+46.1
+espeak-ng	1.51+dfsg-12build1	install ok installed
+orca	46.1-1ubuntu1	install ok installed
+speech-dispatcher	0.12.0~rc2-2build3	install ok installed
+--- candidate screen readers ---
+accerciser           not-installed
+  Installed: (none)
+fenrir               not-installed
+  Installed: (none)
+brltty               unknown ok not-installed  Installed: (none)
+emacspeak            not-installed
+  Installed: (none)
+python3-pyatspi      not-installed
+  Installed: (none)
+--- system pyatspi import ---
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+ModuleNotFoundError: No module named 'pyatspi'

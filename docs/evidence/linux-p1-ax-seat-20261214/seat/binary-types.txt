@@ -1,0 +1,2 @@
+/tmp/naxui-p1-seat-evidence/input-root/usr/bin/wtype:   ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, BuildID[sha1]=92b4aa85d07def61603ba894b741268087ebe15e, for GNU/Linux 3.2.0, stripped
+/tmp/naxui-p1-seat-evidence/input-root/usr/bin/ydotool: ELF 64-bit LSB executable, x86-64, version 1 (GNU/Linux), statically linked, BuildID[sha1]=78467c5a43decf500e028918be021320993602cc, for GNU/Linux 3.2.0, stripped

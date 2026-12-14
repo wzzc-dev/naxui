@@ -1,0 +1,22 @@
+/tmp/naxui-linux-p1-ax-seat-20261214/native/shim.c: In function ‘gtk_commit_cb’:
+/tmp/naxui-linux-p1-ax-seat-20261214/native/shim.c:1330:33: warning: unused parameter ‘context’ [-Wunused-parameter]
+ 1330 | static void gtk_commit_cb(void *context, const char *text, void *data) {
+      |                           ~~~~~~^~~~~~~
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c: In function ‘nu_fitting_text_width’:
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c:111:39: warning: unused parameter ‘text’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                           ~~~~~~~~~~~~^~~~
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c:111:49: warning: unused parameter ‘length’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                             ~~~~^~~~~~
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c:111:61: warning: unused parameter ‘size’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                         ~~~~^~~~
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c:111:71: warning: unused parameter ‘bold’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                                   ~~~~^~~~
+/tmp/naxui-linux-p1-ax-seat-20261214/native/platform.c:111:81: warning: unused parameter ‘width’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                                             ~~~~^~~~~
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
