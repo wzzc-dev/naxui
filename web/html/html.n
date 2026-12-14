@@ -99,7 +99,10 @@ fn font_family_css(string family):string {
     if family.len() == 0 {
         return ''
     }
-    return 'font-family:"' + css_string_escaped(family) + '";'
+    // Hex-escape the outer quotes too. A literal quote would terminate the
+    // surrounding HTML style attribute, while an HTML entity would survive
+    // incorrectly after the declaration moves into the nonce stylesheet.
+    return 'font-family:\\22 ' + css_string_escaped(family) + '\\22 ;'
 }
 
 // milli-pixels keep the web declaration identical to the native contract.
