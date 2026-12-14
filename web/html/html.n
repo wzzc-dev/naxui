@@ -926,6 +926,8 @@ fn note_tooltip(ui.node_t n, string path, ref<style_buffer_t> styles) {
 }
 
 fn data_attrs_base(ui.node_t n, string path):string {
+    var descriptor = ui.widget_desc(n.kind)
+    var control = descriptor.control
     var out = ' data-path="' + path + '"'
     if n.key.len() > 0 {
         out += ' data-key="' + escape(n.key) + '"'
@@ -933,8 +935,9 @@ fn data_attrs_base(ui.node_t n, string path):string {
     if n.disabled {
         out += ' data-disabled="1" aria-disabled="true"'
     }
-    if n.kind != ui.kind_t.SELECT && n.kind != ui.kind_t.SEGMENTED_ITEM && n.kind != ui.kind_t.RADIO &&
-       n.kind != ui.kind_t.SWITCH && n.kind != ui.kind_t.RADIO_GROUP &&
+    if control != ui.widget_control_t.SELECT && control != ui.widget_control_t.SEGMENTED_ITEM &&
+       control != ui.widget_control_t.RADIO && control != ui.widget_control_t.SWITCH &&
+       control != ui.widget_control_t.RADIO_GROUP &&
        (n.clicks.len() > 0 || n.selects.len() > 0 || n.row_clicks.len() > 0 ||
         n.kind == ui.kind_t.TREE_ITEM) {
         out += ' data-click="1"'
@@ -957,21 +960,21 @@ fn data_attrs_base(ui.node_t n, string path):string {
     if n.blurs.len() > 0 {
         out += ' data-blur="1"'
     }
-    if (n.changes.len() > 0 && n.kind != ui.kind_t.RADIO_GROUP &&
-        n.kind != ui.kind_t.TREE) ||
-       n.kind == ui.kind_t.RADIO || n.kind == ui.kind_t.SWITCH {
+    if (n.changes.len() > 0 && control != ui.widget_control_t.RADIO_GROUP &&
+        control != ui.widget_control_t.TREE) ||
+       control == ui.widget_control_t.RADIO || control == ui.widget_control_t.SWITCH {
         out += ' data-change="1"'
     }
     if n.inputs.len() > 0 {
         out += ' data-input="1"'
     }
-    if n.kind == ui.kind_t.RICH_EDITOR {
+    if control == ui.widget_control_t.RICH_EDITOR {
         out += ' data-editor="1"'
     }
-    if n.ranges.len() > 0 || n.kind == ui.kind_t.SLIDER {
+    if n.ranges.len() > 0 || control == ui.widget_control_t.SLIDER {
         out += ' data-range="1"'
     }
-    if n.kind == ui.kind_t.SELECT || n.kind == ui.kind_t.SEGMENTED_ITEM {
+    if control == ui.widget_control_t.SELECT || control == ui.widget_control_t.SEGMENTED_ITEM {
         out += ' data-select="1"'
     }
     if n.toggles.len() > 0 {
@@ -1031,66 +1034,20 @@ fn a11y_role(ui.node_t n):string {
     if descriptor.registered {
         return descriptor.role
     }
-    var kind_role = match n.kind {
-        ui.kind_t.GRID -> 'grid'
-        ui.kind_t.PROGRESS -> 'progressbar'
-        ui.kind_t.DIVIDER -> 'separator'
-        ui.kind_t.BUTTON -> 'button'
-        ui.kind_t.PRIMARY_BUTTON -> 'button'
-        ui.kind_t.INPUT -> 'textbox'
-        ui.kind_t.CHECKBOX -> 'checkbox'
-        ui.kind_t.TABS -> 'tablist'
-        ui.kind_t.TAB -> 'tab'
-        ui.kind_t.TABLE -> 'table'
-        ui.kind_t.TABLE_ROW -> 'row'
-        ui.kind_t.TABLE_CELL -> 'cell'
-        ui.kind_t.VIRTUAL_LIST -> 'list'
-        ui.kind_t.TEXT -> ''
-        ui.kind_t.COLUMN -> ''
-        ui.kind_t.ROW -> ''
-        ui.kind_t.CARD -> ''
-        ui.kind_t.SPACER -> ''
-        ui.kind_t.IMAGE -> 'img'
-        ui.kind_t.SVG -> 'img'
-        ui.kind_t.RADIO -> 'radio'
-        ui.kind_t.RADIO_GROUP -> 'radiogroup'
-        ui.kind_t.SWITCH -> 'switch'
-        ui.kind_t.SLIDER -> 'slider'
-        ui.kind_t.SELECT -> 'combobox'
-        ui.kind_t.TREE -> 'tree'
-        ui.kind_t.TREE_ITEM -> 'treeitem'
-        ui.kind_t.OVERLAY -> 'group'
-        ui.kind_t.LAYER -> 'group'
-        ui.kind_t.MODAL -> 'dialog'
-        ui.kind_t.POPOVER -> 'group'
-        ui.kind_t.POPOVER_PANEL -> 'dialog'
-        ui.kind_t.TOAST_STACK -> 'group'
-        ui.kind_t.TOAST -> 'status'
-        ui.kind_t.RICH_TEXT -> ''
-        ui.kind_t.RICH_EDITOR -> 'textbox'
-        ui.kind_t.ACCORDION -> 'group'
-        ui.kind_t.ACCORDION_ITEM -> 'group'
-        ui.kind_t.ACCORDION_HEADER -> 'button'
-        ui.kind_t.AVATAR -> 'img'
-        ui.kind_t.BADGE -> 'status'
-        ui.kind_t.BREADCRUMBS -> 'navigation'
-        ui.kind_t.BREADCRUMB_ITEM -> 'link'
-        ui.kind_t.SEGMENTED -> 'radiogroup'
-        ui.kind_t.SEGMENTED_ITEM -> 'radio'
-        ui.kind_t.STEPPER -> 'spinbutton'
-        ui.kind_t.STEPPER_BUTTON -> 'button'
-        ui.kind_t.RATING -> 'slider'
-        ui.kind_t.RATING_STAR -> ''
-        ui.kind_t.SKELETON -> ''
-        ui.kind_t.ICON -> ''
+    // HTML text and structural wrappers stay role-less even though the native
+    // accessibility tree gives them a descriptive kind. Labelled wrappers are
+    // still groups so the label has a semantic owner.
+    if n.kind == ui.kind_t.TEXT || n.kind == ui.kind_t.RICH_TEXT ||
+       n.kind == ui.kind_t.COLUMN || n.kind == ui.kind_t.ROW ||
+       n.kind == ui.kind_t.CARD || n.kind == ui.kind_t.SPACER ||
+       n.kind == ui.kind_t.RATING_STAR || n.kind == ui.kind_t.SKELETON ||
+       n.kind == ui.kind_t.ICON {
+        if n.a11y_label.len() > 0 || n.a11y_hint.len() > 0 {
+            return 'group'
+        }
+        return ''
     }
-    if kind_role.len() > 0 {
-        return kind_role
-    }
-    if n.a11y_label.len() > 0 || n.a11y_hint.len() > 0 {
-        return 'group'
-    }
-    return ''
+    return ui.default_role(n)
 }
 
 fn a11y_attrs(ui.node_t n):string {
@@ -1666,7 +1623,7 @@ fn render_segmented(ui.node_t n, string path, ref<style_buffer_t> styles):string
         if child.kind == ui.kind_t.SEGMENTED_ITEM {
             var child_path = path + '.' + fmt.sprintf('%d', idx)
             out += '<button type="button" class="nax-segment" role="radio"'
-            out += ' data-path="' + escape(child_path) + '" data-segment-item="1"'
+            out += data_attrs(child, child_path) + ' data-segment-item="1"'
             out += ' data-select-value="' + fmt.sprintf('%d', idx) + '"'
             out += ' aria-checked="' + on_off(child.checked) + '"'
             if child.checked { out += ' tabindex="0"' } else { out += ' tabindex="-1"' }
@@ -2021,13 +1978,7 @@ fn overlay_element_id(string prefix, string path):string {
 }
 
 fn toast_role(ui.node_t n):string {
-    if n.a11y_role.len() > 0 {
-        return n.a11y_role
-    }
-    if n.toast_level == ui.toast_level_t.ERROR || n.toast_level == ui.toast_level_t.WARNING {
-        return 'alert'
-    }
-    return 'status'
+    return ui.default_role(n)
 }
 
 fn toast_timeout_value(ui.node_t n):int {

@@ -4,6 +4,13 @@ import naxui.core as ui
 import naxui.web.html
 import testing
 
+fn check(string label, bool cond):void! {
+    if !cond {
+        println('serializer check failed: ' + label)
+    }
+    testing.assert(cond)
+}
+
 test 'web logical direction keeps semantic html and css' {
     var root = ui.column().w(320).direction(ui.direction_t.RTL).with_children([
         ui.column().w(180).h(40).padding_start(12).padding_end(8)
@@ -42,6 +49,108 @@ test 'web transform order and explicit transition policy serialize without downg
     testing.assert(out.contains('transition-duration:240ms;'))
     testing.assert(out.contains('data-nax-transition="1"'))
     testing.assert(full.contains('@media (prefers-reduced-motion:reduce)'))
+}
+
+fn assert_registered_semantics(ui.node_t node):void! {
+    var descriptor = ui.widget_desc(node.kind)
+    check('registered ' + descriptor.role, descriptor.registered)
+    var out = html.render_root(node)
+    if descriptor.control == ui.widget_control_t.CHECKBOX {
+        // Native checkbox semantics are the role; adding role="checkbox"
+        // would duplicate the HTML input contract.
+        check('native checkbox ' + descriptor.role, out.contains('<input type="checkbox"'))
+    } else if descriptor.control == ui.widget_control_t.SELECT {
+        // A plain single-select uses the native select element; searchable or
+        // multi select uses the ARIA combobox widget.
+        check('select combobox semantics',
+              out.contains('<select class="nax-select"') || out.contains('role="combobox"'))
+    } else {
+        check('role ' + descriptor.role, out.contains('role="' + descriptor.role + '"'))
+    }
+}
+
+test 'registered controls serialize their descriptor semantics' {
+    assert_registered_semantics(ui.button('Run'))
+    assert_registered_semantics(ui.primary_button('Publish'))
+    assert_registered_semantics(ui.input('Name'))
+    assert_registered_semantics(ui.checkbox('Done', false))
+    assert_registered_semantics(ui.switch('Notifications', true))
+    assert_registered_semantics(ui.slider(70, 0, 100, 5))
+    assert_registered_semantics(ui.select_menu(['Alpha', 'Beta'], 0))
+    assert_registered_semantics(ui.progress(50))
+    assert_registered_semantics(ui.radio('Alpha', true))
+    assert_registered_semantics(ui.radio_group(['Alpha', 'Beta'], 0))
+    assert_registered_semantics(ui.tree([ui.tree_node('Root', [])]))
+    assert_registered_semantics(ui.tree([ui.tree_node('Root', [])]).children[0])
+    assert_registered_semantics(ui.rich_editor(ui.rich_editor_text('hello')))
+    assert_registered_semantics(ui.accordion([
+        ui.accordion_item('Section', ui.text('Body')),
+    ], 0).children[0].children[0])
+    assert_registered_semantics(ui.segmented(['Day', 'Week'], 0).children[0])
+    assert_registered_semantics(ui.stepper(5, 0, 10, 1))
+    assert_registered_semantics(ui.stepper(5, 0, 10, 1).children[0])
+    assert_registered_semantics(ui.rating(3, 5))
+    assert_registered_semantics(ui.rating(3, 5).children[0])
+    assert_registered_semantics(ui.breadcrumbs([
+        ui.breadcrumb_item('Home', fn() {}),
+    ]).children[0])
+    assert_registered_semantics(ui.tab('Overview', ui.text('Panel')))
+    assert_registered_semantics(ui.modal(ui.text('Body')).set_open(true))
+    var popover = ui.popover(ui.button('Open'), ui.text('Body')).set_open(true)
+    assert_registered_semantics(popover.children[1])
+    assert_registered_semantics(ui.toast('Saved').set_open(true).set_started_at(1000).timeout(-1))
+}
+
+test 'web semantic fallbacks keep structural roles empty and labelled groups semantic' {
+    var plain = html.render_root(ui.text('plain'))
+    check('plain text role suppressed', !plain.contains('role="'))
+    var labelled = html.render_root(ui.text('labelled').label('Field label'))
+    check('labelled text group', labelled.contains('role="group"'))
+    check('labelled text aria label', labelled.contains('aria-label="Field label"'))
+
+    var divider = html.render_root(ui.divider())
+    check('divider separator', divider.contains('role="separator"'))
+    var table = html.render_root(ui.table([
+        ui.table_column('Name'),
+    ], [
+        ui.table_row(['Ada']),
+    ]))
+    check('table role', table.contains('role="table"'))
+    check('table row role', table.contains('role="row"'))
+    check('table cell native semantics', table.contains('<td'))
+    var toast = html.render_root(ui.toast('Upload failed').set_open(true)
+        .set_started_at(1000).timeout(-1).level(ui.toast_level_t.ERROR))
+    check('error toast alert', toast.contains('role="alert"'))
+    check('error toast assertive', toast.contains('aria-live="assertive"'))
+}
+
+test 'descriptor control identity drives serialized event attributes' {
+    var input = html.render_root(ui.input('Name').on_input(fn(string value) {}))
+    check('input data input', input.contains('data-input="1"'))
+    check('input no click', !input.contains('data-click="1"'))
+
+    var editor = html.render_root(ui.rich_editor(ui.rich_editor_text('hello'))
+        .on_editor_change(fn(ui.rich_editor_t value) {}))
+    check('editor data editor', editor.contains('data-editor="1"'))
+    check('editor no click', !editor.contains('data-click="1"'))
+
+    var slider = html.render_root(ui.slider(50, 0, 100, 5))
+    check('slider data range', slider.contains('data-range="1"'))
+
+    var picker = html.render_root(ui.select_menu(['Alpha', 'Beta'], 0)
+        .on_select(fn(int value) {}))
+    check('select data select', picker.contains('data-select="1"'))
+    check('select no click', !picker.contains('data-click="1"'))
+
+    var segmented = html.render_root(ui.segmented(['Day', 'Week'], 0)
+        .on_select(fn(int value) {}))
+    check('segmented data select', segmented.contains('data-select="1"'))
+    check('segmented no click', !segmented.contains('data-click="1"'))
+
+    var radio = html.render_root(ui.radio('Alpha', false))
+    check('radio data change', radio.contains('data-change="1"'))
+    var toggle = html.render_root(ui.switch('Enabled', true))
+    check('switch data change', toggle.contains('data-change="1"'))
 }
 
 fn main() {
