@@ -103,7 +103,7 @@ fn virtual_row_commands(node_t node, box_t box, int at_ms, int parent_alpha):ref
         var replay = g_row_replay
         var paragraph_draw = set_paragraph_draw(null)
         g_row_replay = null
-        paint_alpha(node, local, canvas, at_ms, parent_alpha, 0, 0, [], '', '', '', -1)
+        paint_alpha(node, local, canvas, at_ms, parent_alpha, 0, 0, [], '', '', '', '', -1)
         g_row_replay = replay
         set_paragraph_draw(paragraph_draw)
         layout.paint = created

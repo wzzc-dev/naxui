@@ -2309,7 +2309,7 @@ pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,
     // an outer display list here would omit those commands on the next hit.
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain,
+    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain, scrollbar.pressed,
                 scrollbar.hover, scrollbar.drag, scrollbar.rating_hover, scrollbar.rating_preview)
     c.pop_clip()
     g_row_replay = previous

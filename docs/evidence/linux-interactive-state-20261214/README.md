@@ -1,8 +1,8 @@
 # Linux interactive-state X11 evidence (2026-12-14)
 
 Implementation branch: `wzzc-dev/naxui-interactive-state`
-Implementation commit: `92592b370a3521b5894bde44ffc54ba7c45d9d8e`
-Baseline: `origin/main` at `46af08b982da228557d621eaca36c3262b011028`
+Validated implementation head: `146387432d1b2a43aca3d0c70d1c692e658c05d5`
+Baseline: `origin/main` at `3baca32b0edc56a76a202710e46a56a2addddf93`
 
 This is real GTK3/X11 runtime evidence for the descriptor-driven hover and
 pressed washes. It is not a shared-core assertion or a compile-only check.
@@ -47,7 +47,7 @@ and drives real X11 pointer events with `xdotool`.
 GTK3 + GtkGLArea (`gtk/app.err`):
 
 ```text
-native: GTK3 + GtkGLArea window backend (:243)
+native: GTK3 + GtkGLArea window backend (:364)
 native: color-emoji state=monochrome font="" file=""
 ```
 
