@@ -2498,19 +2498,20 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     if n.markdown_role.len() > 0 {
         return render_markdown(n, path, styles)
     }
-    if n.kind == ui.kind_t.OVERLAY {
+    var render_family = ui.widget_render_family(n.kind)
+    if render_family == ui.widget_render_t.OVERLAY {
         return render_overlay(n, path, styles)
     }
-    if n.kind == ui.kind_t.LAYER {
+    if render_family == ui.widget_render_t.LAYER {
         return render_layer(n, path, styles)
     }
-    if n.kind == ui.kind_t.MODAL {
+    if render_family == ui.widget_render_t.MODAL {
         return render_modal(n, path, styles)
     }
-    if n.kind == ui.kind_t.POPOVER {
+    if render_family == ui.widget_render_t.POPOVER {
         return render_popover(n, path, styles)
     }
-    if n.kind == ui.kind_t.POPOVER_PANEL {
+    if render_family == ui.widget_render_t.POPOVER_PANEL {
         var panel_out = '<div class="nax-popover-panel"' + data_attrs(n, path) + a11y_attrs(n)
         panel_out += ' style="' + box_css(n) + motion_css(n, path, styles) + '">'
         var panel_idx = 0
@@ -2520,61 +2521,61 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         return panel_out + '</div>'
     }
-    if n.kind == ui.kind_t.TOAST_STACK {
+    if render_family == ui.widget_render_t.TOAST_STACK {
         return render_toast_stack(n, path, styles)
     }
-    if n.kind == ui.kind_t.TOAST {
+    if render_family == ui.widget_render_t.TOAST {
         return render_toast(n, path, styles)
     }
-    if n.kind == ui.kind_t.TABS {
+    if render_family == ui.widget_render_t.TABS {
         return render_tabs(n, path, styles)
     }
-    if n.kind == ui.kind_t.ACCORDION {
+    if render_family == ui.widget_render_t.ACCORDION {
         return render_accordion(n, path, styles)
     }
-    if n.kind == ui.kind_t.AVATAR {
+    if render_family == ui.widget_render_t.AVATAR {
         return render_avatar(n, path, styles)
     }
-    if n.kind == ui.kind_t.BADGE {
+    if render_family == ui.widget_render_t.BADGE {
         return render_badge(n, path, styles)
     }
-    if n.kind == ui.kind_t.BREADCRUMBS {
+    if render_family == ui.widget_render_t.BREADCRUMBS {
         return render_breadcrumbs(n, path, styles)
     }
-    if n.kind == ui.kind_t.SEGMENTED {
+    if render_family == ui.widget_render_t.SEGMENTED {
         return render_segmented(n, path, styles)
     }
-    if n.kind == ui.kind_t.STEPPER {
+    if render_family == ui.widget_render_t.STEPPER {
         return render_stepper(n, path, styles)
     }
-    if n.kind == ui.kind_t.RATING {
+    if render_family == ui.widget_render_t.RATING {
         return render_rating(n, path, styles)
     }
-    if n.kind == ui.kind_t.SKELETON {
+    if render_family == ui.widget_render_t.SKELETON {
         return render_skeleton(n, path, styles)
     }
-    if n.kind == ui.kind_t.TABLE {
+    if render_family == ui.widget_render_t.TABLE {
         return render_table(n, path, styles)
     }
-    if n.kind == ui.kind_t.VIRTUAL_LIST {
+    if render_family == ui.widget_render_t.VIRTUAL_LIST {
         return render_virtual_list(n, path, styles)
     }
-    if n.kind == ui.kind_t.RADIO_GROUP {
+    if render_family == ui.widget_render_t.RADIO_GROUP {
         return render_radio_group(n, path, styles)
     }
-    if n.kind == ui.kind_t.SWITCH {
+    if render_family == ui.widget_render_t.SWITCH {
         return render_switch(n, path, styles)
     }
-    if n.kind == ui.kind_t.SLIDER {
+    if render_family == ui.widget_render_t.SLIDER {
         return render_slider(n, path, styles)
     }
-    if n.kind == ui.kind_t.SELECT {
+    if render_family == ui.widget_render_t.SELECT {
         return render_select(n, path, styles)
     }
-    if n.kind == ui.kind_t.TREE {
+    if render_family == ui.widget_render_t.TREE {
         return render_tree(n, path, styles)
     }
-    if n.kind == ui.kind_t.RADIO {
+    if render_family == ui.widget_render_t.RADIO {
         var radio_out = '<label class="nax-radio"' + hover_wrapper_attrs(n, path)
         radio_out += ' style="' + radio_css(n) + motion_css(n, path, styles) + '">'
         var checked = ''
@@ -2591,10 +2592,10 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         radio_out += '<span>' + escape(n.text) + '</span></label>'
         return radio_out
     }
-    if n.kind == ui.kind_t.TREE_ITEM {
+    if render_family == ui.widget_render_t.TREE_ITEM {
         return render_tree_item(n, path, 1, true, styles)
     }
-    if n.kind == ui.kind_t.TAB {
+    if render_family == ui.widget_render_t.TAB {
         var tab_style = 'display:inline-flex;align-items:center;box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
         if n.checked {
             tab_style += 'padding:0 12px;color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
@@ -2606,7 +2607,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         tab_style += motion_css(n, path, styles)
         return '<div class="nax-tab-label"' + data_attrs(n, path) + a11y_attrs(n) + ' style="' + tab_style + '">' + escape(n.text) + '</div>'
     }
-    if n.kind == ui.kind_t.TABLE_ROW {
+    if render_family == ui.widget_render_t.TABLE_ROW {
         var row_out = '<div class="nax-table-row"' + data_attrs(n, path) + a11y_attrs(n) + ' style="' + box_css(n) + motion_css(n, path, styles) + '">'
         var row_index = 0
         for cell in n.children {
@@ -2616,21 +2617,21 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         row_out += '</div>'
         return row_out
     }
-    if n.kind == ui.kind_t.TABLE_CELL {
+    if render_family == ui.widget_render_t.TABLE_CELL {
         var cell_style = 'box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
         cell_style += 'color:' + style_fg_css(n.style) + ';'
         cell_style += flex_css(n)
         cell_style += motion_css(n, path, styles)
         return '<div class="nax-table-cell"' + data_attrs(n, path) + a11y_attrs(n) + ' style="' + cell_style + '">' + escape(n.text) + '</div>'
     }
-    if n.kind == ui.kind_t.TEXT {
+    if render_family == ui.widget_render_t.TEXT {
         var style = text_css(n)
         if n.decimal_grid is ref<ui.decimal_grid_t> {
             style += 'background:' + color_css(ui.decimal_background(n, 0)) + ';'
         }
         return '<div class="nax-text"' + text_data_attrs(n, path) + a11y_attrs(n) + ' style="' + style + motion_css(n, path, styles) + '">' + escape(ui.node_plain_text(n)) + '</div>'
     }
-    if n.kind == ui.kind_t.RICH_TEXT {
+    if render_family == ui.widget_render_t.RICH_TEXT {
         var rich_out = '<div class="nax-rich-text"' + text_data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) + motion_css(n, path, styles) + '">'
         for run in n.runs {
             var span_style = ''
@@ -2655,7 +2656,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         rich_out += '</div>'
         return rich_out
     }
-    if n.kind == ui.kind_t.RICH_EDITOR {
+    if render_family == ui.widget_render_t.RICH_EDITOR {
         var editor_label = n.a11y_label
         if editor_label.len() == 0 {
             editor_label = n.placeholder_text
@@ -2730,12 +2731,12 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         editor_out += '</div>'
         return editor_out
     }
-    if n.kind == ui.kind_t.ICON {
+    if render_family == ui.widget_render_t.ICON {
         // Icons are decorative: the accessible name belongs to the control
         // that carries them, so the markup is aria-hidden and unfocusable.
         return icon_svg(n.text, n.style.width, n.style.height, n.style.border_width, style_fg_css(n.style))
     }
-    if n.kind == ui.kind_t.BUTTON || n.kind == ui.kind_t.PRIMARY_BUTTON {
+    if render_family == ui.widget_render_t.BUTTON {
         var attrs = text_data_attrs(n, path) + a11y_attrs(n)
         if n.disabled {
             attrs += ' disabled'
@@ -2747,7 +2748,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         return '<button type="button" class="nax-button"' + attrs + ' style="' + button_css(n) + motion_css(n, path, styles) + '">' + button_inner(n) + '</button>'
     }
-    if n.kind == ui.kind_t.INPUT {
+    if render_family == ui.widget_render_t.INPUT {
         var attrs = text_data_attrs(n, path) + ' role="textbox"'
         var label = n.placeholder_text
         if label.len() == 0 { label = 'text input' }
@@ -2786,7 +2787,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         return '<input class="nax-input" type="text"' + attrs + ' value="' + escape(n.text) + '" placeholder="' + escape(n.placeholder_text) + '" style="' + style + '">'
     }
-    if n.kind == ui.kind_t.CHECKBOX {
+    if render_family == ui.widget_render_t.CHECKBOX {
         var attrs = text_data_attrs(n, path)
         var checked = ''
         if n.checked {
@@ -2813,17 +2814,17 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         return '<label class="nax-checkbox" style="' + style + '"' + hover_wrapper_attrs(n, path) + '><input type="checkbox"' + attrs + checked + disabled + check_a11y + ' style="' + input_style + '"><span>' + escape(n.text) + '</span></label>'
     }
-    if n.kind == ui.kind_t.DIVIDER {
+    if render_family == ui.widget_render_t.DIVIDER {
         return '<div class="nax-divider"' + a11y_attrs(n) + ' style="height:1px;width:100%;background:' + token_var(ui.color_token_t.LINE) + ';' + motion_css(n, path, styles) + '"></div>'
     }
-    if n.kind == ui.kind_t.SPACER {
+    if render_family == ui.widget_render_t.SPACER {
         var spacer_style = 'height:' + px(n.style.height) + ';'
         if n.style.grow > 0 {
             spacer_style += fmt.sprintf('flex:%d 1 0;', n.style.grow)
         }
         return '<div class="nax-spacer" aria-hidden="true" style="' + spacer_style + motion_css(n, path, styles) + '"></div>'
     }
-    if n.kind == ui.kind_t.PROGRESS {
+    if render_family == ui.widget_render_t.PROGRESS {
         var pct = n.value
         if pct < 0 { pct = 0 }
         if pct > 100 { pct = 100 }
@@ -2840,7 +2841,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         return '<div class="nax-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + fmt.sprintf('%d', pct) + '"' + extra + ' style="' + track + motion_css(n, path, styles) + '"><div class="nax-progress-fill" style="' + fill + '"></div></div>'
     }
-    if n.kind == ui.kind_t.IMAGE {
+    if render_family == ui.widget_render_t.IMAGE {
         var width = n.style.width
         if width < 0 { width = 240 }
         var height = n.style.height
@@ -2860,8 +2861,11 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         missing += 'font-size:13px;'
         return '<div class="nax-image"' + data_attrs(n, path) + ' role="img" aria-label="' + escape(alt) + '" style="' + frame + '"><img src="' + src + '" alt="' + escape(alt) + '" loading="lazy" draggable="false" style="' + img + '"><span class="nax-image-missing" hidden style="' + missing + '">missing image</span></div>'
     }
-    if n.kind == ui.kind_t.SVG {
+    if render_family == ui.widget_render_t.SVG {
         return render_svg(n, path, styles)
+    }
+    if render_family != ui.widget_render_t.FLOW {
+        return ''
     }
 
     var direction = 'column'
