@@ -2549,6 +2549,22 @@ pub type widget_control_t = enum {
     TOAST,
 }
 
+// Layout families are the descriptor-owned routing contract for measure and
+// arrange. Each node kind resolves to exactly one family so adding a control
+// does not require another copy of the top-level kind dispatch.
+pub type widget_layout_t = enum {
+    NONE,
+    TEXT,
+    FLOW_COLUMN,
+    FLOW_ROW,
+    FLOW_STACK,
+    SINGLE_CHILD,
+    PANEL,
+    TABLE,
+    SEGMENTS,
+    ACCORDION_ITEM,
+}
+
 pub type widget_desc_t = struct {
     bool registered
     widget_control_t control
@@ -2621,7 +2637,7 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
-            clickable: false,
+            clickable: true,
             actionable: false,
         }
     }
@@ -2645,7 +2661,7 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
-            clickable: false,
+            clickable: true,
             actionable: false,
         }
     }
@@ -2890,6 +2906,55 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
         }
     }
     return empty_widget_desc()
+}
+
+pub fn widget_layout_family(kind_t kind):widget_layout_t {
+    if kind == kind_t.TEXT || kind == kind_t.RICH_TEXT ||
+       kind == kind_t.RICH_EDITOR || kind == kind_t.BUTTON ||
+       kind == kind_t.PRIMARY_BUTTON || kind == kind_t.INPUT ||
+       kind == kind_t.CHECKBOX || kind == kind_t.RADIO ||
+       kind == kind_t.SWITCH || kind == kind_t.SLIDER ||
+       kind == kind_t.SELECT || kind == kind_t.DIVIDER ||
+       kind == kind_t.SPACER || kind == kind_t.PROGRESS ||
+       kind == kind_t.TABLE_CELL || kind == kind_t.VIRTUAL_LIST ||
+       kind == kind_t.IMAGE || kind == kind_t.SVG ||
+       kind == kind_t.ACCORDION_HEADER || kind == kind_t.AVATAR ||
+       kind == kind_t.BADGE || kind == kind_t.BREADCRUMB_ITEM ||
+       kind == kind_t.SEGMENTED_ITEM || kind == kind_t.STEPPER_BUTTON ||
+       kind == kind_t.RATING_STAR || kind == kind_t.SKELETON ||
+       kind == kind_t.ICON {
+        return widget_layout_t.TEXT
+    }
+    if kind == kind_t.COLUMN || kind == kind_t.CARD {
+        return widget_layout_t.FLOW_COLUMN
+    }
+    if kind == kind_t.ROW {
+        return widget_layout_t.FLOW_ROW
+    }
+    if kind == kind_t.RADIO_GROUP || kind == kind_t.OVERLAY ||
+       kind == kind_t.TOAST_STACK || kind == kind_t.ACCORDION {
+        return widget_layout_t.FLOW_STACK
+    }
+    if kind == kind_t.LAYER || kind == kind_t.MODAL ||
+       kind == kind_t.POPOVER || kind == kind_t.TAB {
+        return widget_layout_t.SINGLE_CHILD
+    }
+    if kind == kind_t.POPOVER_PANEL || kind == kind_t.TOAST {
+        return widget_layout_t.PANEL
+    }
+    if kind == kind_t.TABS || kind == kind_t.TABLE ||
+       kind == kind_t.TABLE_ROW || kind == kind_t.GRID ||
+       kind == kind_t.TREE || kind == kind_t.TREE_ITEM {
+        return widget_layout_t.TABLE
+    }
+    if kind == kind_t.BREADCRUMBS || kind == kind_t.SEGMENTED ||
+       kind == kind_t.STEPPER || kind == kind_t.RATING {
+        return widget_layout_t.SEGMENTS
+    }
+    if kind == kind_t.ACCORDION_ITEM {
+        return widget_layout_t.ACCORDION_ITEM
+    }
+    return widget_layout_t.NONE
 }
 
 pub type badge_tone_t = enum {
@@ -6606,6 +6671,12 @@ pub fn node_t.set_expanded(self, bool v):node_t {
 
 pub fn node_t.set_disabled(self, bool v):node_t {
     self.disabled = v
+    if self.kind == kind_t.RATING {
+        var stars = self.children
+        disable_nodes(stars, v)
+        self.children = stars
+        return self
+    }
     if v && (self.kind == kind_t.RADIO_GROUP || self.kind == kind_t.TREE) {
         var kids = self.children
         disable_nodes(kids, v)

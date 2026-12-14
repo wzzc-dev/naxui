@@ -4,6 +4,10 @@ import naxui.core as ui
 import naxui.web.html
 import testing
 
+fn same_rgba(ui.color_t a, ui.color_t b):bool {
+    return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a
+}
+
 type fake_canvas_t:ui.canvas_t = struct {
     int rects
     int texts
@@ -106,6 +110,7 @@ test 'button hover and disabled state use shared theme tokens' {
     ui.paint_root_viewport_state(root, box, plain_canvas, 200, 100, 0, 0, 200, 100,
         ui.scrollbar_paint_state_t{
             hover_chain: [],
+            pressed: '',
             hover: '',
             drag: '',
             rating_hover: '',
@@ -120,6 +125,7 @@ test 'button hover and disabled state use shared theme tokens' {
     ui.paint_root_viewport_state(root, box, hover_canvas, 200, 100, 0, 0, 200, 100,
         ui.scrollbar_paint_state_t{
             hover_chain: ['0.0'],
+            pressed: '',
             hover: '',
             drag: '',
             rating_hover: '',
@@ -138,6 +144,7 @@ test 'button hover and disabled state use shared theme tokens' {
     ui.paint_root_viewport_state(disabled, disabled_box, disabled_canvas, 200, 100, 0, 0, 200, 100,
         ui.scrollbar_paint_state_t{
             hover_chain: ['0'],
+            pressed: '',
             hover: '',
             drag: '',
             rating_hover: '',
@@ -148,6 +155,258 @@ test 'button hover and disabled state use shared theme tokens' {
     // with --color-text-disabled (Astryx has no surface alpha for it).
     testing.assert(disabled_canvas_node.last_rect_color.a == 255)
     testing.assert(disabled_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
+}
+
+test 'hover and pressed washes cover descriptor-clickable controls' {
+    ui.reset_theme()
+    var root = ui.column().size(220, 90).with_children([
+        ui.button('Press').w(100).h(40),
+        ui.radio('Radio', true).w(120).h(32),
+    ])
+    var box = ui.layout(root, 0, 0, 220)
+    var resting = new fake_canvas_t()
+    ui.canvas_t resting_canvas = resting
+    ui.paint_root_viewport_state(root, box, resting_canvas, 220, 90, 0, 0, 220, 90,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    var hover = new fake_canvas_t()
+    ui.canvas_t hover_canvas = hover
+    ui.paint_root_viewport_state(root, box, hover_canvas, 220, 90, 0, 0, 220, 90,
+        ui.scrollbar_paint_state_t{
+            hover_chain: ['0.1'],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(hover.rects == resting.rects + 1)
+    var pressed = new fake_canvas_t()
+    ui.canvas_t pressed_canvas = pressed
+    ui.paint_root_viewport_state(root, box, pressed_canvas, 220, 90, 0, 0, 220, 90,
+        ui.scrollbar_paint_state_t{
+            hover_chain: ['0.0'],
+            pressed: '0.0',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(pressed.rects == resting.rects + 1)
+    var both = new fake_canvas_t()
+    ui.canvas_t both_canvas = both
+    ui.paint_root_viewport_state(root, box, both_canvas, 220, 90, 0, 0, 220, 90,
+        ui.scrollbar_paint_state_t{
+            hover_chain: ['0.1'],
+            pressed: '0.0',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(both.rects == resting.rects + 2)
+}
+
+test 'pressed state invalidates the paint cache and skips disabled controls' {
+    ui.reset_theme()
+    ui.reset_paint_cache()
+    var root = ui.button('Cache').w(100).h(40)
+    var box = ui.layout(root, 0, 0, 200)
+    var resting = new fake_canvas_t()
+    ui.canvas_t resting_canvas = resting
+    ui.paint_root_viewport_state_hashed(root, box, resting_canvas, 200, 100,
+                                        0, 0, 200, 100, 77,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(resting.rects == 1)
+    var held = new fake_canvas_t()
+    ui.canvas_t held_canvas = held
+    ui.paint_root_viewport_state_hashed(root, box, held_canvas, 200, 100,
+                                        0, 0, 200, 100, 77,
+        ui.scrollbar_paint_state_t{
+            hover_chain: ['0'],
+            pressed: '0',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(held.rects == 2)
+    testing.assert(same_rgba(held.last_rect_color, ui.overlay_pressed_color()))
+    var disabled = ui.button('Disabled').w(100).h(40).set_disabled(true)
+    var disabled_box = ui.layout(disabled, 0, 0, 200)
+    var disabled_canvas_node = new fake_canvas_t()
+    ui.canvas_t disabled_canvas = disabled_canvas_node
+    ui.paint_root_viewport_state(disabled, disabled_box, disabled_canvas,
+                                 200, 100, 0, 0, 200, 100,
+        ui.scrollbar_paint_state_t{
+            hover_chain: ['0'],
+            pressed: '0',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(disabled_canvas_node.rects == 1)
+}
+
+test 'disabled checkbox uses disabled surface and label tokens' {
+    ui.reset_theme()
+    var disabled = ui.checkbox('Checked', true).set_disabled(true)
+    var disabled_box = ui.layout(disabled, 0, 0, 200)
+    var disabled_node = new fake_canvas_t()
+    ui.canvas_t disabled_canvas = disabled_node
+    ui.paint_root_viewport_state(disabled, disabled_box, disabled_canvas, 200, 80, 0, 0, 200, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(disabled_node.last_rect_color.pack() == ui.track_color().pack())
+    testing.assert(disabled_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var enabled = ui.checkbox('Checked', true)
+    var enabled_box = ui.layout(enabled, 0, 0, 200)
+    var enabled_node = new fake_canvas_t()
+    ui.canvas_t enabled_canvas = enabled_node
+    ui.paint_root_viewport_state(enabled, enabled_box, enabled_canvas, 200, 80, 0, 0, 200, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(enabled_node.last_rect_color.pack() == ui.accent_color().pack())
+    testing.assert(enabled_node.last_text_color.pack() == ui.ink().pack())
+}
+
+test 'disabled input and icons use the disabled label token' {
+    ui.reset_theme()
+    var input = ui.input_value('Placeholder', 'Value').set_disabled(true)
+    var input_box = ui.layout(input, 0, 0, 300)
+    var input_node = new fake_canvas_t()
+    ui.canvas_t input_canvas = input_node
+    ui.paint_root_viewport_state(input, input_box, input_canvas, 320, 80, 0, 0, 320, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(input_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var icon = ui.icon('check').set_disabled(true)
+    var icon_box = ui.layout(icon, 0, 0, 40)
+    var icon_node = new fake_canvas_t()
+    ui.canvas_t icon_canvas = icon_node
+    ui.paint_root_viewport_state(icon, icon_box, icon_canvas, 60, 60, 0, 0, 60, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(icon_node.last_line_color.pack() == ui.text_disabled_color().pack())
+}
+
+test 'disabled rating stars inherit state and use disabled tokens' {
+    ui.reset_theme()
+    var rating = ui.rating(3, 5).set_disabled(true)
+    for star in rating.children {
+        testing.assert(star.disabled)
+    }
+    var enabled_again = rating.set_disabled(false)
+    for star in enabled_again.children {
+        testing.assert(!star.disabled)
+    }
+
+    var filled = ui.rating(1, 1).set_disabled(true)
+    var filled_box = ui.layout(filled, 0, 0, 60)
+    var filled_node = new fake_canvas_t()
+    ui.canvas_t filled_canvas = filled_node
+    ui.paint_root_viewport_state(filled, filled_box, filled_canvas, 80, 60, 0, 0, 80, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(filled_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var empty = ui.rating(1, 2).set_disabled(true)
+    var empty_box = ui.layout(empty, 0, 0, 80)
+    var empty_node = new fake_canvas_t()
+    ui.canvas_t empty_canvas = empty_node
+    ui.paint_root_viewport_state(empty, empty_box, empty_canvas, 100, 60, 0, 0, 100, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(empty_node.last_text_color.pack() == ui.line_color().pack())
+}
+
+test 'disabled select arrows and tabs use disabled label and track tokens' {
+    ui.reset_theme()
+    var select_node = ui.select_menu(['Apple', 'Banana'], 0).set_disabled(true)
+    var select_box = ui.layout(select_node, 0, 0, 260)
+    var select_canvas_node = new fake_canvas_t()
+    ui.canvas_t select_canvas = select_canvas_node
+    ui.paint_root_viewport_state(select_node, select_box, select_canvas, 300, 80, 0, 0, 300, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(select_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
+    testing.assert(select_canvas_node.last_line_color.pack() == ui.text_disabled_color().pack())
+
+    var tabs_node = ui.tabs([
+        ui.tab('Tab', ui.column()).set_disabled(true),
+    ])
+    var tabs_box = ui.layout(tabs_node, 0, 0, 240)
+    var tabs_canvas_node = new fake_canvas_t()
+    ui.canvas_t tabs_canvas = tabs_canvas_node
+    ui.paint_root_viewport_state(tabs_node, tabs_box, tabs_canvas, 280, 120, 0, 0, 280, 120,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            pressed: '',
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(tabs_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
+    testing.assert(tabs_canvas_node.last_rect_color.pack() == ui.track_color().pack())
 }
 
 test 'runtime theme changes resolved helper colors' {
@@ -390,6 +649,11 @@ test 'html theme tokens switch and text backgrounds paint' {
     var dark = html.render_root(root)
     testing.assert(dark.contains('--nax-color-paper:rgb(18,21,28)'))
     testing.assert(!dark.contains('--nax-color-paper:rgb(244,246,250)'))
+    var page = html.page('tokens', root)
+    testing.assert(page.contains('--nax-color-overlay-pressed:'))
+    testing.assert(page.contains('.nax-button:hover:not(:disabled)'))
+    testing.assert(page.contains('.nax-button:active:not(:disabled)'))
+    testing.assert(page.contains('var(--nax-color-overlay-pressed)'))
     ui.set_theme(ui.light_theme())
 }
 

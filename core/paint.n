@@ -137,6 +137,7 @@ type paint_cache_context_t = struct {
     int offset_x
     int offset_y
     [string] hover_chain
+    string pressed
     string scrollbar_hover
     string scrollbar_drag
     string rating_hover
@@ -883,6 +884,7 @@ fn paint_context_hash(paint_cache_context_t ctx):layout_hash_t {
     h = layout_hash_int(h, ctx.offset_x)
     h = layout_hash_int(h, ctx.offset_y)
     h = paint_hash_chain(h, ctx.hover_chain)
+    h = layout_hash_string(h, ctx.pressed)
     h = layout_hash_string(h, ctx.scrollbar_hover)
     h = layout_hash_string(h, ctx.scrollbar_drag)
     h = layout_hash_string(h, ctx.rating_hover)
@@ -987,7 +989,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
         cache.animated_bypasses += 1
         paint_alpha(
             n, b, c, at_ms, ctx.alpha, ctx.offset_x, ctx.offset_y,
-            ctx.hover_chain, ctx.scrollbar_hover, ctx.scrollbar_drag,
+            ctx.hover_chain, ctx.pressed, ctx.scrollbar_hover, ctx.scrollbar_drag,
             ctx.rating_hover, ctx.rating_preview,
         )
         return
@@ -1011,7 +1013,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
     canvas_t rec_canvas = rec
     paint_alpha(
         n, b, rec_canvas, at_ms, ctx.alpha, ctx.offset_x, ctx.offset_y,
-        ctx.hover_chain, ctx.scrollbar_hover, ctx.scrollbar_drag,
+        ctx.hover_chain, ctx.pressed, ctx.scrollbar_hover, ctx.scrollbar_drag,
         ctx.rating_hover, ctx.rating_preview,
     )
     g_paint_recorder = null
@@ -1023,7 +1025,8 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
 }
 
 fn paint_context(bool clip_active, int clip_x, int clip_y, int clip_w, int clip_h,
-                 [string] hover_chain, string scrollbar_hover, string scrollbar_drag,
+                 [string] hover_chain, string pressed,
+                 string scrollbar_hover, string scrollbar_drag,
                  string rating_hover, int rating_preview):paint_cache_context_t {
     return paint_cache_context_t{
         clip_active: clip_active,
@@ -1035,6 +1038,7 @@ fn paint_context(bool clip_active, int clip_x, int clip_y, int clip_w, int clip_
         offset_x: 0,
         offset_y: 0,
         hover_chain: hover_chain,
+        pressed: pressed,
         scrollbar_hover: scrollbar_hover,
         scrollbar_drag: scrollbar_drag,
         rating_hover: rating_hover,
@@ -1155,9 +1159,15 @@ fn paint_checkbox(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if n.checked {
         // Astryx fills the checked box with the accent and draws the tick in
         // `--color-on-accent`, so the pair inverts cleanly between themes.
-        c.rect(bx, by, s, s, 4, scaled(accent_color(), alpha))
-        c.line(bx + 5, by + 10, bx + 8, by + 14, 2, scaled(on_accent_color(), alpha))
-        c.line(bx + 8, by + 14, bx + 15, by + 6, 2, scaled(on_accent_color(), alpha))
+        var fill = accent_color()
+        var tick = on_accent_color()
+        if n.disabled {
+            fill = track_color()
+            tick = ink()
+        }
+        c.rect(bx, by, s, s, 4, scaled(fill, alpha))
+        c.line(bx + 5, by + 10, bx + 8, by + 14, 2, scaled(tick, alpha))
+        c.line(bx + 8, by + 14, bx + 15, by + 6, 2, scaled(tick, alpha))
     } else {
         c.rect(bx, by, s, s, 4, scaled(card_color(), alpha))
         c.stroke(bx, by, s, s, 4, 1, scaled(line_color(), alpha))
@@ -1167,7 +1177,9 @@ fn paint_checkbox(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
         tx = bx - 8 - text_width_weighted(n.text, n.style.font_size, style_weight(n.style))
     }
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
-    c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), fg)
+    var text_col = fg
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
+    c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
     if clipped {
         c.pop_clip()
     }
@@ -1194,7 +1206,7 @@ fn select_text(node_t n):string {
 }
 
 fn fg_for_tree(node_t n, int at_ms):color_t {
-    if n.disabled { return muted() }
+    if n.disabled { return text_disabled_color() }
     return style_fg_at(n.style, at_ms)
 }
 
@@ -1205,6 +1217,7 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     var by = b.y + (b.h - s) / 2
     var ring = line_color()
     var fill = card_color()
+    var dot = on_accent_color()
     if n.checked {
         ring = accent_color()
         fill = accent_color()
@@ -1212,11 +1225,12 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     if n.disabled {
         ring = line_color()
         fill = track_color()
+        dot = ink()
     }
     c.rect(bx, by, s, s, s / 2, scaled(fill, alpha))
     c.stroke(bx, by, s, s, s / 2, 1, scaled(ring, alpha))
     if n.checked {
-        c.rect(bx + 6, by + 6, 8, 8, 4, scaled(on_accent_color(), alpha))
+        c.rect(bx + 6, by + 6, 8, 8, 4, scaled(dot, alpha))
     }
     var tx = bx + s + 8
     if b.rtl {
@@ -1224,7 +1238,7 @@ fn paint_radio_indicator(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     }
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var text_col = fg
-    if n.disabled { text_col = scaled(muted(), alpha) }
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, n.text, n.style.font_size, style_weight(n.style), text_col)
 }
 
@@ -1255,7 +1269,7 @@ fn paint_switch(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     }
     var label_y = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var text_col = fg
-    if n.disabled { text_col = scaled(muted(), alpha) }
+    if n.disabled { text_col = scaled(text_disabled_color(), alpha) }
     c.text(label_x, label_y, n.text, n.style.font_size, style_weight(n.style), text_col)
 }
 
@@ -1290,8 +1304,10 @@ fn paint_slider(node_t n, box_t b, canvas_t c, int alpha) {
     if b.rtl { knob_x = x + w - fw - 7 }
     if knob_x < x { knob_x = x }
     if knob_x + 14 > x + w { knob_x = x + w - 14 }
+    var knob_stroke = accent_color()
+    if n.disabled { knob_stroke = line_color() }
     c.rect(knob_x, y - 7, 14, 14, 7, scaled(card_color(), alpha))
-    c.stroke(knob_x, y - 7, 14, 14, 7, 1, scaled(accent_color(), alpha))
+    c.stroke(knob_x, y - 7, 14, 14, 7, 1, scaled(knob_stroke, alpha))
 }
 
 fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
@@ -1303,13 +1319,15 @@ fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     var ty = center_text_y(n.style.font_size, style_weight(n.style), b.y, b.h)
     var color = fg
     if n.value < 0 { color = scaled(muted(), alpha) }
-    if n.disabled { color = scaled(muted(), alpha) }
+    if n.disabled { color = scaled(text_disabled_color(), alpha) }
     c.text(tx, ty, text, n.style.font_size, style_weight(n.style), color)
     var cx = b.x + b.w - b.padding_right - 8
     if b.rtl { cx = b.x + b.padding_left + 8 }
     var cy = b.y + b.h / 2
-    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(muted(), alpha))
-    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(muted(), alpha))
+    var arrow = muted()
+    if n.disabled { arrow = text_disabled_color() }
+    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(arrow, alpha))
+    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(arrow, alpha))
 }
 
 fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
@@ -1352,7 +1370,7 @@ fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
 
 fn paint_accordion_header(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = ink()
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     c.rect(b.x, b.y, b.w, b.h, 0, scaled(card_color(), alpha))
     var tx = b.x + 14
     if b.text_rtl {
@@ -1421,7 +1439,7 @@ fn paint_badge(node_t n, box_t b, canvas_t c, int alpha) {
 fn paint_breadcrumb_item(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = primary_color()
     if n.checked { fg = ink() }
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     var tx = b.x
     if b.text_rtl {
         tx = b.x + b.w - text_width_weighted(n.text, n.style.font_size, weight_for_bold(n.checked || n.style.bold))
@@ -1444,7 +1462,7 @@ fn paint_segmented_item(node_t n, box_t b, canvas_t c, int alpha) {
     // the brand color, so selection reads as elevation rather than as a link.
     var fg = muted()
     if n.checked { fg = ink() }
-    if n.disabled { fg = muted() }
+    if n.disabled { fg = text_disabled_color() }
     if n.checked {
         c.rect(b.x, b.y, b.w, b.h, n.style.radius, scaled(card_color(), alpha))
     }
@@ -1460,7 +1478,7 @@ fn paint_stepper_button(node_t n, box_t b, canvas_t c, int alpha) {
     var fg = ink()
     if n.disabled {
         bg = track_color()
-        fg = muted()
+        fg = text_disabled_color()
     }
     c.rect(b.x, b.y, b.w, b.h, n.style.radius, scaled(bg, alpha))
     if !n.disabled {
@@ -1476,8 +1494,12 @@ fn paint_rating_star(node_t n, box_t b, canvas_t c, int alpha, int preview) {
     if preview > 0 { filled = n.value <= preview }
     var glyph = '☆'
     if filled { glyph = '★' }
-    var color = muted()
+    var color = line_color()
     if filled { color = warning_color() }
+    if n.disabled {
+        color = line_color()
+        if filled { color = text_disabled_color() }
+    }
     var font = max_int(16, min_int(b.w, b.h) - 2)
     var tx = b.x + (b.w - text_width_weighted(glyph, font, 700)) / 2
     var ty = b.y + (b.h - line_height(font)) / 2
@@ -1597,7 +1619,7 @@ fn paint_button_label(node_t n, box_t b, canvas_t c, int x, int y, color_t label
 }
 
 fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int offset_x, int offset_y,
-               [string] hover_chain, string scrollbar_hover, string scrollbar_drag,
+               [string] hover_chain, string pressed, string scrollbar_hover, string scrollbar_drag,
                string rating_hover, int rating_preview) {
     if g_row_replay is paint_replay_fn_t {
         if n.virtual_layout is ref<virtual_row_layout_t> {
@@ -1658,8 +1680,19 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
     if bg.a > 0 {
         c.rect(x, y, b.w, b.h, n.style.radius, bg)
     }
-    if !n.disabled && descriptor.registered && descriptor.control == widget_control_t.BUTTON &&
-       hovered_path(hover_chain, b.path) {
+    if !n.disabled && descriptor.registered && descriptor.clickable && pressed == b.path {
+        // Pressed is the stronger Astryx overlay. While a control is held the
+        // hover wash is suppressed so the two layers never stack.
+        c.rect(
+            x,
+            y,
+            b.w,
+            b.h,
+            n.style.radius,
+            scaled(overlay_pressed_color(), alpha),
+        )
+    } else if !n.disabled && descriptor.registered && descriptor.clickable &&
+              hovered_path(hover_chain, b.path) {
         // Astryx applies --color-overlay-hover across the whole control through
         // a background-color layer, so the hover wash covers the full face
         // (same rect and radius as the fill) rather than an inset ring.
@@ -1691,7 +1724,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             var single_width = fitting_line_width(plain, n.style.font_size, inner_w, weight)
             if single_width >= 0 {
                 var tx = align_x_dir(n.style.align, x + pad_left, inner_w, single_width, text_dir)
-                c.text(tx, y + pad_top, plain, n.style.font_size, weight, fg)
+                c.text(tx, y + pad_top, plain, n.style.font_size, weight, label_color)
             } else {
                 var drawn = false
                 if !paint_recording() && text_dir == direction_t.LTR && plain.len() > 64 &&
@@ -1699,7 +1732,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     var draw = g_paragraph_draw as paragraph_draw_fn_t
                     drawn = draw(x + pad_left, y + pad_top, plain, n.style.font_size,
                                  weight, inner_w, line_height(n.style.font_size),
-                                 n.style.align, fg)
+                                 n.style.align, label_color)
                 }
                 if !drawn {
                     var lines = wrap_text_weighted(plain, n.style.font_size, inner_w, weight)
@@ -1707,7 +1740,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     for line in lines {
                         var line_w = text_width_weighted(line, n.style.font_size, weight)
                         var tx = align_x_dir(n.style.align, x + pad_left, inner_w, line_w, text_dir)
-                        c.text(tx, ty, line, n.style.font_size, weight, fg)
+                        c.text(tx, ty, line, n.style.font_size, weight, label_color)
                         ty += line_height(n.style.font_size)
                     }
                 }
@@ -1848,10 +1881,11 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
         }
         kind_t.INPUT -> {
             var label = n.text
-            var col = fg
+            var col = label_color
             if label.len() == 0 {
                 label = n.placeholder_text
                 col = scaled(muted(), alpha)
+                if n.disabled { col = label_color }
             }
             if n.style.rows > 1 {
                 var lines = split_lines(label)
@@ -1943,13 +1977,18 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             // by the same 12px inline padding the label uses.
             var color = scaled(muted(), alpha)
             if n.checked { color = scaled(ink(), alpha) }
+            var underline_color = accent_color()
+            if n.disabled {
+                color = scaled(text_disabled_color(), alpha)
+                underline_color = track_color()
+            }
             var tx = center_text_x(n.text, n.style.font_size, weight_for_bold(n.checked), x, b.w)
             var ty = center_text_y(n.style.font_size, style_weight(n.style), y, b.h)
             c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked), color)
             if n.checked {
                 var underline = b.w - 24
                 if underline < 0 { underline = 0 }
-                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(accent_color(), alpha))
+                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(underline_color, alpha))
             }
         }
         kind_t.TABLE -> {
@@ -2153,7 +2192,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             paint_skeleton(n, shifted, c, alpha, at_ms)
         }
         kind_t.ICON -> {
-            paint_icon(n.text, x, y, b.w, b.h, n.style.border_width, c, fg)
+            paint_icon(n.text, x, y, b.w, b.h, n.style.border_width, c, label_color)
         }
     }
 
@@ -2182,7 +2221,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     child_preview = -1
                 }
                 paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
-                            hover_chain, scrollbar_hover, scrollbar_drag, rating_hover,
+                            hover_chain, pressed, scrollbar_hover, scrollbar_drag, rating_hover,
                             child_preview)
             }
         }
@@ -2203,7 +2242,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
                     child_preview = -1
                 }
                 paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
-                            hover_chain, scrollbar_hover, scrollbar_drag, rating_hover,
+                            hover_chain, pressed, scrollbar_hover, scrollbar_drag, rating_hover,
                             child_preview)
             }
         }
@@ -2217,7 +2256,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
 }
 
 pub fn paint(node_t n, box_t b, canvas_t c) {
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), 0)
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1), 0)
 }
 
 pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
@@ -2227,7 +2266,7 @@ pub fn paint_root(node_t n, box_t b, canvas_t c, int w, int h) {
 pub fn paint_root_hashed(node_t n, box_t b, canvas_t c, int w, int h,
                          int hash_epoch) {
     c.clear(w, h, paper())
-    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', -1), hash_epoch)
+    paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1), hash_epoch)
 }
 
 pub fn paint_root_viewport(node_t n, box_t b, canvas_t c, int w, int h, int x, int y, int vw, int vh) {
@@ -2238,12 +2277,13 @@ pub fn paint_root_viewport_hashed(node_t n, box_t b, canvas_t c, int w, int h,
                                   int x, int y, int vw, int vh, int hash_epoch) {
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', -1), hash_epoch)
+    paint_display_list(n, b, c, now_ms(), paint_context(true, x, y, vw, vh, [], '', '', '', '', -1), hash_epoch)
     c.pop_clip()
 }
 
 pub type scrollbar_paint_state_t = struct {
     [string] hover_chain
+    string pressed
     string hover
     string drag
     string rating_hover
@@ -2273,6 +2313,7 @@ pub fn paint_root_viewport_state_hashed(node_t n, box_t b, canvas_t c, int w, in
             vw,
             vh,
             scrollbar.hover_chain,
+            scrollbar.pressed,
             scrollbar.hover,
             scrollbar.drag,
             scrollbar.rating_hover,
@@ -2292,7 +2333,7 @@ pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,
     // an outer display list here would omit those commands on the next hit.
     c.clear(w, h, paper())
     c.push_clip(x, y, vw, vh)
-    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain,
+    paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover_chain, scrollbar.pressed,
                 scrollbar.hover, scrollbar.drag, scrollbar.rating_hover, scrollbar.rating_preview)
     c.pop_clip()
     g_row_replay = previous
@@ -2308,7 +2349,7 @@ pub fn paint_tooltip(string text, box_t trigger, canvas_t c, int w, int h, int v
         layout.box,
         c,
         now_ms(),
-        paint_context(true, vx, vy, vw, vh, [], '', '', '', -1),
+        paint_context(true, vx, vy, vw, vh, [], '', '', '', '', -1),
         0,
     )
     c.pop_clip()

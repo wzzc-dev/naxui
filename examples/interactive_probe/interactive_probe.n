@@ -1,0 +1,48 @@
+mod interactive_probe
+
+import fmt
+import naxui.core as ui
+import naxui.native as native
+
+fn main() {
+    var clicks = ui.signal<int>(0)
+    var view = fn():ui.node_t {
+        return ui.column().w(360).h(240).bg(ui.rgb(18, 21, 28)).with_children([
+            ui.column()
+                .absolute(40, 40)
+                .w(280)
+                .h(160)
+                .pad(20)
+                .gap(20)
+                .bg(ui.rgb(31, 37, 48))
+                .with_children([
+                    ui.button('Tone')
+                        .w(200)
+                        .h(52)
+                        .bg(ui.rgb(70, 80, 95))
+                        .fg(ui.white())
+                        .on_click(fn() {
+                            clicks.set(clicks.get() + 1)
+                            println(fmt.sprintf(
+                                '[interactive-probe] click=%d',
+                                clicks.get(),
+                            ))
+                        }),
+                    ui.button('Disabled')
+                        .w(200)
+                        .h(52)
+                        .bg(ui.rgb(70, 80, 95))
+                        .fg(ui.white())
+                        .set_disabled(true),
+                ]),
+        ])
+    }
+    println('[interactive-probe] ready')
+    var ok = native.run('NaxUI Interactive Probe', 360, 240, view)
+    var status = 0
+    if ok { status = 1 }
+    println(fmt.sprintf(
+        '[interactive-probe] exit ok=%d clicks=%d',
+        status, clicks.get(),
+    ))
+}
