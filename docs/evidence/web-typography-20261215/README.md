@@ -17,8 +17,12 @@ WebKit authority for this branch.
   `ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568`
 - `NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src`
 - Playwright `1.65.2`, Chromium and Firefox run from the local browser cache
-- Branch is stacked on native typography head
-  `e89776688befebf429b5782f1b2a08e3e6d0eabf` (PR #133)
+- Branch is rebased on `main`
+  `d0c3cc8c4a319fbad35480b9cc506f19638f0f76` after PR #133 merged
+- Rebased web fixture SHA-256:
+  `8a39bd4ba23935e64d465b219a29ca22fecbab55d1066520abb701b5b55db9ea`
+
+All commands and counts below were rerun on the rebased tree.
 
 ## Commands and results
 
@@ -38,11 +42,12 @@ NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
     tests/web_widgets/controls_wave1/controls_wave1.n
 ```
 
-`tests.n` 121/121, `typography` 6/6, `serializer` 5/5 and
-`controls_wave1` 9/9. Raw log: `postfix-suites.log`.
+`tests.n` 121/121, `serializer` 6/6 and `controls_wave1` 9/9. The
+`typography` command above passed 6/6. Raw logs: `postfix-suites.log` and
+`typography-test.log`.
 
 ```
-NAXUI_WEB_BIN_DIR=/tmp/naxui-typo-web-e2e \
+NAXUI_WEB_BIN_DIR=/tmp/naxui-typo-web-e2e-rebased \
   ./node_modules/.bin/playwright test tests/web/e2e/typography.spec.js \
     --project=chromium --project=firefox
 ```
@@ -52,7 +57,7 @@ NAXUI_WEB_BIN_DIR=/tmp/naxui-typo-web-e2e \
 `letter-spacing`. Raw log: `browser-e2e-chromium-firefox.log`.
 
 ```
-NAXUI_WEB_BIN_DIR=/tmp/naxui-typo-web-e2e \
+NAXUI_WEB_BIN_DIR=/tmp/naxui-typo-web-e2e-rebased \
   ./node_modules/.bin/playwright test tests/web/e2e/typography.spec.js \
     --project=webkit
 ```
