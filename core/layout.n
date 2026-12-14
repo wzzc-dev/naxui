@@ -895,6 +895,8 @@ fn layout_hash_style(layout_hash_t h, style_t s):layout_hash_t {
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.scroll_x as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.font_size as u64)
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.font_size as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
+    a = a * (LAYOUT_HASH_A_MUL as u64) + (s.line_height as u64)
+    b = b * (LAYOUT_HASH_B_MUL as u64) + (s.line_height as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.rows as u64)
     b = b * (LAYOUT_HASH_B_MUL as u64) + (s.rows as u64) * (LAYOUT_HASH_VALUE_MUL as u64)
     a = a * (LAYOUT_HASH_A_MUL as u64) + (s.border_width as u64)
@@ -2413,7 +2415,7 @@ fn tab_label_width(node_t n):int {
 }
 
 fn tree_row_height(node_t n):int {
-    var h = line_height(n.style.font_size)
+    var h = style_line_height(n.style)
     if h < 24 { h = 24 }
     var pad = resolved_padding(n)
     h += pad.top + pad.bottom
@@ -2599,7 +2601,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             if cw > text_avail && text_avail > 0 {
                 cw = text_avail
             }
-            ch = line_height(font) * text_size.h
+            ch = style_line_height(self.style) * text_size.h
         }
         widget_intrinsic_t.RICH_TEXT -> {
             var text_avail = inner_avail
@@ -2608,12 +2610,13 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             } else {
                 text_avail = wrap_avail(*self, text_avail, pad_x)
             }
-            var lines = wrap_rich_text(
+            var lines = wrap_rich_text_with_line_height(
                 self.runs,
                 font,
                 self.style.bold,
                 text_avail,
                 rgba(0, 0, 0, 255),
+                self.style.line_height,
             )
             var natural_w = 0
             var natural_h = 0
@@ -2632,12 +2635,13 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
             }
-            var lines = rich_editor_layout(
+            var lines = rich_editor_layout_with_line_height(
                 self.editor,
                 font,
                 self.style.bold,
                 text_avail,
                 rgba(0, 0, 0, 255),
+                self.style.line_height,
             )
             var natural_w = 0
             var natural_h = 0
@@ -2658,34 +2662,34 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
                 // by the icon box plus the 6px spacing step.
                 cw += icon_slot_width()
             }
-            ch = line_height(font) + self.style.border_width * 2
+            ch = style_line_height(self.style) + self.style.border_width * 2
         }
         widget_intrinsic_t.INPUT -> {
             cw = self.style.width
             if cw < 0 { cw = 220 }
             var rows = self.style.rows
             if rows < 1 { rows = 1 }
-            ch = line_height(font) * rows + 2
+            ch = style_line_height(self.style) * rows + 2
         }
         widget_intrinsic_t.TOGGLE -> {
             cw = 20 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(20, line_height(font))
+            ch = max_int(20, style_line_height(self.style))
         }
         widget_intrinsic_t.SWITCH -> {
             cw = 40 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(24, line_height(font))
+            ch = max_int(24, style_line_height(self.style))
         }
         widget_intrinsic_t.SLIDER -> {
             cw = self.style.width
             if cw < 0 { cw = 260 }
-            ch = max_int(24, line_height(font) + 6)
+            ch = max_int(24, style_line_height(self.style) + 6)
         }
         widget_intrinsic_t.SELECT -> {
             cw = self.style.width
             if cw < 0 { cw = 220 }
             // The field box height comes from `control_md()` plus the padding
             // the tail adds, so the content branch stays at one line.
-            ch = line_height(font)
+            ch = style_line_height(self.style)
         }
         widget_intrinsic_t.DIVIDER -> {
             cw = inner_avail
@@ -2703,7 +2707,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
         }
         widget_intrinsic_t.TABLE_CELL -> {
             cw = text_width_weighted(self.text, self.style.font_size, style_weight(self.style))
-            ch = line_height(self.style.font_size)
+            ch = style_line_height(self.style)
         }
         widget_intrinsic_t.VIRTUAL_LIST -> {
             cw = inner_avail
@@ -2722,7 +2726,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
         }
         widget_intrinsic_t.ACCORDION_HEADER -> {
             cw = text_width_weighted(self.text, font, style_weight(self.style)) + 36
-            ch = max_int(40, line_height(font) + 16)
+            ch = max_int(40, style_line_height(self.style) + 16)
         }
         widget_intrinsic_t.AVATAR -> {
             cw = self.style.width
@@ -2733,11 +2737,11 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             // so folding padding in here too is what made the badge measure
             // text+2*padding and drift wider than the reference pill.
             cw = text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(16, line_height(font))
+            ch = max_int(16, style_line_height(self.style))
         }
         widget_intrinsic_t.BREADCRUMB_ITEM -> {
             cw = text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(20, line_height(font) + 4)
+            ch = max_int(20, style_line_height(self.style) + 4)
         }
         widget_intrinsic_t.SEGMENTED_ITEM -> {
             // Measured at the *bold* width because the selected chip is drawn
@@ -2746,7 +2750,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             cw = text_width_weighted(self.text, font, 700)
             // Content height only: 20 + the item's 8px of vertical padding is
             // the 28px Astryx segment, and the groove adds its own 2px on top.
-            ch = line_height(font)
+            ch = style_line_height(self.style)
         }
         widget_intrinsic_t.STEPPER_BUTTON -> {
             cw = max_int(24, self.style.width)
@@ -3073,7 +3077,7 @@ fn node_t.measure_panel_content_at(*self, string path, int inner_avail, int pad_
             if cw < 0 { cw = 340 }
             var inner_w = cw - pad_x
             if inner_w < 1 { inner_w = 1 }
-            var title_h = line_height(self.style.font_size)
+            var title_h = style_line_height(self.style)
             var desc_h = 0
             if self.description.len() > 0 {
                 var lines = wrap_text_weighted(self.description, 13, inner_w, 400)
@@ -3189,7 +3193,7 @@ fn node_t.measure_segments_content_at(*self, string path, int inner_avail):size_
             cw = total
             if cw > inner_avail { cw = inner_avail }
             if self.style.fill_width { cw = inner_avail }
-            ch = max_int(20, line_height(font) + 6)
+            ch = max_int(20, style_line_height(self.style) + 6)
         }
         kind_t.SEGMENTED -> {
             var total_w = 0
@@ -3399,12 +3403,13 @@ fn node_baseline_offset(node_t c, int box_h):int {
         if avail < 0 {
             avail = 1000000
         }
-        var lines = wrap_rich_text(
+        var lines = wrap_rich_text_with_line_height(
             c.runs,
             c.style.font_size,
             c.style.bold,
             avail,
             rgba(0, 0, 0, 255),
+            c.style.line_height,
         )
         if lines.len() == 0 {
             return -1
@@ -3419,12 +3424,13 @@ fn node_baseline_offset(node_t c, int box_h):int {
         if avail < 0 {
             avail = 1000000
         }
-        var lines = rich_editor_layout(
+        var lines = rich_editor_layout_with_line_height(
             c.editor,
             c.style.font_size,
             c.style.bold,
             avail,
             rgba(0, 0, 0, 255),
+            c.style.line_height,
         )
         if lines.len() == 0 {
             return -1
@@ -3439,7 +3445,7 @@ fn node_baseline_offset(node_t c, int box_h):int {
     if ascent < 0 {
         return -1
     }
-    var line = line_height(c.style.font_size)
+    var line = style_line_height(c.style)
     var centered = (box_h - line) / 2
     if centered < 0 { centered = 0 }
     if c.kind == kind_t.TEXT {
@@ -4628,7 +4634,7 @@ fn node_t.arrange_compact_row(*self, string path, int x, int y, int w, int h):bo
         var offset = 0
         if start > 0 { offset = ell_w }
         var i = 0
-        var item_h = max_int(20, line_height(font) + 4)
+        var item_h = max_int(20, style_line_height(self.style) + 4)
         for child in self.children {
             var child_path = path + '.' + fmt.sprintf('%d', i)
             if i < start {

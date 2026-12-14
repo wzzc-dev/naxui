@@ -47,6 +47,25 @@ fn px(int v):string {
     return fmt.sprintf('%dpx', v)
 }
 
+// Node typography defaults to the 1.4 leading native layout has always used.
+// An explicit line box is emitted in px so rich-text runs inherit one leading
+// instead of scaling unitless line-height by each run's font size.
+fn line_height_css(int height):string {
+    if height > 0 {
+        return 'line-height:' + px(height) + ';'
+    }
+    return 'line-height:1.4;'
+}
+
+// Controls that already carry their own leading only need the explicit
+// override. Keeping the default untouched preserves their existing rendering.
+fn explicit_line_height_css(int height):string {
+    if height > 0 {
+        return 'line-height:' + px(height) + ';'
+    }
+    return ''
+}
+
 fn ms_css(int v):string {
     return fmt.sprintf('%dms', v)
 }
@@ -1078,7 +1097,7 @@ fn text_css(ui.node_t n):string {
     if weight != 400 {
         out += fmt.sprintf('font-weight:%d;', weight)
     }
-    out += 'line-height:1.4;white-space:pre-wrap;'
+    out += line_height_css(s.line_height) + 'white-space:pre-wrap;'
     if s.align_set {
         out += 'text-align:' + text_align_css(s.align) + ';'
     }
@@ -1124,7 +1143,7 @@ fn button_css(ui.node_t n):string {
     }
     out += node_padding_css(n)
     out += margin_css(n)
-    out += 'line-height:1.4;'
+    out += line_height_css(s.line_height)
     if s.width >= 0 {
         out += 'width:' + px(s.width) + ';'
     }
@@ -1208,7 +1227,9 @@ fn render_tabs(ui.node_t n, string path, ref<style_buffer_t> styles):string {
                 attrs += ' aria-selected="false" tabindex="-1"'
             }
             attrs += ' aria-controls="' + panel_id(path, tab_index) + '"'
-            var style = 'font:inherit;font-size:' + px(child.style.font_size) + ';height:38px;padding:0 12px;'
+            var style = 'font:inherit;font-size:' + px(child.style.font_size) + ';'
+            style += explicit_line_height_css(child.style.line_height)
+            style += 'height:38px;padding:0 12px;'
             style += 'border:0;border-radius:0;cursor:pointer;white-space:nowrap;'
             if active {
                 style += 'background-color:transparent;color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
@@ -1302,6 +1323,7 @@ fn render_table(ui.node_t n, string path, ref<style_buffer_t> styles):string {
             var cell_fg = style_fg_css(cell.style)
             out += '<td' + data_attrs(cell, cell_path) + ' style="height:' + px(n.item_height)
             out += ';padding:0 12px;font-size:' + px(cell.style.font_size)
+            out += explicit_line_height_css(cell.style.line_height)
             out += ';color:' + cell_fg
             out += ';text-align:' + text_align_css(cell_align(row, cell_index))
             out += ';border-bottom:1px solid ' + token_var(ui.color_token_t.LINE)
@@ -1350,6 +1372,7 @@ fn radio_group_css(ui.node_t n):string {
 fn radio_css(ui.node_t n):string {
     var out = 'display:flex;align-items:center;gap:8px;box-sizing:border-box;cursor:pointer;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += flex_css(n)
     if n.disabled {
@@ -1401,6 +1424,7 @@ fn render_radio_group(ui.node_t n, string path, ref<style_buffer_t> styles):stri
 fn switch_css(ui.node_t n):string {
     var out = 'display:inline-flex;align-items:center;gap:10px;box-sizing:border-box;cursor:pointer;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += flex_css(n)
     if n.disabled {
@@ -1551,6 +1575,7 @@ fn render_avatar(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     out += 'width:' + px(size) + ';height:' + px(size) + ';border-radius:50%;overflow:hidden;'
     out += 'background:' + token_var(ui.color_token_t.ACCENT_SOFT) + ';color:' + token_var(ui.color_token_t.PRIMARY) + ';'
     out += 'font-size:' + px(n.style.font_size) + ';font-weight:700;user-select:none;flex:none;'
+    out += explicit_line_height_css(n.style.line_height)
     out += motion_css(n, path, styles) + '">'
     out += '<span aria-hidden="true">' + escape(n.text) + '</span>'
     if n.avatar_status != ui.avatar_status_t.NONE {
@@ -1575,6 +1600,7 @@ fn render_badge(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     out += ' style="display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;'
     out += 'min-height:20px;padding:2px ' + px(n.style.padding_x) + ';border-radius:999px;'
     out += 'font-size:' + px(n.style.font_size) + ';font-weight:700;line-height:1;white-space:nowrap;'
+    out += explicit_line_height_css(n.style.line_height)
     out += 'background:' + badge_bg_css(n) + ';color:' + badge_fg_css(n) + ';'
     out += motion_css(n, path, styles) + '">' + escape(label) + '</span>'
     return out
@@ -1595,12 +1621,15 @@ fn render_breadcrumbs(ui.node_t n, string path, ref<style_buffer_t> styles):stri
         if child.checked {
             out += '<span class="nax-breadcrumb-item nax-breadcrumb-current" data-path="' + escape(child_path) + '"'
             out += ' aria-current="page" aria-disabled="true" style="flex:none;color:' + token_var(ui.color_token_t.INK) + ';'
-            out += 'font-size:' + px(child.style.font_size) + ';font-weight:700;">' + escape(child.text) + '</span>'
+            out += 'font-size:' + px(child.style.font_size) + ';'
+            out += explicit_line_height_css(child.style.line_height)
+            out += 'font-weight:700;">' + escape(child.text) + '</span>'
         } else {
             out += '<a class="nax-breadcrumb-item" href="#" data-path="' + escape(child_path) + '"'
             out += ' data-click="1" aria-label="' + escape(child.text) + '"'
             out += ' style="flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;'
             out += 'color:' + token_var(ui.color_token_t.PRIMARY) + ';font-size:' + px(child.style.font_size) + ';'
+            out += explicit_line_height_css(child.style.line_height)
             out += 'text-decoration:none;">' + escape(child.text) + '</a>'
         }
         idx += 1
@@ -1629,6 +1658,7 @@ fn render_segmented(ui.node_t n, string path, ref<style_buffer_t> styles):string
             if child.checked { out += ' tabindex="0"' } else { out += ' tabindex="-1"' }
             if child.disabled { out += ' disabled aria-disabled="true"' }
             out += ' style="font:inherit;box-sizing:border-box;font-size:' + px(child.style.font_size) + ';'
+            out += explicit_line_height_css(child.style.line_height)
             if child.checked {
                 out += 'background:' + token_var(ui.color_token_t.CARD) + ';color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
             } else {
@@ -1734,6 +1764,7 @@ fn render_skeleton(ui.node_t n, string path, ref<style_buffer_t> styles):string 
 
 fn select_css(ui.node_t n):string {
     var out = 'display:block;box-sizing:border-box;font-family:inherit;font-size:' + px(n.style.font_size) + ';'
+    out += explicit_line_height_css(n.style.line_height)
     out += node_padding_css(n)
     out += 'border-radius:' + px(n.style.radius) + ';'
     out += 'color:' + style_fg_css(n.style) + ';background:' + style_bg_css(n.style) + ';'
@@ -1878,6 +1909,7 @@ fn tree_row_css(ui.node_t n):string {
     var out = 'display:flex;align-items:center;gap:6px;box-sizing:border-box;'
     out += 'min-height:24px;padding:2px 6px;border-radius:5px;cursor:pointer;user-select:none;'
     out += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+    out += explicit_line_height_css(n.style.line_height)
     if n.tree_selected {
         out += 'background:' + token_var(ui.color_token_t.ACCENT_SOFT) + ';color:' + token_var(ui.color_token_t.PRIMARY) + ';'
     }
@@ -2174,7 +2206,9 @@ fn render_toast(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         level = 'error'
     }
     out += '<span aria-hidden="true" data-toast-level="' + level + '" style="position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:' + accent + ';"></span>'
-    out += '<div style="padding-left:10px;font-size:' + px(n.style.font_size) + ';font-weight:700;color:' + token_var(ui.color_token_t.INK) + ';">'
+    out += '<div style="padding-left:10px;font-size:' + px(n.style.font_size) + ';'
+    out += explicit_line_height_css(n.style.line_height)
+    out += 'font-weight:700;color:' + token_var(ui.color_token_t.INK) + ';">'
     out += escape(n.text) + '</div>'
     if n.description.len() > 0 {
         out += '<div style="padding-left:10px;font-size:13px;color:' + token_var(ui.color_token_t.MUTED) + ';">'
@@ -2597,6 +2631,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     }
     if render_family == ui.widget_render_t.TAB {
         var tab_style = 'display:inline-flex;align-items:center;box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
+        tab_style += explicit_line_height_css(n.style.line_height)
         if n.checked {
             tab_style += 'padding:0 12px;color:' + token_var(ui.color_token_t.INK) + ';font-weight:600;'
             tab_style += 'background-image:linear-gradient(to right,transparent 12px,' + accent_css() + ' 12px,' + accent_css() + ' calc(100% - 12px),transparent calc(100% - 12px));'
@@ -2619,6 +2654,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
     }
     if render_family == ui.widget_render_t.TABLE_CELL {
         var cell_style = 'box-sizing:border-box;font-size:' + px(n.style.font_size) + ';'
+        cell_style += explicit_line_height_css(n.style.line_height)
         cell_style += 'color:' + style_fg_css(n.style) + ';'
         cell_style += flex_css(n)
         cell_style += motion_css(n, path, styles)
@@ -2780,11 +2816,12 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         if s.rows > 1 {
             // Native stacks `rows` full line boxes inside the field, so the
             // textarea pins the same leading instead of the UA default.
-            var row_h = ui.line_height(s.font_size)
+            var row_h = ui.style_line_height(s)
             style += 'resize:vertical;line-height:' + px(row_h) + ';'
             style += 'height:' + px(row_h * s.rows + 2 + s.padding_y * 2) + ';'
             return '<textarea class="nax-input nax-textarea" rows="' + fmt.sprintf('%d', s.rows) + '"' + attrs + ' placeholder="' + escape(n.placeholder_text) + '" style="' + style + '">' + escape(n.text) + '</textarea>'
         }
+        style += explicit_line_height_css(s.line_height)
         return '<input class="nax-input" type="text"' + attrs + ' value="' + escape(n.text) + '" placeholder="' + escape(n.placeholder_text) + '" style="' + style + '">'
     }
     if render_family == ui.widget_render_t.CHECKBOX {
@@ -2799,6 +2836,7 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         }
         var style = 'display:flex;align-items:center;gap:8px;box-sizing:border-box;'
         style += 'font-size:' + px(n.style.font_size) + ';color:' + style_fg_css(n.style) + ';'
+        style += explicit_line_height_css(n.style.line_height)
         style += node_padding_css(n) + margin_css(n) + 'cursor:pointer;'
         style += flex_css(n)
         style += motion_css(n, path, styles)

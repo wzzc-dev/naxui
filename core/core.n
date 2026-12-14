@@ -1565,6 +1565,18 @@ fn rich_editor_line_from(rich_line_t line, int start, int end):rich_editor_line_
 pub fn rich_editor_layout(rich_editor_t editor, int paragraph_size,
                           bool paragraph_bold, int avail,
                           color_t inherited):[rich_editor_line_t] {
+    return rich_editor_layout_with_line_height(
+        editor, paragraph_size, paragraph_bold, avail, inherited, 0,
+    )
+}
+
+// paragraph_line_height <= 0 derives each visual line from its largest run
+// font. A positive value is a paragraph override and applies uniformly to
+// every line, including lines carrying larger run font sizes.
+pub fn rich_editor_layout_with_line_height(rich_editor_t editor, int paragraph_size,
+                                           bool paragraph_bold, int avail,
+                                           color_t inherited,
+                                           int paragraph_line_height):[rich_editor_line_t] {
     var lines = vec<rich_editor_line_t>.cap_of(4)
     var current = vec<rich_glyph_t>.cap_of(16)
     var width = 0
@@ -1584,7 +1596,9 @@ pub fn rich_editor_layout(rich_editor_t editor, int paragraph_size,
             var ch = run.text.slice(i, i + bytes)
             var glyph = rich_glyph(ch, size, bold, run.is_italic, color)
             if ch == '\n' {
-                var finished = rich_line_from_glyphs(current, paragraph_size)
+                var finished = rich_line_from_glyphs(
+                    current, paragraph_size, paragraph_line_height,
+                )
                 lines.push(rich_editor_line_from(finished, line_start, offset))
                 offset += bytes
                 line_start = offset
@@ -1595,7 +1609,9 @@ pub fn rich_editor_layout(rich_editor_t editor, int paragraph_size,
                 continue
             }
             if avail > 0 && current.len() > 0 && width + glyph.width > avail {
-                var wrapped = rich_line_from_glyphs(current, paragraph_size)
+                var wrapped = rich_line_from_glyphs(
+                    current, paragraph_size, paragraph_line_height,
+                )
                 lines.push(rich_editor_line_from(wrapped, line_start, offset))
                 line_start = offset
                 current = vec<rich_glyph_t>.cap_of(16)
@@ -1609,7 +1625,9 @@ pub fn rich_editor_layout(rich_editor_t editor, int paragraph_size,
         }
     }
     if ended_with_newline || current.len() > 0 || lines.len() == 0 {
-        var last = rich_line_from_glyphs(current, paragraph_size)
+        var last = rich_line_from_glyphs(
+            current, paragraph_size, paragraph_line_height,
+        )
         lines.push(rich_editor_line_from(last, line_start, offset))
     }
     return lines
@@ -1676,8 +1694,18 @@ fn rich_editor_offset_in_line(rich_editor_line_t line, int x):int {
 pub fn rich_editor_caret_at(rich_editor_t editor, int x, int y,
                             int paragraph_size, bool paragraph_bold,
                             int avail, color_t inherited):int {
-    var lines = rich_editor_layout(
+    return rich_editor_caret_at_with_line_height(
+        editor, x, y, paragraph_size, paragraph_bold, avail, inherited, 0,
+    )
+}
+
+pub fn rich_editor_caret_at_with_line_height(rich_editor_t editor, int x, int y,
+                                             int paragraph_size, bool paragraph_bold,
+                                             int avail, color_t inherited,
+                                             int paragraph_line_height):int {
+    var lines = rich_editor_layout_with_line_height(
         editor, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height,
     )
     var row = 0
     var line_y = 0
@@ -1705,8 +1733,18 @@ pub type rich_editor_point_t = struct {
 pub fn rich_editor_caret_point(rich_editor_t editor, int caret,
                                int paragraph_size, bool paragraph_bold,
                                int avail, color_t inherited):rich_editor_point_t {
-    var lines = rich_editor_layout(
+    return rich_editor_caret_point_with_line_height(
+        editor, caret, paragraph_size, paragraph_bold, avail, inherited, 0,
+    )
+}
+
+pub fn rich_editor_caret_point_with_line_height(rich_editor_t editor, int caret,
+                                                int paragraph_size, bool paragraph_bold,
+                                                int avail, color_t inherited,
+                                                int paragraph_line_height):rich_editor_point_t {
+    var lines = rich_editor_layout_with_line_height(
         editor, paragraph_size, paragraph_bold, avail, inherited,
+        paragraph_line_height,
     )
     var line_y = 0
     var index = 0
@@ -1722,7 +1760,11 @@ pub fn rich_editor_caret_point(rich_editor_t editor, int caret,
         line_y += line.height
         index += 1
     }
-    return rich_editor_point_t{x: 0, y: 0, height: line_height(paragraph_size), line: 0}
+    var fallback_h = line_height(paragraph_size)
+    if paragraph_line_height > 0 {
+        fallback_h = paragraph_line_height
+    }
+    return rich_editor_point_t{x: 0, y: 0, height: fallback_h, line: 0}
 }
 
 // ---------------------------------------------------------------------------
@@ -2307,6 +2349,7 @@ pub type style_t = struct {
     int scroll_y
     int scroll_x
     int font_size
+    int line_height
     int radius
     int rows
     int border_width
@@ -2393,6 +2436,7 @@ fn base_style():style_t {
         scroll_y: 0,
         scroll_x: 0,
         font_size: 16,
+        line_height: 0,
         radius: 0,
         rows: 1,
         border_width: 0,
@@ -6901,6 +6945,15 @@ pub fn node_t.font(self, int size):node_t {
     return self
 }
 
+// 0 means automatic leading (`font_size * 14 / 10`). Negative values are
+// rejected so a caller cannot make the line box collapse.
+pub fn node_t.line_height(self, int height):node_t {
+    if height >= 0 {
+        self.style.line_height = height
+    }
+    return self
+}
+
 pub fn node_t.bold(self):node_t {
     self.style.bold = true
     return self
@@ -11264,11 +11317,21 @@ fn rich_collect_glyphs([text_run_t] runs, int paragraph_size, bool paragraph_bol
     return out
 }
 
-fn rich_line_empty(int paragraph_size):rich_line_t {
+fn rich_line_height(int paragraph_size, int paragraph_line_height, int max_size):int {
+    if paragraph_line_height > 0 {
+        return paragraph_line_height
+    }
+    if max_size > 0 {
+        return line_height(max_size)
+    }
+    return line_height(paragraph_size)
+}
+
+fn rich_line_empty(int paragraph_size, int paragraph_line_height):rich_line_t {
     return rich_line_t{
         segments: [],
         width: 0,
-        height: line_height(paragraph_size),
+        height: rich_line_height(paragraph_size, paragraph_line_height, 0),
         ascent: rich_text_ascent('', paragraph_size, false, false),
         descent: rich_text_descent('', paragraph_size, false, false),
     }
@@ -11284,9 +11347,10 @@ fn rich_same_style(rich_segment_t segment, rich_glyph_t glyph):bool {
            segment.color.a == glyph.color.a
 }
 
-fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size):rich_line_t {
+fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size,
+                         int paragraph_line_height):rich_line_t {
     if glyphs.len() == 0 {
-        return rich_line_empty(paragraph_size)
+        return rich_line_empty(paragraph_size, paragraph_line_height)
     }
     var first = glyphs[0]
     var current = rich_segment_t{
@@ -11345,7 +11409,7 @@ fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size):rich_line_t 
     return rich_line_t{
         segments: segments,
         width: total_width,
-        height: line_height(max_size),
+        height: rich_line_height(paragraph_size, paragraph_line_height, max_size),
         ascent: line_ascent,
         descent: line_descent,
     }
@@ -11357,6 +11421,18 @@ fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size):rich_line_t 
 // sequences are not merged into grapheme clusters in this primitive.
 pub fn wrap_rich_text([text_run_t] runs, int paragraph_size, bool paragraph_bold,
                       int avail, color_t inherited):[rich_line_t] {
+    return wrap_rich_text_with_line_height(
+        runs, paragraph_size, paragraph_bold, avail, inherited, 0,
+    )
+}
+
+// Run font sizes keep their own automatic leading when paragraph_line_height
+// is 0. A positive paragraph override wins over every run so rich text and
+// plain text share the same explicit line-box contract.
+pub fn wrap_rich_text_with_line_height([text_run_t] runs, int paragraph_size,
+                                       bool paragraph_bold, int avail,
+                                       color_t inherited,
+                                       int paragraph_line_height):[rich_line_t] {
     var glyphs = rich_collect_glyphs(runs, paragraph_size, paragraph_bold, inherited)
     var lines = vec<rich_line_t>.cap_of(4)
     var current = vec<rich_glyph_t>.cap_of(16)
@@ -11364,14 +11440,18 @@ pub fn wrap_rich_text([text_run_t] runs, int paragraph_size, bool paragraph_bold
     var ended_with_newline = false
     for glyph in glyphs {
         if glyph.text == '\n' {
-            lines.push(rich_line_from_glyphs(current, paragraph_size))
+            lines.push(rich_line_from_glyphs(
+                current, paragraph_size, paragraph_line_height,
+            ))
             current = vec<rich_glyph_t>.cap_of(16)
             width = 0
             ended_with_newline = true
             continue
         }
         if avail > 0 && current.len() > 0 && width + glyph.width > avail {
-            lines.push(rich_line_from_glyphs(current, paragraph_size))
+            lines.push(rich_line_from_glyphs(
+                current, paragraph_size, paragraph_line_height,
+            ))
             current = vec<rich_glyph_t>.cap_of(16)
             width = 0
         }
@@ -11380,7 +11460,9 @@ pub fn wrap_rich_text([text_run_t] runs, int paragraph_size, bool paragraph_bold
         ended_with_newline = false
     }
     if ended_with_newline || current.len() > 0 || lines.len() == 0 {
-        lines.push(rich_line_from_glyphs(current, paragraph_size))
+        lines.push(rich_line_from_glyphs(
+            current, paragraph_size, paragraph_line_height,
+        ))
     }
     return lines
 }
@@ -11450,6 +11532,15 @@ fn estimated_text_width(string s, int font_size):int {
 
 pub fn line_height(int font_size):int {
     return font_size * 14 / 10
+}
+
+// Node-owned typography uses the explicit line box when one is set, otherwise
+// the historical 1.4x font-size default.
+pub fn style_line_height(style_t s):int {
+    if s.line_height > 0 {
+        return s.line_height
+    }
+    return line_height(s.font_size)
 }
 
 fn char_bytes(int b):int {

@@ -262,6 +262,27 @@ test 'mixed sizes derive line height and layout from real metrics' {
     ui.clear_rich_text_hooks()
 }
 
+test 'explicit paragraph line height overrides per-run automatic leading' {
+    ui.set_rich_text_metrics(fake_rich_metrics)
+    var runs = [ui.text_run('a').size(10), ui.text_run('\nb').size(24)]
+    var automatic = ui.wrap_rich_text(runs, 16, false, 1000, ui.ink())
+    testing.assert(automatic.len() == 2)
+    testing.assert(automatic[0].height == ui.line_height(10))
+    testing.assert(automatic[1].height == ui.line_height(24))
+
+    var fixed = ui.wrap_rich_text_with_line_height(
+        runs, 16, false, 1000, ui.ink(), 40,
+    )
+    testing.assert(fixed.len() == 2)
+    testing.assert(fixed[0].height == 40)
+    testing.assert(fixed[1].height == 40)
+
+    var node = ui.rich_text(runs).font(16).line_height(40)
+    var box = ui.layout(node, 0, 0, 100)
+    testing.assert(box.h == 80)
+    ui.clear_rich_text_hooks()
+}
+
 test 'paragraph font size preserves one-point-four line height' {
     ui.set_rich_text_metrics(fake_rich_metrics)
     var one = ui.rich_text([ui.text_run('ab')]).font(10)

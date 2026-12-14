@@ -1,5 +1,6 @@
 mod alignment
 
+import fmt
 import naxui.core as ui
 import naxui.web.html
 import testing
@@ -73,6 +74,59 @@ test 'pad_xy preserves both axes in layout and paint' {
     testing.assert(b.children[0].h == ui.line_height(10) + 40)
     testing.assert(fake.last_text_x == 10)
     testing.assert(fake.last_text_y == 20)
+}
+
+test 'explicit line height drives multiline measure and paint advance' {
+    var automatic = ui.text('ab\ncd').font(16)
+    var automatic_box = ui.layout(automatic, 0, 0, 200)
+    testing.assert(automatic_box.h == ui.line_height(16) * 2)
+
+    var explicit = ui.text('ab\ncd').font(16).line_height(30)
+    var explicit_box = ui.layout(explicit, 0, 0, 200)
+    testing.assert(explicit_box.h == 60)
+
+    var automatic_canvas = new fake_canvas_t()
+    ui.canvas_t automatic_surface = automatic_canvas
+    ui.paint_root(automatic, automatic_box, automatic_surface, 200, 80)
+    testing.assert(automatic_canvas.last_text_y == ui.line_height(16))
+
+    var explicit_canvas = new fake_canvas_t()
+    ui.canvas_t explicit_surface = explicit_canvas
+    ui.paint_root(explicit, explicit_box, explicit_surface, 200, 80)
+    testing.assert(explicit_canvas.last_text_y == 30)
+}
+
+test 'line height builder rejects negative and zero restores automatic leading' {
+    var node = ui.text('x').font(16).line_height(28)
+    testing.assert(node.style.line_height == 28)
+    testing.assert(ui.style_line_height(node.style) == 28)
+
+    node = node.line_height(-4)
+    testing.assert(node.style.line_height == 28)
+
+    node = node.line_height(0)
+    testing.assert(node.style.line_height == 0)
+    testing.assert(ui.style_line_height(node.style) == ui.line_height(16))
+}
+
+test 'web emits explicit line height in px and keeps the 1.4 default' {
+    var plain = html.render_root(ui.text('plain').font(16))
+    testing.assert(plain.contains('line-height:1.4;'))
+
+    var explicit = html.render_root(ui.text('plain').font(16).line_height(30))
+    testing.assert(explicit.contains('line-height:30px;'))
+    testing.assert(!explicit.contains('line-height:1.4;'))
+
+    var field = ui.input_multiline('notes', 'ab\ncd', 2).font(16).line_height(30)
+    var textarea = html.render_root(field)
+    var expected_height = ui.style_line_height(field.style) * field.style.rows +
+                          2 + field.style.padding_y * 2
+    testing.assert(textarea.contains('line-height:30px;'))
+    testing.assert(textarea.contains('height:' + fmt.sprintf('%d', expected_height) + 'px;'))
+
+    var badge = html.render_root(ui.badge('new', ui.badge_tone_t.NEUTRAL).font(12).line_height(24))
+    testing.assert(badge.contains('line-height:1;'))
+    testing.assert(badge.contains('line-height:24px;'))
 }
 
 test 'row center and end alignment agree across native layout and web' {
@@ -190,6 +244,19 @@ test 'editing overlay uses vertical padding independently from horizontal' {
     ui.canvas_t canvas = fake
     ui.paint_editing_rows(b, canvas, '0.0', 'ab\ncd', 16, 10, 22, 1, 2, 3, 400)
     testing.assert(fake.last_rect_y == b.children[0].y + 22)
+}
+
+test 'explicit line height drives editing overlay rows' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'ab\ncd', 3).pad_xy(10, 22).line_height(30),
+    ])
+    var b = ui.layout(root, 0, 0, 320)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_editing_rows_with_line_height(
+        b, canvas, '0.0', 'ab\ncd', 16, 10, 22, 0, 5, 3, 400, 30,
+    )
+    testing.assert(fake.last_rect_y == b.children[0].y + 22 + 30)
 }
 
 test 'fallback bold metrics stay deterministic' {
