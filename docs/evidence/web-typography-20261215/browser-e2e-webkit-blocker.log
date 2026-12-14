@@ -1,0 +1,44 @@
+
+Running 1 test using 1 worker
+
+(node:1390510) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘  1 [webkit] › tests/web/e2e/typography.spec.js:19:1 › font family and letter spacing reach computed browser styles (2ms)
+
+
+  1) [webkit] › tests/web/e2e/typography.spec.js:19:1 › font family and letter spacing reach computed browser styles 
+
+    Error: browserType.launch: Target page, context or browser has been closed
+    Browser logs:
+
+    <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+    <launched> pid=1390526
+    [pid=1390526][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+    Call log:
+      - <launching> /home/chuang/.cache/ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window
+      - <launched> pid=1390526
+      - [pid=1390526][err] /home/chuang/.cache/ms-playwright/webkit-2388/minibrowser-wpe/bin/MiniBrowser: error while loading shared libraries: libevent-2.1.so.7: cannot open shared object file: No such file or directory
+      - [pid=1390526] <gracefully close start>
+      - [pid=1390526] <kill>
+      - [pid=1390526] <will force kill>
+      - [pid=1390526] exception while trying to kill process: Error: kill ESRCH
+      - [pid=1390526] <process did exit: exitCode=127, signal=null>
+      - [pid=1390526] starting temporary directories cleanup
+      - [pid=1390526] finished temporary directories cleanup
+      - [pid=1390526] <gracefully close end>
+
+
+    Error Context: test-results/artifacts/typography-font-family-and-2840b-ach-computed-browser-styles-webkit/error-context.md
+
+    Error Context: test-results/artifacts/typography-font-family-and-2840b-ach-computed-browser-styles-webkit/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/artifacts/typography-font-family-and-2840b-ach-computed-browser-styles-webkit/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/artifacts/typography-font-family-and-2840b-ach-computed-browser-styles-webkit/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    [webkit] › tests/web/e2e/typography.spec.js:19:1 › font family and letter spacing reach computed browser styles 

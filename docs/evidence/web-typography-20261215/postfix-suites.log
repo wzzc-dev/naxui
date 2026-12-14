@@ -1,0 +1,156 @@
+== tests/tests.n ==
+Test [1/121] integer constant folding preserves the 64-bit range ... OK
+Test [2/121] fixed-point formatting preserves the sign, decimal scale and full int range ... OK
+Test [3/121] float text rounds the original binary64 value once and keeps the sign ... OK
+Test [4/121] signal stores and notifies ... OK
+Test [5/121] signal reads follow the active branch and deduplicate reads ... OK
+Test [6/121] node bindings update values and refresh their dependency sets ... OK
+Test [7/121] reactive bindings support child collections and keyed reorder ... OK
+Test [8/121] signal observers receive coalesced updates and can be disposed ... OK
+Test [9/121] a write during capture leaves the first read stale ... OK
+Test [10/121] overlapping captures retain their own first read ... OK
+Test [11/121] coroutines keep captured and untracked reads separate ... OK
+Test [12/121] shared signals survive overlapping subscriptions and observer replacement ... OK
+Test [13/121] color hex ... OK
+Test [14/121] tree modifiers ... OK
+Test [15/121] dispatch click by path ... OK
+Test [16/121] input and change events ... OK
+Test [17/121] column layout ... OK
+Test [18/121] fill and hit testing ... OK
+Test [19/121] paint through canvas interface ... OK
+Test [20/121] widget descriptors keep controls on one semantic contract ... OK
+Test [21/121] widget descriptors cover switch slider select and progress ... OK
+Test [22/121] widget descriptors cover wave-three interactive controls ... OK
+Test [23/121] widget actions route taps through the descriptor contract ... OK
+Test [24/121] widget layout families cover every kind once ... OK
+Test [25/121] widget arrange families cover every container kind once ... OK
+Test [26/121] widget intrinsic families cover every measured leaf kind once ... OK
+Test [27/121] widget render families cover every kind once ... OK
+Test [28/121] widget families keep paired control geometry identical ... OK
+Test [29/121] html escapes and wires events ... OK
+Test [30/121] html input and checkbox ... OK
+Test [31/121] tap toggles checkbox and fires buttons ... OK
+Test [32/121] text wrapping ... OK
+Test [33/121] flex grow shares free height ... OK
+Test [34/121] flex shrink respects min width ... OK
+Test [35/121] flex grow respects max width ... OK
+Test [36/121] stretch fills the cross axis ... OK
+Test [37/121] controlled input and text helpers ... OK
+Test [38/121] html checkbox change is on the input ... OK
+Test [39/121] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [40/121] html live input restores focus ... OK
+Test [41/121] box lookup for focus ... OK
+Test [42/121] html emits flex constraints ... OK
+Test [43/121] basis sets column main size ... OK
+Test [44/121] basis sets row main size ... OK
+Test [45/121] row text children keep intrinsic height ... OK
+Test [46/121] row wrap starts a second line ... OK
+Test [47/121] grid places cells by column and row ... OK
+Test [48/121] scroll offset shifts column children ... OK
+Test [49/121] scroll hit testing clips outside children ... OK
+Test [50/121] scroll event reaches the container ... OK
+Test [51/121] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [52/121] utf8 editing helpers stay on boundaries ... OK
+Test [53/121] caret snapping uses utf8 boundaries ... OK
+Test [54/121] injected text measure carries bold and drives wrapping ... OK
+Test [55/121] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [56/121] metric and rich caches key every selector and invalidate on clear ... OK
+Test [57/121] text cache stays bounded under unique labels ... OK
+Test [58/121] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=10
+OK
+Test [59/121] layout cache reuses measure and arrange for identical trees ... OK
+Test [60/121] layout cache invalidates a single subtree edit ... OK
+Test [61/121] layout cache invalidates when only line height changes ... OK
+Test [62/121] font family and letter spacing builders keep bounded contracts ... OK
+Test [63/121] styled text hook measures family and tracking independently ... OK
+Test [64/121] live text paint uses the styled draw hook for family and tracking ... OK
+Test [65/121] layout cache invalidates when only font family or tracking changes ... OK
+Test [66/121] layout leaf cache reuses unchanged siblings after an edit ... OK
+Test [67/121] layout leaf cache keys paths instead of content alone ... OK
+Test [68/121] layout leaf cache invalidates on layout revision changes ... OK
+Test [69/121] layout leaf cache skips unchanged siblings in a large single-edit tree ... [layout-leaf-cache-benchmark] leaves=5000 first_arrange_calls=5001 single_edit_arrange_calls=5011 leaf_hits=4991 leaf_misses=5009
+OK
+Test [70/121] tracked layout reuses a scoped fingerprint for an unchanged tree ... OK
+Test [71/121] tracked layout incrementally rehashes only a dirty subtree ... OK
+Test [72/121] tracked layout falls back when a scope generation changes without a dirty path ... OK
+Test [73/121] tracked layout falls back when an unscoped signal invalidates the view ... OK
+Test [74/121] tracked layout handles a structural insert when the parent is dirty ... OK
+Test [75/121] tracked layout falls back on an unmarked structural insert ... OK
+Test [76/121] tracked layout falls back when a dirty path is missing ... OK
+Test [77/121] tracked prepare rebuilds only the dirty leaf and its ancestors ... [prepare-leaf-benchmark] leaves=5000 prepare_nodes=3 incremental_nodes=3 subtree_hits=542 leaf_hits=497 arrange_calls=9
+OK
+Test [78/121] path-keyed measure cache skips unchanged siblings after a leaf edit ... [path-measure-benchmark] leaves=5000 measure_calls=2 measure_hits=9999 measure_size=5003
+OK
+Test [79/121] tracked prepare falls back to a full tree on structural insert and delete ... OK
+Test [80/121] tracked prepare rebuilds inherited direction keys without stale reuse ... OK
+Test [81/121] public scoped wrappers reuse generation-zero fingerprints ... OK
+Test [82/121] invalidate_view_all forces a full walk after a direct unmarked edit ... OK
+Test [83/121] tracked layout does not reuse a scope across context revisions ... OK
+Test [84/121] tracked layout rehashes ancestors in a deep tree ... OK
+Test [85/121] layout depth guard fails closed before stack exhaustion ... OK
+Test [86/121] layout depth guard covers row and grid recursion ... OK
+Test [87/121] scoped layout benchmark rehashes one leaf path instead of the full tree ... [scoped-layout-benchmark] leaves=5000 full_nodes=5001 incremental_nodes=2 full_walks=1 incremental_walks=1 fallbacks=0 dirty_paths=1
+OK
+Test [88/121] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [89/121] layout result cache stays bounded under unique roots ... OK
+Test [90/121] layout subtree cache keys inherited direction ... OK
+Test [91/121] layout cache invalidates when a child becomes floating ... OK
+Test [92/121] layout cache invalidates a single child style edit ... OK
+Test [93/121] text cache reset invalidates dependent layout results ... OK
+Test [94/121] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=563 repeat_layouts=20 repeat_ms=614 root_hits=20 root_misses=1 measure_calls=20001 arrange_calls=20001
+OK
+Test [95/121] paint cache replays identical roots without re-recording ... OK
+Test [96/121] paint hash cache reuses one layout epoch across repaints ... OK
+Test [97/121] paint cache invalidates when only line height changes ... OK
+Test [98/121] decimal grid fallback repaints updated values and palette on the same layout ... OK
+Test [99/121] paint cache invalidates text, style and arranged box changes ... OK
+Test [100/121] paint cache invalidates a single subtree edit ... OK
+Test [101/121] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [102/121] paint cache invalidates theme revisions ... OK
+Test [103/121] paint cache keys floating layers and sibling z order ... OK
+Test [104/121] paint cache invalidates viewport clip and transform context ... OK
+Test [105/121] paint cache bypasses trees with active animations ... OK
+Test [106/121] paint cache stays bounded under unique keys ... OK
+Test [107/121] paint cache bounds total retained commands across large roots ... OK
+Test [108/121] paint cache rejects an oversized root but still paints it ... OK
+Test [109/121] paint cache accounts for slot replacement exactly ... OK
+Test [110/121] paint cache reset zeros command accounting ... OK
+Test [111/121] paint cache defers image backend state to replay ... OK
+Test [112/121] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=527 repeat_paints=20 repeat_ms=564 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [113/121] accessibility tree exposes roles and hints ... OK
+Test [114/121] open select popup exposes an accessible menu ... OK
+Test [115/121] html emits advanced layout css ... OK
+Test [116/121] html exposes aria role and description ... OK
+Test [117/121] html restores selection on live input ... OK
+Test [118/121] style lookup and int parsing ... OK
+Test [119/121] multiline input layout and line helpers ... OK
+Test [120/121] multiline input renders textarea in html ... OK
+Test [121/121] paint multiline editing through canvas ... OK
+All 121 tests passed.
+== tests/typography/typography.n ==
+Test [1/6] default web typography adds no family or tracking declarations ... OK
+Test [2/6] explicit family is quoted and escaped for css and html ... OK
+Test [3/6] letter spacing serializes exact positive negative and sub-pixel values ... OK
+Test [4/6] rich text carries node family and tracking on the container ... OK
+Test [5/6] form controls carry node family and tracking ... OK
+Test [6/6] node-owned composite text surfaces carry family and tracking ... OK
+All 6 tests passed.
+== tests/web_layout_primitives/serializer/serializer.n ==
+Test [1/5] web logical direction keeps semantic html and css ... OK
+Test [2/5] web transform order and explicit transition policy serialize without downgrade ... OK
+Test [3/5] registered controls serialize their descriptor semantics ... OK
+Test [4/5] web semantic fallbacks keep structural roles empty and labelled groups semantic ... OK
+Test [5/5] descriptor control identity drives serialized event attributes ... OK
+All 5 tests passed.
+== tests/web_widgets/controls_wave1/controls_wave1.n ==
+Test [1/9] accordion emits button region expanded state and hidden body ... OK
+Test [2/9] avatar badge breadcrumb and skeleton expose accessible markup ... OK
+Test [3/9] segmented stepper rating and reduced motion form semantics are present ... OK
+Test [4/9] control state helpers clamp and disabled state stays real ... OK
+Test [5/9] icons export the shared 24 unit grid as aria hidden svg ... OK
+Test [6/9] icon buttons and leading icons share the flex gap slot ... OK
+Test [7/9] button group exposes a group role over its segments ... OK
+Test [8/9] theme css declares motion and disabled tokens in css units ... OK
+Test [9/9] render families preserve control and flow markup ... OK
+All 9 tests passed.
