@@ -1,0 +1,74 @@
+mod state_parity_probe
+
+import fmt
+import naxui.core as ui
+import naxui.native as native
+
+fn main() {
+    var clicks = ui.signal<int>(0)
+    var view = fn():ui.node_t {
+        return ui.column().w(420).h(360).bg(ui.rgb(18, 21, 28)).with_children([
+            // Every control except the focus button is disabled, so one Tab
+            // moves focus deterministically onto the focus button.
+            ui.checkbox('Checked', true)
+                .absolute(24, 24)
+                .w(240)
+                .h(28)
+                .font(20)
+                .bold()
+                .set_disabled(true),
+            ui.rating(2, 3)
+                .absolute(24, 64)
+                .w(120)
+                .h(28)
+                .set_disabled(true),
+            ui.input_value('Placeholder', 'Locked')
+                .absolute(24, 104)
+                .w(240)
+                .h(40)
+                .font(22)
+                .bold()
+                .set_disabled(true),
+            ui.icon('check')
+                .absolute(300, 104)
+                .w(32)
+                .h(32)
+                .set_disabled(true),
+            ui.button('Focus')
+                .absolute(24, 180)
+                .w(240)
+                .h(44)
+                .bg(ui.rgb(70, 80, 95))
+                .fg(ui.white())
+                .on_click(fn() {
+                    clicks.set(clicks.get() + 1)
+                    println(fmt.sprintf('[state-parity-probe] click=%d', clicks.get()))
+                }),
+            ui.button('Disabled')
+                .absolute(24, 250)
+                .w(240)
+                .h(44)
+                .bg(ui.rgb(70, 80, 95))
+                .fg(ui.white())
+                .set_disabled(true),
+        ])
+    }
+    println(fmt.sprintf('[state-parity-probe] accent=%s', ui.accent_color().hex()))
+    println(fmt.sprintf('[state-parity-probe] track=%s', ui.track_color().hex()))
+    println(fmt.sprintf(
+        '[state-parity-probe] text_disabled=%s',
+        ui.text_disabled_color().hex(),
+    ))
+    println(fmt.sprintf('[state-parity-probe] line=%s', ui.line_color().hex()))
+    println(fmt.sprintf('[state-parity-probe] line_alpha=%d', ui.line_color().a as int))
+    println(fmt.sprintf('[state-parity-probe] root_bg=%s', ui.rgb(18, 21, 28).hex()))
+    println(fmt.sprintf('[state-parity-probe] button_bg=%s', ui.rgb(70, 80, 95).hex()))
+    println('[state-parity-probe] ready')
+    var ok = native.run('NaxUI State Parity Probe', 420, 360, view)
+    var status = 0
+    if ok { status = 1 }
+    println(fmt.sprintf(
+        '[state-parity-probe] exit ok=%d clicks=%d',
+        status, clicks.get(),
+    ))
+}
