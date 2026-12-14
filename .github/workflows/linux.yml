@@ -489,6 +489,17 @@ jobs:
           NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/events
         run: ./tests/smoke/event_linux_smoke.sh
 
+      - name: Build Linux interactive-state probe
+        run: |
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            examples/interactive_probe/interactive_probe.n build-linux/interactive-probe
+
+      - name: Linux interactive state Xvfb smoke
+        env:
+          NAXUI_SMOKE_BIN: ${{ github.workspace }}/build-linux/interactive-probe
+          NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/interactive-state
+        run: ./tests/smoke/interactive_state_linux_smoke.sh
+
       - name: Build Linux scroll-interaction example
         run: |
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
