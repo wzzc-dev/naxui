@@ -1,0 +1,28 @@
+accerciser:
+  Installed: (none)
+  Candidate: 3.42.0-1ubuntu0.1
+  Version table:
+     3.42.0-1ubuntu0.1 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble-updates/universe amd64 Packages
+     3.42.0-1 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages
+fenrir:
+  Installed: (none)
+  Candidate: 1.9.8-1ubuntu0.1
+  Version table:
+     1.9.8-1ubuntu0.1 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble-updates/universe amd64 Packages
+     1.9.8-1 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages
+brltty:
+  Installed: (none)
+  Candidate: 6.6-4ubuntu5
+  Version table:
+     6.6-4ubuntu5 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/main amd64 Packages
+emacspeak:
+  Installed: (none)
+  Candidate: 53.0+dfsg-2
+  Version table:
+     53.0+dfsg-2 500
+        500 https://mirrors.huaweicloud.com/ubuntu noble/universe amd64 Packages

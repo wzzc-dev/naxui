@@ -1,0 +1,68 @@
+I2026-12-14 21:49:10.432257 instance.cpp:1346] Override Enabled Addons: {}
+I2026-12-14 21:49:10.432322 instance.cpp:1347] Override Disabled Addons: {}
+E2026-12-14 21:49:10.440659 waylandmodule.cpp:230] Failed to open wayland connection
+I2026-12-14 21:49:10.440689 addonmanager.cpp:195] Loaded addon wayland
+I2026-12-14 21:49:10.446616 xcbconnection.cpp:189] Connecting to X11 display, display name::365.
+I2026-12-14 21:49:10.446914 addonmanager.cpp:195] Loaded addon xcb
+I2026-12-14 21:49:10.449836 addonmanager.cpp:195] Loaded addon quickphrase
+I2026-12-14 21:49:10.450356 addonmanager.cpp:195] Loaded addon imselector
+I2026-12-14 21:49:10.457371 addonmanager.cpp:195] Loaded addon keyboard
+I2026-12-14 21:49:10.458606 addonmanager.cpp:195] Loaded addon clipboard
+I2026-12-14 21:49:10.459890 addonmanager.cpp:195] Loaded addon waylandim
+I2026-12-14 21:49:10.460722 addonmanager.cpp:195] Loaded addon unicode
+I2026-12-14 21:49:10.462737 addonmanager.cpp:195] Loaded addon dbus
+I2026-12-14 21:49:10.464043 addonmanager.cpp:195] Loaded addon dbusfrontend
+I2026-12-14 21:49:10.469462 addonmanager.cpp:195] Loaded addon fcitx4frontend
+I2026-12-14 21:49:10.471103 addonmanager.cpp:195] Loaded addon ibusfrontend
+I2026-12-14 21:49:10.472615 addonmanager.cpp:195] Loaded addon xim
+I2026-12-14 21:49:10.522533 inputmethodmanager.cpp:190] Found 737 input method(s) in addon keyboard
+I2026-12-14 21:49:10.544083 addonmanager.cpp:195] Loaded addon kimpanel
+I2026-12-14 21:49:10.544892 addonmanager.cpp:195] Loaded addon virtualkeyboard
+I2026-12-14 21:49:10.576694 classicui.cpp:66] Created classicui for x11 display::365
+I2026-12-14 21:49:10.576745 addonmanager.cpp:195] Loaded addon classicui
+I2026-12-14 21:49:10.577879 addonmanager.cpp:195] Loaded addon notificationitem
+I2026-12-14 21:49:10.578798 addonmanager.cpp:195] Loaded addon notifications
+I2026-12-14 21:49:10.583723 kimpanel.cpp:116] Kimpanel new owner: 
+I2026-12-14 21:49:10.583768 virtualkeyboard.cpp:223] VirtualKeyboard new owner: 
+I2026-12-14 21:49:10.808017 portalsettingmonitor.cpp:91] A new portal show up, start a new query.
+E2026-12-14 21:49:10.808530 portalsettingmonitor.cpp:115] DBus call error: org.freedesktop.DBus.Error.UnknownMethod No such interface “org.freedesktop.portal.Settings” on object at path /org/freedesktop/portal/desktop
+I2026-12-14 21:49:11.141579 addonmanager.cpp:195] Loaded addon punctuation
+I2026-12-14 21:49:11.478640 addonmanager.cpp:195] Loaded addon pinyin
+I2026-12-14 21:49:11.483214 addonmanager.cpp:195] Loaded addon spell
+=========================
+Fcitx 5.1.7 -- Get Signal No.: 15
+Date: try "date -d @1797256152" if you are using GNU date ***
+ProcessID: 871632
+fcitx5(+0x11994)[0x5df796576994]
+/lib/x86_64-linux-gnu/libc.so.6(+0x45330)[0x73d43be45330]
+/lib/x86_64-linux-gnu/libc.so.6(epoll_wait+0x52)[0x73d43bf29f12]
+/lib/x86_64-linux-gnu/libsystemd.so.0(sd_event_wait+0x17c)[0x73d43c19997c]
+/lib/x86_64-linux-gnu/libsystemd.so.0(sd_event_run+0x14b)[0x73d43c19b03b]
+/lib/x86_64-linux-gnu/libsystemd.so.0(sd_event_loop+0x5f)[0x73d43c19b1cf]
+/tmp/fcitx5-local/patched/libFcitx5Utils.so.2(_ZN5fcitx9EventLoop4execEv+0x15)[0x73d43c592c45]
+/tmp/fcitx5-local/root/usr/lib/x86_64-linux-gnu/libFcitx5Core.so.7(_ZN5fcitx8Instance4execEv+0x61)[0x73d43c65ca21]
+fcitx5(+0xff71)[0x5df796574f71]
+/lib/x86_64-linux-gnu/libc.so.6(+0x2a1ca)[0x73d43be2a1ca]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b)[0x73d43be2a28b]
+fcitx5(+0x113e5)[0x5df7965763e5]
+I2026-12-14 21:49:12.309085 addonmanager.cpp:298] Unloading addon spell
+I2026-12-14 21:49:12.309879 addonmanager.cpp:298] Unloading addon pinyin
+I2026-12-14 21:49:12.310818 addonmanager.cpp:298] Unloading addon punctuation
+I2026-12-14 21:49:12.311011 addonmanager.cpp:298] Unloading addon notifications
+I2026-12-14 21:49:12.311056 addonmanager.cpp:298] Unloading addon notificationitem
+I2026-12-14 21:49:12.311120 addonmanager.cpp:298] Unloading addon classicui
+I2026-12-14 21:49:12.313574 addonmanager.cpp:298] Unloading addon virtualkeyboard
+I2026-12-14 21:49:12.313622 addonmanager.cpp:298] Unloading addon kimpanel
+I2026-12-14 21:49:12.313644 addonmanager.cpp:298] Unloading addon xim
+I2026-12-14 21:49:12.313837 addonmanager.cpp:298] Unloading addon ibusfrontend
+I2026-12-14 21:49:12.316377 addonmanager.cpp:298] Unloading addon fcitx4frontend
+I2026-12-14 21:49:12.316489 addonmanager.cpp:298] Unloading addon dbusfrontend
+I2026-12-14 21:49:12.316532 addonmanager.cpp:298] Unloading addon dbus
+I2026-12-14 21:49:12.316608 addonmanager.cpp:298] Unloading addon unicode
+I2026-12-14 21:49:12.316634 addonmanager.cpp:298] Unloading addon waylandim
+I2026-12-14 21:49:12.316659 addonmanager.cpp:298] Unloading addon clipboard
+I2026-12-14 21:49:12.316699 addonmanager.cpp:298] Unloading addon keyboard
+I2026-12-14 21:49:12.316913 addonmanager.cpp:298] Unloading addon imselector
+I2026-12-14 21:49:12.316935 addonmanager.cpp:298] Unloading addon quickphrase
+I2026-12-14 21:49:12.317226 addonmanager.cpp:298] Unloading addon xcb
+I2026-12-14 21:49:12.317516 addonmanager.cpp:298] Unloading addon wayland

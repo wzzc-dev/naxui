@@ -1,0 +1,10 @@
+xtest:     XTEST
+    XVideo
+default screen number:    0
+number of screens:    1
+
+--
+XTEST version 2.2 opcode: 132
+getwindowfocus_before=562
+getwindowfocus_after=2097157
+getwindowname=Weston Compositor - screen0

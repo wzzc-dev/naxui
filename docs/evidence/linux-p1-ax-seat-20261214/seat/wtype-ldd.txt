@@ -1,0 +1,6 @@
+	linux-vdso.so.1 (0x00007ffc973dd000)
+	libwayland-client.so.0 => /lib/x86_64-linux-gnu/libwayland-client.so.0 (0x00007b89d225e000)
+	libxkbcommon.so.0 => /lib/x86_64-linux-gnu/libxkbcommon.so.0 (0x00007b89d2215000)
+	libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x00007b89d2000000)
+	libffi.so.8 => /lib/x86_64-linux-gnu/libffi.so.8 (0x00007b89d1ff4000)
+	/lib64/ld-linux-x86-64.so.2 (0x00007b89d2289000)
