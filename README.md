@@ -218,7 +218,7 @@ view() -> node_t -> measure/arrange -> box_t -> canvas_t -> native / gpu / headl
 
 生产级缺口、P0/P1/P2/P3 任务验收标准和分阶段路线图见 [`docs/production-readiness.md`](docs/production-readiness.md)。
 
-仓库内的可运行示例见 [`examples/`](examples/)，覆盖 counter、todo、showcase、widgets、form_widgets、rich_text、rich_editor、markdown、overlays、tooltip、svg、visuals 等。
+仓库内的可运行示例见 [`examples/`](examples/)，覆盖 counter、todo、showcase、widgets、form_widgets、rich_text、rich_editor、markdown、overlays、tooltip、svg、visuals 等。OpenUI Lang 原生渲染器见 [`openui/README.md`](openui/README.md)，技术说明与证据见 [`docs/openui-renderer.md`](docs/openui-renderer.md)。
 
 ## 平台支持
 

@@ -14,6 +14,7 @@ WORKDIR="$(cd "$WORKDIR" && pwd -P)"
 
 LIBCAIRO="$(naxui_resolve_library libcairo.so.2 NAXUI_LIBCAIRO)"
 LIBX11_XCB="$(naxui_resolve_library libX11-xcb.so.1 NAXUI_LIBX11_XCB)"
+LIBGCC="$(gcc -print-libgcc-file-name)"
 SOURCE="${1:-$ROOT/examples/native_counter/native_counter.n}"
 OUTPUT="${2:-$ROOT/native_counter}"
 case "$SOURCE" in
@@ -88,7 +89,7 @@ else
     echo "reused $(basename "$NATIVE_LIB") (up to date)"
 fi
 
-LINK_FLAGS_LINUX="-lc -ldl -lm -lX11 -lxcb $LIBX11_XCB $LIBCAIRO${LINK_GTK} $NATIVE_LIB -dynamic-linker $NAX_DYNAMIC_LINKER"
+LINK_FLAGS_LINUX="-lc -ldl -lm -lX11 -lxcb $LIBX11_XCB $LIBCAIRO${LINK_GTK} $NATIVE_LIB $LIBGCC -dynamic-linker $NAX_DYNAMIC_LINKER"
 
 naxui_link_linux() {
     local target="$1"

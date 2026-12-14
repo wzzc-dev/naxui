@@ -1,0 +1,32 @@
+$name = "Ada"
+$plan = "Pro"
+
+root = Stack([header, content, footer], direction: "column", gap: 16)
+
+header = Card([heading, subheading], variant: "outline", gap: 6)
+heading = TextContent("NaxUI × OpenUI Lang", size: "xl")
+subheading = TextContent("A genuine native renderer: parse → evaluate → node_t. No WebView, no React.", size: "sm")
+
+content = Stack([profile, summary], direction: "column", gap: 16, align: "stretch")
+profile = Card([profile_title, form], gap: 12)
+profile_title = TextContent("Checkout details", size: "lg")
+form = Form("checkout", [
+  Button("Send to assistant", @ToAssistant("Review the order for " + $name), variant: "primary"),
+  Button("Use demo name", @Set($name, "Grace")),
+  Button("Reset", @Reset($name, $plan), variant: "ghost")
+], [name_field, plan_field, plan_hint])
+
+name_field = FormControl("Customer", Input("name", placeholder: "Your name", value: $name))
+plan_field = FormControl("Plan", Select("plan", ["Starter", "Pro", "Enterprise"], value: $plan))
+plan_hint = FormControl("Notes", Input("notes", placeholder: "Gift wrap?", value: "Leave at reception"))
+
+summary = Card([summary_title, table, chart], gap: 10)
+summary_title = TextContent("Order summary", size: "lg")
+table = Table([
+  Col("Item", ["NaxUI license", "OpenUI renderer support", "Priority review"]),
+  Col("Price", [99, 240, 60])
+])
+chart = BarChart(["UI", "Parser", "Render"], [99, 240, 60], xLabel: "Component cost (USD)", height: 150)
+
+footer = Stack([Divider(), footer_text], gap: 8)
+footer_text = TextContent("Forward references resolve when their statements arrive. Edit a field, then click an action: form state survives every reparse.", size: "sm")

@@ -1,0 +1,430 @@
+mod openui_stream
+
+import co
+import fmt
+import fs
+import os
+import syscall
+import naxui.core as ui
+import naxui.native as native
+import naxui.openui.render as render
+import naxui.openui.stream as openui_stream
+
+type stream_t = struct {
+    [string] chunks
+    int index
+    bool done
+    bool live
+    bool fallback
+    string raw_source
+    string error
+    int content_chunks
+    int reasoning_chunks
+    int bytes
+}
+
+fn arg_after(string name):string {
+    var args = os.args()
+    var i = 1
+    for i + 1 < args.len() {
+        if args[i] == name {
+            return args[i + 1]
+        }
+        i += 1
+    }
+    return ''
+}
+
+fn announce(string text) {
+    if !native.has_flag('--describe') {
+        println(text)
+    }
+}
+
+fn read_text(string path):string {
+    var file = fs.open(path, syscall.O_RDONLY, 0) catch e {
+        return ''
+    }
+    var text = file.content() catch e {
+        file.close()
+        return ''
+    }
+    file.close()
+    return text
+}
+
+fn embedded_fixture():string {
+    return '$name = "Ada"\n' +
+        '$plan = "Pro"\n' +
+        'root = Stack([header, content, footer], gap: 16)\n' +
+        'header = Card([title, subtitle], gap: 6)\n' +
+        'title = TextContent("NaxUI × OpenUI Lang", size: "xl")\n' +
+        'subtitle = TextContent("Embedded fallback fixture: the native streaming path still works.", size: "sm")\n' +
+        'content = Stack([form, summary], direction: "column", gap: 16)\n' +
+        'form = Form("checkout", [Button("Ask", @ToAssistant("hello " + $name), variant: "primary"), Button("Set", @Set($name, "Grace")), Button("Reset", @Reset($name, $plan), variant: "ghost")], [name_field, plan_field])\n' +
+        'name_field = FormControl("Customer", Input("name", value: $name))\n' +
+        'plan_field = FormControl("Plan", Select("plan", ["Starter", "Pro", "Enterprise"], value: $plan))\n' +
+        'summary = Card([summary_title, table], gap: 8)\n' +
+        'summary_title = TextContent("Order summary")\n' +
+        'table = Table([Col("Item", ["License", "Support"]), Col("Price", [99, 240])])\n' +
+        'footer = Stack([Divider(), footer_text])\n' +
+        'footer_text = TextContent("Forward references are resolved from the cumulative stream.")\n'
+}
+
+fn resolve_fixture():string {
+    var explicit = arg_after('--file')
+    if explicit.len() > 0 {
+        var text = read_text(explicit)
+        if text.len() > 0 {
+            announce(fmt.sprintf('[openui] fixture: %s (%d bytes)', explicit, text.len()))
+            return text
+        }
+        announce(fmt.sprintf('[openui] could not read fixture: %s', explicit))
+    }
+    var relative = read_text('examples/openui_stream/fixtures/order_form.openui')
+    if relative.len() > 0 {
+        announce(fmt.sprintf('[openui] fixture: examples/openui_stream/fixtures/order_form.openui (%d bytes)', relative.len()))
+        return relative
+    }
+    var local = read_text('fixtures/order_form.openui')
+    if local.len() > 0 {
+        announce(fmt.sprintf('[openui] fixture: fixtures/order_form.openui (%d bytes)', local.len()))
+        return local
+    }
+    announce('[openui] fixture not found; using embedded fallback document')
+    return embedded_fixture()
+}
+
+fn split_lines(string source):[string] {
+    var lines = source.split('\n')
+    var chunks = vec<string>.cap_of(lines.len())
+    var i = 0
+    for line in lines {
+        if i < lines.len() - 1 || line.len() > 0 {
+            chunks.push(line + '\n')
+        }
+        i += 1
+    }
+    return chunks
+}
+
+fn tail(string source, int limit):string {
+    var start = source.len() - limit
+    if start < 0 {
+        start = 0
+    }
+    if start > 0 {
+        var i = start
+        for i < source.len() {
+            if (source[i] as int) == 10 {
+                start = i + 1
+                break
+            }
+            i += 1
+        }
+    }
+    return source.slice(start, source.len())
+}
+
+fn stream_label(ref<stream_t> stream):string {
+    if stream.live {
+        if stream.error.len() > 0 {
+            return fmt.sprintf('live model error · %d chunks · %d bytes',
+                stream.content_chunks, stream.bytes)
+        }
+        if stream.done {
+            return fmt.sprintf('live model complete · %d chunks · %d bytes',
+                stream.content_chunks, stream.bytes)
+        }
+        return fmt.sprintf('live model streaming · %d chunks · %d bytes',
+            stream.content_chunks, stream.bytes)
+    }
+    if stream.fallback {
+        if stream.done {
+            return fmt.sprintf('offline fixture fallback · stream complete · %d/%d lines',
+                stream.index, stream.chunks.len())
+        }
+        return fmt.sprintf('offline fixture fallback · streaming · %d/%d lines',
+            stream.index, stream.chunks.len())
+    }
+    if stream.done {
+        return fmt.sprintf('stream complete · %d/%d lines', stream.index, stream.chunks.len())
+    }
+    return fmt.sprintf('streaming · %d/%d lines', stream.index, stream.chunks.len())
+}
+
+fn progress_percent(ref<stream_t> stream):int {
+    if stream.live {
+        if stream.done {
+            return 100
+        }
+        return 0
+    }
+    if stream.chunks.len() == 0 {
+        return 0
+    }
+    return stream.index * 100 / stream.chunks.len()
+}
+
+fn source_panel(ref<render.state_t> st, ref<stream_t> stream):ui.node_t {
+    var shown = st.source
+    if shown.len() == 0 {
+        shown = '(waiting for the first OpenUI Lang chunk…)'
+    } else {
+        shown = tail(shown, 1700)
+    }
+    var title = 'OPENUI LANG SOURCE'
+    if stream.live {
+        title = 'LIVE MODEL OPENUI LANG'
+    } else if stream.fallback {
+        title = 'OFFLINE FIXTURE FALLBACK'
+    } else {
+        title = 'OFFLINE FIXTURE OPENUI LANG'
+    }
+    return ui.card().w(390).h(610).gap(8).with_children([
+        ui.row().gap(8).align(ui.align_t.CENTER).with_children([
+            ui.text(title).font(12).bold().fg(ui.accent_color()),
+            ui.muted_text('cumulative source tail'),
+        ]),
+        ui.text(shown).font(12).wrap(),
+    ])
+}
+
+fn render_panel(ref<render.state_t> st):ui.node_t {
+    var result = render.render(st)
+    var diagnostics = render.diagnostics_text(result.meta.diagnostics)
+    var kids = vec<ui.node_t>.cap_of(4)
+    kids.push(ui.row().gap(8).align(ui.align_t.CENTER).with_children([
+        ui.text('NATIVE node_t OUTPUT').font(12).bold().fg(ui.accent_color()),
+        ui.muted_text(result.meta.status),
+    ]))
+    kids.push(ui.divider())
+    kids.push(render.root_node(result))
+    if diagnostics.len() > 0 {
+        kids.push(ui.card().border(ui.danger_text_color(), 1).with_children([
+            ui.text('Diagnostics').font(12).bold().fg(ui.danger_text_color()),
+            ui.text(diagnostics).font(11).fg(ui.muted()),
+        ]))
+    }
+    return ui.column().grow(1).shrink(1).h(610).scroll().gap(8).with_children(kids)
+}
+
+fn event_panel(ref<render.state_t> st):ui.node_t {
+    var kids = vec<ui.node_t>.cap_of(6)
+    kids.push(ui.text('ACTION / STATE OBSERVABILITY').font(12).bold().fg(ui.accent_color()))
+    if st.event_log.len() == 0 {
+        kids.push(ui.muted_text('No actions yet. Try “Use demo name”, “Send to assistant”, or “Reset”.'))
+    } else {
+        var start = st.event_log.len() - 4
+        if start < 0 {
+            start = 0
+        }
+        var i = start
+        for i < st.event_log.len() {
+            kids.push(ui.muted_text(st.event_log[i]))
+            i += 1
+        }
+    }
+    return ui.card().gap(4).with_children(kids)
+}
+
+fn make_view(ref<render.state_t> st, ref<stream_t> stream):fn():ui.node_t {
+    return fn():ui.node_t {
+        var result = render.render(st)
+        return ui.column().pad(20).gap(12).fill().with_children([
+            ui.row().stretch().gap(16).align(ui.align_t.CENTER).with_children([
+                ui.column().gap(2).with_children([
+                    ui.heading('OpenUI Lang → NaxUI'),
+                    ui.muted_text('Native streaming renderer · parser → evaluator → node_t'),
+                ]),
+                ui.column().grow(1),
+                ui.column().gap(2).align_end().with_children([
+                    ui.text(stream_label(stream)).font(13).bold(),
+                    ui.muted_text(result.meta.status),
+                ]),
+            ]),
+            ui.progress(progress_percent(stream)).h(6),
+            ui.row().stretch().gap(14).align(ui.align_t.START).with_children([
+                source_panel(st, stream),
+                render_panel(st),
+            ]),
+            event_panel(st),
+        ])
+    }
+}
+
+fn start_fixture_stream(ref<render.state_t> st, ref<stream_t> stream) {
+    go fn() {
+        var i = 0
+        for i < stream.chunks.len() {
+            co.sleep(190)
+            render.set_source(st, st.source + stream.chunks[i])
+            stream.index = i + 1
+            ui.invalidate_view_all()
+            i += 1
+        }
+        stream.done = true
+        ui.invalidate_view_all()
+    }()
+}
+
+fn start_live_stream(ref<render.state_t> st, ref<stream_t> stream,
+                     ref<openui_stream.config_t> cfg, int pace_ms) {
+    go fn() {
+        var result = openui_stream.stream_chat(cfg, fn(string chunk) {
+            stream.raw_source += chunk
+            stream.content_chunks += 1
+            stream.bytes += chunk.len()
+            render.set_source(st, openui_stream.prepare_source(stream.raw_source))
+            ui.invalidate_view_all()
+            if pace_ms > 0 {
+                co.sleep(pace_ms)
+            }
+        })
+        stream.content_chunks = result.content_chunks
+        stream.reasoning_chunks = result.reasoning_chunks
+        stream.bytes = result.bytes
+        stream.error = result.error
+        stream.done = true
+        render.set_source(st, openui_stream.prepare_source(stream.raw_source))
+        ui.invalidate_view_all()
+    }()
+}
+
+fn run_live_sync(ref<render.state_t> st, ref<stream_t> stream,
+                 ref<openui_stream.config_t> cfg):bool {
+    var result = openui_stream.stream_chat(cfg, fn(string chunk) {
+        stream.raw_source += chunk
+        stream.content_chunks += 1
+        stream.bytes += chunk.len()
+        render.set_source(st, openui_stream.prepare_source(stream.raw_source))
+    })
+    stream.content_chunks = result.content_chunks
+    stream.reasoning_chunks = result.reasoning_chunks
+    stream.bytes = result.bytes
+    stream.error = result.error
+    stream.done = true
+    render.set_source(st, openui_stream.prepare_source(stream.raw_source))
+    return result.ok
+}
+
+fn main() {
+    var cfg = openui_stream.config_from_env()
+    var live_requested = native.has_flag('--live') ||
+        syscall.get_env('OPENUI_LIVE') == '1' ||
+        openui_stream.has_credentials(cfg)
+    var fixture_forced = native.has_flag('--fixture') ||
+        native.has_flag('--offline')
+    var model_override = arg_after('--model')
+    if model_override.len() > 0 {
+        cfg.model = model_override
+    }
+    var base_override = arg_after('--base-url')
+    if base_override.len() > 0 {
+        cfg.base_url = base_override
+    }
+    var live_mode = live_requested && !fixture_forced && openui_stream.has_credentials(cfg)
+    var fallback = live_requested && !fixture_forced && !live_mode
+    var source = ''
+    var chunks = vec<string>.cap_of(0)
+    if !live_mode {
+        source = resolve_fixture()
+        chunks = split_lines(source)
+    }
+    var st = render.new_state('')
+    var stream = new stream_t(
+        chunks = chunks,
+        index = 0,
+        done = false,
+        live = live_mode,
+        fallback = fallback,
+        raw_source = '',
+        error = '',
+        content_chunks = 0,
+        reasoning_chunks = 0,
+        bytes = 0,
+    )
+    if fallback {
+        stream.error = 'missing OPENUI_API_KEY or THESYS_API_KEY'
+        announce('[openui] live mode requested but no API key was found; using offline fixture fallback')
+    } else if live_mode {
+        announce(fmt.sprintf('[openui] live model stream: %s (model: %s)',
+            openui_stream.endpoint(cfg), cfg.model))
+    }
+    var view = make_view(st, stream)
+    var snapshot_requested = arg_after('--snapshot').len() > 0
+    var dump_requested = native.has_flag('--dump-tree')
+    var describe_requested = native.has_flag('--describe')
+    var layout_requested = native.has_flag('--layout-check')
+    var inspect_requested = snapshot_requested || dump_requested || describe_requested || layout_requested
+    var pace_ms = syscall.get_env('OPENUI_STREAM_PACE_MS').to_int() catch e {
+        0
+    }
+
+    render.set_action_callback(fn(render.action_event_t event) {
+        println(fmt.sprintf('[openui-action] %s %s %s', event.kind, event.name, event.detail))
+    })
+
+    if inspect_requested {
+        if live_mode {
+            var live_ok = run_live_sync(st, stream, cfg)
+            if !live_ok {
+                announce(fmt.sprintf('[openui] live stream failed: %s', stream.error))
+            }
+        } else {
+            render.set_source(st, source)
+            stream.index = chunks.len()
+            stream.done = true
+        }
+        var final = render.render(st)
+        if dump_requested {
+            var incomplete = 'no'
+            if final.meta.incomplete {
+                incomplete = 'yes'
+            }
+            var has_root = 'no'
+            if final.meta.has_root {
+                has_root = 'yes'
+            }
+            println('')
+            println('OPENUI_STREAM_DUMP')
+            println(fmt.sprintf('status: %s', final.meta.status))
+            if live_mode {
+                println('source: live model SSE')
+            } else {
+                println('source: offline fixture')
+            }
+            println(fmt.sprintf('statements: %d', final.meta.statements))
+            println(fmt.sprintf('components: %d', final.meta.components))
+            println(fmt.sprintf('incomplete: %s', incomplete))
+            println(fmt.sprintf('has_root: %s', has_root))
+            println('diagnostics:')
+            println(render.diagnostics_text(final.meta.diagnostics))
+            println('tree:')
+            println(ui.inspect(render.root_node(final)))
+        }
+        if native.describe_main(view, 1160, 860) {
+            return
+        }
+        if native.layout_check_main(view, 860, [960, 1160, 1280]) {
+            return
+        }
+        if native.snapshot_main(view, 1160, 860) {
+            return
+        }
+        if dump_requested || describe_requested || layout_requested {
+            return
+        }
+    }
+    if live_mode {
+        println(fmt.sprintf('[openui] ready: live model stream (model: %s)', cfg.model))
+        start_live_stream(st, stream, cfg, pace_ms)
+    } else {
+        println(fmt.sprintf('[openui] ready: %d lines, %d bytes', chunks.len(), source.len()))
+        start_fixture_stream(st, stream)
+    }
+    if !native.run('OpenUI Lang → NaxUI native stream', 1160, 860, view) {
+        println('[openui] native backend unavailable')
+    }
+    render.clear_action_callback()
+}

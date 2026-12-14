@@ -67,6 +67,7 @@ __pycache__/
 !/docs/evidence/production-readiness-*/**/*.log
 !/docs/evidence/web-event-propagation-*/**/*.log
 !/docs/evidence/windows-dpi-*/**/*.log
+!/docs/evidence/openui-renderer-*/*.log
 
 # Keep evidence reviewable without committing multi-megabyte raw captures,
 # runtime caches, duplicate trees, or chatty debug traces.

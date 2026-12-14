@@ -1,0 +1,413 @@
+mod library
+
+import naxui.openui.lang as lang
+import fmt
+
+// Schema and validation layer for the OpenUI default component subset.
+// The language front end deliberately knows nothing about components; this
+// registry supplies argument order, types, defaults and child expectations.
+
+pub type prop_spec_t = struct {
+    string name
+    string expected
+    bool required
+    bool has_default
+    ref<lang.value_t> default_value
+}
+
+pub type schema_t = struct {
+    string name
+    [ref<prop_spec_t>] props
+    string children_kind
+}
+
+pub type normalized_t = struct {
+    string name
+    ref<lang.value_t> raw
+    [string] keys
+    [ref<lang.value_t>] values
+    [lang.diagnostic_t] diagnostics
+    bool known
+}
+
+type validation_t = struct {
+    [lang.diagnostic_t] diagnostics
+}
+
+type diag_box_t = struct {
+    [lang.diagnostic_t] diagnostics
+}
+
+fn prop(string name, string expected, bool required):ref<prop_spec_t> {
+    return new prop_spec_t(
+        name = name,
+        expected = expected,
+        required = required,
+        has_default = false,
+        default_value = lang.null_value(),
+    )
+}
+
+fn prop_default(string name, string expected, string fallback):ref<prop_spec_t> {
+    return new prop_spec_t(
+        name = name,
+        expected = expected,
+        required = false,
+        has_default = true,
+        default_value = lang.string_value(fallback),
+    )
+}
+
+fn prop_default_number(string name, string expected, float fallback):ref<prop_spec_t> {
+    return new prop_spec_t(
+        name = name,
+        expected = expected,
+        required = false,
+        has_default = true,
+        default_value = lang.number_value(fallback),
+    )
+}
+
+fn prop_default_bool(string name, string expected, bool fallback):ref<prop_spec_t> {
+    return new prop_spec_t(
+        name = name,
+        expected = expected,
+        required = false,
+        has_default = true,
+        default_value = lang.bool_value(fallback),
+    )
+}
+
+fn empty_schema(string name, string children_kind):ref<schema_t> {
+    return new schema_t(
+        name = name,
+        props = vec<ref<prop_spec_t>>.cap_of(0),
+        children_kind = children_kind,
+    )
+}
+
+fn layout_props(ref<schema_t> s) {
+    s.props.push(prop_default('direction', 'string', 'column'))
+    s.props.push(prop_default_number('gap', 'number', 12.0))
+    s.props.push(prop_default('align', 'string', 'stretch'))
+    s.props.push(prop_default('justify', 'string', 'start'))
+    s.props.push(prop_default_bool('wrap', 'boolean', false))
+}
+
+pub fn schema_for(string name):ref<schema_t> {
+    if name == 'Stack' {
+        var s = empty_schema('Stack', 'components')
+        s.props.push(prop('children', 'array', true))
+        layout_props(s)
+        return s
+    }
+    if name == 'Card' {
+        var s = empty_schema('Card', 'components')
+        s.props.push(prop('children', 'array', true))
+        s.props.push(prop_default('variant', 'string', 'default'))
+        layout_props(s)
+        return s
+    }
+    if name == 'TextContent' {
+        var s = empty_schema('TextContent', '')
+        s.props.push(prop('text', 'string_or_number', true))
+        s.props.push(prop_default('size', 'string_or_number', 'md'))
+        return s
+    }
+    if name == 'Button' {
+        var s = empty_schema('Button', '')
+        s.props.push(prop('label', 'string', true))
+        s.props.push(prop('action', 'action', false))
+        s.props.push(prop_default('variant', 'string', 'secondary'))
+        s.props.push(prop_default('type', 'string', 'button'))
+        s.props.push(prop_default('size', 'string', 'md'))
+        return s
+    }
+    if name == 'Buttons' {
+        var s = empty_schema('Buttons', 'buttons')
+        s.props.push(prop('buttons', 'array', true))
+        s.props.push(prop_default('direction', 'string', 'row'))
+        return s
+    }
+    if name == 'Input' {
+        var s = empty_schema('Input', '')
+        s.props.push(prop('name', 'string', true))
+        s.props.push(prop_default('placeholder', 'string', ''))
+        s.props.push(prop_default('type', 'string', 'text'))
+        s.props.push(prop('rules', 'object', false))
+        s.props.push(prop('value', 'scalar', false))
+        return s
+    }
+    if name == 'Select' {
+        var s = empty_schema('Select', '')
+        s.props.push(prop('name', 'string', true))
+        s.props.push(prop('items', 'array', true))
+        s.props.push(prop_default('placeholder', 'string', 'Select...'))
+        s.props.push(prop('rules', 'object', false))
+        s.props.push(prop('value', 'scalar', false))
+        s.props.push(prop_default('size', 'string', 'md'))
+        return s
+    }
+    if name == 'Form' {
+        var s = empty_schema('Form', 'fields')
+        s.props.push(prop('name', 'string', true))
+        s.props.push(prop('buttons', 'array', true))
+        s.props.push(prop('fields', 'array', false))
+        return s
+    }
+    if name == 'FormControl' {
+        var s = empty_schema('FormControl', '')
+        s.props.push(prop('label', 'string', true))
+        s.props.push(prop('input', 'component', true))
+        s.props.push(prop_default('hint', 'string', ''))
+        return s
+    }
+    if name == 'Table' {
+        var s = empty_schema('Table', 'columns')
+        s.props.push(prop('columns', 'array', true))
+        return s
+    }
+    if name == 'Col' {
+        var s = empty_schema('Col', '')
+        s.props.push(prop('label', 'string', true))
+        s.props.push(prop('data', 'array', true))
+        s.props.push(prop_default('type', 'string', 'string'))
+        return s
+    }
+    if name == 'Divider' {
+        var s = empty_schema('Divider', '')
+        s.props.push(prop_default('orientation', 'string', 'horizontal'))
+        return s
+    }
+    if name == 'Image' {
+        var s = empty_schema('Image', '')
+        s.props.push(prop('src', 'string', true))
+        s.props.push(prop_default('alt', 'string', ''))
+        s.props.push(prop_default('fit', 'string', 'cover'))
+        s.props.push(prop_default_number('width', 'number', 0.0))
+        s.props.push(prop_default_number('height', 'number', 0.0))
+        return s
+    }
+    if name == 'BarChart' {
+        var s = empty_schema('BarChart', '')
+        s.props.push(prop('labels', 'array', true))
+        s.props.push(prop('series', 'array', true))
+        s.props.push(prop_default('variant', 'string', 'bar'))
+        s.props.push(prop_default('xLabel', 'string', ''))
+        s.props.push(prop_default('yLabel', 'string', ''))
+        s.props.push(prop_default_number('height', 'number', 220.0))
+        return s
+    }
+    return empty_schema('', '')
+}
+
+pub fn is_known(string name):bool {
+    return schema_for(name).name != ''
+}
+
+pub fn component_names():[string] {
+    var out = vec<string>.cap_of(14)
+    out.push('Stack')
+    out.push('Card')
+    out.push('TextContent')
+    out.push('Button')
+    out.push('Buttons')
+    out.push('Input')
+    out.push('Select')
+    out.push('Form')
+    out.push('FormControl')
+    out.push('Table')
+    out.push('Col')
+    out.push('Divider')
+    out.push('Image')
+    out.push('BarChart')
+    return out
+}
+
+fn expected_matches(string expected, ref<lang.value_t> v):bool {
+    if expected == 'any' {
+        return true
+    }
+    if expected == 'scalar' {
+        return v.kind == 'string' || v.kind == 'number' || v.kind == 'boolean'
+    }
+    if expected == 'string_or_number' {
+        return v.kind == 'string' || v.kind == 'number'
+    }
+    if expected == 'array' {
+        return v.kind == 'array'
+    }
+    if expected == 'object' {
+        return v.kind == 'object'
+    }
+    if expected == 'component' {
+        return v.kind == 'component'
+    }
+    if expected == 'action' {
+        return v.kind == 'action' || v.kind == 'action_list' ||
+            v.kind == 'null' || v.kind == 'unresolved'
+    }
+    return v.kind == expected
+}
+
+fn add_schema_diag(ref<diag_box_t> box, string code, string message, int line, int col, string statement, bool warning) {
+    box.diagnostics.push(lang.new_diagnostic(code, message, line, col, statement, warning))
+}
+
+fn find_named_index(ref<lang.value_t> node, string key):int {
+    var i = 0
+    for k in node.keys {
+        if k == key {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+fn schema_has_prop(ref<schema_t> schema, string key):bool {
+    for p in schema.props {
+        if p.name == key {
+            return true
+        }
+    }
+    return false
+}
+
+fn resolve_prop(ref<schema_t> schema, ref<lang.value_t> node, int index):ref<lang.value_t> {
+    var p = schema.props[index]
+    var named = find_named_index(node, p.name)
+    if named >= 0 {
+        return node.values[named]
+    }
+    if index < node.items.len() {
+        var v = node.items[index]
+        if v.kind == 'null' && p.has_default {
+            return p.default_value
+        }
+        return v
+    }
+    if p.has_default {
+        return p.default_value
+    }
+    if p.required {
+        return lang.unresolved_value()
+    }
+    return lang.null_value()
+}
+
+pub fn normalize(ref<lang.value_t> node):normalized_t {
+    var box = new diag_box_t(diagnostics = vec<lang.diagnostic_t>.cap_of(0))
+    var out = normalized_t{
+        name: '',
+        raw: node,
+        keys: vec<string>.cap_of(0),
+        values: vec<ref<lang.value_t>>.cap_of(0),
+        diagnostics: vec<lang.diagnostic_t>.cap_of(0),
+        known: false,
+    }
+    if node.kind != 'component' {
+        return out
+    }
+    out.name = node.text
+    var schema = schema_for(node.text)
+    if schema.name == '' {
+        add_schema_diag(box, 'unknown-component',
+            'unknown component `' + node.text + '`', node.line, node.col, node.text, false)
+        out.diagnostics = box.diagnostics
+        return out
+    }
+    out.known = true
+    var i = 0
+    for p in schema.props {
+        var v = resolve_prop(schema, node, i)
+        var was_unresolved = false
+        if v.kind == 'unresolved' {
+            if p.required {
+                add_schema_diag(box, 'missing-required',
+                    schema.name + ' is missing required prop `' + p.name + '`',
+                    node.line, node.col, schema.name, false)
+            }
+            v = lang.null_value()
+            was_unresolved = true
+        }
+        if v.kind == 'null' {
+            if p.required && !was_unresolved {
+                add_schema_diag(box, 'null-required',
+                    schema.name + ' required prop `' + p.name + '` is null',
+                    node.line, node.col, schema.name, false)
+            }
+        } else if !expected_matches(p.expected, v) {
+            add_schema_diag(box, 'type-mismatch',
+                schema.name + ' prop `' + p.name + '` expects ' + p.expected +
+                ', got ' + v.kind,
+                node.line, node.col, schema.name, false)
+        }
+        out.keys.push(p.name)
+        out.values.push(v)
+        i += 1
+    }
+    var schema_len = schema.props.len()
+    if node.items.len() > schema_len {
+        add_schema_diag(box, 'excess-args',
+            fmt.sprintf('%s received %d excess positional argument(s)', schema.name, node.items.len() - schema_len),
+            node.line, node.col, schema.name, false)
+    }
+    for key in node.keys {
+        if !schema_has_prop(schema, key) {
+            add_schema_diag(box, 'unknown-prop',
+                schema.name + ' has no prop `' + key + '`',
+                node.line, node.col, schema.name, true)
+        }
+    }
+    out.diagnostics = box.diagnostics
+    return out
+}
+
+pub fn get(normalized_t n, string key):ref<lang.value_t> {
+    var i = 0
+    for k in n.keys {
+        if k == key {
+            return n.values[i]
+        }
+        i += 1
+    }
+    return lang.null_value()
+}
+
+fn walk_validate(ref<validation_t> st, ref<lang.value_t> node) {
+    if node.kind == 'component' {
+        var n = normalize(node)
+        for d in n.diagnostics {
+            st.diagnostics.push(d)
+        }
+    }
+    if node.kind == 'component' || node.kind == 'array' || node.kind == 'action_list' {
+        var i = 0
+        for item in node.items {
+            walk_validate(st, item)
+            i += 1
+        }
+    }
+    if node.kind == 'object' || node.kind == 'component' {
+        var i = 0
+        for item in node.values {
+            walk_validate(st, item)
+            i += 1
+        }
+    }
+}
+
+pub fn validate_tree(ref<lang.value_t> root):[lang.diagnostic_t] {
+    var st = new validation_t(diagnostics = vec<lang.diagnostic_t>.cap_of(0))
+    walk_validate(st, root)
+    return st.diagnostics
+}
+
+pub fn diagnostics_text([lang.diagnostic_t] diagnostics):string {
+    var out = ''
+    for d in diagnostics {
+        out += fmt.sprintf('%s @%d:%d %s\n', d.code, d.line, d.col, d.message)
+    }
+    return out
+}

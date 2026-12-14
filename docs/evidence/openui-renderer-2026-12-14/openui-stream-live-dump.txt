@@ -1,0 +1,62 @@
+[openui] live model stream: http://127.0.0.1:3425/v1/chat/completions (model: group/ds-v4.1-flash-local)
+
+OPENUI_STREAM_DUMP
+status: rendered 14 statement(s) · 16 component(s)
+source: live model SSE
+statements: 14
+components: 16
+incomplete: no
+has_root: yes
+diagnostics:
+
+tree:
+column
+  column
+    text 'Order review'
+    column
+      text 'checkout'
+      column
+        text 'Customer'
+        input 'Ada'
+        text 'Name shown on the invoice'
+      column
+        text 'Plan'
+        select 1%
+        text 'Billed monthly per seat'
+      divider
+      row
+        primary-button 'Send to assistant'
+        button 'Use Grace'
+        button 'Reset'
+    card
+      table
+        table-row
+          table-cell 'License seat'
+          table-cell '99'
+        table-row 1%
+          table-cell 'Priority support'
+          table-cell '49'
+        table-row 2%
+          table-cell 'CI minutes'
+          table-cell '20'
+    card
+      card
+        text 'USD'
+        row
+          column
+            text '99'
+            column
+          column
+            text '49'
+            column
+          column
+            text '20'
+            column
+        row
+          text 'Seats'
+          text 'Support'
+          text 'CI'
+        text 'Line item'
+
+native: color-emoji state=monochrome font="" file=""
+wrote docs/evidence/openui-renderer-2026-12-14/openui-stream-live.png (1160x860)
