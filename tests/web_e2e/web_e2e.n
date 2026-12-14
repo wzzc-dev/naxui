@@ -181,6 +181,12 @@ fn make_session():fn():ui.node_t {
                     ui.button('Centered button'),
                 ]),
             ]),
+            ui.card().named('typography-card').with_children([
+                ui.text('Typography defaults').named('typography-default').font(16),
+                ui.text('Typography monospace').named('typography-mono').font(16).font_family('DejaVu Sans Mono'),
+                ui.text('Typography tracked').named('typography-tracked').font(16).letter_spacing(2.5),
+                ui.text('Typography combined').named('typography-combined').font(16).font_family('DejaVu Sans Mono').letter_spacing_milli(1500),
+            ]),
             ui.card().named('keyed-list-card').with_children([
                 ui.text('Keyed DOM diff').bold(),
                 ui.text('reorder / insert / delete keyed rows').font(13).fg(ui.muted()),
