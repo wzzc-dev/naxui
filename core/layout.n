@@ -2565,58 +2565,17 @@ fn node_t.measure_node(*self, string path, int avail):size_t {
 }
 
 fn node_t.measure_content_at(*self, string path, int inner_avail, int pad_x, int pad_y):size_t {
-    match self.kind {
-        kind_t.TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.RICH_TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.RICH_EDITOR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.PRIMARY_BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.INPUT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.CHECKBOX -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.RADIO -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SWITCH -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SLIDER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SELECT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.DIVIDER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SPACER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.PROGRESS -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.VIRTUAL_LIST -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.IMAGE -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SVG -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.TABLE_CELL -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.ACCORDION_HEADER -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.AVATAR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.BADGE -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.BREADCRUMB_ITEM -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SEGMENTED_ITEM -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.STEPPER_BUTTON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.RATING_STAR -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.SKELETON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.ICON -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.COLUMN -> { return (*self).measure_flow_column_content_at(path, inner_avail, pad_x) }
-        kind_t.CARD -> { return (*self).measure_flow_column_content_at(path, inner_avail, pad_x) }
-        kind_t.ROW -> { return (*self).measure_flow_row_content_at(path, inner_avail, pad_y) }
-        kind_t.RADIO_GROUP -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
-        kind_t.OVERLAY -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
-        kind_t.TOAST_STACK -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
-        kind_t.ACCORDION -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
-        kind_t.LAYER -> { return (*self).measure_single_child_content_at(path, inner_avail) }
-        kind_t.MODAL -> { return (*self).measure_single_child_content_at(path, inner_avail) }
-        kind_t.POPOVER -> { return (*self).measure_single_child_content_at(path, inner_avail) }
-        kind_t.TAB -> { return (*self).measure_single_child_content_at(path, inner_avail) }
-        kind_t.POPOVER_PANEL -> { return (*self).measure_panel_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.TOAST -> { return (*self).measure_panel_content_at(path, inner_avail, pad_x, pad_y) }
-        kind_t.TREE -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.TREE_ITEM -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.TABS -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.TABLE -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.TABLE_ROW -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.GRID -> { return (*self).measure_table_content_at(path, inner_avail) }
-        kind_t.BREADCRUMBS -> { return (*self).measure_segments_content_at(path, inner_avail) }
-        kind_t.SEGMENTED -> { return (*self).measure_segments_content_at(path, inner_avail) }
-        kind_t.STEPPER -> { return (*self).measure_segments_content_at(path, inner_avail) }
-        kind_t.RATING -> { return (*self).measure_segments_content_at(path, inner_avail) }
-        kind_t.ACCORDION_ITEM -> { return (*self).measure_accordion_item_content_at(path, inner_avail) }
+    match widget_layout_family(self.kind) {
+        widget_layout_t.TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
+        widget_layout_t.FLOW_COLUMN -> { return (*self).measure_flow_column_content_at(path, inner_avail, pad_x) }
+        widget_layout_t.FLOW_ROW -> { return (*self).measure_flow_row_content_at(path, inner_avail, pad_y) }
+        widget_layout_t.FLOW_STACK -> { return (*self).measure_flow_stack_content_at(path, inner_avail) }
+        widget_layout_t.SINGLE_CHILD -> { return (*self).measure_single_child_content_at(path, inner_avail) }
+        widget_layout_t.PANEL -> { return (*self).measure_panel_content_at(path, inner_avail, pad_x, pad_y) }
+        widget_layout_t.TABLE -> { return (*self).measure_table_content_at(path, inner_avail) }
+        widget_layout_t.SEGMENTS -> { return (*self).measure_segments_content_at(path, inner_avail) }
+        widget_layout_t.ACCORDION_ITEM -> { return (*self).measure_accordion_item_content_at(path, inner_avail) }
+        widget_layout_t.NONE -> { }
     }
     return size(0, 0)
 }
