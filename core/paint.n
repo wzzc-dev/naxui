@@ -1306,8 +1306,10 @@ fn paint_select(node_t n, box_t b, canvas_t c, int alpha, color_t fg) {
     var cx = b.x + b.w - b.padding_right - 8
     if b.rtl { cx = b.x + b.padding_left + 8 }
     var cy = b.y + b.h / 2
-    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(muted(), alpha))
-    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(muted(), alpha))
+    var arrow = muted()
+    if n.disabled { arrow = text_disabled_color() }
+    c.line(cx - 4, cy - 2, cx, cy + 2, 2, scaled(arrow, alpha))
+    c.line(cx, cy + 2, cx + 4, cy - 2, 2, scaled(arrow, alpha))
 }
 
 fn paint_tree_item(node_t n, box_t b, canvas_t c, int alpha, int at_ms) {
@@ -1918,13 +1920,18 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
             // by the same 12px inline padding the label uses.
             var color = scaled(muted(), alpha)
             if n.checked { color = scaled(ink(), alpha) }
+            var underline_color = accent_color()
+            if n.disabled {
+                color = scaled(text_disabled_color(), alpha)
+                underline_color = track_color()
+            }
             var tx = center_text_x(n.text, n.style.font_size, weight_for_bold(n.checked), x, b.w)
             var ty = center_text_y(n.style.font_size, style_weight(n.style), y, b.h)
             c.text(tx, ty, n.text, n.style.font_size, weight_for_bold(n.checked), color)
             if n.checked {
                 var underline = b.w - 24
                 if underline < 0 { underline = 0 }
-                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(accent_color(), alpha))
+                c.rect(x + (b.w - underline) / 2, y + b.h - 2, underline, 2, 1, scaled(underline_color, alpha))
             }
         }
         kind_t.TABLE -> {
