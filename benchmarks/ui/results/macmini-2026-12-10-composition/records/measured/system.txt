@@ -1,0 +1,10 @@
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+Apple clang version 17.0.0 (clang-1700.0.13.3)
+Target: arm64-apple-darwin25.5.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+Mac16,10
+Apple M4
+nax weekly.2026.50 - release build 2026-12-08

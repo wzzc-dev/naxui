@@ -1,0 +1,367 @@
+--- a/native/macos.m
++++ b/native/macos.m
+@@ -107,15 +107,19 @@
+ } nu_text_command_t;
+ 
+ typedef struct {
+-    float x;
+-    float y;
+-    float u;
+-    float v;
++    float left;
++    float top;
++    float right;
++    float bottom;
++    float u0;
++    float v0;
++    float u1;
++    float v1;
+     float r;
+     float g;
+     float b;
+     float a;
+-} nu_glyph_vertex_t;
++} nu_glyph_quad_t;
+ 
+ typedef struct {
+     int start;
+@@ -441,16 +445,14 @@
+ static uint64_t g_queued_text_signature;
+ #endif
+ static nu_glyph_atlas_t *g_glyph_atlas;
+-static nu_glyph_vertex_t g_glyph_vertices[NU_GLYPH_QUAD_MAX * 6];
++static nu_glyph_quad_t g_glyph_quads[NU_GLYPH_QUAD_MAX];
+ static nu_glyph_batch_t g_glyph_batches[NU_GLYPH_BATCH_MAX];
+-static int g_glyph_vertex_count;
+ static int g_glyph_batch_count;
+ static int g_glyph_quad_count;
+ static nu_color_glyph_t g_color_glyphs[NU_COLOR_GLYPH_CACHE];
+ static int g_color_glyph_count;
+-static nu_glyph_vertex_t g_color_vertices[NU_COLOR_QUAD_MAX * 6];
++static nu_glyph_quad_t g_color_quads[NU_COLOR_QUAD_MAX];
+ static nu_color_batch_t g_color_batches[NU_COLOR_BATCH_MAX];
+-static int g_color_vertex_count;
+ static int g_color_batch_count;
+ static int g_color_quad_count;
+ static NSMutableArray<id<MTLTexture>> *g_color_textures;
+@@ -1261,7 +1263,6 @@
+     g_color_textures = nil;
+     memset(g_color_glyphs, 0, sizeof(g_color_glyphs));
+     g_color_glyph_count = 0;
+-    g_color_vertex_count = 0;
+     g_color_batch_count = 0;
+     g_color_quad_count = 0;
+ }
+@@ -1357,7 +1358,6 @@
+         nu_glyph_atlas_destroy(g_glyph_atlas);
+         g_glyph_atlas = NULL;
+     }
+-    g_glyph_vertex_count = 0;
+     g_glyph_batch_count = 0;
+     g_glyph_quad_count = 0;
+     nui_color_cache_reset();
+@@ -1375,7 +1375,6 @@
+ static void nui_clear_text_commands(void) {
+     nui_release_text_commands();
+     g_text_frame_software = 0;
+-    g_glyph_vertex_count = 0;
+     g_glyph_batch_count = 0;
+     g_glyph_quad_count = 0;
+ }
+@@ -1433,48 +1432,22 @@
+ static void nui_emit_glyph_quad(const nu_glyph_atlas_entry_t *entry,
+                                 float left, float top, float r, float g,
+                                 float b, float a) {
+-    nu_glyph_vertex_t *v;
+-    int atlas_width = nu_glyph_atlas_width(g_glyph_atlas);
+-    int atlas_height = nu_glyph_atlas_height(g_glyph_atlas);
+-    float u0 = (float) entry->x / atlas_width;
+-    float v0 = (float) entry->y / atlas_height;
+-    float u1 = (float) (entry->x + entry->width) / atlas_width;
+-    float v1 = (float) (entry->y + entry->height) / atlas_height;
+-    float right = left + entry->quad_width;
+-    float bottom = top + entry->quad_height;
+-    if (g_glyph_vertex_count + 6 > NU_GLYPH_QUAD_MAX * 6) return;
+-    v = &g_glyph_vertices[g_glyph_vertex_count];
+-    v[0] = (nu_glyph_vertex_t) {left, top, u0, v0, r, g, b, a};
+-    v[1] = (nu_glyph_vertex_t) {right, top, u1, v0, r, g, b, a};
+-    v[2] = (nu_glyph_vertex_t) {left, bottom, u0, v1, r, g, b, a};
+-    v[3] = (nu_glyph_vertex_t) {left, bottom, u0, v1, r, g, b, a};
+-    v[4] = (nu_glyph_vertex_t) {right, top, u1, v0, r, g, b, a};
+-    v[5] = (nu_glyph_vertex_t) {right, bottom, u1, v1, r, g, b, a};
+-    g_glyph_vertex_count += 6;
++    // Carry atlas coordinates in pixels so atlas growth during this frame
++    // preserves the coordinates of the quads emitted so far.
++    g_glyph_quads[g_glyph_quad_count++] = (nu_glyph_quad_t) {
++        left, top, left + entry->quad_width, top + entry->quad_height,
++        entry->x, entry->y, entry->x + entry->width, entry->y + entry->height,
++        r, g, b, a,
++    };
+ }
+ 
+ static int nui_emit_color_quad(const nu_color_glyph_t *glyph, float left,
+                                float top, float alpha) {
+-    nu_glyph_vertex_t *v;
+-    float right;
+-    float bottom;
+-    if (!glyph || g_color_vertex_count + 6 > NU_COLOR_QUAD_MAX * 6) return 0;
+-    right = left + glyph->width;
+-    bottom = top + glyph->height;
+-    v = &g_color_vertices[g_color_vertex_count];
+-    v[0] = (nu_glyph_vertex_t) {left, top, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    v[1] = (nu_glyph_vertex_t) {right, top, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    v[2] = (nu_glyph_vertex_t) {left, bottom, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    v[3] = (nu_glyph_vertex_t) {left, bottom, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    v[4] = (nu_glyph_vertex_t) {right, top, 1.0f, 0.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    v[5] = (nu_glyph_vertex_t) {right, bottom, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
+-                                alpha};
+-    g_color_vertex_count += 6;
++    if (!glyph || g_color_quad_count == NU_COLOR_QUAD_MAX) return 0;
++    g_color_quads[g_color_quad_count++] = (nu_glyph_quad_t) {
++        left, top, left + glyph->width, top + glyph->height,
++        0, 0, 1, 1, 1, 1, 1, alpha,
++    };
+     return 1;
+ }
+ 
+@@ -1490,7 +1463,7 @@
+     nu_glyph_batch_t *batch;
+     if (g_glyph_batch_count >= NU_GLYPH_BATCH_MAX) return;
+     batch = &g_glyph_batches[g_glyph_batch_count++];
+-    batch->start = g_glyph_vertex_count;
++    batch->start = g_glyph_quad_count;
+     batch->count = 0;
+     batch->clip_x = command->clip_x;
+     batch->clip_y = command->clip_y;
+@@ -1513,7 +1486,7 @@
+     nu_color_batch_t *batch;
+     if (g_color_batch_count >= NU_COLOR_BATCH_MAX) return 0;
+     batch = &g_color_batches[g_color_batch_count++];
+-    batch->start = g_color_vertex_count;
++    batch->start = g_color_quad_count;
+     batch->count = 0;
+     batch->clip_x = command->clip_x;
+     batch->clip_y = command->clip_y;
+@@ -1532,10 +1505,8 @@
+     uint64_t font_key = 0;
+     BOOL color_run = NO;
+     int scale = g_pixel_scale;
+-    g_glyph_vertex_count = 0;
+     g_glyph_batch_count = 0;
+     g_glyph_quad_count = 0;
+-    g_color_vertex_count = 0;
+     g_color_batch_count = 0;
+     g_color_quad_count = 0;
+     if (!g_glyph_atlas) return 0;
+@@ -1600,12 +1571,10 @@
+                             if (!nui_start_color_batch(command, color_slot)) return 0;
+                         }
+                         if (!nui_emit_color_quad(color_glyph, left, top, alpha)) return 0;
+-                        g_color_quad_count++;
+                         {
+                             nu_color_batch_t *batch =
+                                 &g_color_batches[g_color_batch_count - 1];
+-                            batch->count =
+-                                g_color_vertex_count - batch->start;
++                            batch->count = g_color_quad_count - batch->start;
+                         }
+                         continue;
+                     }
+@@ -1635,13 +1604,12 @@
+                                 &g_glyph_batches[g_glyph_batch_count - 1],
+                                 command)) return 0;
+                     }
+-                    if (g_glyph_vertex_count + 6 > NU_GLYPH_QUAD_MAX * 6) return 0;
++                    if (g_glyph_quad_count == NU_GLYPH_QUAD_MAX) return 0;
+                     nui_emit_glyph_quad(&entry, left, top, r, g, b, alpha);
+-                    g_glyph_quad_count++;
+                     {
+                         nu_glyph_batch_t *batch =
+                             &g_glyph_batches[g_glyph_batch_count - 1];
+-                        batch->count = g_glyph_vertex_count - batch->start;
++                        batch->count = g_glyph_quad_count - batch->start;
+                     }
+                 }
+             }
+@@ -2062,9 +2030,7 @@
+     return @"#include <metal_stdlib>\n"
+             "using namespace metal;\n"
+             "struct NaxVOut { float4 position [[position]]; float2 uv; };\n"
+-            "struct NaxGlyphIn { float2 position [[attribute(0)]];"
+-            " float2 uv [[attribute(1)]];"
+-            " float4 color [[attribute(2)]]; };\n"
++            "struct NaxGlyphQuad { float4 bounds; float4 uv; float4 color; };\n"
+             "struct NaxGlyphOut { float4 position [[position]];"
+             " float2 uv; float4 color; };\n"
+             "vertex NaxVOut nax_vertex(uint vid [[vertex_id]]) {\n"
+@@ -2081,13 +2047,22 @@
+             " address::clamp_to_edge);\n"
+             "  return tex.sample(s, in.uv);\n"
+             "}\n"
+-            "vertex NaxGlyphOut nax_glyph_vertex(NaxGlyphIn in [[stage_in]],"
+-            " constant float2 &drawable [[buffer(1)]]) {\n"
++            "vertex NaxGlyphOut nax_glyph_vertex(uint vid [[vertex_id]],"
++            " uint iid [[instance_id]],"
++            " const device NaxGlyphQuad *quads [[buffer(0)]],"
++            " constant float4 &size [[buffer(1)]]) {\n"
+             "  NaxGlyphOut out;\n"
+-            "  float2 ndc = float2((in.position.x / drawable.x) * 2.0 - 1.0,"
+-            " 1.0 - (in.position.y / drawable.y) * 2.0);\n"
++            "  NaxGlyphQuad quad = quads[iid];\n"
++            "  bool right = (vid & 1u) != 0;\n"
++            "  bool bottom = (vid & 2u) != 0;\n"
++            "  float2 p = float2(right ? quad.bounds.z : quad.bounds.x,"
++            " bottom ? quad.bounds.w : quad.bounds.y);\n"
++            "  float2 ndc = float2((p.x / size.x) * 2.0 - 1.0,"
++            " 1.0 - (p.y / size.y) * 2.0);\n"
+             "  out.position = float4(ndc, 0.0, 1.0);\n"
+-            "  out.uv = in.uv; out.color = in.color; return out;\n"
++            "  out.uv = float2(right ? quad.uv.z : quad.uv.x,"
++            " bottom ? quad.uv.w : quad.uv.y) / size.zw;\n"
++            "  out.color = quad.color; return out;\n"
+             "}\n"
+             "fragment float4 nax_glyph_fragment(NaxGlyphOut in [[stage_in]],"
+             " texture2d<float> atlas [[texture(0)]]) {\n"
+@@ -2153,7 +2128,6 @@
+     MTLPixelFormat pixel_format, NSString *fragment_name,
+     BOOL premultiplied) {
+     MTLRenderPipelineDescriptor *descriptor;
+-    MTLVertexDescriptor *vertex_descriptor;
+     id<MTLFunction> vertex_function;
+     id<MTLFunction> fragment_function;
+     NSError *error = nil;
+@@ -2162,25 +2136,11 @@
+     vertex_function = [library newFunctionWithName:@"nax_glyph_vertex"];
+     fragment_function = [library newFunctionWithName:fragment_name];
+     if (!vertex_function || !fragment_function) return nil;
+-    vertex_descriptor = [MTLVertexDescriptor vertexDescriptor];
+-    vertex_descriptor.attributes[0].format = MTLVertexFormatFloat2;
+-    vertex_descriptor.attributes[0].offset = 0;
+-    vertex_descriptor.attributes[0].bufferIndex = 0;
+-    vertex_descriptor.attributes[1].format = MTLVertexFormatFloat2;
+-    vertex_descriptor.attributes[1].offset = 8;
+-    vertex_descriptor.attributes[1].bufferIndex = 0;
+-    vertex_descriptor.attributes[2].format = MTLVertexFormatFloat4;
+-    vertex_descriptor.attributes[2].offset = 16;
+-    vertex_descriptor.attributes[2].bufferIndex = 0;
+-    vertex_descriptor.layouts[0].stride = sizeof(nu_glyph_vertex_t);
+-    vertex_descriptor.layouts[0].stepFunction =
+-        MTLVertexStepFunctionPerVertex;
+     descriptor = [[MTLRenderPipelineDescriptor alloc] init];
+     descriptor.label = premultiplied ? @"NaxUI color glyphs"
+                                      : @"NaxUI glyph atlas";
+     descriptor.vertexFunction = vertex_function;
+     descriptor.fragmentFunction = fragment_function;
+-    descriptor.vertexDescriptor = vertex_descriptor;
+     descriptor.colorAttachments[0].pixelFormat = pixel_format;
+     descriptor.colorAttachments[0].blendingEnabled = YES;
+     descriptor.colorAttachments[0].sourceRGBBlendFactor =
+@@ -2444,19 +2404,17 @@
+ 
+ static int nui_metal_draw_glyph_quads(id<MTLRenderCommandEncoder> encoder,
+                                       size_t width, size_t height) {
+-    float drawable_size[2];
++    float size[4] = {width, height, g_mtl_atlas_texture_width, g_mtl_atlas_texture_height};
+     int i;
+-    if (g_glyph_vertex_count <= 0 || g_glyph_batch_count <= 0) return 1;
++    if (g_glyph_quad_count <= 0 || g_glyph_batch_count <= 0) return 1;
+     if (!encoder || !g_mtl_glyph_pipeline || !g_mtl_glyph_buffer ||
+         !g_mtl_atlas_texture) {
+         return 0;
+     }
+-    drawable_size[0] = (float) width;
+-    drawable_size[1] = (float) height;
+     [encoder setRenderPipelineState:g_mtl_glyph_pipeline];
+     [encoder setVertexBuffer:g_mtl_glyph_buffer offset:0 atIndex:0];
+-    [encoder setVertexBytes:drawable_size
+-                     length:sizeof(drawable_size)
++    [encoder setVertexBytes:size
++                     length:sizeof(size)
+                     atIndex:1];
+     [encoder setFragmentTexture:g_mtl_atlas_texture atIndex:0];
+     for (i = 0; i < g_glyph_batch_count; i++) {
+@@ -2485,28 +2443,26 @@
+         scissor.width = (NSUInteger) clip_w;
+         scissor.height = (NSUInteger) clip_h;
+         [encoder setScissorRect:scissor];
+-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+-                    vertexStart:batch->start
+-                    vertexCount:batch->count];
++        [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip
++                    vertexStart:0 vertexCount:4
++                  instanceCount:batch->count baseInstance:batch->start];
+     }
+     return 1;
+ }
+ 
+ static int nui_metal_draw_color_quads(id<MTLRenderCommandEncoder> encoder,
+                                       size_t width, size_t height) {
+-    float drawable_size[2];
++    float size[4] = {width, height, 1, 1};
+     int i;
+-    if (g_color_vertex_count <= 0 || g_color_batch_count <= 0) return 1;
++    if (g_color_quad_count <= 0 || g_color_batch_count <= 0) return 1;
+     if (!encoder || !g_mtl_color_pipeline || !g_mtl_color_buffer ||
+         !g_color_textures) {
+         return 0;
+     }
+-    drawable_size[0] = (float) width;
+-    drawable_size[1] = (float) height;
+     [encoder setRenderPipelineState:g_mtl_color_pipeline];
+     [encoder setVertexBuffer:g_mtl_color_buffer offset:0 atIndex:0];
+-    [encoder setVertexBytes:drawable_size
+-                     length:sizeof(drawable_size)
++    [encoder setVertexBytes:size
++                     length:sizeof(size)
+                     atIndex:1];
+     for (i = 0; i < g_color_batch_count; i++) {
+         const nu_color_batch_t *batch = &g_color_batches[i];
+@@ -2543,17 +2499,17 @@
+         scissor.height = (NSUInteger) clip_h;
+         [encoder setScissorRect:scissor];
+         [encoder setFragmentTexture:texture atIndex:0];
+-        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+-                    vertexStart:batch->start
+-                    vertexCount:batch->count];
++        [encoder drawPrimitives:MTLPrimitiveTypeTriangleStrip
++                    vertexStart:0 vertexCount:4
++                  instanceCount:batch->count baseInstance:batch->start];
+     }
+     return 1;
+ }
+ 
+-static int nui_metal_upload_vertices(id<MTLBuffer> __strong *buffer,
+-                                     const nu_glyph_vertex_t *vertices, int count) {
++static int nui_metal_upload_quads(id<MTLBuffer> __strong *buffer,
++                                  const nu_glyph_quad_t *quads, int count) {
+     if (count == 0) return 1;
+-    NSUInteger bytes = (NSUInteger)count * sizeof(*vertices);
++    NSUInteger bytes = (NSUInteger)count * sizeof(*quads);
+     if ((*buffer).length < bytes) {
+         NSUInteger capacity = MAX((*buffer).length, 4096);
+         while (capacity < bytes) capacity *= 2;
+@@ -2564,7 +2520,7 @@
+     }
+     void *contents = (*buffer).contents;
+     if (!contents) return 0;
+-    memcpy(contents, vertices, bytes);
++    memcpy(contents, quads, bytes);
+     return 1;
+ }
+ 
+@@ -2639,8 +2595,8 @@
+         glyph_status = nui_build_glyph_quads();
+     }
+     if (glyph_status != 1 || !nui_metal_upload_atlas() ||
+-        !nui_metal_upload_vertices(&g_mtl_glyph_buffer, g_glyph_vertices, g_glyph_vertex_count) ||
+-        !nui_metal_upload_vertices(&g_mtl_color_buffer, g_color_vertices, g_color_vertex_count)) {
++        !nui_metal_upload_quads(&g_mtl_glyph_buffer, g_glyph_quads, g_glyph_quad_count) ||
++        !nui_metal_upload_quads(&g_mtl_color_buffer, g_color_quads, g_color_quad_count)) {
+         nui_flush_text_commands_software();
+         return 0;
+     }

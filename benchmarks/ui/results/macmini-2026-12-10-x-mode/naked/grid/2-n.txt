@@ -1,0 +1,9 @@
+2026-12-10 04:14:25.458 n[2520:2212547] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=6717 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=600 quads=3530 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=11
+ready
+start
+CPU_NS 1062442000 HASH e0e5826a105cdd34
+done {"frames":120,"wallUs":2101880,"p50Us":16320,"p99Us":34339,"maxUs":34642}

@@ -1,0 +1,19 @@
+In file included from /Users/weiwenhao/Code/naxui-document-local.eKsHZW/source-text/benchmarks/ui/naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-document-local.eKsHZW/source-text/benchmarks/ui/../../native/macos.m:7382:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7382 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /Users/weiwenhao/Code/naxui-document-local.eKsHZW/source-text/benchmarks/ui/naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-document-local.eKsHZW/source-text/benchmarks/ui/../../native/macos.m:7420:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7420 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+/Users/weiwenhao/Code/naxui-document-local.eKsHZW/verified/bin/text: Mach-O 64-bit executable arm64
+NaxUI benchmark binary size 16516368 bytes

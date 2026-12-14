@@ -1,0 +1,17 @@
+[
+  {
+    "scene": "document",
+    "block": 0,
+    "beforeClearMs": 1.946025,
+    "paintMs": 0.2558416666666667,
+    "presentMs": 1.4565333333333332,
+    "viewAndScrollMs": 0.20061666666666667,
+    "relayoutMs": 0.9003083333333334,
+    "settleTreeMs": 0.05043333333333333,
+    "accessibilityMs": 0.08074166666666667,
+    "frameUpdateMs": 0.0,
+    "otherBeforeClearMs": 0.7139249999999999,
+    "presentingThreadIsMain": true,
+    "presentingThreadMs": 2.9934892333333334
+  }
+]

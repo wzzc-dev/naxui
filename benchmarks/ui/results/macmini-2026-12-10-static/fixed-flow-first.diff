@@ -1,0 +1,126 @@
+--- /dev/null
++++ b/core/fixed_flow.n
+@@ -0,0 +1,81 @@
++mod core
++
++import libc
++
++// A full view evaluation can change every label while leaving all boxes intact.
++// Keep a detached copy of layout inputs: public node vectors may be edited in place.
++type fixed_flow_item_t = struct {
++    kind_t kind
++    int children
++    style_t style
++}
++
++pub type fixed_flow_cache_t = struct {
++    [fixed_flow_item_t] items
++    int revision = -1
++    int width
++    int height
++    int scroll
++}
++
++fn fixed_flow_supported(ptr<node_t> n):bool {
++    if n.style.align == align_t.BASELINE { return false }
++    if n.kind == kind_t.TEXT {
++        return n.style.width >= 0 && n.style.height >= 0 && n.children.len() == 0
++    }
++    if n.kind != kind_t.ROW && n.kind != kind_t.COLUMN && n.kind != kind_t.OVERLAY { return false }
++    for int i = 0; i < n.children.len(); i += 1 {
++        if !fixed_flow_supported(&n.children[i]) { return false }
++    }
++    return true
++}
++
++fn record_fixed_flow(ref<fixed_flow_cache_t> cache, ptr<node_t> n) {
++    cache.items.push(fixed_flow_item_t{kind: n.kind, children: n.children.len(), style: n.style})
++    for int i = 0; i < n.children.len(); i += 1 {
++        record_fixed_flow(cache, &n.children[i])
++    }
++}
++
++fn match_fixed_flow([fixed_flow_item_t] items, ptr<node_t> n, int at):int {
++    if at >= items.len() { return -1 }
++    var entry = &items[at]
++    if entry.kind != n.kind || entry.children != n.children.len() { return -1 }
++    var style = n.style
++    // Colors do not take part in flow measurement or placement. Compare all
++    // remaining fields conservatively so adding a style field invalidates here.
++    style.bg = entry.style.bg
++    style.fg = entry.style.fg
++    style.bg_token = entry.style.bg_token
++    style.fg_token = entry.style.fg_token
++    if libc.memcmp(&style as anyptr, &entry.style as anyptr, @sizeof(style_t) as u64) != 0 {
++        return -1
++    }
++    at += 1
++    for int i = 0; i < n.children.len(); i += 1 {
++        at = match_fixed_flow(items, &n.children[i], at)
++        if at < 0 { return -1 }
++    }
++    return at
++}
++
++// Own one cache per output box. Call before every replacement of that box.
++pub fn fixed_flow_unchanged(ref<fixed_flow_cache_t> cache, node_t root, int w, int h, int scroll):bool {
++    if cache.revision == g_layout_metrics_revision && cache.width == w &&
++       cache.height == h && cache.scroll == scroll &&
++       match_fixed_flow(cache.items, &root, 0) == cache.items.len() {
++        return true
++    }
++    cache.revision = -1
++    if fixed_flow_supported(&root) {
++        cache.items = vec<fixed_flow_item_t>.cap_of(cache.items.len())
++        record_fixed_flow(cache, &root)
++        cache.revision = g_layout_metrics_revision
++        cache.width = w
++        cache.height = h
++        cache.scroll = scroll
++    } else if cache.items.len() > 0 {
++        cache.items = vec<fixed_flow_item_t>.cap_of(0)
++    }
++    return false
++}
+--- a/native/native.n
++++ b/native/native.n
+@@ -1433,6 +1433,7 @@
+     int view_epoch_ms
+     ui.node_t root = ui.text('')
+     ui.box_t box
++    ref<ui.fixed_flow_cache_t> fixed_flow = new ui.fixed_flow_cache_t()
+     [ui.hit_t] hits
+     bool hits_valid
+     bool check_toasts
+@@ -1517,14 +1518,20 @@
+     w.root = eval_window_view(w)
+     w.root = apply_saved_scroll_offsets(w.root, w.scroll_offsets)
+     w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
+-    w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
++    layout_window(w)
+     w.hits_valid = false
+     w.accessibility_dirty = true
+     w.state.dirty = true
+ }
+ 
++fn layout_window(ref<run_window_t> w) {
++    if !ui.fixed_flow_unchanged(w.fixed_flow, w.root, w.state.width, w.state.height, w.state.scroll_y) {
++        w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
++    }
++}
++
+ fn relayout_window(ref<run_window_t> w) {
+-    w.box = layout_root_scrolled(w.root, w.state.width, w.state.height, w.state.scroll_y)
++    layout_window(w)
+     w.hits_valid = false
+     w.accessibility_dirty = true
+     w.state.dirty = true
+@@ -1862,7 +1869,7 @@
+     w.root = eval_window_view(w)
+     w.check_toasts = ui.has_toasts(w.root)
+     w.accessibility_dirty = true
+-    w.box = layout_root_scrolled(w.root, width, height, 0)
++    layout_window(w)
+     w.state.active_modal = ui.open_modal_path(w.root)
+     if w.state.active_modal.len() > 0 {
+         ensure_window_hits(w)

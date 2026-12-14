@@ -1,0 +1,15 @@
+a11y initial
+click 54 46
+state color0
+click 54 46
+state color1
+click 54 46
+state color2
+click 154 144
+type-exact x
+a11y moved
+type-exact y
+a11y typed
+click 64 232
+a11y removed
+close

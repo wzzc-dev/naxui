@@ -1,0 +1,21 @@
+[
+  {
+    "scene": "document",
+    "block": 0,
+    "beforeClearMs": 6.1587,
+    "paintMs": 0.5749333333333333,
+    "presentMs": 0.7801416666666666,
+    "viewAndScrollMs": 0.0836,
+    "relayoutMs": 5.718908333333333,
+    "settleTreeMs": 0.0224,
+    "accessibilityMs": 0.035633333333333336,
+    "frameUpdateMs": 0.0,
+    "otherBeforeClearMs": 0.2981583333333333,
+    "presentingThreadIsMain": true,
+    "presentingThreadMs": 7.0169618
+  }
+]
+UPDATE 10032000 686269000 2688000 4276000 0
+TEXT_STAGES 30576000 620576000 56477000 calls 14400 14400 4800
+STAGES 739044000 68992000 93617000
+done {"frames":120,"wallUs":1990843,"p50Us":16647,"p99Us":18642,"maxUs":20206}

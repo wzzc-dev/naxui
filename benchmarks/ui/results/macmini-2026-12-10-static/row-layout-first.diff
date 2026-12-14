@@ -1,0 +1,129 @@
+--- a/core/core.n
++++ b/core/core.n
+@@ -1835,6 +1835,7 @@
+     string text
+     [ref<node_binding_t>] bindings
+     ref<retained_node_t>? retained = null
++    ref<virtual_row_layout_t>? virtual_layout = null
+     string placeholder_text
+     string image_path
+     string image_alt
+@@ -4383,7 +4384,11 @@
+         if previous >= 0 && previous < old_rows.len() {
+             return old_rows[previous]
+         }
+-        return render(index)
++        var row = render(index)
++        if row.children.len() > 0 && row.supports_virtual_layout() {
++            row.virtual_layout = new virtual_row_layout_t()
++        }
++        return row
+     })
+     cache.rows = list.children
+     if list.children.len() > 0 {
+--- a/core/layout.n
++++ b/core/layout.n
+@@ -1714,7 +1714,11 @@
+     for child in self.children {
+         var row_y = cy + child.value * item - scroll_y
+         var child_path = path + '.' + decimal(index)
+-        kids.push(child.arrange(child_path, cx, row_y, cw, item))
++        if child.virtual_layout is ref<virtual_row_layout_t> {
++            kids.push(child.arrange_virtual_row(child_path, cx, row_y, cw, item))
++        } else {
++            kids.push(child.arrange(child_path, cx, row_y, cw, item))
++        }
+         index += 1
+     }
+     b.children = kids
+--- /dev/null
++++ b/core/virtual_layout.n
+@@ -0,0 +1,88 @@
++mod core
++
++import libc
++
++// These flow nodes depend on style and text. Their geometry translates with
++// their parent, including baseline alignment. Popovers depend on the viewport.
++fn node_t.supports_virtual_layout(self):bool {
++    if self.kind != kind_t.ROW && self.kind != kind_t.COLUMN && self.kind != kind_t.TEXT {
++        return false
++    }
++    if self.kind == kind_t.TEXT && self.children.len() != 0 { return false }
++    for child in self.children {
++        if !child.supports_virtual_layout() { return false }
++    }
++    return true
++}
++
++type virtual_row_part_t = struct {
++    kind_t kind
++    style_t style
++    string text
++    string placeholder_text
++    string path
++    int dx
++    int dy
++    int w
++    int h
++    [virtual_row_part_t] children
++}
++
++type virtual_row_layout_t = struct {
++    int revision = -1
++    virtual_row_part_t? root = null
++}
++
++fn remember_virtual_part(node_t node, box_t box, int x, int y):virtual_row_part_t {
++    var children = vec<virtual_row_part_t>.cap_of(box.children.len())
++    for int i = 0; i < box.children.len(); i += 1 {
++        children.push(remember_virtual_part(node.children[i], box.children[i], x, y))
++    }
++    return virtual_row_part_t{
++        kind: node.kind, style: node.style, text: node.text, placeholder_text: node.placeholder_text,
++        path: box.path, dx: box.x - x, dy: box.y - y, w: box.w, h: box.h, children: children,
++    }
++}
++
++fn virtual_row_part_t.matches(self, node_t node):bool {
++    // Nodes and their public child vectors can be edited after construction.
++    // A byte difference (including a paint-only change) just causes a miss.
++    if self.kind != node.kind || self.children.len() != node.children.len() ||
++       self.text != node.text || self.placeholder_text != node.placeholder_text ||
++       libc.memcmp(&self.style as anyptr, &node.style as anyptr, @sizeof(style_t) as u64) != 0 {
++        return false
++    }
++    for int i = 0; i < self.children.len(); i += 1 {
++        if !self.children[i].matches(node.children[i]) { return false }
++    }
++    return true
++}
++
++fn virtual_row_part_t.place(self, string path, int x, int y):box_t {
++    var children = vec<box_t>.cap_of(self.children.len())
++    for int i = 0; i < self.children.len(); i += 1 {
++        var part = self.children[i]
++        var child_path = part.path
++        if path != self.path { child_path = path + '.' + decimal(i) }
++        children.push(part.place(child_path, x, y))
++    }
++    return box_t{path: path, x: x + self.dx, y: y + self.dy, w: self.w, h: self.h, children: children}
++}
++
++fn node_t.arrange_virtual_row(self, string path, int x, int y, int w, int h):box_t {
++    var cache = self.virtual_layout as ref<virtual_row_layout_t>
++    if cache.revision == g_layout_metrics_revision && cache.root is virtual_row_part_t {
++        var prior = cache.root as virtual_row_part_t
++        if prior.w == w && prior.h == h && prior.matches(self) {
++            return prior.place(path, x, y)
++        }
++    }
++    var result = self.arrange(path, x, y, w, h)
++    if self.supports_virtual_layout() {
++        cache.root = remember_virtual_part(self, result, x, y)
++        cache.revision = g_layout_metrics_revision
++    } else {
++        cache.revision = -1
++    }
++    return result
++}

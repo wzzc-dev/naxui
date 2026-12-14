@@ -1,0 +1,6 @@
+// The runner compiles this exact body once as .n and once as .x.
+pub fn offset(ptr<[f32;4096]> positions, ptr<[f32;4096]> deltas) {
+    for int i = 0; i < 4096; i += 1 {
+        (*positions)[i] = (*positions)[i] + (*deltas)[i]
+    }
+}

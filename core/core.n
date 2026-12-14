@@ -1,6 +1,7 @@
 mod core
 
 import fmt
+import "kernels/ascii.x"
 import fmt.utils as fmt_utils
 import strings
 
@@ -403,6 +404,7 @@ pub fn astryx_light_theme():theme_t {
 }
 
 theme_t? g_theme = null
+int g_theme_revision = 0
 
 // Layout results depend on theme-derived fonts and on injected text
 // measurement hooks even when the node tree itself is unchanged. Caches in
@@ -430,12 +432,14 @@ pub fn theme():theme_t {
 
 pub fn set_theme(theme_t t) {
     g_theme = t
+    g_theme_revision += 1
     layout_context_bump()
     invalidate_view()
 }
 
 pub fn reset_theme() {
     g_theme = null
+    g_theme_revision += 1
     layout_context_bump()
     invalidate_view()
 }
@@ -3080,6 +3084,11 @@ pub fn propagation_t.is_stopped(&self):bool {
 pub type node_t = struct {
     kind_t kind
     string text
+    [ref<node_binding_t>] bindings
+    ref<retained_node_t>? retained = null
+    ref<virtual_row_layout_t>? virtual_layout = null
+    any virtual_source = null
+    ref<decimal_grid_t>? decimal_grid = null
     string placeholder_text
     string image_path
     string image_alt
@@ -4208,6 +4217,9 @@ pub fn rich_editor_runs([text_run_t] runs, int anchor, int caret):node_t {
 }
 
 pub fn node_plain_text(node_t n):string {
+    if n.kind == kind_t.TEXT && n.decimal_grid is ref<decimal_grid_t> {
+        return decimal_cell_text(n.decimal_grid as ref<decimal_grid_t>, n.value)
+    }
     if n.kind == kind_t.RICH_TEXT {
         return rich_plain_text(n.runs)
     }
@@ -5940,17 +5952,18 @@ fn virtual_rows(int total, int item_height, int viewport_height, int scroll_y, i
     var kids = vec<node_t>.cap_of(win.count)
     var index = win.first
     for index < win.last + 1 {
-        var item_node = render(index)
-        item_node.value = index
-        item_node.style.height = item
-        item_node.style.fill_width = true
-        if item_node.a11y_role.len() == 0 {
-            item_node.a11y_role = 'listitem'
-        }
-        kids.push(item_node)
+        kids.push(virtual_item(render(index), index, item))
         index += 1
     }
     return kids
+}
+
+fn virtual_item(node_t row, int index, int height):node_t {
+    row.value = index
+    row.style.height = height
+    row.style.fill_width = true
+    if row.a11y_role.len() == 0 { row.a11y_role = 'listitem' }
+    return row
 }
 
 pub fn virtual_list(int total, int item_height, int viewport_height, int scroll_y, fn(int):node_t render):node_t {
@@ -5977,14 +5990,48 @@ pub fn virtual_list(int total, int item_height, int viewport_height, int scroll_
 pub type virtual_list_cache_t = struct {
     int first
     [node_t] rows
+    int composition_id
+    int revision
+    int? pending_scroll = null
 }
 
+int g_list_composition_id = 0
+
+// Opt in for deterministic rows. The compositor can render a row just beyond
+// the mounted range. Clear the cache when the data behind an index changes.
 pub fn virtual_list_cache():ref<virtual_list_cache_t> {
     return new virtual_list_cache_t()
 }
 
+pub fn composited_list_cache():ref<virtual_list_cache_t> {
+    g_list_composition_id += 1
+    return new virtual_list_cache_t(composition_id = g_list_composition_id)
+}
+
 pub fn virtual_list_cache_t.clear(&self) {
     self.rows = vec<node_t>.cap_of(0)
+    self.revision += 1
+}
+
+// Apply an absolute offset to the mounted list from window_spec_t.update_frame.
+pub fn virtual_list_cache_t.scroll_to(&self, int offset) {
+    self.pending_scroll = offset
+}
+
+type virtual_list_source_t = struct {
+    ref<virtual_list_cache_t> cache
+    fn(int):node_t render
+    int revision
+}
+
+fn cached_virtual_item(ref<virtual_list_source_t> source, int index):node_t {
+    var previous = index - source.cache.first
+    if source.revision == source.cache.revision && previous >= 0 && previous < source.cache.rows.len() {
+        return source.cache.rows[previous]
+    }
+    var row = source.render(index)
+    if row.supports_virtual_layout() { row.virtual_layout = new virtual_row_layout_t() }
+    return row
 }
 
 // Keep visible and overscan rows from the last view. Own one cache per list
@@ -5992,15 +6039,13 @@ pub fn virtual_list_cache_t.clear(&self) {
 pub fn virtual_list_cached(ref<virtual_list_cache_t> cache, int total,
                            int item_height, int viewport_height, int scroll_y,
                            fn(int):node_t render):node_t {
-    var old_rows = cache.rows
-    var old_first = cache.first
+    var source = new virtual_list_source_t(cache = cache, render = render, revision = cache.revision)
     var list = virtual_list(total, item_height, viewport_height, scroll_y, fn(int index):node_t {
-        var previous = index - old_first
-        if previous >= 0 && previous < old_rows.len() {
-            return old_rows[previous]
-        }
-        return render(index)
+        return cached_virtual_item(source, index)
     })
+    if cache.composition_id != 0 {
+        list.virtual_source = source
+    }
     cache.rows = list.children
     if list.children.len() > 0 {
         cache.first = list.children[0].value
@@ -6360,9 +6405,14 @@ pub fn node_t.set_text(self, string v):node_t {
     return self
 }
 
-pub fn node_t.bg(self, color_t c):node_t {
+// Update the UI-owned node in place when its other properties stay the same.
+pub fn node_t.update_background(*self, color_t c) {
     self.style.bg = c
     self.style.bg_token = color_token_t.NONE
+}
+
+pub fn node_t.bg(self, color_t c):node_t {
+    self.update_background(c)
     return self
 }
 
@@ -7190,226 +7240,6 @@ pub fn node_t.on_row_click(self, fn(int) f):node_t {
     return self
 }
 
-// ---------------------------------------------------------------------------
-// Signals
-// ---------------------------------------------------------------------------
-
-pub type view_invalidation_fn_t = fn()
-view_invalidation_fn_t? g_view_invalidation = null
-int g_view_invalidation_serial = 0
-
-const VIEW_DIRTY_PATH_CAPACITY = 256
-
-type view_dirty_scope_t = struct {
-    string scope
-    [string] paths
-    bool overflow
-}
-
-type view_dirty_state_t = struct {
-    [view_dirty_scope_t] scopes
-}
-
-ref<view_dirty_state_t>? g_view_dirty_state = null
-
-pub fn set_view_invalidation(fn() callback) {
-    g_view_invalidation = callback as view_invalidation_fn_t
-}
-
-pub fn clear_view_invalidation() {
-    g_view_invalidation = null
-}
-
-// Use this for direct tree edits or external state changes that cannot provide
-// a scoped dirty path. It forces the next scoped layout to take a full
-// fingerprint instead of silently reusing a stale incremental snapshot.
-pub fn invalidate_view_all() {
-    invalidate_view()
-}
-
-// Mark the view state as changed without asking the host for a frame. Native
-// request_frame() uses this when it schedules the frame itself; keeping the
-// serial bump here means path-scoped layout cannot reuse a stale snapshot
-// after an external, unscoped tree edit.
-pub fn mark_view_changed() {
-    g_view_invalidation_serial += 1
-    if g_view_invalidation_serial < 0 {
-        g_view_invalidation_serial = 1
-    }
-}
-
-fn invalidate_view() {
-    mark_view_changed()
-    if g_view_invalidation is view_invalidation_fn_t {
-        (g_view_invalidation as view_invalidation_fn_t)()
-    }
-}
-
-fn invalidate_view_scoped() {
-    if g_view_invalidation is view_invalidation_fn_t {
-        (g_view_invalidation as view_invalidation_fn_t)()
-    }
-}
-
-fn view_dirty_state():ref<view_dirty_state_t> {
-    if g_view_dirty_state is null {
-        var state = new view_dirty_state_t()
-        state.scopes = vec<view_dirty_scope_t>.cap_of(0)
-        g_view_dirty_state = state
-    }
-    return g_view_dirty_state as ref<view_dirty_state_t>
-}
-
-fn record_view_dirty(string scope, string path):bool {
-    if scope.len() == 0 || path.len() == 0 {
-        return false
-    }
-    var state = view_dirty_state()
-    var scopes = state.scopes
-    var i = 0
-    for item in scopes {
-        if item.scope == scope {
-            for existing in item.paths {
-                if existing == path {
-                    return true
-                }
-            }
-            if item.paths.len() >= VIEW_DIRTY_PATH_CAPACITY {
-                item.overflow = true
-                scopes[i] = item
-                state.scopes = scopes
-                return true
-            }
-            var paths = item.paths
-            paths.push(path)
-            item.paths = paths
-            scopes[i] = item
-            state.scopes = scopes
-            return true
-        }
-        i += 1
-    }
-    if scopes.len() >= VIEW_DIRTY_PATH_CAPACITY {
-        return false
-    }
-    var paths = vec<string>.cap_of(1)
-    paths.push(path)
-    scopes.push(view_dirty_scope_t{
-        scope: scope,
-        paths: paths,
-        overflow: false,
-    })
-    state.scopes = scopes
-    return true
-}
-
-pub fn view_invalidation_serial():int {
-    return g_view_invalidation_serial
-}
-
-pub fn view_dirty_overflowed(string scope):bool {
-    var state = view_dirty_state()
-    for item in state.scopes {
-        if item.scope == scope {
-            return item.overflow
-        }
-    }
-    return false
-}
-
-pub fn view_dirty_pending(string scope):bool {
-    if scope.len() == 0 {
-        return false
-    }
-    var state = view_dirty_state()
-    for item in state.scopes {
-        if item.scope == scope {
-            return item.overflow || item.paths.len() > 0
-        }
-    }
-    return false
-}
-
-pub fn view_dirty_clear() {
-    g_view_dirty_state = null
-}
-
-pub fn take_view_dirty_paths(string scope):[string] {
-    var state = view_dirty_state()
-    var out = vec<string>.cap_of(0)
-    var keep = vec<view_dirty_scope_t>.cap_of(state.scopes.len())
-    for item in state.scopes {
-        if item.scope == scope {
-            out = item.paths
-        } else {
-            keep.push(item)
-        }
-    }
-    state.scopes = keep
-    return out
-}
-
-pub type signal_t<T> = struct {
-    T value
-    vec<fn()> subscribers
-    string dirty_scope
-    string dirty_path
-}
-
-pub fn signal<T>(T initial):ref<signal_t<T>> {
-    var s = new signal_t<T>()
-    s.value = initial
-    s.subscribers = vec<fn()>.cap_of(0)
-    s.dirty_scope = ''
-    s.dirty_path = ''
-    return s
-}
-
-// Optional path-scoped signal used by layout_scoped(). The caller promises
-// that a value change is confined to this path when the tree is rebuilt.
-pub fn signal_scoped<T>(string scope, string path, T initial):ref<signal_t<T>> {
-    var s = new signal_t<T>()
-    s.value = initial
-    s.subscribers = vec<fn()>.cap_of(0)
-    s.dirty_scope = scope
-    s.dirty_path = path
-    return s
-}
-
-pub fn signal_t<T>.get(&self):T {
-    return self.value
-}
-
-pub fn signal_t<T>.set(&self, T v) {
-    self.value = v
-    self.notify()
-}
-
-pub fn signal_t<T>.update(&self, fn(T):T f) {
-    self.value = f(self.value)
-    self.notify()
-}
-
-pub fn signal_t<T>.subscribe(&self, fn() f) {
-    self.subscribers.push(f)
-}
-
-pub fn signal_t<T>.notify(&self) {
-    if self.dirty_scope.len() > 0 && self.dirty_path.len() > 0 {
-        if record_view_dirty(self.dirty_scope, self.dirty_path) {
-            invalidate_view_scoped()
-        } else {
-            invalidate_view()
-        }
-    } else {
-        invalidate_view()
-    }
-    for f in self.subscribers {
-        f()
-    }
-}
-
-// ---------------------------------------------------------------------------
 // Events and dispatch
 // ---------------------------------------------------------------------------
 
@@ -7662,8 +7492,12 @@ pub type scroll_offset_t = struct {
 
 fn node_t.with_scroll_y_at(self, [int] path, int depth, int y):node_t {
     var n = self
+    invalidate_retained_layout(n)
     if depth >= path.len() {
         n.style.scroll_y = y
+        if n.virtual_source is ref<virtual_list_source_t> {
+            return mount_virtual_offset(n, y)
+        }
         return n
     }
     var idx = path[depth]
@@ -7686,6 +7520,7 @@ pub fn with_scroll_y(node_t root, string path, int y):node_t {
 
 fn node_t.with_scroll_x_at(self, [int] path, int depth, int x):node_t {
     var n = self
+    invalidate_retained_layout(n)
     if depth >= path.len() {
         n.style.scroll_x = x
         return n
@@ -9642,6 +9477,7 @@ pub type a11y_node_t = struct {
     int bounds_y
     int bounds_w
     int bounds_h
+    int decimal_index
 }
 
 fn kind_role(kind_t kind):string {
@@ -9785,7 +9621,7 @@ fn a11y_expanded_relevant(node_t node):bool {
     return false
 }
 
-fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
+fn node_t.a11y_fields(self, string path, string focus, bool lazy_decimal):a11y_node_t {
     var descriptor = widget_desc(self.kind)
     var current_value = ''
     var current_checked = false
@@ -9845,10 +9681,17 @@ fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
               self.kind == kind_t.TOAST {
         current_expanded = self.open
     }
-    var out = a11y_node_t{
+    var label = ''
+    var decimal_index = 0
+    if lazy_decimal && self.a11y_label.len() == 0 {
+        decimal_index = self.value + 1
+    } else {
+        label = default_label(self)
+    }
+    return a11y_node_t{
         path: path,
         role: default_role(self),
-        label: default_label(self),
+        label: label,
         hint: self.a11y_hint,
         value: current_value,
         checked: current_checked,
@@ -9877,32 +9720,28 @@ fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
         bounds_y: 0,
         bounds_w: 0,
         bounds_h: 0,
+        decimal_index: decimal_index,
     }
+}
+
+fn node_t.a11y_child_visible(self, node_t child, int index):bool {
+    if self.kind == kind_t.TOAST_STACK { return toast_child_visible(self, index) }
+    if child.kind == kind_t.TOAST_STACK { return toast_visible_count(child) > 0 }
+    if child.kind == kind_t.MODAL || child.kind == kind_t.TOAST { return child.open }
+    if child.kind == kind_t.POPOVER_PANEL { return self.kind == kind_t.POPOVER && self.open }
+    return true
+}
+
+fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
+    var out = self.a11y_fields(path, focus, false)
     var kids = vec<a11y_node_t>.cap_of(self.children.len())
     var idx = 0
     for c in self.children {
-        var visible = true
-        if self.kind == kind_t.TOAST_STACK {
-            visible = toast_child_visible(self, idx)
-        } else if c.kind == kind_t.TOAST_STACK {
-            visible = toast_visible_count(c) > 0
-        } else if c.kind == kind_t.MODAL || c.kind == kind_t.TOAST {
-            visible = c.open
-        } else if c.kind == kind_t.POPOVER_PANEL {
-            visible = self.kind == kind_t.POPOVER && self.open
-        }
-        if visible {
-            var child = c.a11y_build_focused(
-                path + '.' + decimal(idx), focus,
-            )
-            if self.kind == kind_t.POPOVER {
-                if idx == 0 {
-                    child.expanded = self.open
-                    child.expanded_relevant = true
-                } else if idx == 1 {
-                    child.expanded = self.open
-                    child.expanded_relevant = true
-                }
+        if self.a11y_child_visible(c, idx) {
+            var child = c.a11y_build_focused(path + '.' + decimal(idx), focus)
+            if self.kind == kind_t.POPOVER && idx < 2 {
+                child.expanded = self.open
+                child.expanded_relevant = true
             }
             kids.push(child)
         }
@@ -10058,7 +9897,7 @@ fn decimal(int value):string {
     return fmt_utils.itos<int>(value as anyptr)
 }
 
-fn a11y_node_t.write_json_header(self, [string] parts):[string] {
+fn a11y_node_t.write_json_fields(self, box_t? maybe_box, bool bounds, bool compact, [string] parts):[string] {
     parts.push('{"path":')
     parts.push(json_quote(self.path))
     parts.push(',"role":')
@@ -10071,53 +9910,58 @@ fn a11y_node_t.write_json_header(self, [string] parts):[string] {
     }
     parts.push(',"value":')
     parts.push(json_quote(self.value))
-    parts.push(',"checked":')
-    parts.push(json_bool(self.checked))
-    parts.push(',"expanded":')
-    parts.push(json_bool(self.expanded))
-    parts.push(',"expandedRelevant":')
-    parts.push(json_bool(self.expanded_relevant))
-    parts.push(',"selected":')
-    parts.push(json_bool(self.selected))
-    parts.push(',"focused":')
-    parts.push(json_bool(self.focused))
-    parts.push(',"liveRegion":')
-    parts.push(json_bool(self.live_region))
-    parts.push(',"rangeValue":')
-    parts.push(json_bool(self.range_value))
-    parts.push(',"min":')
-    parts.push(decimal(self.min))
-    parts.push(',"max":')
-    parts.push(decimal(self.max))
-    parts.push(',"multiline":')
-    parts.push(json_bool(self.multiline))
-    parts.push(',"selectionStart":')
-    parts.push(decimal(self.selection_start))
-    parts.push(',"selectionEnd":')
-    parts.push(decimal(self.selection_end))
-    parts.push(',"actionable":')
-    parts.push(json_bool(self.actionable))
-    parts.push(',"enabled":')
-    parts.push(json_bool(self.enabled))
-    return parts
-}
+    // Most layout and text nodes share these exact accessibility states.
+    if !self.checked && !self.expanded && !self.expanded_relevant && !self.selected &&
+       !self.focused && !self.live_region && !self.range_value && self.min == 0 &&
+       self.max == 0 && !self.multiline && self.selection_start == 0 &&
+       self.selection_end == 0 && !self.actionable && self.enabled {
+        if compact && (self.role == 'group' || self.role == 'text' || self.role == 'list') {
+            parts.push(',"_naxPassive":true')
+        } else {
+            parts.push(',"checked":false,"expanded":false,"expandedRelevant":false,"selected":false,"focused":false,"liveRegion":false,"rangeValue":false,"min":0,"max":0,"multiline":false,"selectionStart":0,"selectionEnd":0,"actionable":false,"enabled":true')
+        }
+    } else {
+        parts.push(',"checked":')
+        parts.push(json_bool(self.checked))
+        parts.push(',"expanded":')
+        parts.push(json_bool(self.expanded))
+        parts.push(',"expandedRelevant":')
+        parts.push(json_bool(self.expanded_relevant))
+        parts.push(',"selected":')
+        parts.push(json_bool(self.selected))
+        parts.push(',"focused":')
+        parts.push(json_bool(self.focused))
+        parts.push(',"liveRegion":')
+        parts.push(json_bool(self.live_region))
+        parts.push(',"rangeValue":')
+        parts.push(json_bool(self.range_value))
+        parts.push(',"min":')
+        parts.push(decimal(self.min))
+        parts.push(',"max":')
+        parts.push(decimal(self.max))
+        parts.push(',"multiline":')
+        parts.push(json_bool(self.multiline))
+        parts.push(',"selectionStart":')
+        parts.push(decimal(self.selection_start))
+        parts.push(',"selectionEnd":')
+        parts.push(decimal(self.selection_end))
+        parts.push(',"actionable":')
+        parts.push(json_bool(self.actionable))
+        parts.push(',"enabled":')
+        parts.push(json_bool(self.enabled))
+    }
 
-fn a11y_node_t.write_json_with_bounds(self, node_t root, box_t root_box,
-                                      box_t? maybe_box, int at_ms,
-                                      [string] parts):[string] {
-    parts = self.write_json_header(parts)
-    var boxes = vec<box_t>.cap_of(0)
-    var x = 0
-    var y = 0
-    var w = 0
-    var h = 0
-    match maybe_box {
+    if bounds {
+        var x = 0
+        var y = 0
+        var w = 0
+        var h = 0
+        match maybe_box {
             is box_t found -> {
                 x = found.x
                 y = found.y
                 w = found.w
                 h = found.h
-                boxes = found.children
             }
             is null -> {
             }
@@ -10128,16 +9972,6 @@ fn a11y_node_t.write_json_with_bounds(self, node_t root, box_t root_box,
             w = self.bounds_w
             h = self.bounds_h
         }
-        match visual_bounds_at_path(root, root_box, self.path, at_ms) {
-            is hit_bounds_t visual -> {
-                x = visual.x
-                y = visual.y
-                w = visual.w
-                h = visual.h
-            }
-            is null -> {
-            }
-        }
         parts.push(',"x":')
         parts.push(decimal(x))
         parts.push(',"y":')
@@ -10146,39 +9980,42 @@ fn a11y_node_t.write_json_with_bounds(self, node_t root, box_t root_box,
         parts.push(decimal(w))
         parts.push(',"h":')
         parts.push(decimal(h))
+    }
     parts.push(',"children":[')
-    var index = 0
+    return parts
+}
+
+fn a11y_node_t.write_json(self, [string] parts):[string] {
+    parts = self.write_json_fields(null, false, false, parts)
+    var first = true
     for child in self.children {
-        if index > 0 { parts.push(',') }
-        box_t? child_box = null
-        if !child.explicit_bounds {
-            // Children may omit hidden toasts, so use the node's original
-            // index within its parent's layout rather than the output index.
-            var child_index = 0
-            var at = self.path.len() + 1
-            for at < child.path.len() && child.path[at] != 46 {
-                child_index = child_index * 10 + (child.path[at] as int) - 48
-                at += 1
-            }
-            if child_index < boxes.len() {
-                child_box = boxes[child_index]
-            }
-        }
-        parts = child.write_json_with_bounds(root, root_box, child_box, at_ms, parts)
-        index += 1
+        if !first { parts.push(',') }
+        first = false
+        parts = child.write_json(parts)
     }
     parts.push(']}')
     return parts
 }
 
-fn a11y_node_t.write_json(self, [string] parts):[string] {
-    parts = self.write_json_header(parts)
-    parts.push(',"children":[')
-    var index = 0
+// Synthetic popup entries carry explicit bounds. Ordinary entries keep the
+// original path even when siblings are hidden from accessibility.
+fn a11y_node_t.write_json_with_bounds(self, node_t root, box_t root_box,
+                                      int at_ms, [string] parts):[string] {
+    box_t? box = null
+    if !self.explicit_bounds {
+        match visual_bounds_at_path(root, root_box, self.path, at_ms) {
+            is hit_bounds_t visual -> {
+                box = box_t{x: visual.x, y: visual.y, w: visual.w, h: visual.h}
+            }
+            is null -> {}
+        }
+    }
+    parts = self.write_json_fields(box, true, false, parts)
+    var first = true
     for child in self.children {
-        if index > 0 { parts.push(',') }
-        parts = child.write_json(parts)
-        index += 1
+        if !first { parts.push(',') }
+        first = false
+        parts = child.write_json_with_bounds(root, root_box, at_ms, parts)
     }
     parts.push(']}')
     return parts
@@ -10200,7 +10037,7 @@ pub fn a11y_json_focused(node_t root, string focus):string {
 
 fn a11y_node_t.to_json_with_bounds(self, node_t root, box_t box, int at_ms):string {
     var parts = vec<string>.cap_of(64)
-    parts = self.write_json_with_bounds(root, box, box, at_ms, parts)
+    parts = self.write_json_with_bounds(root, box, at_ms, parts)
     return strings.join(parts, '')
 }
 
@@ -10209,15 +10046,110 @@ pub fn a11y_json_with_bounds(node_t root, box_t box):string {
 }
 
 pub fn a11y_json_with_bounds_at(node_t root, box_t box, int at_ms):string {
-    return a11y_tree(root).to_json_with_bounds(root, box, at_ms)
+    return a11y_json_with_bounds_focused_at(root, box, '', at_ms)
+}
+
+// A native publication can write fields and bounds in the same walk. A popup
+// still uses the semantic tree to insert its synthetic menu and options.
+pub fn node_t.visit_a11y_bounds(self, string path, string focus, box_t? box,
+                            bool popover_child, bool expanded, fn(a11y_node_t, box_t?, int):void enter, int depth) {
+    self.visit_a11y_decimal_bounds(path, focus, box, popover_child, expanded, enter, depth, null)
+}
+
+pub fn node_t.visit_a11y_decimal_bounds(self, string path, string focus, box_t? box,
+                            bool popover_child, bool expanded, fn(a11y_node_t, box_t?, int):void enter, int depth,
+                            ref<decimal_grid_t>? decimal_grid) {
+    self.visit_a11y_at(path, focus, box, popover_child, expanded, enter, depth,
+                       decimal_grid, now_ms(), [])
+}
+
+// An empty transform represents identity until a transformed ancestor appears.
+fn node_t.a11y_transform(self, box_t? box, int at_ms, [int] parent):[int] {
+    if box is null || transform_is_identity(resolved_transform(self.style, at_ms)) { return parent }
+    var local = node_transform_coeffs(self, box as box_t, at_ms)
+    if parent.len() == 0 { return local }
+    return compose_transform(parent, local)
+}
+
+fn a11y_visual_box(box_t? box, [int] transform):box_t? {
+    if box is null || transform.len() == 0 { return box }
+    var b = box as box_t
+    var visual = transformed_bounds(transform, b.x, b.y, b.w, b.h)
+    b.x = visual.x
+    b.y = visual.y
+    b.w = visual.w
+    b.h = visual.h
+    return b
+}
+
+fn node_t.visit_a11y_at(self, string path, string focus, box_t? box,
+                        bool popover_child, bool expanded, fn(a11y_node_t, box_t?, int):void enter,
+                        int depth, ref<decimal_grid_t>? decimal_grid, int at_ms, [int] parent_transform) {
+    var lazy_decimal = decimal_grid is ref<decimal_grid_t> && self.kind == kind_t.TEXT &&
+        self.decimal_grid is ref<decimal_grid_t> &&
+        (self.decimal_grid as ref<decimal_grid_t>) as anyptr == (decimal_grid as ref<decimal_grid_t>) as anyptr
+    var fields = self.a11y_fields(path, focus, lazy_decimal)
+    if popover_child {
+        fields.expanded_relevant = true
+        fields.expanded = expanded
+    }
+    var transform = self.a11y_transform(box, at_ms, parent_transform)
+    enter(fields, a11y_visual_box(box, transform), depth)
+    for int i = 0; i < self.children.len(); i += 1 {
+        var child = self.children[i]
+        if !self.a11y_child_visible(child, i) { continue }
+        box_t? child_box = null
+        if box is box_t {
+            var parent = box as box_t
+            if i < parent.children.len() { child_box = parent.child_box(i) }
+        }
+        child.visit_a11y_at(path + '.' + decimal(i), focus, child_box,
+            self.kind == kind_t.POPOVER && i < 2, self.open, enter, depth + 1, decimal_grid, at_ms, transform)
+    }
+}
+
+fn node_t.write_a11y_bounds(self, string path, string focus, box_t? box,
+                            bool popover_child, bool expanded, bool compact, int at_ms,
+                            [int] parent_transform, [string] parts):[string] {
+    var fields = self.a11y_fields(path, focus, false)
+    if popover_child {
+        fields.expanded_relevant = true
+        fields.expanded = expanded
+    }
+    var transform = self.a11y_transform(box, at_ms, parent_transform)
+    parts = fields.write_json_fields(a11y_visual_box(box, transform), true, compact, parts)
+    var first = true
+    for int i = 0; i < self.children.len(); i += 1 {
+        var child = self.children[i]
+        if !self.a11y_child_visible(child, i) { continue }
+        if !first { parts.push(',') }
+        first = false
+        box_t? child_box = null
+        if box is box_t {
+            var parent = box as box_t
+            if i < parent.children.len() { child_box = parent.child_box(i) }
+        }
+        parts = child.write_a11y_bounds(path + '.' + decimal(i), focus, child_box,
+            self.kind == kind_t.POPOVER && i < 2, self.open, compact, at_ms, transform, parts)
+    }
+    parts.push(']}')
+    return parts
 }
 
 pub fn a11y_json_with_bounds_focused(node_t root, box_t box, string focus):string {
-    return a11y_json_with_bounds_focused_at(root, box, focus, now_ms())
+    return a11y_json_for_backend(root, box, focus, false)
+}
+
+pub fn a11y_json_for_backend(node_t root, box_t box, string focus, bool compact):string {
+    var parts = vec<string>.cap_of(64)
+    parts = root.write_a11y_bounds('0', focus, box, false, false, compact, now_ms(), [], parts)
+    return strings.join(parts, '')
 }
 
 pub fn a11y_json_with_bounds_focused_at(node_t root, box_t box, string focus, int at_ms):string {
-    return a11y_tree_focused(root, focus).to_json_with_bounds(root, box, at_ms)
+    var parts = vec<string>.cap_of(64)
+    parts = root.write_a11y_bounds('0', focus, box, false, false, false, at_ms, [], parts)
+    return strings.join(parts, '')
 }
 
 pub fn a11y_json_with_bounds_focused_popup(node_t root, box_t box,
@@ -10409,26 +10341,34 @@ pub type text_metrics_fn_t = fn(string, int, int, int):int
 text_metrics_fn_t? g_text_metrics = null
 
 pub fn set_text_measure(fn(string, int, int):int measure) {
+    g_layout_metrics_revision += 1
     g_text_measure = measure as text_measure_fn_t
     g_text_wrap = null
+    g_single_line_width = null
+    g_paragraph_draw = null
     layout_context_bump()
     text_cache_clear()
 }
 
 pub fn clear_text_measure() {
+    g_layout_metrics_revision += 1
     g_text_measure = null
     g_text_wrap = null
+    g_single_line_width = null
+    g_paragraph_draw = null
     layout_context_bump()
     text_cache_clear()
 }
 
 pub fn set_text_metrics(fn(string, int, int, int):int metrics) {
+    g_layout_metrics_revision += 1
     g_text_metrics = metrics as text_metrics_fn_t
     layout_context_bump()
     text_cache_clear()
 }
 
 pub fn clear_text_metrics() {
+    g_layout_metrics_revision += 1
     g_text_metrics = null
     layout_context_bump()
     text_cache_clear()
@@ -10546,12 +10486,14 @@ rich_text_draw_fn_t? g_rich_text_draw = null
 int g_rich_text_style_loss_count = 0
 
 pub fn set_rich_text_metrics(fn(string, int, bool, bool, int):int metrics) {
+    g_layout_metrics_revision += 1
     g_rich_text_metrics = metrics as rich_text_metrics_fn_t
     layout_context_bump()
     text_cache_clear()
 }
 
 pub fn clear_rich_text_metrics() {
+    g_layout_metrics_revision += 1
     g_rich_text_metrics = null
     layout_context_bump()
     text_cache_clear()
@@ -10903,6 +10845,8 @@ fn text_weight_bonus(string s, int font_size):int {
 }
 
 fn estimated_text_width(string s, int font_size):int {
+    var controls = ascii.control_count(s)
+    if controls >= 0 { return (s.len() - controls) * 55 * font_size / 100 }
     var units = 0
     var i = 0
     for i < s.len() {
@@ -11120,6 +11064,7 @@ pub fn next_text_cluster(string s, int at):int {
 }
 
 pub fn text_cluster_count(string s):int {
+    if ascii.control_count(s) >= 0 { return s.len() }
     var count = 0
     var i = 0
     for i < s.len() {
@@ -11139,32 +11084,70 @@ pub fn wrap_text(string s, int font_size, int avail):[string] {
 pub type text_wrap_t = struct {
     int count
     [string] lines
+    // A measuring backend can supply the unwrapped width with the line count.
+    int natural_width
 }
 
 pub type text_wrap_fn_t = fn(string, int, int, int, bool):text_wrap_t
 text_wrap_fn_t? g_text_wrap = null
 
+// A fitting line can be aligned and painted using its measured advance.
+pub type single_line_width_fn_t = fn(string, int, int, int):int
+single_line_width_fn_t? g_single_line_width = null
+
+pub fn set_single_line_width(fn(string, int, int, int):int measure) {
+    g_layout_metrics_revision += 1
+    g_single_line_width = measure as single_line_width_fn_t
+}
+
+fn fitting_line_width(string s, int size, int avail, int weight):int {
+    if g_single_line_width is single_line_width_fn_t {
+        return (g_single_line_width as single_line_width_fn_t)(s, size, avail, weight)
+    }
+    return -1
+}
+
 // A backend may return a line count without allocating strings for layout.
 // Returning count=0 requests the shared grapheme-boundary path.
 pub fn set_text_wrap(fn(string, int, int, int, bool):text_wrap_t wrap) {
+    g_layout_metrics_revision += 1
     g_text_wrap = wrap as text_wrap_fn_t
     layout_context_bump()
 }
 
-fn text_line_count(string s, int font_size, int avail, int weight):int {
-    if s.len() == 0 {
-        return 1
+// A wrap backend may replace the active hook while measuring. Its return value
+// then describes the old metrics, so repeat the call against the restored hook
+// instead of caching a result that belongs to a superseded revision.
+fn invoke_text_wrap(string s, int font_size, int avail, int weight,
+                    bool with_text):text_wrap_t {
+    var revision = g_layout_metrics_revision
+    var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, with_text)
+    var attempt = 1
+    for attempt < 4 && g_layout_metrics_revision != revision && g_text_wrap is text_wrap_fn_t {
+        revision = g_layout_metrics_revision
+        wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, with_text)
+        attempt += 1
     }
-    if avail <= 0 {
-        return split_lines(s).len()
-    }
-    if g_text_wrap is text_wrap_fn_t {
-        var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, false)
+    return wrapped
+}
+
+fn measure_wrapped_text(string s, int font_size, int avail, int weight):size_t {
+    if s.len() > 0 && avail > 0 && g_text_wrap is text_wrap_fn_t {
+        var wrapped = invoke_text_wrap(s, font_size, avail, weight, false)
         if wrapped.count > 0 {
-            return wrapped.count
+            var width = wrapped.natural_width
+            if width <= 0 { width = text_width_weighted(s, font_size, weight) }
+            return size(width, wrapped.count)
         }
     }
-    return wrap_text_fallback(s, font_size, avail, weight).len()
+    var natural_width = text_width_weighted(s, font_size, weight)
+    if s.len() == 0 { return size(natural_width, 1) }
+    if avail <= 0 { return size(natural_width, split_lines(s).len()) }
+    return size(natural_width, wrap_text_fallback(s, font_size, avail, weight).len())
+}
+
+fn text_line_count(string s, int font_size, int avail, int weight):int {
+    return measure_wrapped_text(s, font_size, avail, weight).h
 }
 
 pub fn wrap_text_weighted(string s, int font_size, int avail, int weight):[string] {
@@ -11175,7 +11158,7 @@ pub fn wrap_text_weighted(string s, int font_size, int avail, int weight):[strin
         return split_lines(s)
     }
     if g_text_wrap is text_wrap_fn_t {
-        var wrapped = (g_text_wrap as text_wrap_fn_t)(s, font_size, avail, weight, true)
+        var wrapped = invoke_text_wrap(s, font_size, avail, weight, true)
         if wrapped.count > 0 {
             return wrapped.lines
         }
@@ -11273,6 +11256,7 @@ pub fn prev_char(string s, int at):int {
 }
 
 pub fn char_count(string s):int {
+    if ascii.control_count(s) >= 0 { return s.len() }
     var n = 0
     var i = 0
     for i < s.len() {

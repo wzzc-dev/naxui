@@ -1,0 +1,17 @@
+--- a/core/layout.n
++++ b/core/layout.n
+@@ -2336,10 +2336,13 @@
+ // Stable sibling order shared by paint and hit-testing. Ordinary siblings and
+ // floating siblings are ordered separately; equal z keeps the original index.
+ fn node_t.sibling_indices(self, bool floating):[int] {
+-    var out = vec<int>.cap_of(self.children.len())
++    var out = vec<int>.cap_of(0)
+     for int i = 0; i < self.children.len(); i += 1 {
+         var child = self.children[i]
+         if child.style.floating == floating {
++            if out.len() == 0 {
++                out = vec<int>.cap_of(self.children.len())
++            }
+             out.push(i)
+             var at = out.len() - 1
+             for int guard = 0; guard < out.len(); guard += 1 {

@@ -1,0 +1,5 @@
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+Apple M4
+nax weekly.2026.50 - release build 2026-12-08

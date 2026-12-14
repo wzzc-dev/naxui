@@ -1,0 +1,63 @@
+{
+  "samples": [
+    {
+      "variant": "current",
+      "frames": 120,
+      "cpuMsPerFrame": 0.931075,
+      "p99Ms": 17.510417,
+      "wallMsPerFrame": 16.672922
+    },
+    {
+      "variant": "retained-sync",
+      "frames": 120,
+      "cpuMsPerFrame": 0.787817,
+      "p99Ms": 19.954792,
+      "wallMsPerFrame": 16.654965
+    },
+    {
+      "variant": "retained-async",
+      "frames": 120,
+      "cpuMsPerFrame": 0.908042,
+      "p99Ms": 17.179583,
+      "wallMsPerFrame": 16.672368
+    },
+    {
+      "variant": "retained-async",
+      "frames": 120,
+      "cpuMsPerFrame": 0.900367,
+      "p99Ms": 17.189917,
+      "wallMsPerFrame": 16.662345
+    },
+    {
+      "variant": "retained-sync",
+      "frames": 120,
+      "cpuMsPerFrame": 0.842192,
+      "p99Ms": 18.58025,
+      "wallMsPerFrame": 16.681948
+    },
+    {
+      "variant": "current",
+      "frames": 120,
+      "cpuMsPerFrame": 0.928092,
+      "p99Ms": 17.046916,
+      "wallMsPerFrame": 16.66824
+    }
+  ],
+  "median": {
+    "current": {
+      "cpuMsPerFrame": 0.9295835,
+      "p99Ms": 17.2786665,
+      "wallMsPerFrame": 16.670581
+    },
+    "retained-sync": {
+      "cpuMsPerFrame": 0.8150045,
+      "p99Ms": 19.267521000000002,
+      "wallMsPerFrame": 16.668456499999998
+    },
+    "retained-async": {
+      "cpuMsPerFrame": 0.9042045000000001,
+      "p99Ms": 17.18475,
+      "wallMsPerFrame": 16.667356499999997
+    }
+  }
+}

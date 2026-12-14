@@ -1,0 +1,9 @@
+Wed Dec  9 20:01:25 UTC 2026
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+hw.model: Mac16,10
+hw.memsize: 17179869184
+machdep.cpu.brand_string: Apple M4
+nax weekly.2026.50 - release build 2026-12-08
+d64ffefd9a2e447a80fa5f2d0bb6ffc2fe94284f

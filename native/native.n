@@ -146,9 +146,31 @@ fn nu_svg(int x, int y, int w, int h, libc.cstr commands, int opacity):int
 #linkid nu_measure_text
 fn nu_measure_text(libc.cstr text, int size, int bold):int
 
+#linkid nu_fitting_text_width
+fn nu_fitting_text_width(libc.cstr text, int length, int size, int bold, int width):i32
+
 #linkid nu_wrap_text
 fn nu_wrap_text(libc.cstr text, int length, int size, int bold, int width,
                 ptr<i32> count):ptr<i32>
+
+#linkid nu_measure_wrapped_text
+fn nu_measure_wrapped_text(libc.cstr text, i32 length, i32 size, i32 bold, i32 width,
+                            ptr<i32> count):i32
+
+type paragraph_paint_t = struct {
+    i32 x
+    i32 y
+    i32 size
+    i32 bold
+    i32 width
+    i32 line_height
+    i32 align
+    i32 rgb
+    i32 alpha
+}
+
+#linkid nu_draw_wrapped_text
+fn nu_draw_wrapped_text(libc.cstr text, i32 length, ptr<paragraph_paint_t> paint):i32
 
 #linkid nu_measure_text_metric
 fn nu_measure_text_metric(libc.cstr text, int size, int bold, int selector):int
@@ -178,6 +200,9 @@ fn nu_pop_affine()
 #linkid nu_transform_supported
 fn nu_transform_supported():int
 
+#linkid nu_replay_paint
+fn nu_replay_paint(anyptr commands, int count, anyptr text, int x, int y)
+
 #linkid nu_present
 fn nu_present()
 
@@ -189,6 +214,12 @@ fn nu_invalidate_view()
 
 #linkid nu_view_version
 fn nu_view_version():u64
+
+#linkid nu_full_view_version
+fn nu_full_view_version():u64
+
+#linkid nu_wake_views
+fn nu_wake_views()
 
 #linkid nu_wait_idle
 fn nu_wait_idle(int timeout_ms):int
@@ -237,6 +268,9 @@ fn nu_event_repeat():int
 
 #linkid nu_set_a11y_json
 fn nu_set_a11y_json(libc.cstr json)
+
+#linkid nu_compact_a11y
+fn nu_compact_a11y():int
 
 #linkid nu_set_a11y_selection
 fn nu_set_a11y_selection(libc.cstr path, int byte_anchor, int byte_caret, int active)
@@ -300,6 +334,7 @@ fn nu_reduce_motion():int
 type surface_t:ui.canvas_t = struct {}
 
 pub type window_view_fn_t = fn():ui.node_t
+pub type window_frame_fn_t = fn(ui.node_t):bool
 
 // Runtime backend identity. Linux reports the backend that actually opened
 // (linux-gtk3-opengl, linux-x11-egl or linux-x11-cairo); Windows reports its
@@ -397,11 +432,11 @@ fn surface_t.pop_affine(&self) {
 
 fn layout_root_scrolled(ui.node_t node, int w, int h, int scroll_y):ui.box_t {
     if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
-        return ui.layout_scrolled_in_viewport(node, 0, 0, w, h, h)
+        return ui.layout_retained(node, 0, 0, w, h, h)
     }
     var avail = w - 48
     if avail < 1 { avail = 1 }
-    return ui.layout_scrolled_in_viewport(node, 24, 24, avail, scroll_y, viewport_height(h))
+    return ui.layout_retained(node, 24, 24, avail, scroll_y, viewport_height(h))
 }
 
 fn layout_root_scrolled_tracked(ui.node_t node, int w, int h, int scroll_y,
@@ -811,11 +846,21 @@ fn native_measure(string s, int size, int weight):int {
     return nu_measure_text(s.to_cstr(), size, weight)
 }
 
+fn native_single_line_width(string s, int size, int width, int weight):int {
+    if s.len() == 0 || s.len() > 64 { return -1 }
+    return nu_fitting_text_width(s.to_cstr(), s.len(), size, weight, width) as int
+}
+
 fn native_wrap(string s, int size, int width, int weight, bool with_text):ui.text_wrap_t {
     var count = 0 as i32
+    if !with_text {
+        var width_px = nu_measure_wrapped_text(s.to_cstr(), s.len() as i32, size as i32,
+                                               weight as i32, width as i32, &count)
+        return ui.text_wrap_t{count: count as int, natural_width: width_px as int}
+    }
     var ends = nu_wrap_text(s.to_cstr(), s.len(), size, weight, width, &count)
-    if count <= 0 || !with_text {
-        return ui.text_wrap_t{count: count as int, lines: vec<string>.cap_of(0)}
+    if count <= 0 {
+        return ui.text_wrap_t{count: count as int}
     }
     if count == 1 {
         return ui.text_wrap_t{count: 1, lines: [s]}
@@ -847,6 +892,19 @@ fn native_measure_rich(string s, int size, bool bold, bool italic, int selector)
     return nu_measure_text_styled(s.to_cstr(), size, weight, slant, selector)
 }
 
+fn native_draw_paragraph(int x, int y, string s, int size, int weight, int width,
+                         int line_height, ui.align_t align, ui.color_t color):bool {
+    var alignment = 0
+    if align == ui.align_t.CENTER { alignment = 1 }
+    if align == ui.align_t.END || align == ui.align_t.RIGHT { alignment = 2 }
+    var paint = paragraph_paint_t{
+        x: x as i32, y: y as i32, size: size as i32, bold: weight as i32,
+        width: width as i32, line_height: line_height as i32, align: alignment as i32,
+        rgb: color.pack() as i32, alpha: color.a as i32,
+    }
+    return nu_draw_wrapped_text(s.to_cstr(), s.len() as i32, &paint) == 1
+}
+
 fn native_draw_rich(int x, int y, string s, int size, bool bold, bool italic,
                     ui.color_t c, int alpha):int {
     var weight = 0
@@ -869,6 +927,7 @@ fn use_native_metrics() {
     ui.set_text_measure(native_measure)
     if backend_name() == 'macos-cocoa-metal-coregraphics' {
         ui.set_text_wrap(native_wrap)
+        ui.set_single_line_width(native_single_line_width)
     }
     ui.set_text_metrics(native_measure_metric)
     ui.set_rich_text_metrics(native_measure_rich)
@@ -924,19 +983,32 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                  string open_select, select_ui_state_t popup,
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
                  int hash_epoch, [ui.hit_t] hits) {
+    if focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
+       draw_composited_list(node, box, w, h, scrollbar) {
+        return
+    }
     var state_hits = hits
-    if state_hits.len() == 0 {
+    if state_hits.len() == 0 && (focus.len() > 0 || tooltip_path.len() > 0) {
         state_hits = hit_root(node, box, w, h)
     }
     var surface = new surface_t()
     ui.canvas_t canvas = surface
-    if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
-        ui.paint_root_viewport_state_hashed(node, box, canvas, w, h, 0, 0, w, h,
-                                            hash_epoch, scrollbar)
+    var inset = 0
+    var width = w
+    var height = h
+    if node.kind != ui.kind_t.OVERLAY && node.kind != ui.kind_t.LAYER {
+        inset = 24
+        width = viewport_width(w)
+        height = viewport_height(h)
+    }
+    if hash_epoch == 0 {
+        var previous = ui.set_paragraph_draw(native_draw_paragraph as ui.paragraph_draw_fn_t)
+        ui.paint_retained_viewport(node, box, canvas, w, h, inset, inset, width, height,
+                                   scrollbar, nu_replay_paint as ui.paint_replay_fn_t)
+        ui.set_paragraph_draw(previous)
     } else {
-        ui.paint_root_viewport_state_hashed(node, box, canvas, w, h, 24, 24,
-                                            viewport_width(w), viewport_height(h),
-                                            hash_epoch, scrollbar)
+        ui.paint_root_viewport_state_hashed(node, box, canvas, w, h, inset, inset,
+                                            width, height, hash_epoch, scrollbar)
     }
     if focus.len() > 0 {
         if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
@@ -1151,10 +1223,92 @@ fn draw_plain(ui.node_t node, int w, int h, string focus) {
     draw_state(node, w, h, focus, 0, -1, 0)
 }
 
+// Fixed-width ABI shared with nu_ax_record in macos.m. The backend copies
+// strings before the synchronous call returns, including embedded NUL bytes.
+type ax_record_t = struct {
+    libc.cstr path
+    i64 path_len
+    libc.cstr role
+    i64 role_len
+    libc.cstr label
+    i64 label_len
+    libc.cstr hint
+    i64 hint_len
+    libc.cstr value
+    i64 value_len
+    i64 x
+    i64 y
+    i64 w
+    i64 h
+    i64 min
+    i64 max
+    i64 selection_start
+    i64 selection_end
+    i64 decimal_index
+    bool checked
+    bool expanded
+    bool expanded_relevant
+    bool selected
+    bool focused
+    bool live_region
+    bool range_value
+    bool multiline
+    bool actionable
+    bool enabled
+}
+
+#linkid nu_ax_record
+fn nu_ax_record(ptr<ax_record_t> record, int depth)
+#linkid nu_ax_commit
+fn nu_ax_commit()
+
+fn ax_field(ui.a11y_node_t node, ui.box_t? box, int depth) {
+    var record = ax_record_t{
+        path: node.path.to_cstr(), path_len: node.path.len(),
+        role: node.role.to_cstr(), role_len: node.role.len(),
+        label: node.label.to_cstr(), label_len: node.label.len(),
+        hint: node.hint.to_cstr(), hint_len: node.hint.len(),
+        value: node.value.to_cstr(), value_len: node.value.len(),
+        min: node.min,
+        max: node.max,
+        selection_start: node.selection_start,
+        selection_end: node.selection_end,
+        decimal_index: node.decimal_index,
+        checked: node.checked,
+        expanded: node.expanded,
+        expanded_relevant: node.expanded_relevant,
+        selected: node.selected,
+        focused: node.focused,
+        live_region: node.live_region,
+        range_value: node.range_value,
+        multiline: node.multiline,
+        actionable: node.actionable,
+        enabled: node.enabled,
+    }
+    if box is ui.box_t {
+        var bounds = box as ui.box_t
+        record.x = bounds.x
+        record.y = bounds.y
+        record.w = bounds.w
+        record.h = bounds.h
+    }
+    nu_ax_record(&record, depth)
+}
+
 fn publish_a11y(ui.node_t node, ui.box_t box, string focus) {
+    if nu_compact_a11y() != 0 {
+        node.visit_a11y_bounds('0', focus, box, false, false, ax_field, 0)
+        nu_ax_commit()
+        return
+    }
     nu_set_a11y_json(
         ui.a11y_json_with_bounds_focused_at(node, box, focus, ui.now_ms()).to_cstr(),
     )
+}
+
+fn publish_decimal_a11y(ui.node_t node, ui.box_t box, string focus, ref<ui.decimal_grid_t> grid) {
+    node.visit_a11y_decimal_bounds('0', focus, box, false, false, ax_field, 0, grid)
+    nu_ax_commit()
 }
 
 fn select_popup_a11y_json(ui.node_t node, ui.box_t box, string focus,
@@ -1200,11 +1354,15 @@ fn window_a11y_json(ui.node_t node, ui.box_t box, string focus,
             return popup_json
         }
     }
-    return ui.a11y_json_with_bounds_focused(node, box, focus)
+    return ui.a11y_json_for_backend(node, box, focus, nu_compact_a11y() != 0)
 }
 
 fn publish_a11y_popup(ui.node_t node, ui.box_t box, string focus,
                       string open_select, string query, int cursor) {
+    if open_select.len() == 0 {
+        publish_a11y(node, box, focus)
+        return
+    }
     nu_set_a11y_json(
         window_a11y_json(node, box, focus, open_select, query, cursor).to_cstr(),
     )
@@ -1517,9 +1675,6 @@ fn focus_is_editable([ui.hit_t] hits, string path):bool {
 }
 
 type run_view_t = struct {
-    ui.node_t root
-    ui.box_t box
-    int layout_epoch
     [ui.hit_t] hits
     bool hits_valid
     string focus
@@ -1528,12 +1683,8 @@ type run_view_t = struct {
     string modal_return_focus
 }
 
-fn settle_run_view(ui.node_t root, int w, int h, int scroll_y,
-                   string scope, int generation, bool tracked,
-                   string active_modal, string modal_return_focus,
-                   string focus):run_view_t {
-    var box = layout_root_for_mode(root, w, h, scroll_y, scope, generation, tracked)
-    var layout_epoch = ui.layout_epoch()
+fn settle_run_view(ui.node_t root, ui.box_t box, int w, int h,
+                   string active_modal, string modal_return_focus, string focus):run_view_t {
     var next_modal = ui.open_modal_path(root)
     var hits = vec<ui.hit_t>.cap_of(0)
     var hits_valid = focus.len() > 0 || active_modal.len() > 0 || next_modal.len() > 0
@@ -1570,9 +1721,6 @@ fn settle_run_view(ui.node_t root, int w, int h, int scroll_y,
     }
     var editable = focus_is_editable(hits, next_focus)
     return run_view_t{
-        root: root,
-        box: box,
-        layout_epoch: layout_epoch,
         hits: hits,
         hits_valid: hits_valid,
         focus: next_focus,
@@ -1772,11 +1920,23 @@ pub type window_spec_t = struct {
     window_mode_t mode = window_mode_t.RESTORED
     bool borderless = false
     window_view_fn_t view = empty_window_view as window_view_fn_t
+    bool reactive
+    // Runs on the UI thread with the current window selected. Edit the
+    // mounted descendants' paint fields or text with fixed geometry and
+    // baseline, then return true to paint and publish accessibility updates.
+    window_frame_fn_t? update_frame = null
 }
 
 type run_window_t = struct {
     window_model.window_state_t state
     window_view_fn_t view = empty_window_view as window_view_fn_t
+    bool reactive
+    window_frame_fn_t? update_frame = null
+    ref<ui.signal_queue_t> signals = new ui.signal_queue_t()
+    ref<ui.signal_observer_t>? view_observer = null
+    {int: mounted_binding_t} bindings = {}
+    int next_binding_id
+    u64 full_view_version
     int view_epoch_ms
     int view_revision
     string layout_scope
@@ -1786,8 +1946,10 @@ type run_window_t = struct {
     ui.node_t target_root = ui.text('')
     int target_epoch_ms
     int target_revision
+    ref<ui.decimal_grid_t>? decimal_grid = null
     ui.box_t box
     int layout_epoch
+    int painted_epoch
     [ui.hit_t] hits
     bool hits_valid
     bool check_toasts
@@ -1847,10 +2009,20 @@ fn save_scroll_offset(ref<run_window_t> w, string path, int x, int y) {
 }
 
 fn eval_window_view(ref<run_window_t> w):ui.node_t {
+    dispose_window_bindings(w)
+    w.full_view_version = nu_full_view_version()
     ui.set_motion_epoch(w.view_epoch_ms)
-    var root = w.view()
+    var captured = ui.capture_signals<ui.node_t>(fn():ui.node_t { return w.view() })
     ui.clear_motion_epoch()
-    return root
+    if captured.reads.len() > 0 {
+        var observer = new ui.signal_observer_t(queue = w.signals)
+        w.view_observer = observer
+        ui.watch_signal_reads(observer, captured.reads)
+    }
+    if w.reactive || captured.value.has_bindings() {
+        return mount_node(w, captured.value, null, 0)
+    }
+    return captured.value
 }
 
 fn refresh_window_layout_mode(ref<run_window_t> w) {
@@ -1873,6 +2045,7 @@ fn layout_window_root(ref<run_window_t> w):ui.box_t {
 
 fn install_window_layout(ref<run_window_t> w, ui.box_t box) {
     w.box = box
+    w.decimal_grid = window_decimal_grid(w.root, w.box, w.state.width, w.state.height)
     w.layout_epoch = ui.layout_epoch()
     w.hits_valid = false
     w.accessibility_dirty = true
@@ -1887,6 +2060,11 @@ fn install_window_target(ref<run_window_t> w, ui.node_t target) {
 }
 
 fn rebuild_window(ref<run_window_t> w) {
+    if w.reactive {
+        refresh_window(w, false)
+        w.state.dirty = true
+        return
+    }
     if nu_select_window(w.state.id) == 0 {
         w.state.open = false
         return
@@ -1900,15 +2078,10 @@ fn rebuild_window(ref<run_window_t> w) {
     var target = apply_saved_scroll_offsets(eval_window_view(w), w.scroll_offsets)
     install_window_target(w, target)
     w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
-    w.box = layout_window_root(w)
-    w.layout_epoch = ui.layout_epoch()
-    w.hits_valid = false
-    w.accessibility_dirty = true
-    w.state.dirty = true
+    relayout_window(w)
 }
 
 fn relayout_window(ref<run_window_t> w) {
-    ui.mark_view_changed()
     install_window_layout(w, layout_window_root(w))
 }
 
@@ -1933,14 +2106,20 @@ fn update_accessibility(ref<run_window_t> w, int now) {
         w.state.open = false
         return
     }
-    publish_a11y_popup(
-        w.root,
-        w.box,
-        w.state.focus,
-        w.state.open_select,
-        w.state.select_query,
-        w.state.select_cursor,
-    )
+    var lazy_decimal = false
+    if w.decimal_grid is ref<ui.decimal_grid_t> && w.state.open_select.len() == 0 {
+        var grid = w.decimal_grid as ref<ui.decimal_grid_t>
+        if nu_decimal_values(grid as anyptr, grid.values.ref(), grid.values.len()) != 0 {
+            publish_decimal_a11y(w.root, w.box, w.state.focus, grid)
+            lazy_decimal = true
+        }
+    }
+    if !lazy_decimal {
+        publish_a11y_popup(
+            w.root, w.box, w.state.focus, w.state.open_select,
+            w.state.select_query, w.state.select_cursor,
+        )
+    }
     var selection_active = 0
     if w.state.focus.len() > 0 { selection_active = 1 }
     var selection_path = a11y_selection_path(w)
@@ -1963,9 +2142,14 @@ fn apply_scroll_delta(ref<run_window_t> w, string path, int delta):int {
     var applied = next - current
     if applied != 0 {
         save_scroll_offset(w, path, style.scroll_x, next)
+        if scroll_composited_list(w, path, next) { return applied }
         w.root = ui.with_scroll_y(w.root, path, next)
         ui.dispatch(w.root, ui.scroll(path, applied))
-        rebuild_window(w)
+        if w.reactive {
+            refresh_window(w, true)
+        } else {
+            rebuild_window(w)
+        }
     }
     return applied
 }
@@ -1983,7 +2167,11 @@ fn apply_scroll_x_delta(ref<run_window_t> w, string path, int delta):int {
         save_scroll_offset(w, path, next, style.scroll_y)
         w.root = ui.with_scroll_x(w.root, path, next)
         ui.dispatch(w.root, ui.scroll_x(path, applied))
-        rebuild_window(w)
+        if w.reactive {
+            refresh_window(w, true)
+        } else {
+            rebuild_window(w)
+        }
     }
     return applied
 }
@@ -2159,30 +2347,29 @@ fn settle_window(ref<run_window_t> w) {
         w.state.open = false
         return
     }
-    var previous_focus = w.state.focus
     var previous_root = w.root
     refresh_window_layout_mode(w)
-    var target = apply_saved_scroll_offsets(eval_window_view(w), w.scroll_offsets)
+    w.view_epoch_ms = ui.now_ms()
     if w.target_revision != w.view_revision {
+        var target = apply_saved_scroll_offsets(eval_window_view(w), w.scroll_offsets)
         install_window_target(w, target)
     }
+    w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
+    relayout_window(w)
+    settle_window_tree(w, previous_root)
+}
+
+fn settle_window_tree(ref<run_window_t> w, ui.node_t previous_root) {
+    var previous_focus = w.state.focus
     var settled = settle_run_view(
         w.root,
+        w.box,
         w.state.width,
         w.state.height,
-        w.state.scroll_y,
-        w.layout_scope,
-        w.layout_generation,
-        w.layout_scoped,
         w.state.active_modal,
         w.state.modal_return_focus,
         w.state.focus,
     )
-    w.root = settled.root
-    w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
-    w.box = settled.box
-    w.layout_epoch = settled.layout_epoch
-    w.accessibility_dirty = true
     w.hits = settled.hits
     w.hits_valid = settled.hits_valid
     w.state.focus = settled.focus
@@ -2199,13 +2386,18 @@ fn settle_window(ref<run_window_t> w) {
 }
 
 fn settle_window_event(ref<run_window_t> w) {
-    refresh_window_layout_mode(w)
-    if !w.layout_scoped || !ui.view_dirty_pending(w.layout_scope) {
-        ui.mark_view_changed()
+    if w.reactive {
+        refresh_window(w, false)
+        w.state.dirty = true
+    } else {
+        refresh_window_layout_mode(w)
+        if !w.layout_scoped || !ui.view_dirty_pending(w.layout_scope) {
+            ui.mark_view_changed()
+        }
+        w.view_epoch_ms = ui.now_ms()
+        w.view_revision = w.view_revision + 1
+        settle_window(w)
     }
-    w.view_epoch_ms = ui.now_ms()
-    w.view_revision = w.view_revision + 1
-    settle_window(w)
 }
 
 fn window_pointer_down(ref<run_window_t> w, string path, int x, int y) {
@@ -2282,6 +2474,8 @@ fn drop_window([ref<run_window_t>] windows, int id):[ref<run_window_t>] {
     for w in windows {
         if w.state.id != id {
             next.push(w)
+        } else {
+            dispose_window_bindings(w)
         }
     }
     return next
@@ -2326,6 +2520,8 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     if height < 1 { height = 620 }
     w.state = window_model.new_window_state(id, spec.title, width, height)
     w.view = spec.view as window_view_fn_t
+    w.reactive = spec.reactive
+    w.update_frame = spec.update_frame
     w.view_epoch_ms = ui.now_ms()
     w.layout_scope = fmt.sprintf('native:%d', id)
     w.layout_scoped = true
@@ -2342,6 +2538,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     w.target_epoch_ms = w.view_epoch_ms
     w.target_revision = w.view_revision
     w.box = layout_window_root(w)
+    w.decimal_grid = window_decimal_grid(w.root, w.box, width, height)
     w.layout_epoch = ui.layout_epoch()
     w.state.active_modal = ui.open_modal_path(w.root)
     if w.state.active_modal.len() > 0 {
@@ -2556,16 +2753,51 @@ fn invalidate_native_frame() {
     nu_invalidate_view()
 }
 
+// Schedule one batch of paint updates without invalidating the view or layout.
+pub fn request_paint_frame(int window_id) {
+    nu_request_paint_frame(window_id)
+}
+
+#linkid nu_request_paint_frame
+fn nu_request_paint_frame(int window_id)
+
+#linkid nu_take_paint_frames
+fn nu_take_paint_frames():u32
+#linkid nu_paint_frames_pending
+fn nu_paint_frames_pending():int
+
+fn update_window_frame(ref<run_window_t> w) {
+    if w.update_frame is window_frame_fn_t {
+        if (w.update_frame as window_frame_fn_t)(w.root) {
+            update_composited_list_scroll(w)
+            w.layout_epoch = 0
+            w.state.dirty = true
+            var live_values = w.decimal_grid is ref<ui.decimal_grid_t> && nu_compact_a11y() != 0
+            w.accessibility_dirty = w.accessibility_dirty || !live_values
+        }
+    }
+}
+
 // Open a native window. Returns false when no window backend is available (CI).
 pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
-    var specs = vec<window_spec_t>.cap_of(1)
-    specs.push(window_spec_t{
+    return run_windows([window_spec_t{
         title: title,
         width: w,
         height: h,
         view: view as window_view_fn_t,
-    })
-    return run_windows(specs)
+    }])
+}
+
+// Event handlers in a reactive window update signals. A direct read in view
+// tracks the whole window; node bindings narrow the scope to their owners.
+pub fn run_reactive(string title, int w, int h, fn():ui.node_t view):bool {
+    return run_windows([window_spec_t{
+        title: title,
+        width: w,
+        height: h,
+        view: view as window_view_fn_t,
+        reactive: true,
+    }])
 }
 
 pub fn window_layout_scope(int id):string {
@@ -2574,6 +2806,7 @@ pub fn window_layout_scope(int id):string {
 
 fn run_open_windows([window_spec_t] specs):bool {
     use_native_metrics()
+    ui.set_signal_invalidation(nu_wake_views)
     ui.set_view_invalidation(invalidate_native_frame)
     ui.set_motion_reduced(nu_reduce_motion() == 1)
     var installed_clock = false
@@ -2601,6 +2834,8 @@ fn run_open_windows([window_spec_t] specs):bool {
             for w in windows {
                 if w.state.open && nu_window_exists(w.state.id) == 1 {
                     next.push(w)
+                } else {
+                    dispose_window_bindings(w)
                 }
             }
             windows = next
@@ -2612,7 +2847,9 @@ fn run_open_windows([window_spec_t] specs):bool {
         var frame_started = native_now_ms()
         var now = ui.now_ms()
         var next_version = nu_view_version()
-        var refresh = motion_changed || next_version != version
+        var paint_frames = nu_take_paint_frames()
+        var next_full_version = nu_full_view_version()
+        var signal_changed = next_version != version
         version = next_version
         var animation_pending = false
         var scheduled_work = false
@@ -2628,16 +2865,22 @@ fn run_open_windows([window_spec_t] specs):bool {
                 var expired = ui.expire_toasts(w.root, now)
                 toast_changed = overflow + expired > 0
             }
-            if refresh || toast_changed {
+            if motion_changed || toast_changed {
                 if toast_changed {
                     ui.mark_view_changed()
                 }
                 w.view_epoch_ms = now
                 w.view_revision = w.view_revision + 1
                 settle_window(w)
+            } else if signal_changed || next_full_version != w.full_view_version ||
+                      ui.signal_updates_pending(w.signals) {
+                refresh_window(w, false)
             }
             if !w.state.open {
                 continue
+            }
+            if (paint_frames & (1 as u32 << w.state.id as u32)) != 0 {
+                if nu_select_window(w.state.id) != 0 { update_window_frame(w) }
             }
             if w.check_toasts {
                 scheduled_work = scheduled_work || toast_changed ||
@@ -2716,9 +2959,9 @@ fn run_open_windows([window_spec_t] specs):bool {
             scheduled_work = scheduled_work ||
                 (w.pointer_tip.armed && !w.pointer_tip.shown) ||
                 (w.focus_tip.armed && !w.focus_tip.shown) ||
-                w.accessibility_dirty
+                w.accessibility_dirty || ui.signal_updates_pending(w.signals)
             var animating = false
-            if w.state.dirty || w.state.was_animating {
+            if (w.state.dirty || w.state.was_animating) && !(w.decimal_grid is ref<ui.decimal_grid_t>) {
                 animating = ui.animations_active_at(w.root, now)
             }
             if animating || w.state.was_animating {
@@ -2730,30 +2973,47 @@ fn run_open_windows([window_spec_t] specs):bool {
                     w.state.open = false
                     continue
                 }
-                draw_state_ui(
-                    w.root,
-                    w.box,
-                    w.state.width,
-                    w.state.height,
-                    w.state.focus,
-                    w.state.anchor,
-                    w.state.caret,
-                    w.state.open_select,
-                    select_ui_state_t{
-                        cursor: w.state.select_cursor,
-                        query: w.state.select_query,
-                    },
-                    active_tooltip,
-                    ui.scrollbar_paint_state_t{
-                        hover_chain: w.hover,
-                        hover: w.scrollbar_hover,
-                        drag: w.scrollbar_drag,
-                        rating_hover: w.rating_hover,
-                        rating_preview: w.rating_preview,
-                    },
-                    w.layout_epoch,
-                    w.hits,
-                )
+                var drew_grid = false
+                if w.decimal_grid is ref<ui.decimal_grid_t> {
+                    var grid = w.decimal_grid as ref<ui.decimal_grid_t>
+                    nu_decimal_values(grid as anyptr, grid.values.ref(), grid.values.len())
+                    if w.state.focus.len() == 0 && w.state.open_select.len() == 0 &&
+                       active_tooltip.len() == 0 {
+                        drew_grid = draw_decimal_grid(grid)
+                    }
+                }
+                if !drew_grid {
+                    if w.state.focus.len() > 0 || active_tooltip.len() > 0 { ensure_window_hits(w) }
+                    // Paint a changing tree directly. Only record a display list when
+                    // the same layout survives for another repaint (e.g. hover).
+                    var hash_epoch = 0
+                    if w.layout_epoch == w.painted_epoch { hash_epoch = w.layout_epoch }
+                    draw_state_ui(
+                        w.root,
+                        w.box,
+                        w.state.width,
+                        w.state.height,
+                        w.state.focus,
+                        w.state.anchor,
+                        w.state.caret,
+                        w.state.open_select,
+                        select_ui_state_t{
+                            cursor: w.state.select_cursor,
+                            query: w.state.select_query,
+                        },
+                        active_tooltip,
+                        ui.scrollbar_paint_state_t{
+                            hover_chain: w.hover,
+                            hover: w.scrollbar_hover,
+                            drag: w.scrollbar_drag,
+                            rating_hover: w.rating_hover,
+                            rating_preview: w.rating_preview,
+                        },
+                        hash_epoch,
+                        w.hits,
+                    )
+                    w.painted_epoch = w.layout_epoch
+                }
                 nu_present()
                 w.state.dirty = false
             }
@@ -2762,18 +3022,26 @@ fn run_open_windows([window_spec_t] specs):bool {
         }
         var ev = nu_poll()
         if ev == 0 {
+            var paint_pending = nu_paint_frames_pending() != 0
             if !animation_pending && !scheduled_work &&
-               nu_view_version() == version {
-                // AppKit owns the main thread. Give Nax coroutines on that
-                // thread a scheduling turn between waits.
-                var waited = nu_wait_idle(100)
+               !paint_pending && nu_view_version() == version {
+                // AppKit owns the main thread. Cross-thread work already posts
+                // an event, so the timeout only covers sources that cannot
+                // signal: give coroutines a turn here and let the wait grow
+                // while nothing happens.
+                var idle_timeout = 100
+                var waited = nu_wait_idle(idle_timeout)
                 for waited == 2 {
                     co.sleep(1)
-                    if nu_view_version() != version || nu_window_count() != windows.len() ||
+                    if nu_view_version() != version || nu_paint_frames_pending() != 0 ||
+                       nu_window_count() != windows.len() ||
                        (nu_reduce_motion() == 1) != ui.motion_reduced() {
                         break
                     }
-                    waited = nu_wait_idle(100)
+                    if idle_timeout < 1000 {
+                        idle_timeout = idle_timeout * 2
+                    }
+                    waited = nu_wait_idle(idle_timeout)
                 }
                 if waited == 0 {
                     co.sleep(16)
@@ -2783,7 +3051,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 continue
             }
             var delay = 16
-            if animation_pending || nu_view_version() != version {
+            if animation_pending || paint_pending || nu_view_version() != version {
                 delay -= native_now_ms() - frame_started
             }
             if delay > 0 {
@@ -2835,11 +3103,12 @@ fn run_open_windows([window_spec_t] specs):bool {
                 windows[at].accessibility_urgent = true
                 windows[at].accessibility_dirty = true
             }
-            if windows.len() > 1 && ev != 7 && ev != 8 {
-                request_frame()
-            }
         }
     }
+    for w in windows {
+        dispose_window_bindings(w)
+    }
+    nu_take_paint_frames()
     nu_close()
     ui.clear_view_invalidation()
     ui.clear_text_measure()
@@ -3104,7 +3373,11 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         if next_tooltip != w.pointer_tip.path {
             w.pointer_tip = ui.tooltip_session_arm(next_tooltip, next_delay)
         }
-        rebuild_window(w)
+        if w.reactive {
+            refresh_window(w, false)
+        } else {
+            rebuild_window(w)
+        }
         var preview = rating_preview_for(
             w.hits, w.root, w.box, w.hover, w.pointer_x, w.pointer_y,
         )

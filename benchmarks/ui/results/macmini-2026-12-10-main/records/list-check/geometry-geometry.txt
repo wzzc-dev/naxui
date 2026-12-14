@@ -1,0 +1,4 @@
+AX_GEOMETRY 0 relative={{5, 4}, {75, 16}} frame={{15, 66}, {75, 16}} activation={52.5, 74}
+AX_GEOMETRY 1 relative={{5, 4}, {75, 16}} frame={{15, 58}, {75, 16}} activation={52.5, 66}
+AX_GEOMETRY 2 relative={{5, 4}, {75, 16}} frame={{15, 50}, {75, 16}} activation={52.5, 58}
+AX_GEOMETRY 3 relative={{5, 4}, {75, 16}} frame={{15, 42}, {75, 16}} activation={52.5, 50}

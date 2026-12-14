@@ -1,0 +1,380 @@
+{
+  "date": "2026-12-09T19:26:38Z",
+  "commit": "904a74239c5fb0b0d1843abaf6d5aa7c485f3912",
+  "machine": {
+    "os": "macOS 26.5.2",
+    "model": "Mac16,10",
+    "cpu": "Apple M4",
+    "cpus": 10,
+    "memory": 17179869184,
+    "display": "3840 x 2160 (2160p/4K UHD 1 - Ultra High Definition)"
+  },
+  "versions": {
+    "go": "1.27.3",
+    "gpui": "0.2.2",
+    "gpuiShaders": "runtime",
+    "mygo": "1.0.0-beta.7",
+    "naxui": "NaxUI 0.2.6 @ d64ffefd9a2e447a80fa5f2d0bb6ffc2fe94284f+dirty, implementation-source=0939ed013c10de388357cd2088eb79d985fb69c21070482c82659de817b678ce, benchmark-source=c05b0380182e7281af60d108e307249c49724187edc4ed27d75a8ed9ad410248, nax weekly.2026.50 - release build 2026-12-08",
+    "rustc": "1.100.1"
+  },
+  "runs": 3,
+  "frames": 120,
+  "warmup": 20,
+  "idle": "5s",
+  "frameworks": {
+    "gpui": {
+      "size": 3648992,
+      "scenes": {
+        "counter": {
+          "idleCpuMsPerSec": {
+            "median": 3.0938936000000004,
+            "low": 3.0905519999999997,
+            "high": 3.1076432
+          },
+          "idleMemory": {
+            "median": 34161552,
+            "low": 33997712,
+            "high": 34587536
+          },
+          "startupMs": {
+            "median": 171.500417,
+            "low": 154.60675,
+            "high": 185.70025
+          }
+        },
+        "document": {
+          "cpuMsPerFrame": {
+            "median": 3.6230479583333333,
+            "low": 3.5552923083333337,
+            "high": 3.6290147666666663
+          },
+          "fps": {
+            "median": 59.99898001733971,
+            "low": 59.99841004213389,
+            "high": 59.99931000793491
+          },
+          "maxMs": {
+            "median": 22.261,
+            "low": 22.001,
+            "high": 22.801
+          },
+          "p50Ms": {
+            "median": 16.665,
+            "low": 16.664,
+            "high": 16.665
+          },
+          "p99Ms": {
+            "median": 22.141,
+            "low": 20.601,
+            "high": 22.21
+          },
+          "peakMemory": {
+            "median": 112444352,
+            "low": 112296872,
+            "high": 114918312
+          }
+        },
+        "grid": {
+          "cpuMsPerFrame": {
+            "median": 12.300360283333333,
+            "low": 12.186588158333333,
+            "high": 12.354902841666666
+          },
+          "fps": {
+            "median": 60.000510004335034,
+            "low": 60.000120000239995,
+            "high": 60.00054000486005
+          },
+          "maxMs": {
+            "median": 17.637,
+            "low": 16.706,
+            "high": 18.667
+          },
+          "p50Ms": {
+            "median": 16.666,
+            "low": 16.666,
+            "high": 16.666
+          },
+          "p99Ms": {
+            "median": 16.832,
+            "low": 16.691,
+            "high": 18.664
+          },
+          "peakMemory": {
+            "median": 115000232,
+            "low": 114721704,
+            "high": 122422184
+          }
+        },
+        "list": {
+          "cpuMsPerFrame": {
+            "median": 2.861495333333333,
+            "low": 2.8407283333333333,
+            "high": 2.867987125
+          },
+          "fps": {
+            "median": 59.99835004537375,
+            "low": 59.997600095996155,
+            "high": 59.998620031739264
+          },
+          "maxMs": {
+            "median": 18.643,
+            "low": 18.432,
+            "high": 18.693
+          },
+          "p50Ms": {
+            "median": 16.666,
+            "low": 16.665,
+            "high": 16.667
+          },
+          "p99Ms": {
+            "median": 18.498,
+            "low": 18.37,
+            "high": 18.68
+          },
+          "peakMemory": {
+            "median": 102220712,
+            "low": 102056872,
+            "high": 102695848
+          }
+        }
+      }
+    },
+    "mygo": {
+      "size": 9884530,
+      "scenes": {
+        "counter": {
+          "idleCpuMsPerSec": {
+            "median": 0.2040346,
+            "low": 0.1787938,
+            "high": 0.2109928
+          },
+          "idleMemory": {
+            "median": 35194032,
+            "low": 35112088,
+            "high": 35407000
+          },
+          "startupMs": {
+            "median": 161.371708,
+            "low": 148.526292,
+            "high": 167.135666
+          }
+        },
+        "document": {
+          "cpuMsPerFrame": {
+            "median": 2.776962475,
+            "low": 2.7464367916666665,
+            "high": 2.799714125
+          },
+          "fps": {
+            "median": 60.00276012696584,
+            "low": 59.99868002903936,
+            "high": 60.00627065528347
+          },
+          "maxMs": {
+            "median": 17.814,
+            "low": 17.796,
+            "high": 17.84
+          },
+          "p50Ms": {
+            "median": 16.656,
+            "low": 16.651,
+            "high": 16.657
+          },
+          "p99Ms": {
+            "median": 17.73,
+            "low": 17.693,
+            "high": 17.745
+          },
+          "peakMemory": {
+            "median": 129975496,
+            "low": 129909936,
+            "high": 130155720
+          }
+        },
+        "grid": {
+          "cpuMsPerFrame": {
+            "median": 6.219031941666667,
+            "low": 6.151431483333334,
+            "high": 6.24190685
+          },
+          "fps": {
+            "median": 59.98236518463572,
+            "low": 59.9779581003981,
+            "high": 59.9867729165719
+          },
+          "maxMs": {
+            "median": 17.995,
+            "low": 17.68,
+            "high": 24.701
+          },
+          "p50Ms": {
+            "median": 16.674,
+            "low": 16.672,
+            "high": 16.688
+          },
+          "p99Ms": {
+            "median": 17.786,
+            "low": 17.489,
+            "high": 22.968
+          },
+          "peakMemory": {
+            "median": 134153440,
+            "low": 133760176,
+            "high": 134481072
+          }
+        },
+        "list": {
+          "cpuMsPerFrame": {
+            "median": 2.0396475583333333,
+            "low": 2.0327405083333336,
+            "high": 2.093036
+          },
+          "fps": {
+            "median": 60.000600006000056,
+            "low": 59.99751010333071,
+            "high": 60.00096001536025
+          },
+          "maxMs": {
+            "median": 17.272,
+            "low": 17.252,
+            "high": 17.279
+          },
+          "p50Ms": {
+            "median": 16.664,
+            "low": 16.651,
+            "high": 16.668
+          },
+          "p99Ms": {
+            "median": 17.199,
+            "low": 17.189,
+            "high": 17.207
+          },
+          "peakMemory": {
+            "median": 122389656,
+            "low": 121996440,
+            "high": 123585712
+          }
+        }
+      }
+    },
+    "naxui": {
+      "size": 15269776,
+      "scenes": {
+        "counter": {
+          "idleCpuMsPerSec": {
+            "median": 3.2036064000000004,
+            "low": 3.0852938,
+            "high": 3.4785220000000003
+          },
+          "idleMemory": {
+            "median": 36504608,
+            "low": 36471840,
+            "high": 36930568
+          },
+          "startupMs": {
+            "median": 162.547917,
+            "low": 159.89575,
+            "high": 163.683209
+          }
+        },
+        "document": {
+          "cpuMsPerFrame": {
+            "median": 8.122618208333334,
+            "low": 7.971209866666666,
+            "high": 8.141989758333333
+          },
+          "fps": {
+            "median": 60.655320078124056,
+            "low": 60.26568125581627,
+            "high": 60.68455208984955
+          },
+          "maxMs": {
+            "median": 20.155,
+            "low": 18.896,
+            "high": 22.359
+          },
+          "p50Ms": {
+            "median": 16.639,
+            "low": 16.635,
+            "high": 16.652
+          },
+          "p99Ms": {
+            "median": 20.123,
+            "low": 17.851,
+            "high": 22.176
+          },
+          "peakMemory": {
+            "median": 157484112,
+            "low": 156877928,
+            "high": 157860944
+          }
+        },
+        "grid": {
+          "cpuMsPerFrame": {
+            "median": 8.761627825,
+            "low": 8.757327975,
+            "high": 8.819543541666667
+          },
+          "fps": {
+            "median": 56.826791938172455,
+            "low": 56.489116665560424,
+            "high": 57.042245487007676
+          },
+          "maxMs": {
+            "median": 36.538,
+            "low": 35.874,
+            "high": 37.489
+          },
+          "p50Ms": {
+            "median": 16.412,
+            "low": 16.333,
+            "high": 16.429
+          },
+          "p99Ms": {
+            "median": 35.694,
+            "low": 34.598,
+            "high": 35.841
+          },
+          "peakMemory": {
+            "median": 252789936,
+            "low": 251905176,
+            "high": 256574616
+          }
+        },
+        "list": {
+          "cpuMsPerFrame": {
+            "median": 6.1566017916666675,
+            "low": 6.052672725,
+            "high": 6.838013075
+          },
+          "fps": {
+            "median": 60.2967807548755,
+            "low": 59.96261331060084,
+            "high": 60.42661187987189
+          },
+          "maxMs": {
+            "median": 31.568,
+            "low": 31.001,
+            "high": 31.636
+          },
+          "p50Ms": {
+            "median": 16.563,
+            "low": 16.388,
+            "high": 16.614
+          },
+          "p99Ms": {
+            "median": 31.414,
+            "low": 31.001,
+            "high": 31.467
+          },
+          "peakMemory": {
+            "median": 147751992,
+            "low": 147686456,
+            "high": 148603936
+          }
+        }
+      }
+    }
+  }
+}

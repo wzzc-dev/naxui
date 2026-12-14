@@ -1,0 +1,20 @@
+In file included from /var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/tmpm33_x_gp/source/benchmarks/ui/naxui-frames.m:15:
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/tmpm33_x_gp/source/benchmarks/ui/../../native/macos.m:6979:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 6979 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/tmpm33_x_gp/source/benchmarks/ui/naxui-frames.m:15:
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/tmpm33_x_gp/source/benchmarks/ui/../../native/macos.m:7017:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7017 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+Apple strip could not process the Nax Mach-O output. The benchmark will use the release binary as linked.
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/tmpm33_x_gp/frame-counts: Mach-O 64-bit executable arm64
+NaxUI benchmark binary size 15421008 bytes

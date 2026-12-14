@@ -1,0 +1,390 @@
+--- a/core/core.n
++++ b/core/core.n
+@@ -7616,6 +7616,7 @@
+     g_text_measure = measure as text_measure_fn_t
+     g_text_wrap = null
+     g_single_line_width = null
++    g_prepare_text = null
+ }
+ 
+ pub fn clear_text_measure() {
+@@ -7623,6 +7624,7 @@
+     g_text_measure = null
+     g_text_wrap = null
+     g_single_line_width = null
++    g_prepare_text = null
+ }
+ 
+ pub fn set_text_metrics(fn(string, int, bool, int):int metrics) {
+@@ -8249,9 +8251,17 @@
+ // A fitting line can be aligned and painted using its measured advance.
+ pub type single_line_width_fn_t = fn(string, int, int, bool):int
+ single_line_width_fn_t? g_single_line_width = null
++pub type prepare_text_fn_t = fn([node_t], int)
++prepare_text_fn_t? g_prepare_text = null
++
++// Optional backend hint. Painting and wrapping still use the normal text hooks.
++pub fn set_text_prepare(fn([node_t], int) prepare) {
++    g_prepare_text = prepare as prepare_text_fn_t
++}
+ 
+ pub fn set_single_line_width(fn(string, int, int, bool):int measure) {
+     g_layout_metrics_revision += 1
++    g_prepare_text = null
+     g_single_line_width = measure as single_line_width_fn_t
+ }
+ 
+@@ -8267,6 +8277,7 @@
+ pub fn set_text_wrap(fn(string, int, int, bool, bool):text_wrap_t wrap) {
+     g_layout_metrics_revision += 1
+     g_single_line_width = null
++    g_prepare_text = null
+     g_text_wrap = wrap as text_wrap_fn_t
+ }
+ 
+--- a/core/paint.n
++++ b/core/paint.n
+@@ -855,6 +855,10 @@
+     }
+     var hidden = (n.kind == kind_t.MODAL || n.kind == kind_t.TOAST) && !n.open
+     if !hidden {
++        var count = min_int(n.children.len(), b.children.len())
++        if count >= 4 && n.children[0].kind == kind_t.TEXT && g_prepare_text is prepare_text_fn_t {
++            (g_prepare_text as prepare_text_fn_t)(n.children, count)
++        }
+         if clipped {
+             c.push_clip(x, y, scroll_clip_w, scroll_clip_h)
+         }
+--- a/native/native.n
++++ b/native/native.n
+@@ -81,6 +81,14 @@
+ 
+ #linkid nu_fitting_text_width
+ fn nu_fitting_text_width(libc.cstr text, int length, int size, int bold, int width):i32
++
++type short_label_t = struct {
++    libc.cstr text
++    i64 length
++}
++
++#linkid nu_prepare_text_lines
++fn nu_prepare_text_lines(anyptr labels, int count, int size, int bold)
+ 
+ #linkid nu_wrap_text
+ fn nu_wrap_text(libc.cstr text, int length, int size, int bold, int width,
+@@ -703,6 +711,33 @@
+     return nu_fitting_text_width(s.to_cstr(), s.len(), size, weight, width) as int
+ }
+ 
++fn native_prepare_text([ui.node_t] children, int count) {
++    var start = 0
++    for start < count {
++        var end = start
++        var font = children[start].style.font_size
++        var bold = children[start].style.bold
++        for end < count && end - start < 32 {
++            var child = children[end]
++            if child.kind != ui.kind_t.TEXT || child.style.width < 0 || child.style.height < 0 ||
++               child.style.font_size != font || child.style.bold != bold {
++                break
++            }
++            end += 1
++        }
++        if end - start >= 4 {
++            var labels = vec<short_label_t>.cap_of(end - start)
++            for int i = start; i < end; i += 1 {
++                var value = children[i].text
++                labels.push(short_label_t{text: value.to_cstr(), length: value.len()})
++            }
++            nu_prepare_text_lines(labels.ref(), labels.len(), font, bold ? 1 : 0)
++        }
++        if end == start { end += 1 }
++        start = end
++    }
++}
++
+ fn native_wrap(string s, int size, int width, bool bold, bool with_text):ui.text_wrap_t {
+     var weight = 0
+     if bold { weight = 1 }
+@@ -768,6 +803,7 @@
+     if backend_name() == 'macos-cocoa-metal-coregraphics' {
+         ui.set_text_wrap(native_wrap)
+         ui.set_single_line_width(native_single_line_width)
++        ui.set_text_prepare(native_prepare_text)
+     }
+     ui.set_text_metrics(native_measure_metric)
+     ui.set_rich_text_metrics(native_measure_rich)
+--- a/native/platform.c
++++ b/native/platform.c
+@@ -45,6 +45,10 @@
+ #if !defined(__APPLE__) || defined(NAXUI_PORTABLE)
+ void nu_ax_record(const void *record, int64_t depth) { (void)record; (void)depth; }
+ void nu_ax_commit(void) {}
++
++void nu_prepare_text_lines(const void *labels, int64_t count, int64_t size, int64_t bold) {
++    (void)labels; (void)count; (void)size; (void)bold;
++}
+ 
+ int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+     return -1;
+--- a/native/macos.m
++++ b/native/macos.m
+@@ -398,6 +398,8 @@
+     char *text;
+     CTLineRef line;
+     CGFloat ascent;
++    double width;
++    size_t length;
+ } nu_line_cache_t;
+ 
+ typedef struct {
+@@ -908,35 +910,98 @@
+ 
+ static void nui_remember_line(nu_line_cache_t *cached, uint64_t hash,
+                                const char *text, size_t length, int size,
+-                               int bold, int italic, CTLineRef line, CGFloat ascent) {
++                               int bold, int italic, CTLineRef line, CGFloat ascent, double width) {
+     if (length > 1024) return;
+     char *copy = strndup(text, length);
+     if (!copy) return;
+     free(cached->text);
+     if (cached->line) CFRelease(cached->line);
+-    *cached = (nu_line_cache_t){hash, size, bold, italic, copy, CFRetain(line), ascent};
+-}
+-
+-static CTLineRef nui_make_line(const char *text, int size, int bold, int italic,
+-                               CGFloat *ascent) {
++    *cached = (nu_line_cache_t){hash, size, bold, italic, copy, CFRetain(line), ascent, width, length};
++}
++
++static bool nui_line_matches(const nu_line_cache_t *cached, uint64_t hash,
++                             const char *text, size_t length, int size, int bold, int italic) {
++    return cached->line && cached->hash == hash && cached->length == length &&
++           cached->size == size && cached->bold == bold && cached->italic == italic &&
++           memcmp(cached->text, text, length) == 0;
++}
++
++static CTLineRef nui_measured_line(const char *text, int size, int bold, int italic,
++                                   CGFloat *ascent, double *width) {
+     if (ascent) *ascent = 0;
+     if (!text || !text[0] || size <= 0) return NULL;
+     size_t length = strlen(text);
+     uint64_t hash = nui_line_hash(text, length, size, bold, italic);
+     nu_line_cache_t *cached = &g_lines[nui_line_slot(hash, length)];
+-    if (cached->text && cached->hash == hash && cached->size == size &&
+-        cached->bold == bold && cached->italic == italic &&
+-        strcmp(cached->text, text) == 0) {
++    if (nui_line_matches(cached, hash, text, length, size, bold, italic)) {
++        if (width) *width = cached->width;
+         if (ascent) *ascent = cached->ascent;
+         return CFRetain(cached->line);
+     }
+     CTLineRef line = nui_shape_line(text, length, size, bold, italic);
+     if (!line) return NULL;
+     CGFloat line_ascent = 0;
+-    CTLineGetTypographicBounds(line, &line_ascent, NULL, NULL);
++    double advance = CTLineGetTypographicBounds(line, &line_ascent, NULL, NULL);
++    if (width) *width = advance;
+     if (ascent) *ascent = line_ascent;
+-    nui_remember_line(cached, hash, text, length, size, bold, italic, line, line_ascent);
++    nui_remember_line(cached, hash, text, length, size, bold, italic, line, line_ascent, advance);
+     return line;
++}
++
++static CTLineRef nui_make_line(const char *text, int size, int bold, int italic,
++                               CGFloat *ascent) {
++    return nui_measured_line(text, size, bold, italic, ascent, NULL);
++}
++
++typedef struct {
++    const char *text;
++    int64_t length;
++} nu_short_label_t;
++
++// Shape independent short labels with one typesetter. A paragraph break keeps
++// adjacent labels out of each other's shaping and bidi contexts. With printable
++// ASCII each byte offset is also a CoreText UTF-16 offset.
++void nu_prepare_text_lines(const nu_short_label_t *labels, int64_t count, int64_t size, int64_t bold) {
++    enum { max_labels = 32, max_bytes = 64 };
++    if (!labels || count < 4 || count > max_labels || size <= 0 || size > 256) return;
++    char joined[max_labels * (max_bytes + 1)];
++    struct { int start, length; uint64_t hash; } ranges[max_labels];
++    int used = 0, misses = 0;
++    for (int i = 0; i < count; i++) {
++        const char *text = labels[i].text;
++        int64_t n = labels[i].length;
++        if (!text || n < 1 || n > max_bytes) continue;
++        int j = 0;
++        while (j < n && (unsigned char)text[j] >= 32 && (unsigned char)text[j] <= 126) j++;
++        if (j != n) continue;
++        uint64_t hash = nui_line_hash(text, n, (int)size, (int)bold, 0);
++        if (nui_line_matches(&g_lines[nui_line_slot(hash, n)], hash, text, n, (int)size, (int)bold, 0))
++            continue;
++        ranges[misses].start = used;
++        ranges[misses].length = (int)n;
++        ranges[misses++].hash = hash;
++        memcpy(joined + used, text, n);
++        used += (int)n;
++        joined[used++] = '\n';
++    }
++    if (misses < 4) return;
++    CFAttributedStringRef attributed = nui_attributed_string(joined, used, nui_font_for((int)size, (int)bold, 0));
++    if (!attributed) return;
++    CTTypesetterRef typesetter = CTTypesetterCreateWithAttributedString(attributed);
++    CFRelease(attributed);
++    if (!typesetter) return;
++    for (int i = 0; i < misses; i++) {
++        int start = ranges[i].start, length = ranges[i].length;
++        uint64_t hash = ranges[i].hash;
++        CTLineRef line = CTTypesetterCreateLine(typesetter, CFRangeMake(start, length));
++        if (!line) continue;
++        CGFloat ascent = 0;
++        double width = CTLineGetTypographicBounds(line, &ascent, NULL, NULL);
++        nui_remember_line(&g_lines[nui_line_slot(hash, length)], hash, joined + start,
++                          length, (int)size, (int)bold, 0, line, ascent, width);
++        CFRelease(line);
++    }
++    CFRelease(typesetter);
+ }
+ 
+ static void nui_typesetter_clear(nu_typesetter_cache_t *entry) {
+@@ -1012,9 +1077,9 @@
+     for (int i = 0; i < length; i++) {
+         if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126) return -1;
+     }
+-    CTLineRef line = nui_make_line(text, size, bold, 0, NULL);
++    double advance;
++    CTLineRef line = nui_measured_line(text, size, bold, 0, NULL, &advance);
+     if (!line) return -1;
+-    double advance = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+     CFRelease(line);
+     return advance >= 0 && advance <= width ? (int)ceil(advance) : -1;
+ }
+@@ -1076,7 +1141,7 @@
+             size_t bytes = (size_t)(end - start);
+             uint64_t line_hash = nui_line_hash(text + start, bytes, size, bold, 0);
+             nui_remember_line(&g_lines[nui_line_slot(line_hash, bytes)], line_hash,
+-                              text + start, bytes, size, bold, 0, selected.line, selected.ascent);
++                              text + start, bytes, size, bold, 0, selected.line, selected.ascent, selected.width);
+             CFRelease(selected.line);
+         }
+         wrap->ends[wrap->count++] = end;
+@@ -8159,18 +8224,11 @@
+ }
+ 
+ int nu_measure_text(const char *text, int size, int bold) {
+-    CTLineRef line;
+-    CGFloat ascent;
+-    CGFloat descent;
+-    CGFloat leading;
+     double width;
+-    if (!text || !text[0] || size <= 0) return 0;
+-    line = nui_make_line(text, size, bold, 0, &ascent);
++    CTLineRef line = nui_measured_line(text, size, bold, 0, NULL, &width);
+     if (!line) return 0;
+-    width = CTLineGetTypographicBounds(line, &ascent, &descent, &leading);
+     CFRelease(line);
+-    if (width < 0) return 0;
+-    return (int) ceil(width);
++    return width < 0 ? 0 : (int)ceil(width);
+ }
+ 
+ int nu_measure_text_metric(const char *text, int size, int bold, int selector) {
+--- a/benchmarks/ui/experiments/run.sh
++++ b/benchmarks/ui/experiments/run.sh
+@@ -92,7 +92,7 @@
+             -framework UserNotifications -o "$WORK/wrap-probe"
+         "$WORK/wrap-probe"
+         ;;
+-    background|a11y-reuse)
++    background|a11y-reuse|text-batch)
+         xcrun clang -O2 -Wno-deprecated-declarations -fobjc-arc -fblocks \
+             "$EXPERIMENTS/$1-check.m" "$ROOT/native/glyph_atlas.c" \
+             "$ROOT/native/platform.c" \
+@@ -211,7 +211,7 @@
+         "$WORK/display-check"
+         ;;
+     *)
+-        printf 'Usage: %s {idle|idle-wake|refresh-granularity|wrap|wrap-native|background|a11y-reuse|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
++        printf 'Usage: %s {idle|idle-wake|refresh-granularity|wrap|wrap-native|background|a11y-reuse|text-batch|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
+         exit 2
+         ;;
+ esac
+--- /dev/null
++++ b/benchmarks/ui/experiments/text-batch-check.m
+@@ -0,0 +1,75 @@
++#include "../../../native/macos.m"
++#include <assert.h>
++
++static void check_line(CTLineRef actual, CTLineRef reference) {
++    CGFloat aa, ad, al, ra, rd, rl;
++    assert(CTLineGetTypographicBounds(actual, &aa, &ad, &al) ==
++           CTLineGetTypographicBounds(reference, &ra, &rd, &rl));
++    assert(aa == ra && ad == rd && al == rl);
++    CFArrayRef a = CTLineGetGlyphRuns(actual), b = CTLineGetGlyphRuns(reference);
++    assert(CFArrayGetCount(a) == CFArrayGetCount(b));
++    for (CFIndex i = 0; i < CFArrayGetCount(a); i++) {
++        CTRunRef ar = CFArrayGetValueAtIndex(a, i), br = CFArrayGetValueAtIndex(b, i);
++        assert(CFEqual(CFDictionaryGetValue(CTRunGetAttributes(ar), kCTFontAttributeName),
++                       CFDictionaryGetValue(CTRunGetAttributes(br), kCTFontAttributeName)));
++        CFIndex count = CTRunGetGlyphCount(ar);
++        assert(count <= 64 && count == CTRunGetGlyphCount(br));
++        CGGlyph ag[64], bg[64];
++        CGPoint ap[64], bp[64];
++        CTRunGetGlyphs(ar, CFRangeMake(0, count), ag);
++        CTRunGetGlyphs(br, CFRangeMake(0, count), bg);
++        CTRunGetPositions(ar, CFRangeMake(0, count), ap);
++        CTRunGetPositions(br, CFRangeMake(0, count), bp);
++        assert(!memcmp(ag, bg, count * sizeof(*ag)));
++        assert(!memcmp(ap, bp, count * sizeof(*ap)));
++    }
++}
++
++static void check_batch(const char **texts, int count, int size, int bold) {
++    nu_short_label_t labels[32];
++    for (int i = 0; i < count; i++)
++        labels[i] = (nu_short_label_t){texts[i], (int64_t)strlen(texts[i])};
++    nu_prepare_text_lines(labels, count, size, bold);
++    int hits = 0;
++    for (int i = 0; i < count; i++) {
++        const char *text = texts[i];
++        size_t n = strlen(text);
++        uint64_t hash = nui_line_hash(text, n, size, bold, 0);
++        nu_line_cache_t *entry = &g_lines[nui_line_slot(hash, n)];
++        if (nui_line_matches(entry, hash, text, n, size, bold, 0)) hits++;
++        CTLineRef reference = nui_shape_line(text, n, size, bold, 0);
++        CTLineRef actual = nui_make_line(text, size, bold, 0, NULL);
++        check_line(actual, reference);
++        int width = (int)ceil(CTLineGetTypographicBounds(reference, NULL, NULL, NULL));
++        if (width > 1) {
++            assert(nu_fitting_text_width(text, (int)n, size, bold, width - 1) == -1);
++            assert(nu_fitting_text_width(text, (int)n, size, bold, width) == width);
++        }
++        CFRelease(reference);
++        CFRelease(actual);
++    }
++    // A cache-slot collision can evict an entry before its first draw.
++    assert(hits >= count / 2);
++}
++
++int main(void) {
++    @autoreleasepool {
++        const char *labels[] = {"0.00", "-1,234.75", "+4.0%", "000.01", "9.99", "999.99",
++                                ".7", "1234567890", "office", "AVATAR", "  trim  ", "x + y"};
++        for (int bold = 0; bold <= 1; bold++)
++            for (int size = 9; size <= 33; size += 2)
++                check_batch(labels, sizeof(labels) / sizeof(labels[0]), size, bold);
++        const char *unsupported[] = {"abc\tdef", "a\nb", "中文", "👩‍💻"};
++        nu_short_label_t other[4];
++        for (int i = 0; i < 4; i++)
++            other[i] = (nu_short_label_t){unsupported[i], (int64_t)strlen(unsupported[i])};
++        nu_prepare_text_lines(other, 4, 14, 0);
++        for (int i = 0; i < 4; i++) {
++            size_t n = other[i].length;
++            uint64_t hash = nui_line_hash(other[i].text, n, 14, 0, 0);
++            assert(!nui_line_matches(&g_lines[nui_line_slot(hash, n)], hash, other[i].text, n, 14, 0, 0));
++        }
++        puts("CoreText batched and standalone widths, fonts, glyph positions and fit boundaries agree.");
++    }
++    return 0;
++}

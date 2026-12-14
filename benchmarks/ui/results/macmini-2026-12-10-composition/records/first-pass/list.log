@@ -1,0 +1,37 @@
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12492 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=reference updates=120 metalFrames=120 cpuMsPerUpdate=1.307133 p99Ms=21.144875 wallMsPerUpdate=16.681101 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12503 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles updates=120 metalFrames=0 cpuMsPerUpdate=0.693650 p99Ms=33.566750 wallMsPerUpdate=17.070592 tileBuilds=3 tileCpuMs=13.160000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12514 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles-jumps updates=120 metalFrames=0 cpuMsPerUpdate=1.782183 p99Ms=57.380291 wallMsPerUpdate=18.056395 tileBuilds=13 tileCpuMs=45.181000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12525 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles-jumps updates=120 metalFrames=0 cpuMsPerUpdate=1.807317 p99Ms=54.945916 wallMsPerUpdate=17.917691 tileBuilds=13 tileCpuMs=46.539000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12536 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles updates=120 metalFrames=0 cpuMsPerUpdate=0.675450 p99Ms=33.942834 wallMsPerUpdate=17.079959 tileBuilds=3 tileCpuMs=11.505000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12547 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=reference updates=120 metalFrames=120 cpuMsPerUpdate=1.471208 p99Ms=23.186041 wallMsPerUpdate=16.635093 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12558 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_AX actual={{148, 378}, {790, 40}} expected={{148, 978}, {790, 40}} relative={{0, -20}, {790, 40}}
+LIST_REFERENCE signature=bab78c63235b06dc
+LIST_PIXELS sequence=140 jumps=9 matched=1600x1200 rows=100000

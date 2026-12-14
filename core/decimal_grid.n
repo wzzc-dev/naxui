@@ -1,0 +1,91 @@
+mod core
+
+pub type decimal_palette_t = struct {
+    u32 first_limit
+    u32 second_limit
+    color_t first
+    color_t second
+    color_t third
+}
+
+pub type decimal_grid_t = struct {
+    int rows
+    int columns
+    int cell_width
+    int cell_height
+    int font_size
+    color_t foreground
+    decimal_palette_t palette
+    [u32] values
+}
+
+// Values are unsigned hundredths, displayed from 0.00 through 999.99.
+// Write the fixed-length vector on the UI thread. The view retains it across frames.
+pub fn decimal_grid(int rows, int columns, int cell_width, int cell_height,
+                    int font_size, color_t foreground, decimal_palette_t palette):ref<decimal_grid_t> {
+    var count = 0
+    if rows > 0 && rows <= 4096 && columns > 0 && columns <= 4096 / rows {
+        count = rows * columns
+    }
+    return new decimal_grid_t(
+        rows = rows, columns = columns, cell_width = max_int(1, cell_width),
+        cell_height = max_int(1, cell_height), font_size = max_int(1, font_size),
+        foreground = foreground, palette = palette, values = vec<u32>.new(0 as u32, count),
+    )
+}
+
+pub type decimal_click_fn_t = fn(int):void
+
+fn decimal_cell_click(decimal_click_fn_t action, int index):fn():void {
+    return fn() { action(index) }
+}
+
+pub fn decimal_grid_view(ref<decimal_grid_t> grid, decimal_click_fn_t? click):node_t {
+    var view = column().fill()
+    if grid.values.len() == 0 { return view }
+    var rows = vec<node_t>.cap_of(grid.rows)
+    var cell = text('').font(grid.font_size).fg(grid.foreground)
+        .size(grid.cell_width, grid.cell_height).align(align_t.CENTER)
+    cell.decimal_grid = grid
+    for int y = 0; y < grid.rows; y += 1 {
+        var cells = vec<node_t>.cap_of(grid.columns)
+        for int x = 0; x < grid.columns; x += 1 {
+            var at = y * grid.columns + x
+            var current = cell
+            current.value = at
+            if click is decimal_click_fn_t {
+                current = current.on_click(decimal_cell_click(click as decimal_click_fn_t, at))
+            }
+            cells.push(current)
+        }
+        rows.push(row().with_children(cells))
+    }
+    view.decimal_grid = grid
+    return view.with_children(rows)
+}
+
+fn decimal_cell_value(ref<decimal_grid_t> grid, int index):u32 {
+    if index < 0 || index >= grid.values.len() { return 0 }
+    var value = grid.values[index]
+    if value > 99999 { return 99999 }
+    return value
+}
+
+fn decimal_cell_text(ref<decimal_grid_t> grid, int index):string {
+    var value = decimal_cell_value(grid, index) as int
+    var decimals = value % 100
+    var padding = ''
+    if decimals < 10 { padding = '0' }
+    return decimal(value / 100) + '.' + padding + decimal(decimals)
+}
+
+pub fn decimal_background(node_t cell, int at_ms):color_t {
+    if cell.kind != kind_t.TEXT || !(cell.decimal_grid is ref<decimal_grid_t>) {
+        return style_bg_at(cell.style, at_ms)
+    }
+    var grid = cell.decimal_grid as ref<decimal_grid_t>
+    var value = decimal_cell_value(grid, cell.value)
+    if value < grid.palette.first_limit { return grid.palette.first }
+    if value < grid.palette.second_limit { return grid.palette.second }
+    return grid.palette.third
+}

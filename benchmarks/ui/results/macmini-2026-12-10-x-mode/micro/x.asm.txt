@@ -1,0 +1,88 @@
+
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-x-mode-q354522y/x:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+00000001000386b0 <_x.ops.clamp_dim>:
+1000386b0: d10043ff    	sub	sp, sp, #0x10
+1000386b4: a9007bfd    	stp	x29, x30, [sp]
+1000386b8: 910003fd    	mov	x29, sp
+1000386bc: eb01001f    	cmp	x0, x1
+1000386c0: 5400022a    	b.ge	0x100038704 <_x.ops.clamp_dim+0x54>
+1000386c4: aa0103e0    	mov	x0, x1
+1000386c8: f100005f    	cmp	x2, #0x0
+1000386cc: 1a9fb7e1    	cset	w1, ge
+1000386d0: 52800003    	mov	w3, #0x0                ; =0
+1000386d4: 6b01007f    	cmp	w3, w1
+1000386d8: 54000180    	b.eq	0x100038708 <_x.ops.clamp_dim+0x58>
+1000386dc: eb02001f    	cmp	x0, x2
+1000386e0: 1a9fd7e3    	cset	w3, gt
+1000386e4: 2a0303e1    	mov	w1, w3
+1000386e8: 52800003    	mov	w3, #0x0                ; =0
+1000386ec: 6b01007f    	cmp	w3, w1
+1000386f0: 540000e0    	b.eq	0x10003870c <_x.ops.clamp_dim+0x5c>
+1000386f4: aa0203e0    	mov	x0, x2
+1000386f8: a9407bfd    	ldp	x29, x30, [sp]
+1000386fc: 910043ff    	add	sp, sp, #0x10
+100038700: d65f03c0    	ret
+100038704: 17fffff1    	b	0x1000386c8 <_x.ops.clamp_dim+0x18>
+100038708: 17fffff8    	b	0x1000386e8 <_x.ops.clamp_dim+0x38>
+10003870c: 17fffffb    	b	0x1000386f8 <_x.ops.clamp_dim+0x48>
+
+0000000100038710 <_x.ops.offset>:
+100038710: d10043ff    	sub	sp, sp, #0x10
+100038714: a9007bfd    	stp	x29, x30, [sp]
+100038718: 910003fd    	mov	x29, sp
+10003871c: d2800002    	mov	x2, #0x0                ; =0
+100038720: 1400002a    	b	0x1000387c8 <_x.ops.offset+0xb8>
+100038724: d2820010    	mov	x16, #0x1000            ; =4096
+100038728: eb10005f    	cmp	x2, x16
+10003872c: 1a9f27e3    	cset	w3, lo
+100038730: 52800024    	mov	w4, #0x1                ; =1
+100038734: 6b03009f    	cmp	w4, w3
+100038738: 540000a0    	b.eq	0x10003874c <_x.ops.offset+0x3c>
+10003873c: aa0203e0    	mov	x0, x2
+100038740: d2820001    	mov	x1, #0x1000             ; =4096
+100038744: 94001a1b    	bl	0x10003efb0 <_throw_index_out_error>
+100038748: 14000024    	b	0x1000387d8 <_x.ops.offset+0xc8>
+10003874c: d2800083    	mov	x3, #0x4                ; =4
+100038750: 9b030043    	madd	x3, x2, x3, x0
+100038754: 52800024    	mov	w4, #0x1                ; =1
+100038758: d2820010    	mov	x16, #0x1000            ; =4096
+10003875c: eb10005f    	cmp	x2, x16
+100038760: 1a9f27e5    	cset	w5, lo
+100038764: 6b05009f    	cmp	w4, w5
+100038768: 540000a0    	b.eq	0x10003877c <_x.ops.offset+0x6c>
+10003876c: aa0203e0    	mov	x0, x2
+100038770: d2820001    	mov	x1, #0x1000             ; =4096
+100038774: 94001a0f    	bl	0x10003efb0 <_throw_index_out_error>
+100038778: 14000018    	b	0x1000387d8 <_x.ops.offset+0xc8>
+10003877c: d2800084    	mov	x4, #0x4                ; =4
+100038780: 9b040044    	madd	x4, x2, x4, x0
+100038784: 52800025    	mov	w5, #0x1                ; =1
+100038788: d2820010    	mov	x16, #0x1000            ; =4096
+10003878c: eb10005f    	cmp	x2, x16
+100038790: 1a9f27e6    	cset	w6, lo
+100038794: 6b0600bf    	cmp	w5, w6
+100038798: 540000a0    	b.eq	0x1000387ac <_x.ops.offset+0x9c>
+10003879c: aa0203e0    	mov	x0, x2
+1000387a0: d2820001    	mov	x1, #0x1000             ; =4096
+1000387a4: 94001a03    	bl	0x10003efb0 <_throw_index_out_error>
+1000387a8: 1400000c    	b	0x1000387d8 <_x.ops.offset+0xc8>
+1000387ac: bd400080    	ldr	s0, [x4]
+1000387b0: d2800084    	mov	x4, #0x4                ; =4
+1000387b4: 9b040444    	madd	x4, x2, x4, x1
+1000387b8: bd400090    	ldr	s16, [x4]
+1000387bc: 1e302800    	fadd	s0, s0, s16
+1000387c0: bd000060    	str	s0, [x3]
+1000387c4: 91000442    	add	x2, x2, #0x1
+1000387c8: d2820010    	mov	x16, #0x1000            ; =4096
+1000387cc: eb10005f    	cmp	x2, x16
+1000387d0: 54fffaab    	b.lt	0x100038724 <_x.ops.offset+0x14>
+1000387d4: 14000004    	b	0x1000387e4 <_x.ops.offset+0xd4>
+1000387d8: a9407bfd    	ldp	x29, x30, [sp]
+1000387dc: 910043ff    	add	sp, sp, #0x10
+1000387e0: d65f03c0    	ret
+1000387e4: a9407bfd    	ldp	x29, x30, [sp]
+1000387e8: 910043ff    	add	sp, sp, #0x10
+1000387ec: d65f03c0    	ret

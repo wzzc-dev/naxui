@@ -1,0 +1,46 @@
+[
+  {
+    "block": 0,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "sustained",
+    "frames": 120,
+    "cpuMs": 8.558733333333334,
+    "wallMs": 16.753700000000002,
+    "p99Ms": 24.363,
+    "hash": "f77dee125c405850"
+  },
+  {
+    "block": 1,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "sustained",
+    "frames": 120,
+    "cpuMs": 8.2953,
+    "wallMs": 16.807383333333334,
+    "p99Ms": 24.836,
+    "hash": "f77dee125c405850"
+  },
+  {
+    "block": 2,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "sustained",
+    "frames": 120,
+    "cpuMs": 8.521733333333334,
+    "wallMs": 16.845733333333335,
+    "p99Ms": 24.376,
+    "hash": "f77dee125c405850"
+  },
+  {
+    "block": 3,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "sustained",
+    "frames": 120,
+    "cpuMs": 8.304958333333333,
+    "wallMs": 16.701666666666668,
+    "p99Ms": 24.187,
+    "hash": "f77dee125c405850"
+  }
+]

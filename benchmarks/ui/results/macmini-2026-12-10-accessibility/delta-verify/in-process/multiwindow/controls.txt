@@ -1,0 +1,15 @@
+window-count
+a11y-window 1 before
+focus-window 1
+click-window 1 257 417
+a11y-window 0 shared0
+a11y-window 1 shared1
+click-window 1 110 418
+a11y-window 1 modal
+key-window 1 escape
+a11y-window 1 dismissed
+close-window 0
+window-count
+click-window 1 122 245
+a11y-window 1 clicked
+close-window 1

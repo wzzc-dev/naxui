@@ -1,0 +1,114 @@
+[
+  {
+    "round": 1,
+    "variant": "standard",
+    "cpuMs": 7.995725,
+    "p99Ms": 17.752,
+    "peakMiB": 142.6260528564453,
+    "updatesPerSecond": 60.226844409468264
+  },
+  {
+    "round": 1,
+    "variant": "reflow",
+    "cpuMs": 7.662175,
+    "p99Ms": 17.701,
+    "peakMiB": 143.48540496826172,
+    "updatesPerSecond": 60.37097967007259
+  },
+  {
+    "round": 1,
+    "variant": "cull",
+    "cpuMs": 7.489333333333334,
+    "p99Ms": 21.128,
+    "peakMiB": 137.06352996826172,
+    "updatesPerSecond": 60.46387887875783
+  },
+  {
+    "round": 1,
+    "variant": "both",
+    "cpuMs": 6.366416666666667,
+    "p99Ms": 18.869,
+    "peakMiB": 134.71975708007812,
+    "updatesPerSecond": 60.75727872199089
+  },
+  {
+    "round": 1,
+    "variant": "direct",
+    "cpuMs": 3.518825,
+    "p99Ms": 20.315,
+    "peakMiB": 125.20401763916016,
+    "updatesPerSecond": 60.091158287121566
+  },
+  {
+    "round": 1,
+    "variant": "retained",
+    "cpuMs": 1.7062666666666666,
+    "p99Ms": 20.777,
+    "peakMiB": 103.03211975097656,
+    "updatesPerSecond": 59.980056631170136
+  },
+  {
+    "round": 1,
+    "variant": "retained-intervals",
+    "cpuMs": 1.601625,
+    "p99Ms": 20.716,
+    "peakMiB": 103.07899475097656,
+    "updatesPerSecond": 59.85303088266761
+  },
+  {
+    "round": 2,
+    "variant": "retained-intervals",
+    "cpuMs": 1.5870416666666667,
+    "p99Ms": 19.467,
+    "peakMiB": 103.17274475097656,
+    "updatesPerSecond": 59.97325192963938
+  },
+  {
+    "round": 2,
+    "variant": "retained",
+    "cpuMs": 1.6573083333333334,
+    "p99Ms": 18.459,
+    "peakMiB": 103.11022186279297,
+    "updatesPerSecond": 59.969955052518685
+  },
+  {
+    "round": 2,
+    "variant": "direct",
+    "cpuMs": 3.460725,
+    "p99Ms": 22.448,
+    "peakMiB": 117.68836975097656,
+    "updatesPerSecond": 59.97253258007832
+  },
+  {
+    "round": 2,
+    "variant": "both",
+    "cpuMs": 6.005733333333334,
+    "p99Ms": 18.939,
+    "peakMiB": 134.96971130371094,
+    "updatesPerSecond": 59.65501504797754
+  },
+  {
+    "round": 2,
+    "variant": "cull",
+    "cpuMs": 7.5738,
+    "p99Ms": 22.241,
+    "peakMiB": 137.73540496826172,
+    "updatesPerSecond": 60.40872543630202
+  },
+  {
+    "round": 2,
+    "variant": "reflow",
+    "cpuMs": 7.940908333333334,
+    "p99Ms": 18.208,
+    "peakMiB": 143.31348419189453,
+    "updatesPerSecond": 60.30823539108383
+  },
+  {
+    "round": 2,
+    "variant": "standard",
+    "cpuMs": 8.080975,
+    "p99Ms": 17.274,
+    "peakMiB": 142.31352996826172,
+    "updatesPerSecond": 60.12117422665382
+  }
+]

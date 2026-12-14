@@ -1,0 +1,164 @@
+mod native
+
+import naxui.core as ui
+
+#linkid nu_list_stage
+fn nu_list_stage(ptr<ui.list_composition_t> frame):int
+#linkid nu_list_has_tile
+fn nu_list_has_tile(int tile):int
+#linkid nu_list_begin_tile
+fn nu_list_begin_tile():int
+#linkid nu_list_end_tile
+fn nu_list_end_tile(int tile, int valid):int
+#linkid nu_list_finish
+fn nu_list_finish():int
+
+fn single_surface(ui.node_t root):bool {
+    return ui.static_identity_transform(root.style) && root.kind == ui.kind_t.OVERLAY && root.children.len() == 1 &&
+        root.style.opacity == 255 && root.style.offset_x == 0 && root.style.offset_y == 0 &&
+        !root.style.scroll && !root.style.scroll_x_enabled &&
+        !(root.style.opacity_anim is ui.anim_t) &&
+        !(root.style.offset_x_anim is ui.anim_t) && !(root.style.offset_y_anim is ui.anim_t)
+}
+
+fn draw_composited_list(ui.node_t root, ui.box_t box, int w, int h,
+                        ui.scrollbar_paint_state_t scrollbar):bool {
+    if !single_surface(root) || box.children.len() != 1 { return false }
+    var list = root.children[0]
+    var frame = ui.list_composition(list, box.children[0], w, h, scrollbar)
+    if frame.id == 0 { return false }
+    var rows = nu_list_stage(&frame)
+    if rows == 0 { return false }
+    var chunk_height = rows * (frame.item_height as int)
+    var first = frame.offset as int / chunk_height
+    var last = (frame.offset as int + h - 1) / chunk_height
+    for int tile = first; tile <= last; tile += 1 {
+        if nu_list_has_tile(tile) != 0 { continue }
+        if nu_list_begin_tile() == 0 { return false }
+        var start = tile * rows
+        var count = rows
+        if start + count > list.value { count = list.value - start }
+        var valid = 0
+        if ui.paint_list_chunk(list, w, start, count, nu_replay_paint as ui.paint_replay_fn_t) {
+            valid = 1
+        }
+        if nu_list_end_tile(tile, valid) == 0 { return false }
+    }
+    return nu_list_finish() != 0
+}
+
+fn update_composited_list_scroll(ref<run_window_t> w) {
+    if w.root.retained is ref<ui.retained_node_t> ||
+       !single_surface(w.root) || w.box.children.len() != 1 { return }
+    var frame = ui.take_virtual_scroll_frame(w.root.children[0], w.box.children[0])
+    if frame.changed {
+        w.root.children[0] = frame.node
+        w.box.children[0] = frame.box
+        w.layout_epoch = 0
+        w.hits_valid = false
+        w.accessibility_dirty = true
+        w.state.dirty = true
+    }
+}
+
+fn scroll_composited_list(ref<run_window_t> w, string path, int offset):bool {
+    if path != '0.0' || w.root.retained is ref<ui.retained_node_t> ||
+       !single_surface(w.root) || w.box.children.len() != 1 {
+        return false
+    }
+    var list = w.root.children[0]
+    var box = w.box.children[0]
+    if ui.list_composition(list, box, w.state.width, w.state.height,
+                           ui.scrollbar_paint_state_t{}).id == 0 ||
+       !ui.queue_mounted_list_scroll(list, offset) {
+        return false
+    }
+    update_composited_list_scroll(w)
+    return true
+}
+
+type decimal_frame_t = struct {
+    i32 rows
+    i32 columns
+    i32 cell_width
+    i32 cell_height
+    i32 font_size
+    u32 foreground
+    u32 first_limit
+    u32 second_limit
+    u32 first
+    u32 second
+    u32 third
+}
+
+#linkid nu_decimal_values
+fn nu_decimal_values(anyptr grid, anyptr values, int count):int
+#linkid nu_decimal_stage
+fn nu_decimal_stage(ptr<decimal_frame_t> frame, anyptr values):int
+
+fn flat_style(ui.style_t style):bool {
+    return ui.static_identity_transform(style) && style.opacity == 255 && style.radius == 0 && style.border_width == 0 &&
+        style.offset_x == 0 && style.offset_y == 0 && !style.scroll && !style.scroll_x_enabled &&
+        !(style.opacity_anim is ui.anim_t) && !(style.offset_x_anim is ui.anim_t) &&
+        !(style.offset_y_anim is ui.anim_t) && !(style.bg_anim is ui.color_anim_t) &&
+        !(style.fg_anim is ui.color_anim_t) && !(style.border_anim is ui.color_anim_t)
+}
+
+fn window_decimal_grid(ui.node_t root, ui.box_t box, int w, int h):ref<ui.decimal_grid_t>? {
+    if !single_surface(root) || !flat_style(root.style) || box.children.len() != 1 {
+        return null
+    }
+    var view = root.children[0]
+    var body = box.children[0]
+    if view.kind != ui.kind_t.COLUMN || !(view.decimal_grid is ref<ui.decimal_grid_t>) ||
+       !flat_style(view.style) || body.x != 0 || body.y != 0 || body.w != w || body.h != h ||
+       view.bindings.len() != 0 {
+        return null
+    }
+    var grid = view.decimal_grid as ref<ui.decimal_grid_t>
+    if grid.rows < 1 || grid.columns < 1 || grid.values.len() != grid.rows * grid.columns ||
+       grid.cell_width * grid.columns != w || grid.cell_height * grid.rows != h ||
+       view.children.len() != grid.rows || body.children.len() != grid.rows ||
+       grid.foreground.a != 255 || grid.palette.first.a != 255 ||
+       grid.palette.second.a != 255 || grid.palette.third.a != 255 {
+        return null
+    }
+    // Validate matching declarative styles once, when the view mounts or is laid out.
+    for int y = 0; y < grid.rows; y += 1 {
+        var row = view.children[y]
+        var row_box = body.children[y]
+        if row.kind != ui.kind_t.ROW || !flat_style(row.style) || row.bindings.len() != 0 ||
+           row.children.len() != grid.columns || row_box.children.len() != grid.columns {
+            return null
+        }
+        for int x = 0; x < grid.columns; x += 1 {
+            var cell = row.children[x]
+            var cell_box = row_box.children[x]
+            var style = cell.style
+            if cell.kind != ui.kind_t.TEXT || !(cell.decimal_grid is ref<ui.decimal_grid_t>) ||
+               (cell.decimal_grid as ref<ui.decimal_grid_t>) as anyptr != grid as anyptr ||
+               cell.value != y * grid.columns + x || cell.children.len() != 0 ||
+               cell.bindings.len() != 0 || !flat_style(style) || style.padding_x != 0 || style.padding_y != 0 ||
+               style.align != ui.align_t.CENTER || ui.style_weight(style) != 400 || style.font_size != grid.font_size ||
+               style.fg_token != ui.color_token_t.NONE || style.fg.a != 255 ||
+               style.fg.pack() != grid.foreground.pack() ||
+               cell_box.x != x * grid.cell_width || cell_box.y != y * grid.cell_height ||
+               cell_box.w != grid.cell_width || cell_box.h != grid.cell_height {
+                return null
+            }
+        }
+    }
+    return grid
+}
+
+fn draw_decimal_grid(ref<ui.decimal_grid_t> grid):bool {
+    var frame = decimal_frame_t{
+        rows: grid.rows as i32, columns: grid.columns as i32,
+        cell_width: grid.cell_width as i32, cell_height: grid.cell_height as i32,
+        font_size: grid.font_size as i32, foreground: grid.foreground.pack() as u32,
+        first_limit: grid.palette.first_limit, second_limit: grid.palette.second_limit,
+        first: grid.palette.first.pack() as u32, second: grid.palette.second.pack() as u32,
+        third: grid.palette.third.pack() as u32,
+    }
+    return nu_decimal_stage(&frame, grid.values.ref()) != 0
+}

@@ -1,0 +1,47 @@
+
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-x-mode-q354522y/asm-scalar:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+00000001000386b0 <_asm-scalar.ops.clamp_dim>:
+1000386b0: d10043ff    	sub	sp, sp, #0x10
+1000386b4: a9007bfd    	stp	x29, x30, [sp]
+1000386b8: 910003fd    	mov	x29, sp
+1000386bc: eb01001f    	cmp	x0, x1
+1000386c0: 5400004a    	b.ge	0x1000386c8 <_asm-scalar.ops.clamp_dim+0x18>
+1000386c4: aa0103e0    	mov	x0, x1
+1000386c8: f100005f    	cmp	x2, #0x0
+1000386cc: 5400008b    	b.lt	0x1000386dc <_asm-scalar.ops.clamp_dim+0x2c>
+1000386d0: eb02001f    	cmp	x0, x2
+1000386d4: 5400004d    	b.le	0x1000386dc <_asm-scalar.ops.clamp_dim+0x2c>
+1000386d8: aa0203e0    	mov	x0, x2
+1000386dc: a9407bfd    	ldp	x29, x30, [sp]
+1000386e0: 910043ff    	add	sp, sp, #0x10
+1000386e4: d65f03c0    	ret
+
+00000001000386e8 <_asm-scalar.ops.offset_scalar>:
+1000386e8: d10043ff    	sub	sp, sp, #0x10
+1000386ec: a9007bfd    	stp	x29, x30, [sp]
+1000386f0: 910003fd    	mov	x29, sp
+1000386f4: d2800002    	mov	x2, #0x0                ; =0
+1000386f8: d37ef450    	lsl	x16, x2, #2
+1000386fc: 8b100010    	add	x16, x0, x16
+100038700: bd400200    	ldr	s0, [x16]
+100038704: d37ef450    	lsl	x16, x2, #2
+100038708: 8b100030    	add	x16, x1, x16
+10003870c: bd400201    	ldr	s1, [x16]
+100038710: 1e212800    	fadd	s0, s0, s1
+100038714: d37ef450    	lsl	x16, x2, #2
+100038718: 8b100010    	add	x16, x0, x16
+10003871c: bd000200    	str	s0, [x16]
+100038720: 91000442    	add	x2, x2, #0x1
+100038724: d2820010    	mov	x16, #0x1000            ; =4096
+100038728: eb10005f    	cmp	x2, x16
+10003872c: 54fffe6b    	b.lt	0x1000386f8 <_asm-scalar.ops.offset_scalar+0x10>
+100038730: a9407bfd    	ldp	x29, x30, [sp]
+100038734: 910043ff    	add	sp, sp, #0x10
+100038738: d65f03c0    	ret
+10003873c: a9407bfd    	ldp	x29, x30, [sp]
+100038740: 910043ff    	add	sp, sp, #0x10
+100038744: d65f03c0    	ret
+		...

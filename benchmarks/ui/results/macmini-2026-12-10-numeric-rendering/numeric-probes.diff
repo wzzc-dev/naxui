@@ -1,0 +1,188 @@
+--- a/benchmarks/ui/experiments/run.sh
++++ b/benchmarks/ui/experiments/run.sh
+@@ -80,6 +80,17 @@
+         xcrun clang -O2 -framework CoreText -framework CoreFoundation \
+             "$EXPERIMENTS/wrap-probe.c" -o "$WORK/wrap-probe"
+         "$WORK/wrap-probe"
++        ;;
++    numeric-text-parity)
++        xcrun clang -O2 -Wall -Wextra -Wno-unused-parameter \
++            -Wno-deprecated-declarations -fobjc-arc -fblocks \
++            "$EXPERIMENTS/numeric-text-parity.m" \
++            "$ROOT/native/glyph_atlas.c" "$ROOT/native/platform.c" \
++            -framework Cocoa -framework Carbon -framework CoreText \
++            -framework ImageIO -framework Metal -framework QuartzCore \
++            -framework ServiceManagement -framework UserNotifications \
++            -lobjc -o "$WORK/numeric-text-parity"
++        "$WORK/numeric-text-parity"
+         ;;
+     wrap-native)
+         xcrun clang -O2 -fobjc-arc -fblocks -Wno-deprecated-declarations \
+@@ -211,7 +222,7 @@
+         "$WORK/display-check"
+         ;;
+     *)
+-        printf 'Usage: %s {idle|idle-wake|refresh-granularity|wrap|wrap-native|background|a11y-reuse|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
++        printf 'Usage: %s {idle|idle-wake|refresh-granularity|wrap|wrap-native|numeric-text-parity|background|a11y-reuse|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
+         exit 2
+         ;;
+ esac
+--- a/benchmarks/ui/experiments/x-mode/compare.py
++++ b/benchmarks/ui/experiments/x-mode/compare.py
+@@ -16,10 +16,18 @@
+     bench = root / 'benchmarks/ui'
+     wrapper = instrument((bench / 'naxui-frames.m').read_text())
+     wrapper = wrapper.replace('"../../native/macos.m"', json.dumps(str(root / 'native/macos.m')))
+-    wrapper = '#include <libproc.h>\n' + wrapper
++    wrapper = '''#include <libproc.h>
++extern void naxui_numeric_benchmark_reset(void) __attribute__((weak_import));
++extern void naxui_numeric_benchmark_report(void) __attribute__((weak_import));
++''' + wrapper
++    wrapper = wrapper.replace('        started_ns = now;', '''        if (naxui_numeric_benchmark_reset != NULL)
++            naxui_numeric_benchmark_reset();
++        started_ns = now;''')
+     wrapper = wrapper.replace('            printf("CPU_NS', '''            struct rusage_info_v4 usage = {0};
+             if (proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&usage) != 0) exit(1);
+             printf("PEAK_BYTES %llu\\n", (unsigned long long)usage.ri_lifetime_max_phys_footprint);
++            if (naxui_numeric_benchmark_report != NULL)
++                naxui_numeric_benchmark_report();
+             printf("CPU_NS''')
+     source = binary.with_suffix('.m')
+     source.write_text(wrapper)
+@@ -49,9 +57,17 @@
+                         raise ValueError(log)
+                     cpu, signature = re.search(r'^CPU_NS (\d+) HASH ([0-9a-f]{16})$', log, re.M).groups()
+                     peak = int(re.search(r'^PEAK_BYTES (\d+)$', log, re.M)[1])
++                    numeric = re.search(
++                        r'^NUMERIC_STATS commands=(\d+) pairLines=(\d+) atlasHits=(\d+) atlasRequests=(\d+)$',
++                        log, re.M)
++                    numeric_stats = (dict(zip(
++                        ('commands', 'pairLines', 'atlasHits', 'atlasRequests'),
++                        (int(value) for value in numeric.groups())))
++                                     if numeric else None)
+                     samples.append(dict(block=block + 1, scene=scene, variant=name,
+                                         hash=signature, cpuMs=int(cpu) / FRAMES / 1e6,
+-                                        p99Ms=done['p99Us'] / 1000, peakMiB=peak / 2**20))
++                                        p99Ms=done['p99Us'] / 1000, peakMiB=peak / 2**20,
++                                        numericStats=numeric_stats))
+         display(out, 'after')
+     (out / 'samples.json').write_text(json.dumps(samples, indent=2) + '\n')
+     summary = {}
+@@ -63,6 +79,12 @@
+         for variant in ('control', 'candidate'):
+             summary[scene][variant] = {key: statistics.median(
+                 r[key] for r in rows if r['variant'] == variant) for key in ('cpuMs', 'p99Ms', 'peakMiB')}
++            counter_rows = [r['numericStats'] for r in rows
++                            if r['variant'] == variant and r['numericStats'] is not None]
++            if counter_rows:
++                summary[scene][variant]['numericStats'] = {
++                    name: statistics.median(row[name] for row in counter_rows)
++                    for name in ('commands', 'pairLines', 'atlasHits', 'atlasRequests')}
+     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+     print(json.dumps(summary, indent=2))
+ 
+--- /dev/null
++++ b/benchmarks/ui/experiments/numeric-text-parity.m
+@@ -0,0 +1,102 @@
++#include "../../../native/macos.m"
++
++static int check_numeric_line(const char *text, int size, int bold,
++                              int italic) {
++    nu_text_command_t candidate = {0};
++    double candidate_width = 0;
++    if (!nui_numeric_layout(text, strlen(text), size, bold, italic,
++                            &candidate, &candidate_width)) {
++        fprintf(stderr, "numeric layout rejected %s at %d/%d/%d\n",
++                text, size, bold, italic);
++        return 0;
++    }
++
++    CGFloat reference_ascent = 0;
++    CTLineRef reference = nui_make_line(text, size, bold, italic,
++                                        &reference_ascent);
++    if (!reference) return 0;
++    double reference_width = CTLineGetTypographicBounds(
++        reference, &reference_ascent, NULL, NULL);
++    CFArrayRef runs = CTLineGetGlyphRuns(reference);
++    int count = (int)strlen(text);
++    if (CFArrayGetCount(runs) != 1 ||
++        CTRunGetGlyphCount((CTRunRef)CFArrayGetValueAtIndex(runs, 0)) != count ||
++        fabs(candidate_width - reference_width) > 0.001 ||
++        ceil(candidate_width) != ceil(reference_width) ||
++        fabs(candidate.ascent - reference_ascent) > 0.001) {
++        CFRelease(reference);
++        return 0;
++    }
++
++    CGGlyph glyphs[NU_NUMERIC_TEXT_MAX];
++    CGPoint positions[NU_NUMERIC_TEXT_MAX];
++    CTRunRef run = (CTRunRef)CFArrayGetValueAtIndex(runs, 0);
++    CTRunGetGlyphs(run, CFRangeMake(0, count), glyphs);
++    CTRunGetPositions(run, CFRangeMake(0, count), positions);
++    for (int i = 0; i < count; i++) {
++        if (candidate.numeric_glyphs[i] != glyphs[i] ||
++            fabs(candidate.numeric_positions[i] - positions[i].x) > 0.001) {
++            CFRelease(reference);
++            return 0;
++        }
++    }
++    CFRelease(reference);
++    return 1;
++}
++
++static int check_grid_values(void) {
++    char text[NU_NUMERIC_TEXT_MAX + 1];
++    for (int value = 0; value < 100000; value++) {
++        snprintf(text, sizeof(text), "%d.%02d", value / 100, value % 100);
++        if (!check_numeric_line(text, 11, 0, 0)) {
++            fprintf(stderr, "grid value failed at %s\n", text);
++            return 0;
++        }
++    }
++    return 1;
++}
++
++static int check_font_variants(void) {
++    static const char *const samples[] = {
++        "0.00", "1.23", "9.99", "10.05", "99.99", "100.00",
++        "999.99", "-0.01", "-99.99",
++    };
++    for (int size = 9; size <= 16; size++) {
++        for (int bold = 0; bold <= 1; bold++) {
++            for (int italic = 0; italic <= 1; italic++) {
++                for (size_t i = 0; i < sizeof(samples) / sizeof(samples[0]); i++) {
++                    if (!check_numeric_line(samples[i], size, bold, italic)) {
++                        fprintf(stderr, "font variant failed for %s at %d/%d/%d\n",
++                                samples[i], size, bold, italic);
++                        return 0;
++                    }
++                }
++            }
++        }
++    }
++    return 1;
++}
++
++static int check_numeric_filter(void) {
++    static const char *const invalid[] = {
++        "", ".", "-", "--1", "1.2.3", "1e2", "+1.00", " 1.00",
++    };
++    for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
++        if (nui_numeric_layout(invalid[i], strlen(invalid[i]), 11, 0, 0,
++                               NULL, NULL)) {
++            fprintf(stderr, "numeric filter accepted %s\n", invalid[i]);
++            return 0;
++        }
++    }
++    return 1;
++}
++
++int main(void) {
++    if (!check_grid_values() || !check_font_variants() ||
++        !check_numeric_filter()) {
++        return 1;
++    }
++    puts("CoreText numeric glyphs, pair positions, advances and ascent match "
++         "for all 100000 dashboard values and sampled font variants.");
++    return 0;
++}

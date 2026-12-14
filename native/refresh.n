@@ -1,0 +1,283 @@
+mod native
+
+import fmt
+import naxui.core as ui
+
+type mounted_binding_t = struct {
+    ref<ui.node_binding_t> binding
+    ref<ui.signal_observer_t> observer
+    ref<ui.retained_node_t> node
+}
+
+type binding_updates_t = struct {
+    {int: bool} bindings = {}
+    // Direct children on dirty paths, shared by all bindings in this batch.
+    {anyptr: [ref<ui.retained_node_t>]} nodes = {}
+}
+
+type node_refresh_t = struct {
+    ui.node_t node
+    bool changed
+    bool layout
+    bool accessibility
+    bool children
+}
+
+fn mount_node(ref<run_window_t> w, ui.node_t node,
+              ref<ui.retained_node_t>? parent, int index):ui.node_t {
+    var mounted = new ui.retained_node_t(parent = parent, index = index)
+    node.retained = mounted
+    for binding in node.bindings {
+        w.next_binding_id += 1
+        var observer = new ui.signal_observer_t(queue = w.signals, id = w.next_binding_id)
+        w.bindings[observer.id] = mounted_binding_t{binding: binding, observer: observer, node: mounted}
+        mounted.observers.push(observer.id)
+        ui.watch_signal_reads(observer, binding.reads)
+    }
+    if node.children.len() > 0 {
+        var children = vec<ui.node_t>.cap_of(node.children.len())
+        for int i = 0; i < node.children.len(); i += 1 {
+            children.push(mount_node(w, node.children[i], mounted, i))
+        }
+        node.children = children
+    }
+    return node
+}
+
+fn unmount_node(ref<run_window_t> w, ui.node_t node) {
+    if node.retained is ref<ui.retained_node_t> {
+        var mounted = node.retained as ref<ui.retained_node_t>
+        for id in mounted.observers {
+            ui.dispose_signal_observer(w.bindings[id].observer)
+            w.bindings.del(id)
+        }
+        mounted.parent = null
+        for child in node.children {
+            unmount_node(w, child)
+        }
+    }
+}
+
+fn dispose_window_bindings(ref<run_window_t> w) {
+    if w.view_observer is ref<ui.signal_observer_t> {
+        ui.dispose_signal_observer(w.view_observer as ref<ui.signal_observer_t>)
+        w.view_observer = null
+    }
+    unmount_node(w, w.root)
+    ui.take_signal_updates(w.signals)
+}
+
+fn replace_bound_children(ref<run_window_t> w, ui.node_t previous, ui.node_t next,
+                          ref<ui.retained_node_t> parent, bool keyed):[ui.node_t] {
+    var children = vec<ui.node_t>.cap_of(next.children.len())
+    {anyptr: bool} kept = {}
+    for int i = 0; i < next.children.len(); i += 1 {
+        var child = next.children[i]
+        if keyed && child.retained is ref<ui.retained_node_t> {
+            var state = child.retained as ref<ui.retained_node_t>
+            state.index = i
+            kept[state as anyptr] = true
+            children.push(child)
+        } else {
+            children.push(mount_node(w, child, parent, i))
+        }
+    }
+    for child in previous.children {
+        if !kept.contains((child.retained as ref<ui.retained_node_t>) as anyptr) {
+            unmount_node(w, child)
+        }
+    }
+    return children
+}
+
+fn mark_binding_update(ref<binding_updates_t> updates, mounted_binding_t binding) {
+    updates.bindings[binding.observer.id] = true
+    var node = binding.node
+    if updates.nodes.contains(node as anyptr) { return }
+    updates.nodes[node as anyptr] = []
+    for node.parent is ref<ui.retained_node_t> {
+        var parent = node.parent as ref<ui.retained_node_t>
+        var key = parent as anyptr
+        if updates.nodes.contains(key) {
+            var children = updates.nodes[key]
+            children.push(node)
+            updates.nodes[key] = children
+            return
+        }
+        updates.nodes[key] = [node]
+        node = parent
+    }
+}
+
+fn update_bound_node(ref<run_window_t> w, ui.node_t node,
+                     ref<binding_updates_t> updates, bool baseline,
+                     bool intrinsic):node_refresh_t {
+    var result = node_refresh_t{node: node}
+    var mounted = node.retained as ref<ui.retained_node_t>
+    for id in mounted.observers {
+        if !updates.bindings.contains(id) { continue }
+        var entry = w.bindings[id]
+        var update = entry.binding.evaluate(result.node)
+        ui.watch_signal_reads(entry.observer, update.reads)
+        if !update.changed { continue }
+        var next = update.node
+        var impact = entry.binding.impact
+        if impact == ui.binding_impact_t.CHILDREN || impact == ui.binding_impact_t.KEYED_CHILDREN {
+            next.children = replace_bound_children(w, result.node, next, mounted,
+                impact == ui.binding_impact_t.KEYED_CHILDREN)
+            result.children = true
+        }
+        next.retained = mounted
+        next.bindings = node.bindings
+        next.key = node.key
+        result.node = next
+        result.changed = true
+        if impact != ui.binding_impact_t.PAINT {
+            result.accessibility = true
+            if impact != ui.binding_impact_t.TEXT || baseline || intrinsic ||
+               next.kind != ui.kind_t.TEXT || next.style.width < 0 || next.style.height < 0 {
+                result.layout = true
+            }
+        }
+    }
+    var dirty = updates.nodes[mounted as anyptr]
+    if dirty.len() > 0 {
+        // Copy a sibling vector only if a child changes. A signal can dirty
+        // multiple children, and those edits share this one copy.
+        var children = result.node.children
+        var copied = false
+        var measure_text = intrinsic || result.node.kind == ui.kind_t.TABLE ||
+            result.node.kind == ui.kind_t.BREADCRUMBS
+        for state in dirty {
+            // A structural binding above this child may have moved or removed it.
+            if !(state.parent is ref<ui.retained_node_t>) { continue }
+            var i = state.index
+            var child = children[i]
+            var align = result.node.style.align
+            if child.style.align_set { align = child.style.align }
+            var child_result = update_bound_node(w, child, updates,
+                result.node.kind == ui.kind_t.ROW && align == ui.align_t.BASELINE, measure_text)
+            if !child_result.changed { continue }
+            if !copied {
+                var next = vec<ui.node_t>.cap_of(children.len())
+                next.append(children)
+                children = next
+                copied = true
+            }
+            children[i] = child_result.node
+            result.changed = true
+            result.layout = result.layout || child_result.layout
+            result.accessibility = result.accessibility || child_result.accessibility
+            result.children = result.children || child_result.children
+        }
+        if copied { result.node.children = children }
+    }
+    if result.layout { ui.invalidate_retained_layout(result.node) }
+    return result
+}
+
+fn mount_at(ui.node_t root, string path):ref<ui.retained_node_t>? {
+    if path.len() > 0 {
+        match ui.node_at_path(root, path) {
+            is ui.node_t node -> { return node.retained }
+            is null -> {}
+        }
+    }
+    return null
+}
+
+fn path_for_mount(ui.node_t root, ref<ui.retained_node_t>? mount):string {
+    if !(mount is ref<ui.retained_node_t>) { return '' }
+    var node = mount as ref<ui.retained_node_t>
+    var suffix = ''
+    for node.parent is ref<ui.retained_node_t> {
+        suffix = fmt.sprintf('.%d', node.index) + suffix
+        node = node.parent as ref<ui.retained_node_t>
+    }
+    if node as anyptr != (root.retained as ref<ui.retained_node_t>) as anyptr { return '' }
+    return '0' + suffix
+}
+
+fn apply_binding_updates(ref<run_window_t> w, ref<binding_updates_t> updates,
+                         bool force_layout) {
+    var previous = w.root
+    ui.set_motion_epoch(ui.now_ms())
+    var result = update_bound_node(w, w.root, updates, false, false)
+    ui.clear_motion_epoch()
+    w.root = result.node
+    if result.children {
+        var next_focus = path_for_mount(w.root, mount_at(previous, w.state.focus))
+        if w.state.focus.len() > 0 && next_focus.len() == 0 {
+            nu_preedit_reset()
+            w.state.caret = -1
+            w.state.anchor = 0
+        }
+        w.state.focus = next_focus
+        w.state.modal_return_focus = path_for_mount(w.root, mount_at(previous, w.state.modal_return_focus))
+        w.state.open_select = path_for_mount(w.root, mount_at(previous, w.state.open_select))
+        var offsets = vec<ui.scroll_offset_t>.cap_of(w.scroll_offsets.len())
+        for offset in w.scroll_offsets {
+            var path = path_for_mount(w.root, mount_at(previous, offset.path))
+            if path.len() > 0 {
+                offsets.push(ui.scroll_offset_t{path: path, x: offset.x, y: offset.y})
+            }
+        }
+        w.scroll_offsets = offsets
+        w.hover = []
+        w.pointer_tip = ui.tooltip_session_clear()
+        w.focus_tip = ui.tooltip_session_clear()
+        w.scrollbar_hover = ''
+        w.scrollbar_drag = ''
+        w.state.drag_slider = ''
+        w.rating_hover = ''
+        w.rating_preview = -1
+        w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
+    }
+    if result.layout || force_layout {
+        relayout_window(w)
+        settle_window_tree(w, previous)
+    } else {
+        if result.changed { w.layout_epoch = 0 }
+        if result.changed && w.decimal_grid is ref<ui.decimal_grid_t> {
+            w.decimal_grid = window_decimal_grid(w.root, w.box, w.state.width, w.state.height)
+            w.accessibility_dirty = true
+        }
+        if result.accessibility {
+            w.accessibility_dirty = true
+            w.hits_valid = false
+        }
+    }
+    w.state.dirty = w.state.dirty || result.changed
+}
+
+fn refresh_window(ref<run_window_t> w, bool force_layout) {
+    var pending = ui.take_signal_updates(w.signals)
+    var full = w.full_view_version != nu_full_view_version()
+    for id in pending {
+        if id == 0 { full = true }
+    }
+    if full {
+        w.view_epoch_ms = ui.now_ms()
+        w.view_revision = w.view_revision + 1
+        settle_window(w)
+        return
+    }
+    if pending.len() == 0 && !force_layout { return }
+    if nu_select_window(w.state.id) == 0 {
+        w.state.open = false
+        return
+    }
+    if pending.len() == 0 {
+        relayout_window(w)
+        return
+    }
+    var updates = new binding_updates_t()
+    for id in pending {
+        if w.bindings.contains(id) { mark_binding_update(updates, w.bindings[id]) }
+    }
+    if updates.nodes.len() > 0 {
+        apply_binding_updates(w, updates, force_layout)
+    } else if force_layout {
+        relayout_window(w)
+    }
+}

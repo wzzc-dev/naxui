@@ -1,0 +1,46 @@
+// A window with no animation and no toast: the main loop parks with no timeout,
+// so only the helper thread pumping the runtime's libuv loop can resume the
+// coroutine that sleeps on the main processor.
+import co
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native
+
+type state_t = struct {
+    int ticks
+    int ended_at
+    int finished_at
+}
+
+fn main_processor_sleeper(ref<state_t> state, ref<ui.signal_t<int>> ticks) {
+    co.sleep(300)
+    state.ticks += 1
+    ticks.set(state.ticks)
+    co.sleep(300)
+    state.ticks += 1
+    ticks.set(state.ticks)
+    state.finished_at = (libc.uv_hrtime() / 1000000) as int
+    co.sleep(200)
+    native.quit()
+}
+
+fn main() {
+    var state = new state_t()
+    var ticks = ui.signal<int>(0)
+    var started_at = (libc.uv_hrtime() / 1000000) as int
+    @async(main_processor_sleeper(state, ticks), co.SAME)
+    var opened = native.run('NaxUI pump wake check', 420, 220, fn():ui.node_t {
+        state.ended_at = (libc.uv_hrtime() / 1000000) as int
+        return ui.overlay([ui.text(fmt.sprintf('ticks %d', ticks.get()))])
+    })
+    var elapsed = state.finished_at - started_at
+    if !opened || state.ticks != 2 || elapsed < 400 || elapsed > 2500 {
+        println(fmt.sprintf(
+            '[FAIL] Pump wake check ticks=%d elapsed=%dms', state.ticks, elapsed))
+        libc.exit(1)
+    }
+    println(fmt.sprintf(
+        '[PASS] Main-processor coroutine timers fire while the loop waits without a timeout (ticks=%d, elapsed=%dms)',
+        state.ticks, elapsed))
+}

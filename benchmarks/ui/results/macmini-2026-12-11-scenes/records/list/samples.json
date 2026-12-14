@@ -1,0 +1,50 @@
+[
+  {
+    "round": 1,
+    "workload": "list",
+    "variant": "standard",
+    "frames": 120,
+    "cpuMs": 3.2264166666666667,
+    "p99Ms": 18.77,
+    "peakMiB": 127.64163208007812,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 0
+  },
+  {
+    "round": 1,
+    "workload": "list",
+    "variant": "retained",
+    "frames": 120,
+    "cpuMs": 1.081275,
+    "p99Ms": 21.852,
+    "peakMiB": 105.18848419189453,
+    "tiles": 3,
+    "composed": 120,
+    "decimal": 0
+  },
+  {
+    "round": 2,
+    "workload": "list",
+    "variant": "retained",
+    "frames": 120,
+    "cpuMs": 1.2124333333333333,
+    "p99Ms": 20.716,
+    "peakMiB": 105.11040496826172,
+    "tiles": 3,
+    "composed": 120,
+    "decimal": 0
+  },
+  {
+    "round": 2,
+    "workload": "list",
+    "variant": "standard",
+    "frames": 120,
+    "cpuMs": 3.2677916666666667,
+    "p99Ms": 18.538,
+    "peakMiB": 127.42292785644531,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 0
+  }
+]

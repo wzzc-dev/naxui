@@ -1,0 +1,38 @@
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12782 title=Benchmark content=800x600 scale=2
+LIST_SHAPE frame=0 clear=f4f6fa count=3 text=51 scale=2
+RECT box=0,0,800,600 clip=0,0,800,600 rgb=ffffff alpha=255 radius=0
+RECT box=790,2,10,596 clip=0,0,800,600 rgb=e5e9f1 alpha=255 radius=5
+RECT box=792,2,6,20 clip=0,0,800,600 rgb=68707e alpha=130 radius=3
+TEXT x=12 y=3 clip=0,0,790,600 width=38.23193 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=21 clip=0,0,790,600 width=228.59912 font=11 rgb=68707e alpha=255
+TEXT x=760 y=11 clip=0,0,790,600 width=27.10449 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=43 clip=0,0,790,600 width=36.07373 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=61 clip=0,0,790,600 width=230.41992 font=11 rgb=68707e alpha=255
+TEXT x=755 y=51 clip=0,0,790,600 width=32.44922 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=83 clip=0,0,790,600 width=37.88916 font=13 rgb=1f232b alpha=255
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=51 quads=717 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=37
+LIST_SHAPE frame=1 clear=f4f6fa count=3 text=54 scale=2
+RECT box=0,0,800,600 clip=0,0,800,600 rgb=ffffff alpha=255 radius=0
+RECT box=790,2,10,596 clip=0,0,800,600 rgb=e5e9f1 alpha=255 radius=5
+RECT box=792,2,6,20 clip=0,0,800,600 rgb=68707e alpha=130 radius=3
+TEXT x=12 y=-5 clip=0,0,790,600 width=38.23193 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=13 clip=0,0,790,600 width=228.59912 font=11 rgb=68707e alpha=255
+TEXT x=760 y=3 clip=0,0,790,600 width=27.10449 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=35 clip=0,0,790,600 width=36.07373 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=53 clip=0,0,790,600 width=230.41992 font=11 rgb=68707e alpha=255
+TEXT x=755 y=43 clip=0,0,790,600 width=32.44922 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=75 clip=0,0,790,600 width=37.88916 font=13 rgb=1f232b alpha=255
+LIST_SHAPE frame=139 clear=f4f6fa count=3 text=60 scale=2
+RECT box=0,0,800,600 clip=0,0,800,600 rgb=ffffff alpha=255 radius=0
+RECT box=790,2,10,596 clip=0,0,800,600 rgb=e5e9f1 alpha=255 radius=5
+RECT box=792,2,6,20 clip=0,0,800,600 rgb=68707e alpha=130 radius=3
+TEXT x=12 y=-109 clip=0,0,790,600 width=45.84912 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=-91 clip=0,0,790,600 width=221.23535 font=11 rgb=68707e alpha=255
+TEXT x=746 y=-101 clip=0,0,790,600 width=41.33594 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=-69 clip=0,0,790,600 width=46.09033 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=-51 clip=0,0,790,600 width=219.91406 font=11 rgb=68707e alpha=255
+TEXT x=752 y=-61 clip=0,0,790,600 width=35.50879 font=13 rgb=1f232b alpha=255
+TEXT x=12 y=-29 clip=0,0,790,600 width=45.21436 font=13 rgb=1f232b alpha=255
+LIST_SHAPE finished=140 signature=bab78c63235b06dc

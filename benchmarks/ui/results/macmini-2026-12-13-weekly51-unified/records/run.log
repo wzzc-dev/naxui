@@ -1,0 +1,424 @@
+run: building mygo
+run: building gpui
+    Finished `release` profile [optimized] target(s) in 0.63s
+warning: the following packages contain code that will be rejected by a future version of Rust: block v0.1.6, proc-macro-error2 v2.0.1
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+run: building naxui
+In file included from /Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/naxui-frames.m:8:
+/Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/../../native/macos.m:5899:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 5899 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/naxui-frames.m:8:
+/Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/../../native/macos.m:5926:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 5926 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/naxui-frames.m:8:
+In file included from /Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/../../native/macos.m:7279:
+/Users/weiwenhao/Code/naxui-perf.ui788djC/src/benchmarks/ui/../../native/macos_decimal_grid.inc:113:17: warning: 'fastMathEnabled' is deprecated: first deprecated in macOS 15.0 - Use mathMode instead [-Wdeprecated-declarations]
+  113 |         options.fastMathEnabled = NO;
+      |                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/Metal.framework/Headers/MTLLibrary.h:282:39: note: 'fastMathEnabled' has been explicitly marked deprecated here
+  282 | @property (readwrite, nonatomic) BOOL fastMathEnabled API_DEPRECATED("Use mathMode instead", macos(10.11, 15.0), ios(8.0, 18.0));
+      |                                       ^
+3 warnings generated.
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/mygo-comparison-3793062631/naxui: Mach-O 64-bit executable arm64
+NaxUI benchmark binary size 13672688 bytes
+run: building cpui
+    Finished `release` profile [optimized] target(s) in 0.26s
+2026-12-13 16:01:30.340 mygo[18683:7740843] _NS_4445425547=NO
+2026-12-13 16:01:30.730 gpui[18688:7740909] _NS_4445425547=NO
+2026-12-13 16:01:31.123 naxui[18689:7741002] _NS_4445425547=NO
+2026-12-13 16:01:31.455 cpui[18694:7741027] _NS_4445425547=NO
+2026-12-13 16:01:31.551 mygo[18695:7741070] _NS_4445425547=NO
+run: round 1 mygo counter: map[idleCpuMsPerSec:0.206115 idleFrames:0 idleMemory:3.5554432e+07 startupMs:130.081333 startupPeakMemory:9.4946432e+07]
+2026-12-13 16:01:41.748 gpui[18743:7741322] _NS_4445425547=NO
+run: round 1 gpui counter: map[idleCpuMsPerSec:3.110875 idleFrames:0 idleMemory:3.4063272e+07 startupMs:170.838042 startupPeakMemory:8.6885288e+07]
+2026-12-13 16:01:51.925 naxui[18790:7741603] _NS_4445425547=NO
+run: round 1 naxui counter: map[idleCpuMsPerSec:0.5443456 idleFrames:0 idleMemory:3.606224e+07 startupMs:161.968833 startupPeakMemory:8.8851488e+07]
+2026-12-13 16:02:02.102 cpui[18837:7741905] _NS_4445425547=NO
+run: round 1 cpui counter: map[idleCpuMsPerSec:0.0976576 idleFrames:0 idleMemory:1.8727728e+07 startupMs:138.900084 startupPeakMemory:1.8924336e+07]
+2026-12-13 16:02:12.255 mygo[18886:7742245] _NS_4445425547=NO
+run: round 1 mygo idlelist: map[idleCpuMsPerSec:0.2068816 idleFrames:0 idleMemory:4.549952e+07 startupMs:186.824791 startupPeakMemory:1.0489152e+08]
+2026-12-13 16:02:22.462 gpui[18927:7742483] _NS_4445425547=NO
+run: round 1 gpui idlelist: map[idleCpuMsPerSec:3.1322498 idleFrames:0 idleMemory:4.892356e+07 startupMs:169.547667 startupPeakMemory:1.01745576e+08]
+2026-12-13 16:02:32.635 naxui[18974:7742792] _NS_4445425547=NO
+run: round 1 naxui idlelist: map[idleCpuMsPerSec:0.5014126 idleFrames:0 idleMemory:4.148532e+07 startupMs:153.397875 startupPeakMemory:9.42418e+07]
+2026-12-13 16:02:42.811 cpui[19016:7743063] _NS_4445425547=NO
+run: round 1 cpui idlelist: map[idleCpuMsPerSec:0.09356600000000001 idleFrames:0 idleMemory:2.5002848e+07 startupMs:147.023542 startupPeakMemory:2.5183072e+07]
+2026-12-13 16:02:52.978 mygo[19058:7743356] _NS_4445425547=NO
+run: round 1 mygo list: map[cpuMsPerFrame:2.068956608333333 fps:59.99946000485996 maxMs:17.059 p50Ms:16.662 p95Ms:16.998 p99Ms:17.048 peakMemory:1.23258008e+08]
+2026-12-13 16:02:55.501 gpui[19071:7743478] _NS_4445425547=NO
+run: round 1 gpui list: map[cpuMsPerFrame:2.864017566666667 fps:59.99943000541495 maxMs:17.523 p50Ms:16.665 p95Ms:16.705 p99Ms:17.507 peakMemory:1.0207328e+08]
+2026-12-13 16:02:58.009 naxui[19084:7743572] _NS_4445425547=NO
+run: round 1 naxui list: map[cpuMsPerFrame:1.1853630333333334 fps:60.00267011882029 maxMs:17.093 p50Ms:16.663 p95Ms:16.989 p99Ms:17.085 peakMemory:1.04514592e+08]
+2026-12-13 16:03:00.508 cpui[19100:7743658] _NS_4445425547=NO
+run: round 1 cpui list: map[cpuMsPerFrame:2.351736625 fps:59.99703014700772 maxMs:16.781 p50Ms:16.665 p95Ms:16.74 p99Ms:16.759 peakMemory:4.028912e+07]
+2026-12-13 16:03:02.984 mygo[19110:7743718] _NS_4445425547=NO
+run: round 1 mygo grid: map[cpuMsPerFrame:5.004665616666667 fps:59.97792812245094 maxMs:18.094 p50Ms:16.672 p95Ms:17.117 p99Ms:17.812 peakMemory:1.34857928e+08]
+2026-12-13 16:03:05.525 gpui[19130:7743804] _NS_4445425547=NO
+run: round 1 gpui grid: map[cpuMsPerFrame:11.791773825 fps:59.998620031739264 maxMs:16.754 p50Ms:16.667 p95Ms:16.729 p99Ms:16.749 peakMemory:1.1559008e+08]
+2026-12-13 16:03:08.006 naxui[19140:7743854] _NS_4445425547=NO
+run: round 1 naxui grid: map[cpuMsPerFrame:2.1461032083333333 fps:59.97897736843237 maxMs:17.36 p50Ms:16.657 p95Ms:16.985 p99Ms:17.217 peakMemory:1.12346144e+08]
+2026-12-13 16:03:10.482 cpui[19154:7743928] _NS_4445425547=NO
+run: round 1 cpui grid: map[cpuMsPerFrame:7.098532433333333 fps:59.97385140078925 maxMs:17.277 p50Ms:16.668 p95Ms:17.001 p99Ms:17.256 peakMemory:4.209136e+07]
+2026-12-13 16:03:12.946 mygo[19164:7743964] _NS_4445425547=NO
+run: round 1 mygo document: map[cpuMsPerFrame:2.8205411833333334 fps:60.00543049145948 maxMs:17.747 p50Ms:16.664 p95Ms:17.113 p99Ms:17.716 peakMemory:1.3049976e+08]
+2026-12-13 16:03:15.481 gpui[19177:7744016] _NS_4445425547=NO
+run: round 1 gpui document: map[cpuMsPerFrame:3.6301065416666662 fps:59.824206568997006 maxMs:22.497 p50Ms:16.666 p95Ms:16.941 p99Ms:21.209 peakMemory:1.12198568e+08]
+2026-12-13 16:03:17.987 naxui[19187:7744071] _NS_4445425547=NO
+run: round 1 naxui document: map[cpuMsPerFrame:1.9643376583333334 fps:59.97609952433955 maxMs:17.196 p50Ms:16.67 p95Ms:16.906 p99Ms:17.08 peakMemory:1.32793352e+08]
+2026-12-13 16:03:20.466 cpui[19201:7744137] _NS_4445425547=NO
+run: round 1 cpui document: map[cpuMsPerFrame:4.565243108333333 fps:59.99988000024 maxMs:16.736 p50Ms:16.664 p95Ms:16.706 p99Ms:16.733 peakMemory:4.2550112e+07]
+2026-12-13 16:03:22.937 mygo[19211:7744180] _NS_4445425547=NO
+run: round 1 mygo tree: map[cpuMsPerFrame:2.059244883333333 fps:59.99949000433496 maxMs:17.012 p50Ms:16.665 p95Ms:16.865 p99Ms:16.923 peakMemory:1.20587464e+08]
+2026-12-13 16:03:25.487 gpui[19220:7744223] _NS_4445425547=NO
+run: round 1 gpui tree: map[cpuMsPerFrame:1.957416875 fps:59.99916001175984 maxMs:17.608 p50Ms:16.664 p95Ms:17.249 p99Ms:17.6 peakMemory:1.01434304e+08]
+2026-12-13 16:03:27.994 naxui[19236:7744299] _NS_4445425547=NO
+run: round 1 naxui tree: map[cpuMsPerFrame:1.1947115583333334 fps:59.997780082136956 maxMs:17.28 p50Ms:16.667 p95Ms:17.029 p99Ms:17.088 peakMemory:1.0528464e+08]
+2026-12-13 16:03:30.530 cpui[19248:7744375] _NS_4445425547=NO
+run: round 1 cpui tree: map[cpuMsPerFrame:1.7345801333333335 fps:59.998290048733615 maxMs:16.768 p50Ms:16.664 p95Ms:16.7 p99Ms:16.758 peakMemory:4.0190816e+07]
+2026-12-13 16:03:33.014 mygo[19262:7744422] _NS_4445425547=NO
+run: round 1 mygo select: map[cpuMsPerFrame:2.102533425 fps:59.99898001733971 maxMs:16.807 p50Ms:16.667 p95Ms:16.74 p99Ms:16.787 peakMemory:1.22176688e+08]
+2026-12-13 16:03:35.546 gpui[19271:7744467] _NS_4445425547=NO
+run: round 1 gpui select: map[cpuMsPerFrame:1.8131947833333333 fps:59.997900073497426 maxMs:17.602 p50Ms:16.665 p95Ms:17.162 p99Ms:17.553 peakMemory:1.01827496e+08]
+2026-12-13 16:03:38.050 naxui[19285:7744525] _NS_4445425547=NO
+run: round 1 naxui select: map[cpuMsPerFrame:2.136029333333333 fps:59.97849770857148 maxMs:17.385 p50Ms:16.659 p95Ms:16.912 p99Ms:17.232 peakMemory:1.34235192e+08]
+2026-12-13 16:03:40.540 cpui[19295:7744588] _NS_4445425547=NO
+run: round 1 cpui select: map[cpuMsPerFrame:0.807131 fps:59.9978400777572 maxMs:16.754 p50Ms:16.665 p95Ms:16.713 p99Ms:16.729 peakMemory:4.0174432e+07]
+2026-12-13 16:03:43.013 mygo[19321:7744671] _NS_4445425547=NO
+run: round 1 mygo textarea: map[cpuMsPerFrame:2.4147138916666666 fps:60.00771099086232 maxMs:17.261 p50Ms:16.655 p95Ms:16.952 p99Ms:17.011 peakMemory:1.23421896e+08]
+2026-12-13 16:03:45.548 gpui[19331:7744728] _NS_4445425547=NO
+run: round 1 gpui textarea: map[cpuMsPerFrame:2.561267225 fps:60.021697843770525 maxMs:17.566 p50Ms:16.665 p95Ms:16.986 p99Ms:17.484 peakMemory:1.02106072e+08]
+2026-12-13 16:03:48.058 naxui[19345:7744795] _NS_4445425547=NO
+run: round 1 naxui textarea: map[cpuMsPerFrame:1.7844786916666666 fps:60.00375023438965 maxMs:17.923 p50Ms:16.673 p95Ms:16.92 p99Ms:16.996 peakMemory:1.0484232e+08]
+2026-12-13 16:03:50.556 cpui[19355:7744866] _NS_4445425547=NO
+run: round 1 cpui textarea: map[cpuMsPerFrame:0.8094139666666667 fps:59.995050408341314 maxMs:16.758 p50Ms:16.666 p95Ms:16.733 p99Ms:16.747 peakMemory:4.073156e+07]
+2026-12-13 16:03:53.025 mygo[19380:7744950] _NS_4445425547=NO
+run: round 1 mygo arabic: map[cpuMsPerFrame:6.3996717499999995 fps:60.01434342807931 maxMs:19.204 p50Ms:16.659 p95Ms:17.442 p99Ms:18.925 peakMemory:1.2583032e+08]
+2026-12-13 16:03:55.556 gpui[19389:7744998] _NS_4445425547=NO
+run: round 1 gpui arabic: map[cpuMsPerFrame:5.447896766666667 fps:59.99910001349979 maxMs:17.561 p50Ms:16.667 p95Ms:17.175 p99Ms:17.524 peakMemory:1.0962628e+08]
+2026-12-13 16:03:58.071 naxui[19405:7745079] _NS_4445425547=NO
+run: round 1 naxui arabic: map[cpuMsPerFrame:7.963156033333333 fps:60.01098200970778 maxMs:17.281 p50Ms:16.659 p95Ms:16.942 p99Ms:17.059 peakMemory:1.40657744e+08]
+2026-12-13 16:04:00.557 cpui[19417:7745141] _NS_4445425547=NO
+run: round 1 cpui arabic: map[cpuMsPerFrame:1.9256976916666666 fps:59.99607025739814 maxMs:16.752 p50Ms:16.664 p95Ms:16.727 p99Ms:16.748 peakMemory:4.4336016e+07]
+2026-12-13 16:04:03.035 mygo[19431:7745193] _NS_4445425547=NO
+run: round 1 mygo cards: map[cpuMsPerFrame:2.2084586083333333 fps:59.98785245987687 maxMs:17.028 p50Ms:16.666 p95Ms:16.887 p99Ms:16.964 peakMemory:1.22111176e+08]
+2026-12-13 16:04:05.586 gpui[19441:7745255] _NS_4445425547=NO
+run: round 1 gpui cards: map[cpuMsPerFrame:1.7610292250000001 fps:59.99871002773441 maxMs:17.474 p50Ms:16.667 p95Ms:17.179 p99Ms:17.34 peakMemory:1.0118852e+08]
+2026-12-13 16:04:08.088 naxui[19462:7745341] _NS_4445425547=NO
+run: round 1 naxui cards: map[cpuMsPerFrame:1.1232996333333332 fps:59.998920019439645 maxMs:18.583 p50Ms:16.665 p95Ms:17.063 p99Ms:17.299 peakMemory:1.14181152e+08]
+2026-12-13 16:04:10.617 cpui[19476:7745405] _NS_4445425547=NO
+run: round 1 cpui cards: map[cpuMsPerFrame:2.5618967333333336 fps:59.99808006143803 maxMs:16.722 p50Ms:16.664 p95Ms:16.7 p99Ms:16.718 peakMemory:4.0485752e+07]
+2026-12-13 16:04:13.090 mygo[19486:7745456] _NS_4445425547=NO
+run: round 1 mygo hover: map[cpuMsPerFrame:1.9643737666666667 fps:60.00267011882029 maxMs:16.768 p50Ms:16.668 p95Ms:16.728 p99Ms:16.746 peakMemory:1.22094792e+08]
+2026-12-13 16:04:15.627 gpui[19502:7745519] _NS_4445425547=NO
+run: round 1 gpui hover: map[cpuMsPerFrame:1.0771343833333333 fps:59.998470039014 maxMs:17.609 p50Ms:16.666 p95Ms:17.185 p99Ms:17.582 peakMemory:1.0061508e+08]
+2026-12-13 16:04:18.142 naxui[19518:7745595] _NS_4445425547=NO
+run: round 1 naxui hover: map[cpuMsPerFrame:1.6911395083333334 fps:59.978437751628285 maxMs:17.119 p50Ms:16.65 p95Ms:17.016 p99Ms:17.106 peakMemory:1.27779848e+08]
+2026-12-13 16:04:20.626 cpui[19533:7745662] _NS_4445425547=NO
+run: round 1 cpui hover: map[cpuMsPerFrame:0.5363897833333334 fps:59.99859003313422 maxMs:16.741 p50Ms:16.665 p95Ms:16.728 p99Ms:16.735 peakMemory:4.0076128e+07]
+2026-12-13 16:04:23.095 mygo[19543:7745702] _NS_4445425547=NO
+run: round 1 mygo typing: map[cpuMsPerFrame:2.284306958333333 fps:60.0482788161682 maxMs:17.462 p50Ms:16.662 p95Ms:16.868 p99Ms:16.927 peakMemory:1.21406664e+08]
+2026-12-13 16:04:25.644 gpui[19556:7745756] _NS_4445425547=NO
+run: round 1 gpui typing: map[cpuMsPerFrame:1.4551507833333335 fps:59.998050063372936 maxMs:17.299 p50Ms:16.664 p95Ms:16.894 p99Ms:17.195 peakMemory:1.0082812e+08]
+2026-12-13 16:04:28.170 naxui[19570:7745829] _NS_4445425547=NO
+run: round 1 naxui typing: map[cpuMsPerFrame:1.5153520416666666 fps:59.97564988614623 maxMs:17.115 p50Ms:16.665 p95Ms:16.919 p99Ms:17.082 peakMemory:1.28844904e+08]
+2026-12-13 16:04:30.675 cpui[19584:7745894] _NS_4445425547=NO
+run: round 1 cpui typing: map[cpuMsPerFrame:0.458931725 fps:60.00057000541505 maxMs:16.752 p50Ms:16.666 p95Ms:16.739 p99Ms:16.742 peakMemory:3.9797672e+07]
+2026-12-13 16:04:33.144 mygo[19594:7745944] _NS_4445425547=NO
+run: round 1 mygo repaint: map[cpuMsPerFrame:1.89540245 fps:59.999970000015 maxMs:16.76 p50Ms:16.666 p95Ms:16.726 p99Ms:16.758 peakMemory:1.21226392e+08]
+2026-12-13 16:04:35.680 gpui[19607:7745993] _NS_4445425547=NO
+run: round 1 gpui repaint: map[cpuMsPerFrame:1.052385625 fps:59.99940000599994 maxMs:17.587 p50Ms:16.666 p95Ms:16.968 p99Ms:17.524 peakMemory:1.00025232e+08]
+2026-12-13 16:04:38.191 naxui[19617:7746043] _NS_4445425547=NO
+run: round 1 naxui repaint: map[cpuMsPerFrame:2.469840533333333 fps:59.9803564332681 maxMs:17.221 p50Ms:16.675 p95Ms:17.052 p99Ms:17.147 peakMemory:1.2779628e+08]
+2026-12-13 16:04:40.690 cpui[19631:7746112] _NS_4445425547=NO
+run: round 1 cpui repaint: map[cpuMsPerFrame:1.390905475 fps:59.99970000149999 maxMs:16.729 p50Ms:16.665 p95Ms:16.695 p99Ms:16.722 peakMemory:3.9928696e+07]
+2026-12-13 16:04:43.166 mygo[19641:7746146] _NS_4445425547=NO
+run: round 1 mygo largelist: map[cpuMsPerFrame:2.1195016916666667 fps:59.994480507793284 maxMs:17.05 p50Ms:16.66 p95Ms:16.914 p99Ms:17.04 peakMemory:1.75899776e+08]
+2026-12-13 16:04:45.720 gpui[19654:7746205] _NS_4445425547=NO
+run: round 1 gpui largelist: map[cpuMsPerFrame:3.745164641666667 fps:59.99841004213389 maxMs:17.59 p50Ms:16.666 p95Ms:16.809 p99Ms:17.577 peakMemory:1.38904512e+08]
+2026-12-13 16:04:48.230 naxui[19664:7746255] _NS_4445425547=NO
+run: round 1 naxui largelist: map[cpuMsPerFrame:1.2973760083333334 fps:59.996610191524184 maxMs:18.229 p50Ms:16.662 p95Ms:16.962 p99Ms:17.064 peakMemory:1.23749456e+08]
+2026-12-13 16:04:50.754 cpui[19678:7746419] _NS_4445425547=NO
+run: round 1 cpui largelist: map[cpuMsPerFrame:7.785500516666667 fps:59.99586028564028 maxMs:16.808 p50Ms:16.666 p95Ms:16.731 p99Ms:16.771 peakMemory:8.639372e+07]
+2026-12-13 16:04:53.233 mygo[19700:7746499] _NS_4445425547=NO
+run: round 1 mygo largefull: map[cpuMsPerFrame:2.1417584499999998 fps:59.995650315352144 maxMs:17.076 p50Ms:16.656 p95Ms:16.932 p99Ms:17.059 peakMemory:1.7614556e+08]
+2026-12-13 16:04:55.775 gpui[19714:7746564] _NS_4445425547=NO
+run: round 1 gpui largefull: map[cpuMsPerFrame:3.722839825 fps:59.998650030374314 maxMs:17.655 p50Ms:16.665 p95Ms:17.327 p99Ms:17.645 peakMemory:1.38888128e+08]
+2026-12-13 16:04:58.295 naxui[19729:7746695] _NS_4445425547=NO
+run: round 1 naxui largefull: map[cpuMsPerFrame:7.340108625 fps:59.988032387538695 maxMs:19.02 p50Ms:16.673 p95Ms:16.912 p99Ms:17.059 peakMemory:2.07307832e+08]
+2026-12-13 16:05:00.809 cpui[19743:7746767] _NS_4445425547=NO
+run: round 1 cpui largefull: map[cpuMsPerFrame:7.94072045 fps:59.99484044372184 maxMs:16.882 p50Ms:16.665 p95Ms:16.713 p99Ms:16.796 peakMemory:8.6754168e+07]
+2026-12-13 16:05:03.317 mygo[19760:7746837] _NS_4445425547=NO
+run: round 1 mygo largecards: map[cpuMsPerFrame:2.2438756833333335 fps:59.997000149992495 maxMs:16.942 p50Ms:16.666 p95Ms:16.903 p99Ms:16.939 peakMemory:1.74539928e+08]
+2026-12-13 16:05:05.862 gpui[19769:7746890] _NS_4445425547=NO
+run: round 1 gpui largecards: map[cpuMsPerFrame:1.872610275 fps:59.99853003601411 maxMs:17.623 p50Ms:16.665 p95Ms:17.062 p99Ms:17.606 peakMemory:1.37397184e+08]
+2026-12-13 16:05:08.358 naxui[19784:7746942] _NS_4445425547=NO
+run: round 1 naxui largecards: map[cpuMsPerFrame:1.3022429916666667 fps:59.997360116154894 maxMs:17.323 p50Ms:16.661 p95Ms:17.243 p99Ms:17.313 peakMemory:1.53158712e+08]
+2026-12-13 16:05:10.879 cpui[19794:7747064] _NS_4445425547=NO
+run: round 1 cpui largecards: map[cpuMsPerFrame:8.575499025 fps:59.99976000096 maxMs:16.734 p50Ms:16.665 p95Ms:16.695 p99Ms:16.71 peakMemory:8.6197112e+07]
+2026-12-13 16:05:13.412 mygo[19817:7747143] _NS_4445425547=NO
+run: round 2 mygo counter: map[idleCpuMsPerSec:0.1906734 idleFrames:0 idleMemory:3.5488872e+07 startupMs:233.643625 startupPeakMemory:9.4815336e+07]
+2026-12-13 16:05:23.632 gpui[19861:7747321] _NS_4445425547=NO
+run: round 2 gpui counter: map[idleCpuMsPerSec:3.1428082 idleFrames:0 idleMemory:3.385028e+07 startupMs:171.807083 startupPeakMemory:8.6672296e+07]
+2026-12-13 16:05:33.806 naxui[19914:7747668] _NS_4445425547=NO
+run: round 2 naxui counter: map[idleCpuMsPerSec:0.48359620000000003 idleFrames:0 idleMemory:3.576728e+07 startupMs:153.891542 startupPeakMemory:8.8556528e+07]
+2026-12-13 16:05:43.989 cpui[19960:7747958] _NS_4445425547=NO
+run: round 2 cpui counter: map[idleCpuMsPerSec:0.1113992 idleFrames:0 idleMemory:1.779384e+07 startupMs:162.107834 startupPeakMemory:1.7990448e+07]
+2026-12-13 16:05:54.170 mygo[20009:7748260] _NS_4445425547=NO
+run: round 2 mygo idlelist: map[idleCpuMsPerSec:0.1963316 idleFrames:0 idleMemory:4.5532312e+07 startupMs:203.099625 startupPeakMemory:1.04940696e+08]
+2026-12-13 16:06:04.382 gpui[20065:7748611] _NS_4445425547=NO
+run: round 2 gpui idlelist: map[idleCpuMsPerSec:3.1717078 idleFrames:0 idleMemory:4.9284008e+07 startupMs:169.041875 startupPeakMemory:1.0208964e+08]
+2026-12-13 16:06:14.565 naxui[20110:7748910] _NS_4445425547=NO
+run: round 2 naxui idlelist: map[idleCpuMsPerSec:0.4483548 idleFrames:0 idleMemory:4.171472e+07 startupMs:165.719958 startupPeakMemory:9.44712e+07]
+2026-12-13 16:06:24.739 cpui[20155:7749202] _NS_4445425547=NO
+run: round 2 cpui idlelist: map[idleCpuMsPerSec:0.056432800000000005 idleFrames:0 idleMemory:2.4462152e+07 startupMs:155.080375 startupPeakMemory:2.4625992e+07]
+2026-12-13 16:06:34.905 mygo[20212:7749551] _NS_4445425547=NO
+run: round 2 mygo list: map[cpuMsPerFrame:1.8877403583333332 fps:59.99955000337498 maxMs:17.085 p50Ms:16.659 p95Ms:17.012 p99Ms:17.072 peakMemory:1.23372672e+08]
+2026-12-13 16:06:37.438 gpui[20226:7749675] _NS_4445425547=NO
+run: round 2 gpui list: map[cpuMsPerFrame:2.8845503916666666 fps:60.01599426247095 maxMs:18.578 p50Ms:16.665 p95Ms:17.523 p99Ms:18.236 peakMemory:1.10166952e+08]
+2026-12-13 16:06:39.941 naxui[20237:7749755] _NS_4445425547=NO
+run: round 2 naxui list: map[cpuMsPerFrame:1.1759193583333334 fps:59.99553033299019 maxMs:16.785 p50Ms:16.667 p95Ms:16.754 p99Ms:16.778 peakMemory:1.04940576e+08]
+2026-12-13 16:06:42.425 cpui[20251:7749835] _NS_4445425547=NO
+run: round 2 cpui list: map[cpuMsPerFrame:2.400617475 fps:59.997060144052945 maxMs:16.782 p50Ms:16.664 p95Ms:16.712 p99Ms:16.772 peakMemory:4.0649568e+07]
+2026-12-13 16:06:44.941 mygo[20262:7749881] _NS_4445425547=NO
+run: round 2 mygo grid: map[cpuMsPerFrame:5.856894866666667 fps:59.98113593274915 maxMs:17.633 p50Ms:16.679 p95Ms:17.032 p99Ms:17.592 peakMemory:1.345794e+08]
+2026-12-13 16:06:47.509 gpui[20276:7749942] _NS_4445425547=NO
+run: round 2 gpui grid: map[cpuMsPerFrame:11.801853258333333 fps:59.997750084371845 maxMs:16.754 p50Ms:16.667 p95Ms:16.739 p99Ms:16.745 peakMemory:1.15196864e+08]
+2026-12-13 16:06:49.992 naxui[20286:7749985] _NS_4445425547=NO
+run: round 2 naxui grid: map[cpuMsPerFrame:2.1935163666666666 fps:59.98533358593824 maxMs:17.593 p50Ms:16.659 p95Ms:17.026 p99Ms:17.211 peakMemory:1.12477216e+08]
+2026-12-13 16:06:52.439 cpui[20301:7750062] _NS_4445425547=NO
+run: round 2 cpui grid: map[cpuMsPerFrame:6.987721875 fps:59.97334184954788 maxMs:17.503 p50Ms:16.669 p95Ms:17.036 p99Ms:17.179 peakMemory:4.1714528e+07]
+2026-12-13 16:06:54.947 mygo[20312:7750121] _NS_4445425547=NO
+run: round 2 mygo document: map[cpuMsPerFrame:2.587010775 fps:60.00204006936236 maxMs:17.766 p50Ms:16.656 p95Ms:17.224 p99Ms:17.758 peakMemory:1.30761952e+08]
+2026-12-13 16:06:57.494 gpui[20328:7750194] _NS_4445425547=NO
+run: round 2 gpui document: map[cpuMsPerFrame:3.6245486 fps:59.82817348574893 maxMs:22.844 p50Ms:16.666 p95Ms:18.418 p99Ms:22.363 peakMemory:1.14623424e+08]
+2026-12-13 16:06:59.997 naxui[20341:7750244] _NS_4445425547=NO
+run: round 2 naxui document: map[cpuMsPerFrame:2.0096192333333334 fps:59.99196107721565 maxMs:17.494 p50Ms:16.655 p95Ms:16.974 p99Ms:17.294 peakMemory:1.33104648e+08]
+2026-12-13 16:07:02.493 cpui[20355:7750318] _NS_4445425547=NO
+run: round 2 cpui document: map[cpuMsPerFrame:4.553134525 fps:60.00030000150001 maxMs:16.919 p50Ms:16.666 p95Ms:16.704 p99Ms:16.746 peakMemory:4.2877792e+07]
+2026-12-13 16:07:04.983 mygo[20366:7750359] _NS_4445425547=NO
+run: round 2 mygo tree: map[cpuMsPerFrame:1.8882886166666668 fps:60.00006000006 maxMs:17.135 p50Ms:16.662 p95Ms:16.9 p99Ms:17.02 peakMemory:1.20489112e+08]
+2026-12-13 16:07:07.505 gpui[20380:7750414] _NS_4445425547=NO
+run: round 2 gpui tree: map[cpuMsPerFrame:1.9831930666666666 fps:59.998740026459444 maxMs:18.288 p50Ms:16.666 p95Ms:17.163 p99Ms:17.999 peakMemory:1.1657312e+08]
+2026-12-13 16:07:10.008 naxui[20390:7750458] _NS_4445425547=NO
+run: round 2 naxui tree: map[cpuMsPerFrame:1.0310364916666666 fps:59.99808006143803 maxMs:17.097 p50Ms:16.666 p95Ms:16.874 p99Ms:16.943 peakMemory:1.05727008e+08]
+2026-12-13 16:07:12.539 cpui[20405:7750527] _NS_4445425547=NO
+run: round 2 cpui tree: map[cpuMsPerFrame:1.7274930333333332 fps:59.99850003749906 maxMs:16.748 p50Ms:16.665 p95Ms:16.715 p99Ms:16.731 peakMemory:4.0158048e+07]
+2026-12-13 16:07:15.027 mygo[20415:7750571] _NS_4445425547=NO
+run: round 2 mygo select: map[cpuMsPerFrame:1.887244875 fps:59.999340007259924 maxMs:16.84 p50Ms:16.668 p95Ms:16.756 p99Ms:16.779 peakMemory:1.23323568e+08]
+2026-12-13 16:07:17.569 gpui[20434:7750647] _NS_4445425547=NO
+run: round 2 gpui select: map[cpuMsPerFrame:1.798259825 fps:59.999340007259924 maxMs:18.449 p50Ms:16.665 p95Ms:17.6 p99Ms:18.325 peakMemory:1.01745576e+08]
+2026-12-13 16:07:20.063 naxui[20449:7750714] _NS_4445425547=NO
+run: round 2 naxui select: map[cpuMsPerFrame:2.1460851583333334 fps:59.98650303681672 maxMs:17.531 p50Ms:16.671 p95Ms:16.947 p99Ms:17.151 peakMemory:1.33514296e+08]
+2026-12-13 16:07:22.539 cpui[20459:7750770] _NS_4445425547=NO
+run: round 2 cpui select: map[cpuMsPerFrame:0.7997376583333333 fps:59.997300121494526 maxMs:16.807 p50Ms:16.665 p95Ms:16.707 p99Ms:16.744 peakMemory:4.0190816e+07]
+2026-12-13 16:07:25.029 mygo[20474:7750812] _NS_4445425547=NO
+run: round 2 mygo textarea: map[cpuMsPerFrame:2.193135808333333 fps:60.001170022815444 maxMs:17.252 p50Ms:16.66 p95Ms:17.012 p99Ms:17.143 peakMemory:1.2299596e+08]
+2026-12-13 16:07:27.563 gpui[20486:7750875] _NS_4445425547=NO
+run: round 2 gpui textarea: map[cpuMsPerFrame:2.5555339416666665 fps:60.000150000375 maxMs:18.48 p50Ms:16.664 p95Ms:17.945 p99Ms:18.466 peakMemory:1.10117824e+08]
+2026-12-13 16:07:30.077 naxui[20502:7750949] _NS_4445425547=NO
+run: round 2 naxui textarea: map[cpuMsPerFrame:1.7722638583333332 fps:59.99718013253378 maxMs:18.315 p50Ms:16.667 p95Ms:16.846 p99Ms:17.249 peakMemory:1.0466212e+08]
+2026-12-13 16:07:32.621 cpui[20513:7751001] _NS_4445425547=NO
+run: round 2 cpui textarea: map[cpuMsPerFrame:0.7782263749999999 fps:59.997300121494526 maxMs:16.771 p50Ms:16.665 p95Ms:16.711 p99Ms:16.749 peakMemory:4.0600464e+07]
+2026-12-13 16:07:35.105 mygo[20527:7751045] _NS_4445425547=NO
+run: round 2 mygo arabic: map[cpuMsPerFrame:6.474068366666667 fps:59.974301012016355 maxMs:19.178 p50Ms:16.622 p95Ms:17.129 p99Ms:18.789 peakMemory:1.25830368e+08]
+2026-12-13 16:07:37.654 gpui[20537:7751096] _NS_4445425547=NO
+run: round 2 gpui arabic: map[cpuMsPerFrame:5.560661833333333 fps:59.99913001261481 maxMs:18.543 p50Ms:16.667 p95Ms:17.741 p99Ms:18.115 peakMemory:1.09773736e+08]
+2026-12-13 16:07:40.185 naxui[20557:7751188] _NS_4445425547=NO
+run: round 2 naxui arabic: map[cpuMsPerFrame:8.109243741666667 fps:60.01176230541186 maxMs:17.612 p50Ms:16.658 p95Ms:16.951 p99Ms:17.183 peakMemory:1.41198392e+08]
+2026-12-13 16:07:42.654 cpui[20569:7751246] _NS_4445425547=NO
+run: round 2 cpui arabic: map[cpuMsPerFrame:1.9378100916666667 fps:59.99649020532299 maxMs:16.805 p50Ms:16.665 p95Ms:16.731 p99Ms:16.77 peakMemory:4.3877264e+07]
+2026-12-13 16:07:45.122 mygo[20584:7751298] _NS_4445425547=NO
+run: round 2 mygo cards: map[cpuMsPerFrame:1.8481149833333332 fps:59.9876425456356 maxMs:17.102 p50Ms:16.659 p95Ms:16.861 p99Ms:16.973 peakMemory:1.21521304e+08]
+2026-12-13 16:07:47.662 gpui[20594:7751349] _NS_4445425547=NO
+run: round 2 gpui cards: map[cpuMsPerFrame:1.54419 fps:59.99856003455917 maxMs:18.657 p50Ms:16.666 p95Ms:18.265 p99Ms:18.544 peakMemory:1.01090216e+08]
+2026-12-13 16:07:50.187 naxui[20612:7751426] _NS_4445425547=NO
+run: round 2 naxui cards: map[cpuMsPerFrame:1.1289388333333332 fps:59.997780082136956 maxMs:17.211 p50Ms:16.665 p95Ms:17.06 p99Ms:17.166 peakMemory:1.13951824e+08]
+2026-12-13 16:07:52.710 cpui[20627:7751489] _NS_4445425547=NO
+run: round 2 cpui cards: map[cpuMsPerFrame:2.6257580333333332 fps:59.99835004537375 maxMs:16.73 p50Ms:16.665 p95Ms:16.693 p99Ms:16.729 peakMemory:3.9928672e+07]
+2026-12-13 16:07:55.209 mygo[20641:7751529] _NS_4445425547=NO
+run: round 2 mygo hover: map[cpuMsPerFrame:1.7642333666666665 fps:60.001620043741184 maxMs:16.812 p50Ms:16.666 p95Ms:16.756 p99Ms:16.796 peakMemory:1.21603224e+08]
+2026-12-13 16:07:57.723 gpui[20654:7751599] _NS_4445425547=NO
+run: round 2 gpui hover: map[cpuMsPerFrame:1.047684275 fps:59.99952000383997 maxMs:18.279 p50Ms:16.665 p95Ms:17.585 p99Ms:18.265 peakMemory:1.00221864e+08]
+2026-12-13 16:08:00.238 naxui[20671:7751673] _NS_4445425547=NO
+run: round 2 naxui hover: map[cpuMsPerFrame:1.6815343833333332 fps:59.977808210961946 maxMs:17.505 p50Ms:16.653 p95Ms:17.008 p99Ms:17.253 peakMemory:1.27976504e+08]
+2026-12-13 16:08:02.732 cpui[20681:7751730] _NS_4445425547=NO
+run: round 2 cpui hover: map[cpuMsPerFrame:0.47249585 fps:59.99739011353006 maxMs:16.748 p50Ms:16.669 p95Ms:16.727 p99Ms:16.74 peakMemory:3.9830368e+07]
+2026-12-13 16:08:05.194 mygo[20697:7751801] _NS_4445425547=NO
+run: round 2 mygo typing: map[cpuMsPerFrame:2.06715315 fps:60.044402835897145 maxMs:17.115 p50Ms:16.669 p95Ms:16.878 p99Ms:17.013 peakMemory:1.2157048e+08]
+2026-12-13 16:08:07.744 gpui[20711:7751854] _NS_4445425547=NO
+run: round 2 gpui typing: map[cpuMsPerFrame:1.4512730416666666 fps:59.999190010934846 maxMs:18.491 p50Ms:16.665 p95Ms:17.613 p99Ms:18.3 peakMemory:1.00451288e+08]
+2026-12-13 16:08:10.227 naxui[20721:7751933] _NS_4445425547=NO
+run: round 2 naxui typing: map[cpuMsPerFrame:1.51046805 fps:59.97957695404714 maxMs:17.893 p50Ms:16.639 p95Ms:16.991 p99Ms:17.425 peakMemory:1.2822224e+08]
+2026-12-13 16:08:12.735 cpui[20736:7751992] _NS_4445425547=NO
+run: round 2 cpui typing: map[cpuMsPerFrame:0.48412284166666664 fps:60.000150000375 maxMs:16.759 p50Ms:16.668 p95Ms:16.733 p99Ms:16.756 peakMemory:4.0420288e+07]
+2026-12-13 16:08:15.243 mygo[20751:7752042] _NS_4445425547=NO
+run: round 2 mygo repaint: map[cpuMsPerFrame:1.649998525 fps:60.000270001215 maxMs:16.797 p50Ms:16.661 p95Ms:16.768 p99Ms:16.776 peakMemory:1.21275568e+08]
+2026-12-13 16:08:17.801 gpui[20765:7752096] _NS_4445425547=NO
+run: round 2 gpui repaint: map[cpuMsPerFrame:1.0467506 fps:59.99883002281455 maxMs:18.557 p50Ms:16.665 p95Ms:17.849 p99Ms:18.376 peakMemory:1.00221864e+08]
+2026-12-13 16:08:20.310 naxui[20776:7752180] _NS_4445425547=NO
+run: round 2 naxui repaint: map[cpuMsPerFrame:2.4600690916666665 fps:59.98155567163098 maxMs:17.369 p50Ms:16.649 p95Ms:16.913 p99Ms:17.361 peakMemory:1.27861816e+08]
+2026-12-13 16:08:22.788 cpui[20790:7752228] _NS_4445425547=NO
+run: round 2 cpui repaint: map[cpuMsPerFrame:1.3754309416666668 fps:59.99910001349979 maxMs:16.719 p50Ms:16.665 p95Ms:16.695 p99Ms:16.717 peakMemory:3.9977824e+07]
+2026-12-13 16:08:25.260 mygo[20801:7752268] _NS_4445425547=NO
+run: round 2 mygo largelist: map[cpuMsPerFrame:1.9119741916666666 fps:59.99529036970597 maxMs:17.255 p50Ms:16.662 p95Ms:16.93 p99Ms:17.06 peakMemory:1.74982296e+08]
+2026-12-13 16:08:27.810 gpui[20834:7752430] _NS_4445425547=NO
+run: round 2 gpui largelist: map[cpuMsPerFrame:3.7386403916666664 fps:59.99802006533785 maxMs:18.681 p50Ms:16.666 p95Ms:16.941 p99Ms:17.916 peakMemory:1.39396056e+08]
+2026-12-13 16:08:30.296 naxui[20846:7752501] _NS_4445425547=NO
+run: round 2 naxui largelist: map[cpuMsPerFrame:1.2653123833333335 fps:59.99709014112816 maxMs:17.231 p50Ms:16.665 p95Ms:16.791 p99Ms:16.929 peakMemory:1.23208736e+08]
+2026-12-13 16:08:32.813 cpui[20862:7752571] _NS_4445425547=NO
+run: round 2 cpui largelist: map[cpuMsPerFrame:7.958956416666666 fps:59.99571030671307 maxMs:16.801 p50Ms:16.663 p95Ms:16.716 p99Ms:16.756 peakMemory:8.6524792e+07]
+2026-12-13 16:08:35.323 mygo[20872:7752615] _NS_4445425547=NO
+run: round 2 mygo largefull: map[cpuMsPerFrame:1.9169453333333335 fps:59.99718013253378 maxMs:17.436 p50Ms:16.66 p95Ms:16.93 p99Ms:17.119 peakMemory:1.75932592e+08]
+2026-12-13 16:08:37.874 gpui[20886:7752672] _NS_4445425547=NO
+run: round 2 gpui largefull: map[cpuMsPerFrame:3.7239995333333336 fps:59.998650030374314 maxMs:18.611 p50Ms:16.666 p95Ms:18.33 p99Ms:18.535 peakMemory:1.390192e+08]
+2026-12-13 16:08:40.361 naxui[20897:7752735] _NS_4445425547=NO
+run: round 2 naxui largefull: map[cpuMsPerFrame:7.276883083333333 fps:59.9867129430831 maxMs:17.362 p50Ms:16.66 p95Ms:17.247 p99Ms:17.351 peakMemory:2.0694736e+08]
+2026-12-13 16:08:42.888 cpui[20911:7752784] _NS_4445425547=NO
+run: round 2 cpui largefull: map[cpuMsPerFrame:7.677553816666667 fps:59.9949304283788 maxMs:18.237 p50Ms:16.665 p95Ms:16.745 p99Ms:17.074 peakMemory:8.6819704e+07]
+2026-12-13 16:08:45.401 mygo[20923:7752923] _NS_4445425547=NO
+run: round 2 mygo largecards: map[cpuMsPerFrame:1.96723 fps:59.99910001349979 maxMs:17.094 p50Ms:16.657 p95Ms:16.915 p99Ms:17.067 peakMemory:1.74851224e+08]
+2026-12-13 16:08:47.954 gpui[20938:7752980] _NS_4445425547=NO
+run: round 2 gpui largecards: map[cpuMsPerFrame:1.8664516416666668 fps:59.99913001261481 maxMs:18.551 p50Ms:16.665 p95Ms:17.263 p99Ms:18.302 peakMemory:1.7308156e+08]
+2026-12-13 16:08:50.428 naxui[20948:7753050] _NS_4445425547=NO
+run: round 2 naxui largecards: map[cpuMsPerFrame:1.2834969583333333 fps:59.99988000024 maxMs:17.134 p50Ms:16.655 p95Ms:17.067 p99Ms:17.123 peakMemory:1.5333896e+08]
+2026-12-13 16:08:52.942 cpui[20963:7753103] _NS_4445425547=NO
+run: round 2 cpui largecards: map[cpuMsPerFrame:8.565269241666666 fps:59.998920019439645 maxMs:16.733 p50Ms:16.665 p95Ms:16.698 p99Ms:16.719 peakMemory:8.688524e+07]
+2026-12-13 16:08:55.439 mygo[20973:7753151] _NS_4445425547=NO
+run: round 3 mygo counter: map[idleCpuMsPerSec:0.15972360000000002 idleFrames:0 idleMemory:3.6177e+07 startupMs:217.099542 startupPeakMemory:9.5503464e+07]
+2026-12-13 16:09:05.667 gpui[21021:7753346] _NS_4445425547=NO
+run: round 3 gpui counter: map[idleCpuMsPerSec:3.066167 idleFrames:0 idleMemory:3.951912e+07 startupMs:183.437375 startupPeakMemory:9.4618512e+07]
+2026-12-13 16:09:15.855 naxui[21071:7753639] _NS_4445425547=NO
+run: round 3 naxui counter: map[idleCpuMsPerSec:0.6514864 idleFrames:0 idleMemory:3.5832864e+07 startupMs:157.893375 startupPeakMemory:8.8638496e+07]
+2026-12-13 16:09:26.024 cpui[21116:7754047] _NS_4445425547=NO
+run: round 3 cpui counter: map[idleCpuMsPerSec:0.0849326 idleFrames:0 idleMemory:1.8645808e+07 startupMs:141.2855 startupPeakMemory:1.8809648e+07]
+2026-12-13 16:09:36.193 mygo[21165:7754357] _NS_4445425547=NO
+run: round 3 mygo idlelist: map[idleCpuMsPerSec:0.1987984 idleFrames:0 idleMemory:4.5319344e+07 startupMs:199.469 startupPeakMemory:1.04711344e+08]
+2026-12-13 16:09:46.405 gpui[21208:7754574] _NS_4445425547=NO
+run: round 3 gpui idlelist: map[idleCpuMsPerSec:3.1548746000000003 idleFrames:0 idleMemory:4.8808872e+07 startupMs:167.812834 startupPeakMemory:1.01647272e+08]
+2026-12-13 16:09:56.593 naxui[21258:7754881] _NS_4445425547=NO
+run: round 3 naxui idlelist: map[idleCpuMsPerSec:0.5220124 idleFrames:0 idleMemory:4.1616416e+07 startupMs:173.785791 startupPeakMemory:9.4454816e+07]
+2026-12-13 16:10:06.775 cpui[21307:7755206] _NS_4445425547=NO
+run: round 3 cpui idlelist: map[idleCpuMsPerSec:0.07961599999999999 idleFrames:0 idleMemory:2.4462152e+07 startupMs:159.120958 startupPeakMemory:2.4642376e+07]
+2026-12-13 16:10:16.957 mygo[21352:7755542] _NS_4445425547=NO
+run: round 3 mygo list: map[cpuMsPerFrame:1.8866591166666666 fps:59.99835004537375 maxMs:17.054 p50Ms:16.661 p95Ms:17.02 p99Ms:17.05 peakMemory:1.2222584e+08]
+2026-12-13 16:10:19.475 gpui[21365:7755643] _NS_4445425547=NO
+run: round 3 gpui list: map[cpuMsPerFrame:2.8639366666666666 fps:60.05858715176655 maxMs:18.682 p50Ms:16.666 p95Ms:17.97 p99Ms:18.661 peakMemory:1.02204328e+08]
+2026-12-13 16:10:21.962 naxui[21376:7755750] _NS_4445425547=NO
+run: round 3 naxui list: map[cpuMsPerFrame:1.0023290833333334 fps:59.99799006733274 maxMs:17.034 p50Ms:16.665 p95Ms:16.8 p99Ms:16.913 peakMemory:1.0431796e+08]
+2026-12-13 16:10:24.475 cpui[21391:7755807] _NS_4445425547=NO
+run: round 3 cpui list: map[cpuMsPerFrame:2.3501612833333336 fps:59.99607025739814 maxMs:16.768 p50Ms:16.665 p95Ms:16.722 p99Ms:16.752 peakMemory:4.028912e+07]
+2026-12-13 16:10:26.945 mygo[21401:7755854] _NS_4445425547=NO
+run: round 3 mygo grid: map[cpuMsPerFrame:5.81927225 fps:59.9880023995201 maxMs:17.963 p50Ms:16.656 p95Ms:16.865 p99Ms:17.678 peakMemory:1.34071472e+08]
+2026-12-13 16:10:29.479 gpui[21419:7755923] _NS_4445425547=NO
+run: round 3 gpui grid: map[cpuMsPerFrame:11.653860691666667 fps:60.00030000150001 maxMs:16.74 p50Ms:16.667 p95Ms:16.733 p99Ms:16.736 peakMemory:1.15213272e+08]
+2026-12-13 16:10:31.945 naxui[21429:7755988] _NS_4445425547=NO
+run: round 3 naxui grid: map[cpuMsPerFrame:2.139738325 fps:59.982155308795626 maxMs:17.181 p50Ms:16.653 p95Ms:16.977 p99Ms:17.135 peakMemory:1.1273936e+08]
+2026-12-13 16:10:34.417 cpui[21444:7756041] _NS_4445425547=NO
+run: round 3 cpui grid: map[cpuMsPerFrame:7.135741508333334 fps:59.97505037904232 maxMs:17.243 p50Ms:16.668 p95Ms:17.023 p99Ms:17.236 peakMemory:4.1976672e+07]
+2026-12-13 16:10:36.877 mygo[21455:7756094] _NS_4445425547=NO
+run: round 3 mygo document: map[cpuMsPerFrame:2.634018033333333 fps:60.01452351469055 maxMs:17.816 p50Ms:16.658 p95Ms:17.243 p99Ms:17.703 peakMemory:1.30483376e+08]
+2026-12-13 16:10:39.406 gpui[21468:7756157] _NS_4445425547=NO
+run: round 3 gpui document: map[cpuMsPerFrame:3.6884130166666664 fps:59.848195053247444 maxMs:21.664 p50Ms:16.664 p95Ms:18.619 p99Ms:20.954 peakMemory:1.12280488e+08]
+2026-12-13 16:10:41.900 naxui[21479:7756220] _NS_4445425547=NO
+run: round 3 naxui document: map[cpuMsPerFrame:1.9517870666666668 fps:59.976039572190906 maxMs:17.156 p50Ms:16.663 p95Ms:16.893 p99Ms:17.062 peakMemory:1.33186616e+08]
+2026-12-13 16:10:44.392 cpui[21494:7756278] _NS_4445425547=NO
+run: round 3 cpui document: map[cpuMsPerFrame:4.6253211 fps:59.9981700558133 maxMs:16.778 p50Ms:16.665 p95Ms:16.706 p99Ms:16.734 peakMemory:4.2730336e+07]
+2026-12-13 16:10:46.895 mygo[21509:7756335] _NS_4445425547=NO
+run: round 3 mygo tree: map[cpuMsPerFrame:1.8635117333333333 fps:59.995020413305696 maxMs:17.121 p50Ms:16.661 p95Ms:16.899 p99Ms:16.963 peakMemory:1.2032532e+08]
+2026-12-13 16:10:49.451 gpui[21523:7756389] _NS_4445425547=NO
+run: round 3 gpui tree: map[cpuMsPerFrame:1.965385225 fps:59.99946000485996 maxMs:18.621 p50Ms:16.666 p95Ms:17.647 p99Ms:18.598 peakMemory:1.01155776e+08]
+2026-12-13 16:10:51.959 naxui[21533:7756456] _NS_4445425547=NO
+run: round 3 naxui tree: map[cpuMsPerFrame:1.0489686416666666 fps:60.001020017340295 maxMs:17.981 p50Ms:16.661 p95Ms:16.954 p99Ms:17.111 peakMemory:1.0587444e+08]
+2026-12-13 16:10:54.488 cpui[21544:7756509] _NS_4445425547=NO
+run: round 3 cpui tree: map[cpuMsPerFrame:1.8040708916666666 fps:59.99787007561231 maxMs:16.753 p50Ms:16.664 p95Ms:16.717 p99Ms:16.738 peakMemory:4.0010616e+07]
+2026-12-13 16:10:56.993 mygo[21562:7756568] _NS_4445425547=NO
+run: round 3 mygo select: map[cpuMsPerFrame:1.913793625 fps:60.001170022815444 maxMs:16.811 p50Ms:16.663 p95Ms:16.764 p99Ms:16.782 peakMemory:1.23471024e+08]
+2026-12-13 16:10:59.517 gpui[21577:7756630] _NS_4445425547=NO
+run: round 3 gpui select: map[cpuMsPerFrame:1.7892012166666666 fps:59.99895001837468 maxMs:18.675 p50Ms:16.665 p95Ms:18.656 p99Ms:18.671 peakMemory:1.0177832e+08]
+2026-12-13 16:11:02.038 naxui[21592:7756720] _NS_4445425547=NO
+run: round 3 naxui select: map[cpuMsPerFrame:2.1534857916666668 fps:59.991331252634 maxMs:17.304 p50Ms:16.648 p95Ms:17.018 p99Ms:17.254 peakMemory:1.33563472e+08]
+2026-12-13 16:11:04.542 cpui[21603:7756769] _NS_4445425547=NO
+run: round 3 cpui select: map[cpuMsPerFrame:0.8200819416666667 fps:59.99766009125645 maxMs:16.752 p50Ms:16.663 p95Ms:16.707 p99Ms:16.727 peakMemory:4.0239968e+07]
+2026-12-13 16:11:07.011 mygo[21617:7756819] _NS_4445425547=NO
+run: round 3 mygo textarea: map[cpuMsPerFrame:2.221966833333333 fps:60.00855121854865 maxMs:17.075 p50Ms:16.663 p95Ms:16.936 p99Ms:17.043 peakMemory:1.2220948e+08]
+2026-12-13 16:11:09.553 gpui[21627:7756864] _NS_4445425547=NO
+run: round 3 gpui textarea: map[cpuMsPerFrame:2.6295777916666667 fps:59.998890020534624 maxMs:18.678 p50Ms:16.667 p95Ms:18.635 p99Ms:18.669 peakMemory:1.02269888e+08]
+2026-12-13 16:11:12.048 naxui[21641:7756928] _NS_4445425547=NO
+run: round 3 naxui textarea: map[cpuMsPerFrame:1.8460125666666667 fps:59.997750084371845 maxMs:17.013 p50Ms:16.667 p95Ms:16.708 p99Ms:16.812 peakMemory:1.04727632e+08]
+2026-12-13 16:11:14.576 cpui[21652:7756978] _NS_4445425547=NO
+run: round 3 cpui textarea: map[cpuMsPerFrame:0.814345525 fps:59.99655019836359 maxMs:16.748 p50Ms:16.666 p95Ms:16.719 p99Ms:16.747 peakMemory:4.0633256e+07]
+2026-12-13 16:11:17.071 mygo[21667:7757035] _NS_4445425547=NO
+run: round 3 mygo arabic: map[cpuMsPerFrame:6.434743683333334 fps:59.97690889007732 maxMs:19.446 p50Ms:16.664 p95Ms:17.127 p99Ms:18.107 peakMemory:1.26862488e+08]
+2026-12-13 16:11:19.594 gpui[21678:7757088] _NS_4445425547=NO
+run: round 3 gpui arabic: map[cpuMsPerFrame:5.471129566666666 fps:60.0277027848352 maxMs:18.693 p50Ms:16.662 p95Ms:17.88 p99Ms:18.668 peakMemory:1.09757376e+08]
+2026-12-13 16:11:22.105 naxui[21693:7757161] _NS_4445425547=NO
+run: round 3 naxui arabic: map[cpuMsPerFrame:7.94299925 fps:60.020226816437145 maxMs:17.026 p50Ms:16.665 p95Ms:16.943 p99Ms:16.984 peakMemory:1.41181984e+08]
+2026-12-13 16:11:24.568 cpui[21704:7757206] _NS_4445425547=NO
+run: round 3 cpui arabic: map[cpuMsPerFrame:2.00356755 fps:59.9962802306257 maxMs:16.752 p50Ms:16.664 p95Ms:16.717 p99Ms:16.738 peakMemory:4.4155816e+07]
+2026-12-13 16:11:27.063 mygo[21720:7757267] _NS_4445425547=NO
+run: round 3 mygo cards: map[cpuMsPerFrame:1.8510986333333332 fps:59.98914196530428 maxMs:17.027 p50Ms:16.666 p95Ms:16.845 p99Ms:17.012 peakMemory:1.22782872e+08]
+2026-12-13 16:11:29.610 gpui[21732:7757322] _NS_4445425547=NO
+run: round 3 gpui cards: map[cpuMsPerFrame:1.5623172833333332 fps:59.9386827275697 maxMs:18.672 p50Ms:16.665 p95Ms:18.294 p99Ms:18.662 peakMemory:1.01385104e+08]
+2026-12-13 16:11:32.120 naxui[21746:7757383] _NS_4445425547=NO
+run: round 3 naxui cards: map[cpuMsPerFrame:1.043925275 fps:59.99688016223157 maxMs:17.083 p50Ms:16.667 p95Ms:17.04 p99Ms:17.062 peakMemory:1.19014456e+08]
+2026-12-13 16:11:34.643 cpui[21757:7757430] _NS_4445425547=NO
+run: round 3 cpui cards: map[cpuMsPerFrame:2.6011877416666667 fps:59.99877002521448 maxMs:16.743 p50Ms:16.666 p95Ms:16.694 p99Ms:16.724 peakMemory:3.9846752e+07]
+2026-12-13 16:11:37.128 mygo[21768:7757486] _NS_4445425547=NO
+run: round 3 mygo hover: map[cpuMsPerFrame:1.8780588416666668 fps:59.99832004703869 maxMs:16.829 p50Ms:16.659 p95Ms:16.769 p99Ms:16.789 peakMemory:1.21799904e+08]
+2026-12-13 16:11:39.669 gpui[21782:7757546] _NS_4445425547=NO
+run: round 3 gpui hover: map[cpuMsPerFrame:1.1316450583333333 fps:59.99913001261481 maxMs:18.684 p50Ms:16.667 p95Ms:18.661 p99Ms:18.674 peakMemory:1.0790596e+08]
+2026-12-13 16:11:42.171 naxui[21794:7757627] _NS_4445425547=NO
+run: round 3 naxui hover: map[cpuMsPerFrame:1.6650320833333334 fps:59.98002665112518 maxMs:17.476 p50Ms:16.659 p95Ms:17.059 p99Ms:17.298 peakMemory:1.28336928e+08]
+2026-12-13 16:11:44.659 cpui[21814:7757695] _NS_4445425547=NO
+run: round 3 cpui hover: map[cpuMsPerFrame:0.5440365916666666 fps:59.99772008663671 maxMs:16.725 p50Ms:16.667 p95Ms:16.696 p99Ms:16.724 peakMemory:4.0158048e+07]
+2026-12-13 16:11:47.146 mygo[21824:7757744] _NS_4445425547=NO
+run: round 3 mygo typing: map[cpuMsPerFrame:2.1232613833333334 fps:60.05690391646085 maxMs:17.106 p50Ms:16.669 p95Ms:16.88 p99Ms:16.969 peakMemory:1.21750728e+08]
+2026-12-13 16:11:49.674 gpui[21838:7757791] _NS_4445425547=NO
+run: round 3 gpui typing: map[cpuMsPerFrame:1.5160996 fps:60.02710223665986 maxMs:18.689 p50Ms:16.666 p95Ms:18.663 p99Ms:18.68 peakMemory:1.08331992e+08]
+2026-12-13 16:11:52.162 naxui[21848:7757926] _NS_4445425547=NO
+run: round 3 naxui typing: map[cpuMsPerFrame:1.5075371666666666 fps:59.98143574563673 maxMs:17.77 p50Ms:16.665 p95Ms:16.96 p99Ms:17.116 peakMemory:1.28484432e+08]
+2026-12-13 16:11:54.641 cpui[21863:7757983] _NS_4445425547=NO
+run: round 3 cpui typing: map[cpuMsPerFrame:0.5369672083333333 fps:59.99982000054 maxMs:16.75 p50Ms:16.672 p95Ms:16.727 p99Ms:16.741 peakMemory:4.015812e+07]
+2026-12-13 16:11:57.159 mygo[21876:7758030] _NS_4445425547=NO
+run: round 3 mygo repaint: map[cpuMsPerFrame:1.6702674583333335 fps:60.001020017340295 maxMs:16.82 p50Ms:16.666 p95Ms:16.765 p99Ms:16.791 peakMemory:1.21226392e+08]
+2026-12-13 16:11:59.713 gpui[21891:7758086] _NS_4445425547=NO
+run: round 3 gpui repaint: map[cpuMsPerFrame:1.030501775 fps:60.052636135572826 maxMs:18.705 p50Ms:16.667 p95Ms:18.657 p99Ms:18.669 peakMemory:1.07889576e+08]
+2026-12-13 16:12:02.226 naxui[21902:7758158] _NS_4445425547=NO
+run: round 3 naxui repaint: map[cpuMsPerFrame:2.480291841666667 fps:59.98227523766727 maxMs:17.302 p50Ms:16.659 p95Ms:16.981 p99Ms:17.252 peakMemory:1.27796208e+08]
+2026-12-13 16:12:04.712 cpui[21917:7758211] _NS_4445425547=NO
+run: round 3 cpui repaint: map[cpuMsPerFrame:1.4127469583333334 fps:59.99853003601411 maxMs:16.731 p50Ms:16.666 p95Ms:16.698 p99Ms:16.706 peakMemory:4.012528e+07]
+2026-12-13 16:12:07.216 mygo[21927:7758259] _NS_4445425547=NO
+run: round 3 mygo largelist: map[cpuMsPerFrame:1.90491105 fps:59.998230052213465 maxMs:17.022 p50Ms:16.66 p95Ms:16.927 p99Ms:17.005 peakMemory:1.76227504e+08]
+2026-12-13 16:12:09.743 gpui[21941:7758309] _NS_4445425547=NO
+run: round 3 gpui largelist: map[cpuMsPerFrame:3.673333975 fps:60.05819639230414 maxMs:18.683 p50Ms:16.667 p95Ms:18.653 p99Ms:18.665 peakMemory:1.39215808e+08]
+2026-12-13 16:12:12.224 naxui[21951:7758367] _NS_4445425547=NO
+run: round 3 naxui largelist: map[cpuMsPerFrame:1.2475274583333333 fps:59.998470039014 maxMs:16.792 p50Ms:16.663 p95Ms:16.76 p99Ms:16.783 peakMemory:1.23814968e+08]
+2026-12-13 16:12:14.741 cpui[21966:7758434] _NS_4445425547=NO
+run: round 3 cpui largelist: map[cpuMsPerFrame:7.968372658333333 fps:59.99646020884768 maxMs:16.807 p50Ms:16.665 p95Ms:16.709 p99Ms:16.743 peakMemory:8.6524816e+07]
+2026-12-13 16:12:17.233 mygo[21977:7758486] _NS_4445425547=NO
+run: round 3 mygo largefull: map[cpuMsPerFrame:1.9050561916666666 fps:59.995740302438534 maxMs:17.002 p50Ms:16.659 p95Ms:16.926 p99Ms:16.993 peakMemory:1.750806e+08]
+2026-12-13 16:12:19.785 gpui[21990:7758536] _NS_4445425547=NO
+run: round 3 gpui largefull: map[cpuMsPerFrame:3.7263272916666663 fps:59.93946114424432 maxMs:18.735 p50Ms:16.668 p95Ms:18.662 p99Ms:18.666 peakMemory:1.39035608e+08]
+2026-12-13 16:12:22.280 naxui[22001:7758605] _NS_4445425547=NO
+run: round 3 naxui largefull: map[cpuMsPerFrame:7.255299233333333 fps:59.98440405494572 maxMs:18.445 p50Ms:16.67 p95Ms:17.146 p99Ms:17.363 peakMemory:2.06750752e+08]
+2026-12-13 16:12:24.807 cpui[22016:7758665] _NS_4445425547=NO
+run: round 3 cpui largefull: map[cpuMsPerFrame:7.838317458333333 fps:59.99514039362812 maxMs:16.764 p50Ms:16.666 p95Ms:16.722 p99Ms:16.756 peakMemory:8.7229304e+07]
+2026-12-13 16:12:27.299 mygo[22028:7758720] _NS_4445425547=NO
+run: round 3 mygo largecards: map[cpuMsPerFrame:1.9696466416666667 fps:59.997060144052945 maxMs:17.373 p50Ms:16.657 p95Ms:16.9 p99Ms:17.021 peakMemory:1.73950104e+08]
+2026-12-13 16:12:29.842 gpui[22040:7758782] _NS_4445425547=NO
+run: round 3 gpui largecards: map[cpuMsPerFrame:1.821324575 fps:60.05759523382925 maxMs:18.673 p50Ms:16.668 p95Ms:18.648 p99Ms:18.661 peakMemory:1.37429952e+08]
+2026-12-13 16:12:32.349 naxui[22054:7758869] _NS_4445425547=NO
+run: round 3 naxui largecards: map[cpuMsPerFrame:1.2714303916666667 fps:59.99952000383997 maxMs:17.111 p50Ms:16.661 p95Ms:17.07 p99Ms:17.11 peakMemory:1.53568312e+08]
+2026-12-13 16:12:34.859 cpui[22065:7758920] _NS_4445425547=NO
+run: round 3 cpui largecards: map[cpuMsPerFrame:8.599518616666668 fps:59.99886002165959 maxMs:16.712 p50Ms:16.665 p95Ms:16.701 p99Ms:16.707 peakMemory:8.663948e+07]
+run: saved UI benchmark results to /Users/weiwenhao/Code/naxui-perf.ui788djC/unified/measured/results.json

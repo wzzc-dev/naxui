@@ -1,0 +1,3444 @@
+diff --git a/core/core.n b/core/core.n
+index bc6b91c..7de94f3 100644
+--- a/core/core.n
++++ b/core/core.n
+@@ -1,6 +1,7 @@
+ mod core
+ 
+ import fmt
++import "kernels/ascii.x"
+ import fmt.utils as fmt_utils
+ import strings
+ 
+@@ -1832,6 +1833,8 @@ pub type skeleton_variant_t = enum {
+ pub type node_t = struct {
+     kind_t kind
+     string text
++    [ref<node_binding_t>] bindings
++    ref<retained_node_t>? retained = null
+     string placeholder_text
+     string image_path
+     string image_alt
+@@ -5378,64 +5381,6 @@ pub fn node_t.on_row_click(self, fn(int) f):node_t {
+     return self
+ }
+ 
+-// ---------------------------------------------------------------------------
+-// Signals
+-// ---------------------------------------------------------------------------
+-
+-pub type view_invalidation_fn_t = fn()
+-view_invalidation_fn_t? g_view_invalidation = null
+-
+-pub fn set_view_invalidation(fn() callback) {
+-    g_view_invalidation = callback as view_invalidation_fn_t
+-}
+-
+-pub fn clear_view_invalidation() {
+-    g_view_invalidation = null
+-}
+-
+-fn invalidate_view() {
+-    if g_view_invalidation is view_invalidation_fn_t {
+-        (g_view_invalidation as view_invalidation_fn_t)()
+-    }
+-}
+-
+-pub type signal_t<T> = struct {
+-    T value
+-    vec<fn()> subscribers
+-}
+-
+-pub fn signal<T>(T initial):ref<signal_t<T>> {
+-    var s = new signal_t<T>()
+-    s.value = initial
+-    s.subscribers = vec<fn()>.cap_of(0)
+-    return s
+-}
+-
+-pub fn signal_t<T>.get(&self):T {
+-    return self.value
+-}
+-
+-pub fn signal_t<T>.set(&self, T v) {
+-    self.value = v
+-    self.notify()
+-}
+-
+-pub fn signal_t<T>.update(&self, fn(T):T f) {
+-    self.value = f(self.value)
+-    self.notify()
+-}
+-
+-pub fn signal_t<T>.subscribe(&self, fn() f) {
+-    self.subscribers.push(f)
+-}
+-
+-pub fn signal_t<T>.notify(&self) {
+-    invalidate_view()
+-    for f in self.subscribers {
+-        f()
+-    }
+-}
+-
+ // ---------------------------------------------------------------------------
+ // Events and dispatch
+ // ---------------------------------------------------------------------------
+@@ -5622,6 +5567,7 @@ pub type scroll_offset_t = struct {
+ 
+ fn node_t.with_scroll_y_at(self, [int] path, int depth, int y):node_t {
+     var n = self
++    invalidate_retained_layout(n)
+     if depth >= path.len() {
+         n.style.scroll_y = y
+         return n
+@@ -5646,6 +5592,7 @@ pub fn with_scroll_y(node_t root, string path, int y):node_t {
+ 
+ fn node_t.with_scroll_x_at(self, [int] path, int depth, int x):node_t {
+     var n = self
++    invalidate_retained_layout(n)
+     if depth >= path.len() {
+         n.style.scroll_x = x
+         return n
+@@ -7142,7 +7089,7 @@ fn a11y_expanded_relevant(node_t node):bool {
+     return false
+ }
+ 
+-fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
++fn node_t.a11y_fields(self, string path, string focus):a11y_node_t {
+     var current_value = ''
+     var current_checked = false
+     var current_expanded = false
+@@ -7201,7 +7148,7 @@ fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
+               self.kind == kind_t.TOAST {
+         current_expanded = self.open
+     }
+-    var out = a11y_node_t{
++    return a11y_node_t{
+         path: path,
+         role: default_role(self),
+         label: default_label(self),
+@@ -7228,31 +7175,26 @@ fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
+         bounds_w: 0,
+         bounds_h: 0,
+     }
++}
++
++fn node_t.a11y_child_visible(self, node_t child, int index):bool {
++    if self.kind == kind_t.TOAST_STACK { return toast_child_visible(self, index) }
++    if child.kind == kind_t.TOAST_STACK { return toast_visible_count(child) > 0 }
++    if child.kind == kind_t.MODAL || child.kind == kind_t.TOAST { return child.open }
++    if child.kind == kind_t.POPOVER_PANEL { return self.kind == kind_t.POPOVER && self.open }
++    return true
++}
++
++fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
++    var out = self.a11y_fields(path, focus)
+     var kids = vec<a11y_node_t>.cap_of(self.children.len())
+     var idx = 0
+     for c in self.children {
+-        var visible = true
+-        if self.kind == kind_t.TOAST_STACK {
+-            visible = toast_child_visible(self, idx)
+-        } else if c.kind == kind_t.TOAST_STACK {
+-            visible = toast_visible_count(c) > 0
+-        } else if c.kind == kind_t.MODAL || c.kind == kind_t.TOAST {
+-            visible = c.open
+-        } else if c.kind == kind_t.POPOVER_PANEL {
+-            visible = self.kind == kind_t.POPOVER && self.open
+-        }
+-        if visible {
+-            var child = c.a11y_build_focused(
+-                path + '.' + decimal(idx), focus,
+-            )
+-            if self.kind == kind_t.POPOVER {
+-                if idx == 0 {
+-                    child.expanded = self.open
+-                    child.expanded_relevant = true
+-                } else if idx == 1 {
+-                    child.expanded = self.open
+-                    child.expanded_relevant = true
+-                }
++        if self.a11y_child_visible(c, idx) {
++            var child = c.a11y_build_focused(path + '.' + decimal(idx), focus)
++            if self.kind == kind_t.POPOVER && idx < 2 {
++                child.expanded = self.open
++                child.expanded_relevant = true
+             }
+             kids.push(child)
+         }
+@@ -7423,7 +7365,7 @@ fn decimal(int value):string {
+     return fmt_utils.itos<int>(value as anyptr)
+ }
+ 
+-fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[string] {
++fn a11y_node_t.write_json_fields(self, box_t? maybe_box, bool bounds, bool compact, [string] parts):[string] {
+     parts.push('{"path":')
+     parts.push(json_quote(self.path))
+     parts.push(',"role":')
+@@ -7436,36 +7378,47 @@ fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[
+     }
+     parts.push(',"value":')
+     parts.push(json_quote(self.value))
+-    parts.push(',"checked":')
+-    parts.push(json_bool(self.checked))
+-    parts.push(',"expanded":')
+-    parts.push(json_bool(self.expanded))
+-    parts.push(',"expandedRelevant":')
+-    parts.push(json_bool(self.expanded_relevant))
+-    parts.push(',"selected":')
+-    parts.push(json_bool(self.selected))
+-    parts.push(',"focused":')
+-    parts.push(json_bool(self.focused))
+-    parts.push(',"liveRegion":')
+-    parts.push(json_bool(self.live_region))
+-    parts.push(',"rangeValue":')
+-    parts.push(json_bool(self.range_value))
+-    parts.push(',"min":')
+-    parts.push(decimal(self.min))
+-    parts.push(',"max":')
+-    parts.push(decimal(self.max))
+-    parts.push(',"multiline":')
+-    parts.push(json_bool(self.multiline))
+-    parts.push(',"selectionStart":')
+-    parts.push(decimal(self.selection_start))
+-    parts.push(',"selectionEnd":')
+-    parts.push(decimal(self.selection_end))
+-    parts.push(',"actionable":')
+-    parts.push(json_bool(self.actionable))
+-    parts.push(',"enabled":')
+-    parts.push(json_bool(self.enabled))
++    // Most layout and text nodes share these exact accessibility states.
++    if !self.checked && !self.expanded && !self.expanded_relevant && !self.selected &&
++       !self.focused && !self.live_region && !self.range_value && self.min == 0 &&
++       self.max == 0 && !self.multiline && self.selection_start == 0 &&
++       self.selection_end == 0 && !self.actionable && self.enabled {
++        if compact && (self.role == 'group' || self.role == 'text' || self.role == 'list') {
++            parts.push(',"_naxPassive":true')
++        } else {
++            parts.push(',"checked":false,"expanded":false,"expandedRelevant":false,"selected":false,"focused":false,"liveRegion":false,"rangeValue":false,"min":0,"max":0,"multiline":false,"selectionStart":0,"selectionEnd":0,"actionable":false,"enabled":true')
++        }
++    } else {
++        parts.push(',"checked":')
++        parts.push(json_bool(self.checked))
++        parts.push(',"expanded":')
++        parts.push(json_bool(self.expanded))
++        parts.push(',"expandedRelevant":')
++        parts.push(json_bool(self.expanded_relevant))
++        parts.push(',"selected":')
++        parts.push(json_bool(self.selected))
++        parts.push(',"focused":')
++        parts.push(json_bool(self.focused))
++        parts.push(',"liveRegion":')
++        parts.push(json_bool(self.live_region))
++        parts.push(',"rangeValue":')
++        parts.push(json_bool(self.range_value))
++        parts.push(',"min":')
++        parts.push(decimal(self.min))
++        parts.push(',"max":')
++        parts.push(decimal(self.max))
++        parts.push(',"multiline":')
++        parts.push(json_bool(self.multiline))
++        parts.push(',"selectionStart":')
++        parts.push(decimal(self.selection_start))
++        parts.push(',"selectionEnd":')
++        parts.push(decimal(self.selection_end))
++        parts.push(',"actionable":')
++        parts.push(json_bool(self.actionable))
++        parts.push(',"enabled":')
++        parts.push(json_bool(self.enabled))
++    }
+ 
+-    var boxes = vec<box_t>.cap_of(0)
+     if bounds {
+         var x = 0
+         var y = 0
+@@ -7477,7 +7430,6 @@ fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[
+                 y = found.y
+                 w = found.w
+                 h = found.h
+-                boxes = found.children
+             }
+             is null -> {
+             }
+@@ -7498,6 +7450,15 @@ fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[
+         parts.push(decimal(h))
+     }
+     parts.push(',"children":[')
++    return parts
++}
++
++fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[string] {
++    parts = self.write_json_fields(maybe_box, bounds, false, parts)
++    var boxes = vec<box_t>.cap_of(0)
++    if maybe_box is box_t {
++        boxes = (maybe_box as box_t).children
++    }
+     var index = 0
+     for child in self.children {
+         if index > 0 { parts.push(',') }
+@@ -7546,8 +7507,63 @@ pub fn a11y_json_with_bounds(node_t root, box_t box):string {
+     return a11y_json_with_bounds_focused(root, box, '')
+ }
+ 
++// A native publication can write fields and bounds in the same walk. A popup
++// still uses the semantic tree to insert its synthetic menu and options.
++pub fn node_t.visit_a11y_bounds(self, string path, string focus, box_t? box,
++                            bool popover_child, bool expanded, fn(a11y_node_t, box_t?, int):void enter, int depth) {
++    var fields = self.a11y_fields(path, focus)
++    if popover_child {
++        fields.expanded_relevant = true
++        fields.expanded = expanded
++    }
++    enter(fields, box, depth)
++    for int i = 0; i < self.children.len(); i += 1 {
++        var child = self.children[i]
++        if !self.a11y_child_visible(child, i) { continue }
++        box_t? child_box = null
++        if box is box_t {
++            var parent = box as box_t
++            if i < parent.children.len() { child_box = parent.children[i] }
++        }
++        child.visit_a11y_bounds(path + '.' + decimal(i), focus, child_box,
++            self.kind == kind_t.POPOVER && i < 2, self.open, enter, depth + 1)
++    }
++}
++
++fn node_t.write_a11y_bounds(self, string path, string focus, box_t? box,
++                            bool popover_child, bool expanded, bool compact, [string] parts):[string] {
++    var fields = self.a11y_fields(path, focus)
++    if popover_child {
++        fields.expanded_relevant = true
++        fields.expanded = expanded
++    }
++    parts = fields.write_json_fields(box, true, compact, parts)
++    var first = true
++    for int i = 0; i < self.children.len(); i += 1 {
++        var child = self.children[i]
++        if !self.a11y_child_visible(child, i) { continue }
++        if !first { parts.push(',') }
++        first = false
++        box_t? child_box = null
++        if box is box_t {
++            var parent = box as box_t
++            if i < parent.children.len() { child_box = parent.children[i] }
++        }
++        parts = child.write_a11y_bounds(path + '.' + decimal(i), focus, child_box,
++            self.kind == kind_t.POPOVER && i < 2, self.open, compact, parts)
++    }
++    parts.push(']}')
++    return parts
++}
++
+ pub fn a11y_json_with_bounds_focused(node_t root, box_t box, string focus):string {
+-    return a11y_tree_focused(root, focus).to_json_with_bounds(box)
++    return a11y_json_for_backend(root, box, focus, false)
++}
++
++pub fn a11y_json_for_backend(node_t root, box_t box, string focus, bool compact):string {
++    var parts = vec<string>.cap_of(64)
++    parts = root.write_a11y_bounds('0', focus, box, false, false, compact, parts)
++    return strings.join(parts, '')
+ }
+ 
+ pub fn a11y_json_with_bounds_focused_popup(node_t root, box_t box,
+@@ -7591,20 +7607,26 @@ pub type text_metrics_fn_t = fn(string, int, bool, int):int
+ text_metrics_fn_t? g_text_metrics = null
+ 
+ pub fn set_text_measure(fn(string, int, bool):int measure) {
++    g_layout_metrics_revision += 1
+     g_text_measure = measure as text_measure_fn_t
+     g_text_wrap = null
++    g_single_line_width = null
+ }
+ 
+ pub fn clear_text_measure() {
++    g_layout_metrics_revision += 1
+     g_text_measure = null
+     g_text_wrap = null
++    g_single_line_width = null
+ }
+ 
+ pub fn set_text_metrics(fn(string, int, bool, int):int metrics) {
++    g_layout_metrics_revision += 1
+     g_text_metrics = metrics as text_metrics_fn_t
+ }
+ 
+ pub fn clear_text_metrics() {
++    g_layout_metrics_revision += 1
+     g_text_metrics = null
+ }
+ 
+@@ -7653,10 +7675,12 @@ rich_text_draw_fn_t? g_rich_text_draw = null
+ int g_rich_text_style_loss_count = 0
+ 
+ pub fn set_rich_text_metrics(fn(string, int, bool, bool, int):int metrics) {
++    g_layout_metrics_revision += 1
+     g_rich_text_metrics = metrics as rich_text_metrics_fn_t
+ }
+ 
+ pub fn clear_rich_text_metrics() {
++    g_layout_metrics_revision += 1
+     g_rich_text_metrics = null
+ }
+ 
+@@ -7973,6 +7997,8 @@ fn text_weight_bonus(string s, int font_size):int {
+ }
+ 
+ fn estimated_text_width(string s, int font_size):int {
++    var controls = ascii.control_count(s)
++    if controls >= 0 { return (s.len() - controls) * 55 * font_size / 100 }
+     var units = 0
+     var i = 0
+     for i < s.len() {
+@@ -8190,6 +8216,7 @@ pub fn next_text_cluster(string s, int at):int {
+ }
+ 
+ pub fn text_cluster_count(string s):int {
++    if ascii.control_count(s) >= 0 { return s.len() }
+     var count = 0
+     var i = 0
+     for i < s.len() {
+@@ -8214,9 +8241,27 @@ pub type text_wrap_t = struct {
+ pub type text_wrap_fn_t = fn(string, int, int, bool, bool):text_wrap_t
+ text_wrap_fn_t? g_text_wrap = null
+ 
++// A fitting line can be aligned and painted using its measured advance.
++pub type single_line_width_fn_t = fn(string, int, int, bool):int
++single_line_width_fn_t? g_single_line_width = null
++
++pub fn set_single_line_width(fn(string, int, int, bool):int measure) {
++    g_layout_metrics_revision += 1
++    g_single_line_width = measure as single_line_width_fn_t
++}
++
++fn fitting_line_width(string s, int size, int avail, bool bold):int {
++    if g_single_line_width is single_line_width_fn_t {
++        return (g_single_line_width as single_line_width_fn_t)(s, size, avail, bold)
++    }
++    return -1
++}
++
+ // A backend may return a line count without allocating strings for layout.
+ // Returning count=0 requests the shared grapheme-boundary path.
+ pub fn set_text_wrap(fn(string, int, int, bool, bool):text_wrap_t wrap) {
++    g_layout_metrics_revision += 1
++    g_single_line_width = null
+     g_text_wrap = wrap as text_wrap_fn_t
+ }
+ 
+@@ -8320,6 +8365,7 @@ pub fn prev_char(string s, int at):int {
+ }
+ 
+ pub fn char_count(string s):int {
++    if ascii.control_count(s) >= 0 { return s.len() }
+     var n = 0
+     var i = 0
+     for i < s.len() {
+diff --git a/core/layout.n b/core/layout.n
+index d88072a..6a7a78a 100644
+--- a/core/layout.n
++++ b/core/layout.n
+@@ -1,6 +1,8 @@
+ mod core
+ 
+ import fmt
++import "kernels/flex.x"
++import "kernels/geometry.x"
+ 
+ pub type size_t = struct {
+     int w
+@@ -121,25 +123,10 @@ fn aspect_width_for(node_t c, int height, int fallback):int {
+     return clamp_dim(height * c.style.aspect_w / c.style.aspect_h, c.style.min_width, c.style.max_width)
+ }
+ 
+-fn aspect_height_known(node_t c):bool {
+-    return aspect_on(c) && c.style.width < 0 && c.style.height < 0
+-}
+-
+-fn in_flow(node_t c):bool {
+-    return !c.style.absolute
+-}
+-
+ fn scrolls_any(node_t n):bool {
+     return n.style.scroll || n.style.scroll_x_enabled
+ }
+ 
+-fn main_base(node_t c, int natural):int {
+-    if c.style.basis >= 0 {
+-        return c.style.basis
+-    }
+-    return natural
+-}
+-
+ fn grid_columns(node_t n):int {
+     if n.style.grid_columns < 1 {
+         return 1
+@@ -147,86 +134,6 @@ fn grid_columns(node_t n):int {
+     return n.style.grid_columns
+ }
+ 
+-fn distribute_grow([int] sizes, [int] grows, [int] maxs, int free):[int] {
+-    var out = sizes
+-    if free <= 0 { return out }
+-    var remaining = free
+-    for int pass = 0; pass < 6; pass += 1 {
+-        var weight = 0
+-        for int i = 0; i < out.len(); i += 1 {
+-            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
+-                weight += grows[i]
+-            }
+-        }
+-        if weight <= 0 || remaining <= 0 { break }
+-        var base = remaining
+-        for int i = 0; i < out.len(); i += 1 {
+-            if grows[i] > 0 {
+-                var add = base * grows[i] / weight
+-                var cap = add
+-                if maxs[i] >= 0 {
+-                    cap = maxs[i] - out[i]
+-                    if cap < 0 { cap = 0 }
+-                }
+-                if add > cap { add = cap }
+-                if add > 0 {
+-                    out[i] = out[i] + add
+-                    remaining -= add
+-                }
+-            }
+-        }
+-    }
+-    for int pass = 0; pass < 4; pass += 1 {
+-        if remaining <= 0 { break }
+-        for int i = 0; i < out.len(); i += 1 {
+-            if remaining <= 0 { break }
+-            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
+-                out[i] = out[i] + 1
+-                remaining -= 1
+-            }
+-        }
+-    }
+-    return out
+-}
+-
+-fn distribute_shrink([int] sizes, [int] shrinks, [int] mins, int overflow):[int] {
+-    var out = sizes
+-    if overflow >= 0 { return out }
+-    var deficit = 0 - overflow
+-    for int pass = 0; pass < 6; pass += 1 {
+-        var weight = 0
+-        for int i = 0; i < out.len(); i += 1 {
+-            if shrinks[i] > 0 && out[i] > mins[i] {
+-                weight += shrinks[i]
+-            }
+-        }
+-        if weight <= 0 || deficit <= 0 { break }
+-        var base = deficit
+-        for int i = 0; i < out.len(); i += 1 {
+-            if shrinks[i] > 0 && out[i] > mins[i] {
+-                var cut = base * shrinks[i] / weight
+-                var cap = out[i] - mins[i]
+-                if cut > cap { cut = cap }
+-                if cut > 0 {
+-                    out[i] = out[i] - cut
+-                    deficit -= cut
+-                }
+-            }
+-        }
+-    }
+-    for int pass = 0; pass < 8; pass += 1 {
+-        if deficit <= 0 { break }
+-        for int i = 0; i < out.len(); i += 1 {
+-            if deficit <= 0 { break }
+-            if shrinks[i] > 0 && out[i] > mins[i] {
+-                out[i] = out[i] - 1
+-                deficit -= 1
+-            }
+-        }
+-    }
+-    return out
+-}
+-
+ fn row_wrap_size(node_t self, int avail):size_t {
+     var gap = self.style.gap
+     var line_w = 0
+@@ -234,14 +141,14 @@ fn row_wrap_size(node_t self, int avail):size_t {
+     var widest = 0
+     var total_h = 0
+     for c in self.children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var ms = c.measure(avail)
+-        var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
++        var bw = clamp_dim(geometry.basis(c.style.basis, ms.w), c.style.min_width, c.style.max_width)
+         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
+-            bw = main_base(c, aspect_width_for(c, bh, bw))
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
++            bw = geometry.basis(c.style.basis, aspect_width_for(c, bh, bw))
+         }
+         if line_w > 0 && line_w + gap + bw > avail {
+             widest = max_int(widest, line_w)
+@@ -266,7 +173,7 @@ fn grid_size(node_t self, int avail):size_t {
+     var row_heights = vec<int>.cap_of(4)
+     var idx = 0
+     for c in self.children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var ms = c.measure(avail)
+@@ -416,7 +323,7 @@ fn active_tab_index(node_t n):int {
+     return selected
+ }
+ 
+-fn node_t.measure(self, int avail):size_t {
++fn node_t.measure_node(self, int avail):size_t {
+     if self.kind == kind_t.TEXT && self.style.width >= 0 && self.style.height >= 0 {
+         return size(
+             clamp_dim(self.style.width, self.style.min_width, self.style.max_width),
+@@ -434,14 +341,16 @@ fn node_t.measure(self, int avail):size_t {
+ 
+     match self.kind {
+         kind_t.TEXT -> {
+-            cw = text_width_weighted(self.text, font, self.style.bold)
+             var text_avail = inner_avail
+             if self.style.width >= 0 {
+                 text_avail = self.style.width - pad_x * 2
+             }
+-            var lines = text_line_count(self.text, font, text_avail, self.style.bold)
+-            if cw > text_avail && text_avail > 0 {
+-                cw = text_avail
++            var lines = 1
++            cw = fitting_line_width(self.text, font, text_avail, self.style.bold)
++            if cw < 0 {
++                cw = text_width_weighted(self.text, font, self.style.bold)
++                lines = text_line_count(self.text, font, text_avail, self.style.bold)
++                if cw > text_avail && text_avail > 0 { cw = text_avail }
+             }
+             ch = line_height(font) * lines
+         }
+@@ -521,7 +430,7 @@ fn node_t.measure(self, int avail):size_t {
+             var total_h = 0
+             var first = true
+             for child in self.children {
+-                if !in_flow(child) {
++                if child.style.absolute {
+                     continue
+                 }
+                 var ms = child.measure(inner_avail)
+@@ -569,7 +478,7 @@ fn node_t.measure(self, int avail):size_t {
+                 if c.style.floating {
+                     continue
+                 }
+-                if !in_flow(c) {
++                if c.style.absolute {
+                     continue
+                 }
+                 var ms = c.measure(inner_avail)
+@@ -577,13 +486,13 @@ fn node_t.measure(self, int avail):size_t {
+                 if !first {
+                     total_h += self.style.gap
+                 }
+-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+-                if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
++                var child_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
++                if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                     var known_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+                     if c.style.fill_width || c.style.stretch {
+                         known_w = clamp_dim(inner_avail, c.style.min_width, c.style.max_width)
+                     }
+-                    child_h = main_base(c, aspect_height_for(c, known_w, child_h))
++                    child_h = geometry.basis(c.style.basis, aspect_height_for(c, known_w, child_h))
+                 }
+                 total_h += child_h
+                 first = false
+@@ -621,7 +530,7 @@ fn node_t.measure(self, int avail):size_t {
+             var total_h = 0
+             var first = true
+             for c in self.children {
+-                if !in_flow(c) {
++                if c.style.absolute {
+                     continue
+                 }
+                 var ms = c.measure(inner_avail)
+@@ -656,7 +565,7 @@ fn node_t.measure(self, int avail):size_t {
+                 if !c.open {
+                     continue
+                 }
+-                if !in_flow(c) {
++                if c.style.absolute {
+                     continue
+                 }
+                 var ms = c.measure(inner_avail)
+@@ -767,7 +676,7 @@ fn node_t.measure(self, int avail):size_t {
+                 if known_col_w < 0 { known_col_w = 0 }
+             }
+             for c in self.children {
+-                if !in_flow(c) {
++                if c.style.absolute {
+                     continue
+                 }
+                 var child_avail = inner_avail
+@@ -778,15 +687,15 @@ fn node_t.measure(self, int avail):size_t {
+                 if !first {
+                     total_h += self.style.gap
+                 }
+-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+-                if aspect_height_known(c) {
++                var child_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
++                if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                     if known_col_w >= 0 {
+                         child_w = clamp_dim(known_col_w, c.style.min_width, c.style.max_width)
+                         widest = max_int(widest, child_w)
+-                        child_h = main_base(c, aspect_height_for(c, child_w, child_h))
++                        child_h = geometry.basis(c.style.basis, aspect_height_for(c, child_w, child_h))
+                     } else if c.style.fill_width || c.style.stretch {
+                         var known_w = clamp_dim(child_avail, c.style.min_width, c.style.max_width)
+-                        child_h = main_base(c, aspect_height_for(c, known_w, child_h))
++                        child_h = geometry.basis(c.style.basis, aspect_height_for(c, known_w, child_h))
+                     }
+                 }
+                 total_h += child_h
+@@ -805,7 +714,7 @@ fn node_t.measure(self, int avail):size_t {
+                 if known_col_w < 0 { known_col_w = 0 }
+             }
+             for c in self.children {
+-                if !in_flow(c) {
++                if c.style.absolute {
+                     continue
+                 }
+                 var child_avail = inner_avail
+@@ -816,15 +725,15 @@ fn node_t.measure(self, int avail):size_t {
+                 if !first {
+                     total_h += self.style.gap
+                 }
+-                var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+-                if aspect_height_known(c) {
++                var child_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
++                if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                     if known_col_w >= 0 {
+                         child_w = clamp_dim(known_col_w, c.style.min_width, c.style.max_width)
+                         widest = max_int(widest, child_w)
+-                        child_h = main_base(c, aspect_height_for(c, child_w, child_h))
++                        child_h = geometry.basis(c.style.basis, aspect_height_for(c, child_w, child_h))
+                     } else if c.style.fill_width || c.style.stretch {
+                         var known_w = clamp_dim(child_avail, c.style.min_width, c.style.max_width)
+-                        child_h = main_base(c, aspect_height_for(c, known_w, child_h))
++                        child_h = geometry.basis(c.style.basis, aspect_height_for(c, known_w, child_h))
+                     }
+                 }
+                 total_h += child_h
+@@ -848,20 +757,20 @@ fn node_t.measure(self, int avail):size_t {
+                     if known_row_h < 0 { known_row_h = 0 }
+                 }
+                 for c in self.children {
+-                    if !in_flow(c) {
++                    if c.style.absolute {
+                         continue
+                     }
+                     var ms = c.measure(inner_avail)
+                     if !first {
+                         total_w += self.style.gap
+                     }
+-                    var child_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
++                    var child_w = clamp_dim(geometry.basis(c.style.basis, ms.w), c.style.min_width, c.style.max_width)
+                     var child_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+-                    if aspect_height_known(c) && known_row_h >= 0 && c.style.width < 0 {
++                    if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && known_row_h >= 0 && c.style.width < 0 {
+                         child_h = clamp_dim(known_row_h, c.style.min_height, c.style.max_height)
+-                        child_w = main_base(c, aspect_width_for(c, child_h, child_w))
+-                    } else if aspect_height_known(c) {
+-                        child_w = main_base(c, aspect_width_for(c, child_h, child_w))
++                        child_w = geometry.basis(c.style.basis, aspect_width_for(c, child_h, child_w))
++                    } else if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
++                        child_w = geometry.basis(c.style.basis, aspect_width_for(c, child_h, child_w))
+                     }
+                     tallest = max_int(tallest, child_h)
+                     total_w += child_w
+@@ -1248,35 +1157,31 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
+     if ch < 0 { ch = 0 }
+     var gap = self.style.gap
+     var children = self.children
+-    var widths = vec<int>.cap_of(children.len())
+-    var heights = vec<int>.cap_of(children.len())
+-    var grows = vec<int>.cap_of(children.len())
+-    var shrinks = vec<int>.cap_of(children.len())
+-    var mins = vec<int>.cap_of(children.len())
+-    var maxs = vec<int>.cap_of(children.len())
++    var items = flex.reserve(children.len())
++    defer items.deinit()
+     var total = 0
+     var count = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var ms = c.measure(cw)
+         var base_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
+-        var base_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+-        if aspect_height_known(c) {
++        var base_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+             var known_w = base_w
+             if self.style.width >= 0 || c.style.fill_width || c.style.stretch {
+                 known_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
+                 base_w = known_w
+             }
+-            base_h = main_base(c, aspect_height_for(c, known_w, base_h))
++            base_h = geometry.basis(c.style.basis, aspect_height_for(c, known_w, base_h))
+         }
+-        widths.push(base_w)
+-        heights.push(base_h)
+-        grows.push(c.style.grow)
+-        shrinks.push(c.style.shrink)
+-        mins.push(c.style.min_height)
+-        maxs.push(c.style.max_height)
++        items[count].cross_size = base_w
++        items[count].main_size = base_h
++        items[count].grow = c.style.grow
++        items[count].shrink = c.style.shrink
++        items[count].minimum = c.style.min_height
++        items[count].maximum = c.style.max_height
+         if count > 0 { total += gap }
+         total += base_h
+         count += 1
+@@ -1284,12 +1189,12 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
+     var free = ch - total
+     if self.style.scroll {
+         if free > 0 {
+-            heights = distribute_grow(heights, grows, maxs, free)
++            flex.grow(items, 0, count, free)
+         }
+     } else if free > 0 {
+-        heights = distribute_grow(heights, grows, maxs, free)
++        flex.grow(items, 0, count, free)
+     } else if free < 0 {
+-        heights = distribute_shrink(heights, shrinks, mins, free)
++        flex.shrink(items, 0, count, free)
+     }
+     var offset = 0
+     if self.style.scroll && self.style.scroll_y > 0 {
+@@ -1304,7 +1209,7 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
+     var flow_idx = 0
+     for c in children {
+         var child_path = path + '.' + decimal(idx)
+-        if !in_flow(c) {
++        if c.style.absolute {
+             var abs_x = x
+             var abs_y = y
+             if self.style.scroll && self.style.scroll_y > 0 {
+@@ -1317,21 +1222,25 @@ fn node_t.arrange_column(self, string path, int x, int y, int w, int h):box_t {
+             idx += 1
+             continue
+         }
+-        var child_w = widths[flow_idx]
++        var child_w = items[flow_idx].cross_size
+         var child_x = align_x(child_align(self.style.align, c.style.align_set, c.style.align), cx, cw, child_w)
+-        if c.style.fill_width || c.style.stretch || (aspect_height_known(c) && self.style.width >= 0) {
++        if c.style.fill_width || c.style.stretch || (geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && self.style.width >= 0) {
+             child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
+             child_x = align_x(child_align(self.style.align, c.style.align_set, c.style.align), cx, cw, child_w)
+             if c.style.stretch { child_x = cx }
+         }
+         child_x += h_offset
+-        var child_h = heights[flow_idx]
+-        if aspect_height_known(c) {
++        var child_h = items[flow_idx].main_size
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+             child_h = aspect_height_for(c, child_w, child_h)
+         }
+         var child_y = cy + offset
+-        child_y = apply_sticky_y(c, cy, ch, child_y, child_h, self.style.scroll)
+-        child_x = apply_sticky_x(c, cx, cw, child_x, child_w, self.style.scroll_x_enabled)
++        if self.style.scroll && c.style.sticky {
++            child_y = apply_sticky_y(c, cy, ch, child_y, child_h, self.style.scroll)
++        }
++        if self.style.scroll_x_enabled && c.style.sticky_x {
++            child_x = apply_sticky_x(c, cx, cw, child_x, child_w, self.style.scroll_x_enabled)
++        }
+         kids.push(c.arrange(child_path, child_x, child_y, child_w, child_h))
+         offset += child_h + gap
+         idx += 1
+@@ -1353,70 +1262,64 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
+     if ch < 0 { ch = 0 }
+     var gap = self.style.gap
+     var children = self.children
+-    var widths = vec<int>.cap_of(children.len())
+-    var heights = vec<int>.cap_of(children.len())
+-    var grows = vec<int>.cap_of(children.len())
+-    var shrinks = vec<int>.cap_of(children.len())
+-    var mins = vec<int>.cap_of(children.len())
+-    var maxs = vec<int>.cap_of(children.len())
++    var items = flex.reserve(children.len())
++    defer items.deinit()
+     var total = 0
+     var count = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var ms = c.measure(cw)
+-        var base_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
++        var base_w = clamp_dim(geometry.basis(c.style.basis, ms.w), c.style.min_width, c.style.max_width)
+         var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+-        widths.push(base_w)
+-        heights.push(base_h)
+-        grows.push(c.style.grow)
+-        shrinks.push(c.style.shrink)
+-        mins.push(c.style.min_width)
+-        maxs.push(c.style.max_width)
++        items[count].main_size = base_w
++        items[count].cross_size = base_h
++        items[count].grow = c.style.grow
++        items[count].shrink = c.style.shrink
++        items[count].minimum = c.style.min_width
++        items[count].maximum = c.style.max_width
+         if count > 0 { total += gap }
+         total += base_w
+         count += 1
+     }
+     var free = cw - total
+     if free > 0 {
+-        widths = distribute_grow(widths, grows, maxs, free)
++        flex.grow(items, 0, count, free)
+     } else if free < 0 {
+-        widths = distribute_shrink(widths, shrinks, mins, free)
++        flex.shrink(items, 0, count, free)
+     }
+-    var final_heights = heights
+     var flow_idx = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         if c.style.stretch {
+-            final_heights[flow_idx] = clamp_dim(ch, c.style.min_height, c.style.max_height)
++            items[flow_idx].cross_size = clamp_dim(ch, c.style.min_height, c.style.max_height)
+         }
+-        if aspect_height_known(c) && self.style.height >= 0 {
+-            final_heights[flow_idx] = clamp_dim(ch, c.style.min_height, c.style.max_height)
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && self.style.height >= 0 {
++            items[flow_idx].cross_size = clamp_dim(ch, c.style.min_height, c.style.max_height)
+         }
+-        if aspect_height_known(c) {
+-            widths[flow_idx] = main_base(c, aspect_width_for(c, final_heights[flow_idx], widths[flow_idx]))
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
++            items[flow_idx].main_size = geometry.basis(c.style.basis, aspect_width_for(c, items[flow_idx].cross_size, items[flow_idx].main_size))
+         }
+         flow_idx += 1
+     }
+-    var baseline_offsets = vec<int>.cap_of(children.len())
+     var row_baseline = 0
+     flow_idx = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
+         var offset = -1
+         if effective == align_t.BASELINE {
+-            offset = node_baseline_offset(c, final_heights[flow_idx])
++            offset = node_baseline_offset(c, items[flow_idx].cross_size)
+             if offset > row_baseline {
+                 row_baseline = offset
+             }
+         }
+-        baseline_offsets.push(offset)
++        items[flow_idx].baseline = offset
+         flow_idx += 1
+     }
+     var offset = 0
+@@ -1429,7 +1332,7 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
+     flow_idx = 0
+     for c in children {
+         var child_path = path + '.' + decimal(idx)
+-        if !in_flow(c) {
++        if c.style.absolute {
+             var abs_x = x
+             if self.style.scroll_x_enabled && self.style.scroll_x > 0 {
+                 abs_x -= self.style.scroll_x
+@@ -1439,17 +1342,19 @@ fn node_t.arrange_row(self, string path, int x, int y, int w, int h):box_t {
+             continue
+         }
+         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
+-        var child_h = final_heights[flow_idx]
++        var child_h = items[flow_idx].cross_size
+         var child_y = align_y(effective, cy, ch, child_h)
+-        if effective == align_t.BASELINE && baseline_offsets[flow_idx] >= 0 && row_baseline > 0 {
+-            child_y = cy + row_baseline - baseline_offsets[flow_idx]
++        if effective == align_t.BASELINE && items[flow_idx].baseline >= 0 && row_baseline > 0 {
++            child_y = cy + row_baseline - items[flow_idx].baseline
+         } else if c.style.stretch && child_h == ch {
+             child_y = cy
+         }
+         var child_x = cx + offset + h_offset
+-        child_x = apply_sticky_x(c, cx, cw, child_x, widths[flow_idx], self.style.scroll_x_enabled)
+-        kids.push(c.arrange(child_path, child_x, child_y, widths[flow_idx], child_h))
+-        offset += widths[flow_idx] + gap
++        if self.style.scroll_x_enabled && c.style.sticky_x {
++            child_x = apply_sticky_x(c, cx, cw, child_x, items[flow_idx].main_size, self.style.scroll_x_enabled)
++        }
++        kids.push(c.arrange(child_path, child_x, child_y, items[flow_idx].main_size, child_h))
++        offset += items[flow_idx].main_size + gap
+         idx += 1
+         flow_idx += 1
+     }
+@@ -1469,20 +1374,19 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t
+     if ch < 0 { ch = 0 }
+     var gap = self.style.gap
+     var children = self.children
+-    var line_of = vec<int>.cap_of(children.len())
+-    var flow_indices = vec<int>.cap_of(children.len())
+-    var natural_w = vec<int>.cap_of(children.len())
+-    var natural_h = vec<int>.cap_of(children.len())
++    var items = flex.reserve(children.len())
++    defer items.deinit()
++    var count = 0
+     var line_w = 0
+     var line = 0
+     var cinfo = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             cinfo += 1
+             continue
+         }
+         var ms = c.measure(cw)
+-        var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
++        var bw = clamp_dim(geometry.basis(c.style.basis, ms.w), c.style.min_width, c.style.max_width)
+         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
+         if line_w > 0 && line_w + gap + bw > cw {
+             line += 1
+@@ -1490,10 +1394,15 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t
+         }
+         if line_w > 0 { line_w += gap }
+         line_w += bw
+-        line_of.push(line)
+-        flow_indices.push(cinfo)
+-        natural_w.push(bw)
+-        natural_h.push(bh)
++        items[count].line = line
++        items[count].child_index = cinfo
++        items[count].main_size = bw
++        items[count].cross_size = bh
++        items[count].grow = c.style.grow
++        items[count].shrink = c.style.shrink
++        items[count].minimum = c.style.min_width
++        items[count].maximum = c.style.max_width
++        count += 1
+         cinfo += 1
+     }
+     var kids = vec<box_t>.cap_of(children.len())
+@@ -1511,84 +1420,62 @@ fn node_t.arrange_row_wrap(self, string path, int x, int y, int w, int h):box_t
+         abs_idx += 1
+     }
+     var line_y = 0
+-    var current_line = 0
+-    for current_line <= line {
+-        var members = vec<int>.cap_of(children.len())
+-        var widths = vec<int>.cap_of(children.len())
+-        var heights = vec<int>.cap_of(children.len())
+-        var grows = vec<int>.cap_of(children.len())
+-        var shrinks = vec<int>.cap_of(children.len())
+-        var mins = vec<int>.cap_of(children.len())
+-        var maxs = vec<int>.cap_of(children.len())
++    var start = 0
++    for start < count {
++        var end = start
+         var line_height_value = 0
+-        var i = 0
+-        for i < line_of.len() {
+-            if line_of[i] == current_line {
+-                var child_i = flow_indices[i]
+-                members.push(child_i)
+-                widths.push(natural_w[i])
+-                heights.push(natural_h[i])
+-                grows.push(children[child_i].style.grow)
+-                shrinks.push(children[child_i].style.shrink)
+-                mins.push(children[child_i].style.min_width)
+-                maxs.push(children[child_i].style.max_width)
+-                line_height_value = max_int(line_height_value, natural_h[i])
+-            }
+-            i += 1
+-        }
+-        var total = gap * (members.len() - 1)
+-        i = 0
+-        for i < widths.len() {
+-            total += widths[i]
+-            i += 1
++        var total = 0
++        for end < count && items[end].line == items[start].line {
++            if end > start { total += gap }
++            total += items[end].main_size
++            line_height_value = max_int(line_height_value, items[end].cross_size)
++            end += 1
+         }
+         var free = cw - total
+         if free > 0 {
+-            widths = distribute_grow(widths, grows, maxs, free)
++            flex.grow(items, start, end, free)
+         } else if free < 0 {
+-            widths = distribute_shrink(widths, shrinks, mins, free)
++            flex.shrink(items, start, end, free)
+         }
+-        var final_h = heights
+-        var base_offsets = vec<int>.cap_of(members.len())
+         var line_baseline = 0
+-        i = 0
+-        for i < members.len() {
+-            var c = children[members[i]]
++        var i = start
++        for i < end {
++            var c = children[items[i].child_index]
+             if c.style.stretch {
+-                final_h[i] = clamp_dim(line_height_value, c.style.min_height, c.style.max_height)
++                items[i].cross_size = clamp_dim(line_height_value, c.style.min_height, c.style.max_height)
+             }
+-            if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
+-                widths[i] = main_base(c, aspect_width_for(c, final_h[i], widths[i]))
++            if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
++                items[i].main_size = geometry.basis(c.style.basis, aspect_width_for(c, items[i].cross_size, items[i].main_size))
+             }
+             var effective = child_align(self.style.align, c.style.align_set, c.style.align)
+             var baseline = -1
+             if effective == align_t.BASELINE {
+-                baseline = node_baseline_offset(c, final_h[i])
++                baseline = node_baseline_offset(c, items[i].cross_size)
+                 if baseline > line_baseline {
+                     line_baseline = baseline
+                 }
+             }
+-            base_offsets.push(baseline)
++            items[i].baseline = baseline
+             i += 1
+         }
+         var offset = 0
+-        i = 0
+-        for i < members.len() {
+-            var child_idx = members[i]
++        i = start
++        for i < end {
++            var child_idx = items[i].child_index
+             var c = children[child_idx]
+-            var child_h = final_h[i]
++            var child_h = items[i].cross_size
+             var effective = child_align(self.style.align, c.style.align_set, c.style.align)
+             var child_y = cy + line_y + align_y(effective, 0, line_height_value, child_h)
+-            if effective == align_t.BASELINE && base_offsets[i] >= 0 && line_baseline > 0 {
+-                child_y = cy + line_y + line_baseline - base_offsets[i]
++            if effective == align_t.BASELINE && items[i].baseline >= 0 && line_baseline > 0 {
++                child_y = cy + line_y + line_baseline - items[i].baseline
+             }
+             var child_path = path + '.' + decimal(child_idx)
+-            kids[child_idx] = c.arrange(child_path, cx + offset, child_y, widths[i], child_h)
+-            offset += widths[i] + gap
++            kids[child_idx] = c.arrange(child_path, cx + offset, child_y, items[i].main_size, child_h)
++            offset += items[i].main_size + gap
+             i += 1
+         }
+         line_y += line_height_value + gap
+-        current_line += 1
++        start = end
+     }
+     b.children = kids
+     return b
+@@ -1609,7 +1496,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+     var children = self.children
+     var flow_count = 0
+     for c in children {
+-        if in_flow(c) {
++        if !c.style.absolute {
+             flow_count += 1
+         }
+     }
+@@ -1620,7 +1507,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+     var idx = 0
+     var measures = vec<size_t>.cap_of(children.len())
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var ms = c.measure(cw)
+@@ -1652,11 +1539,11 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+     // known rather than relying on the intrinsic (often zero) measure.
+     idx = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             continue
+         }
+         var row = idx / cols
+-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 && !c.style.stretch {
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && !c.style.stretch {
+             var cell_child_w = clamp_dim(measures[idx].w, c.style.min_width, c.style.max_width)
+             if c.style.fill_width || c.style.stretch {
+                 cell_child_w = clamp_dim(share, c.style.min_width, c.style.max_width)
+@@ -1691,7 +1578,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+     idx = 0
+     var child_idx = 0
+     for c in children {
+-        if !in_flow(c) {
++        if c.style.absolute {
+             child_idx += 1
+             continue
+         }
+@@ -1710,7 +1597,7 @@ fn node_t.arrange_grid(self, string path, int x, int y, int w, int h):box_t {
+             child_x = align_x(child_align(self.style.align, c.style.align_set, c.style.align), cell_x, share, child_w)
+             if c.style.stretch { child_x = cell_x }
+         }
+-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 && !c.style.stretch {
++        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && !c.style.stretch {
+             child_h = aspect_height_for(c, child_w, child_h)
+         }
+         if c.style.stretch {
+@@ -1901,9 +1788,9 @@ fn node_t.arrange_overlay(self, string path, int x, int y, int w, int h):box_t {
+             if c.style.fill_width || c.style.stretch {
+                 child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
+             }
+-            var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
+-            if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
+-                child_h = main_base(c, aspect_height_for(c, child_w, child_h))
++            var child_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
++            if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
++                child_h = geometry.basis(c.style.basis, aspect_height_for(c, child_w, child_h))
+             }
+             var child_x = align_x(child_align(self.style.align, c.style.align_set, c.style.align), cx, cw, child_w)
+             kids.push(c.arrange(child_path, child_x, cy + offset, child_w, child_h))
+@@ -2326,7 +2213,7 @@ fn node_t.arrange_compact_row(self, string path, int x, int y, int w, int h):box
+     return b
+ }
+ 
+-fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
++fn node_t.arrange_node(self, string path, int x, int y, int w, int h):box_t {
+     if !scrolls_any(self) {
+         return self.arrange_dispatch(path, x, y, w, h)
+     }
+@@ -2367,7 +2254,7 @@ pub fn layout_width(node_t root, int avail):box_t {
+ pub fn layout_viewport(node_t root, int x, int y, int w, int h):box_t {
+     layout_set_viewport(x, y, w, h)
+     var bh = h
+-    if aspect_on(root) && root.style.width < 0 && root.style.height < 0 {
++    if geometry.intrinsic_aspect(root.style.width, root.style.height, root.style.aspect_w, root.style.aspect_h) {
+         bh = aspect_height_for(root, w, h)
+     }
+     return root.arrange('0', x, y, w, bh)
+diff --git a/core/paint.n b/core/paint.n
+index 0dd8365..f8a48e9 100644
+--- a/core/paint.n
++++ b/core/paint.n
+@@ -391,20 +391,33 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+        n.kind == kind_t.TOAST_STACK || n.kind == kind_t.TOAST {
+         flush_paint_text()
+     }
+-    var opacity = style_opacity_at(n.style, at_ms)
++    var opacity = clamp_int(n.style.opacity, 0, 255)
++    if n.style.opacity_anim is anim_t { opacity = style_opacity_at(n.style, at_ms) }
+     var alpha = parent_alpha * opacity / 255
+-    var own_x = offset_x + style_offset_x_at(n.style, at_ms)
+-    var own_y = offset_y + style_offset_y_at(n.style, at_ms)
++    var dx = n.style.offset_x
++    var dy = n.style.offset_y
++    if n.style.offset_x_anim is anim_t { dx = style_offset_x_at(n.style, at_ms) }
++    if n.style.offset_y_anim is anim_t { dy = style_offset_y_at(n.style, at_ms) }
++    var own_x = offset_x + dx
++    var own_y = offset_y + dy
+     var x = b.x + own_x
+     var y = b.y + own_y
+-    var bg = scaled(style_bg_at(n.style, at_ms), alpha)
+-    var fg = scaled(style_fg_at(n.style, at_ms), alpha)
+-    var border = scaled(style_border_at(n.style, at_ms), alpha)
++    var bg = n.style.bg
++    if n.style.bg_anim is color_anim_t || n.style.bg_token != color_token_t.NONE {
++        bg = style_bg_at(n.style, at_ms)
++    }
++    var foreground = n.style.fg
++    if n.style.fg_anim is color_anim_t || n.style.fg_token != color_token_t.NONE {
++        foreground = style_fg_at(n.style, at_ms)
++    }
++    bg = scaled(bg, alpha)
++    var fg = scaled(foreground, alpha)
+ 
+     if bg.a > 0 {
+         c.rect(x, y, b.w, b.h, n.style.radius, bg)
+     }
+     if n.style.border_width > 0 {
++        var border = scaled(style_border_at(n.style, at_ms), alpha)
+         c.stroke(x, y, b.w, b.h, n.style.radius, n.style.border_width, border)
+     }
+ 
+@@ -414,22 +427,28 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+         kind_t.TEXT -> {
+             var inner_w = b.w - pad_x * 2
+             if inner_w < 0 { inner_w = 0 }
+-            var lines = wrap_text_weighted(n.text, n.style.font_size, inner_w, n.style.bold)
+-            var ty = y + pad_y
+-            for line in lines {
+-                var tx = x + pad_x
+-                if n.style.align == align_t.CENTER || n.style.align == align_t.END {
+-                    var line_w = text_width_weighted(line, n.style.font_size, n.style.bold)
+-                    tx = align_x(n.style.align, tx, inner_w, line_w)
++            var advance = fitting_line_width(n.text, n.style.font_size, inner_w, n.style.bold)
++            if advance >= 0 {
++                c.text(align_x(n.style.align, x + pad_x, inner_w, advance), y + pad_y,
++                       n.text, n.style.font_size, n.style.bold, fg)
++            } else {
++                var lines = wrap_text_weighted(n.text, n.style.font_size, inner_w, n.style.bold)
++                var ty = y + pad_y
++                for line in lines {
++                    var tx = x + pad_x
++                    if n.style.align == align_t.CENTER || n.style.align == align_t.END {
++                        var line_w = text_width_weighted(line, n.style.font_size, n.style.bold)
++                        tx = align_x(n.style.align, tx, inner_w, line_w)
++                    }
++                    c.text(tx, ty, line, n.style.font_size, n.style.bold, fg)
++                    ty += line_height(n.style.font_size)
+                 }
+-                c.text(tx, ty, line, n.style.font_size, n.style.bold, fg)
+-                ty += line_height(n.style.font_size)
+             }
+         }
+         kind_t.RICH_TEXT -> {
+             var inner_w = b.w - pad_x * 2
+             if inner_w < 0 { inner_w = 0 }
+-            var paragraph_fg = style_fg_at(n.style, at_ms)
++            var paragraph_fg = foreground
+             var lines = wrap_rich_text(
+                 n.runs,
+                 n.style.font_size,
+@@ -476,7 +495,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+         kind_t.RICH_EDITOR -> {
+             var inner_w = b.w - pad_x * 2
+             if inner_w < 0 { inner_w = 0 }
+-            var paragraph_fg = style_fg_at(n.style, at_ms)
++            var paragraph_fg = foreground
+             if rich_editor_plain(n.editor).len() == 0 && n.placeholder_text.len() > 0 {
+                 c.text(
+                     x + pad_x,
+@@ -681,7 +700,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+             var tx = align_x(n.style.align, x + 12, b.w - 24, tw)
+             var ty = center_text_y(n.style.font_size, y, b.h)
+             c.push_clip(x, y, b.w, b.h)
+-            c.text(tx, ty, n.text, n.style.font_size, n.style.bold, scaled(style_fg_at(n.style, at_ms), alpha))
++            c.text(tx, ty, n.text, n.style.font_size, n.style.bold, fg)
+             c.pop_clip()
+         }
+         kind_t.VIRTUAL_LIST -> {
+@@ -822,19 +841,20 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+         }
+     }
+ 
++    var clipped = n.style.scroll || n.style.scroll_x_enabled
++    if !clipped && n.children.len() == 0 { return }
+     var scroll_clip_w = b.w
+     var scroll_clip_h = b.h
+-    if scrollbar_visible_for_node(n, b) {
++    if n.style.scroll && scrollbar_visible_for_node(n, b) {
+         scroll_clip_w -= scrollbar_width()
+         if scroll_clip_w < 0 { scroll_clip_w = 0 }
+     }
+-    if scrollbar_x_visible_for_node(n, b) {
++    if n.style.scroll_x_enabled && scrollbar_x_visible_for_node(n, b) {
+         scroll_clip_h -= scrollbar_width()
+         if scroll_clip_h < 0 { scroll_clip_h = 0 }
+     }
+     var hidden = (n.kind == kind_t.MODAL || n.kind == kind_t.TOAST) && !n.open
+     if !hidden {
+-        var clipped = scrolls_any(n)
+         if clipped {
+             c.push_clip(x, y, scroll_clip_w, scroll_clip_h)
+         }
+@@ -853,7 +873,7 @@ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int o
+         if clipped {
+             c.pop_clip()
+         }
+-        if scrolls_any(n) {
++        if clipped {
+             paint_scrollbar(n, b, c, alpha, own_x, own_y, scrollbar_hover, scrollbar_drag)
+         }
+         if clipped {
+diff --git a/native/macos.m b/native/macos.m
+index c214965..80914ce 100644
+--- a/native/macos.m
++++ b/native/macos.m
+@@ -203,6 +203,33 @@
+ @class NaxUIView;
+ @class NaxUIDelegate;
+ 
++typedef struct {
++    const char *path; int64_t path_len;
++    const char *role; int64_t role_len;
++    const char *label; int64_t label_len;
++    const char *hint; int64_t hint_len;
++    const char *value; int64_t value_len;
++    int64_t x, y, w, h, min, max, selection_start, selection_end;
++    _Bool checked, expanded, expanded_relevant, selected, focused, live_region, range_value, multiline, actionable, enabled;
++} nu_ax_record_t;
++
++// Records are consumed on the native UI thread. Offsets into the owned UTF-8
++// buffer stay valid when either NSMutableData grows.
++typedef struct {
++    NSUInteger start, parent, depth;
++    int64_t lengths[5]; // path, role, label, hint, value
++    int64_t x, y, w, h, min, max, selection_start, selection_end;
++    _Bool checked, expanded, expanded_relevant, selected, focused, live_region;
++    _Bool range_value, multiline, actionable, enabled;
++} nu_ax_row_t;
++
++@interface NaxAXSnapshot : NSObject
++@property(nonatomic, strong) NSMutableData *rows;
++@property(nonatomic, strong) NSMutableData *strings;
++@property(nonatomic, strong) NSMutableArray<NSNumber *> *ancestors;
++- (NSDictionary *)tree;
++@end
++
+ @interface NaxUIWindowContext : NSObject {
+ @public
+     nu_surface_t back;
+@@ -237,6 +264,11 @@ @interface NaxUIWindowContext : NSObject {
+ @property(nonatomic, assign) BOOL metalBackgroundHashValid;
+ @property(nonatomic, assign) BOOL metalBackgroundUsesCommands;
+ @property(nonatomic, strong) NSArray *a11yChildren;
++@property(nonatomic, strong) NaxAXSnapshot *axPending;
++@property(nonatomic, strong) NaxAXSnapshot *axPublished;
++@property(nonatomic, strong) NSArray *axPassiveElements;
++@property(nonatomic, assign) BOOL axLayoutHashStale;
++@property(nonatomic, assign) NSRect axScreenBasis;
+ @property(nonatomic, strong) NSString *a11yRootLabel;
+ @property(nonatomic, strong) NSString *a11yRootHint;
+ @property(nonatomic, strong) NSArray *a11yLiveNodes;
+@@ -255,6 +287,7 @@ @interface NaxA11yElement : NSAccessibilityElement
+ @property(nonatomic, assign) BOOL naxPlaceholderRelevant;
+ @property(nonatomic, assign) BOOL naxSelectionRelevant;
+ @property(nonatomic, assign) BOOL naxFocused;
++@property(nonatomic, copy) NSString *reusableRole;
+ @end
+ 
+ @implementation NaxA11yElement
+@@ -549,7 +582,7 @@ static int nui_metal_draw_glyph_quads(id<MTLRenderCommandEncoder> encoder,
+                                       size_t width, size_t height);
+ static void nui_flush_text_commands_software(void);
+ static void nui_clear_text_commands(void);
+-static BOOL nui_a11y_rebuild(BOOL *layout_changed);
++static BOOL nui_a11y_rebuild(NSDictionary *root, BOOL *layout_changed);
+ static BOOL nui_a11y_should_announce_value_change(id element);
+ static void nui_a11y_announce_new_live_nodes(NSArray *previous,
+                                              NSArray *current);
+@@ -557,6 +590,21 @@ static void nui_a11y_announce_new_live_nodes(NSArray *previous,
+ #ifdef NAXUI_MACOS_TEST_CONTROL
+ static void nui_test_log_key_down(NSEvent *event);
+ static void nui_test_emit_ime_state(const char *event, NSString *committed);
++// Compact publications omit only the common passive states. Expand the
++// diagnostic copy so control-file clients continue to see the public schema.
++static NSString *nui_test_a11y_json(void) {
++    NSDictionary *typed = [nui_active_context().axPublished tree];
++    if (typed) {
++        NSData *bytes = [NSJSONSerialization dataWithJSONObject:typed options:0 error:NULL];
++        return [[NSString alloc] initWithData:bytes encoding:NSUTF8StringEncoding];
++    }
++    NSString *wire = g_a11y_json ? [NSString stringWithUTF8String:g_a11y_json] : nil;
++    if (!wire) return @"";
++    NSString *full = [wire stringByReplacingOccurrencesOfString:@",\"_naxPassive\":true"
++                                                     withString:@",\"checked\":false,\"expanded\":false,\"expandedRelevant\":false,\"selected\":false,\"focused\":false,\"liveRegion\":false,\"rangeValue\":false,\"min\":0,\"max\":0,\"multiline\":false,\"selectionStart\":0,\"selectionEnd\":0,\"actionable\":false,\"enabled\":true"];
++    return full;
++}
++
+ static void nui_test_emit_native_a11y(const char *label);
+ static int nui_content_height(void);
+ #endif
+@@ -952,6 +1000,18 @@ static nu_wrap_candidate_t nui_wrap_candidate(nu_typesetter_cache_t *entry,
+     return oldest;
+ }
+ 
++int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
++    if (length <= 0 || length > 64 || width <= 0 || size <= 0) return -1;
++    for (int i = 0; i < length; i++) {
++        if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126) return -1;
++    }
++    CTLineRef line = nui_make_line(text, size, bold, 0, NULL);
++    if (!line) return -1;
++    double advance = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
++    CFRelease(line);
++    return advance >= 0 && advance <= width ? (int)ceil(advance) : -1;
++}
++
+ const int *nu_wrap_text(const char *text, int length, int size, int bold,
+                         int width, int *count) {
+     *count = 0;
+@@ -962,16 +1022,10 @@ static nu_wrap_candidate_t nui_wrap_candidate(nu_typesetter_cache_t *entry,
+     for (int i = 0; i < length; i++) {
+         if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126) return NULL;
+     }
+-    if (length <= 64) {
+-        CTLineRef line = nui_make_line(text, size, bold, 0, NULL);
+-        if (!line) return NULL;
+-        double natural = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+-        CFRelease(line);
+-        if (natural <= width) {
+-            g_single_wrap_end = length;
+-            *count = 1;
+-            return &g_single_wrap_end;
+-        }
++    if (nu_fitting_text_width(text, length, size, bold, width) >= 0) {
++        g_single_wrap_end = length;
++        *count = 1;
++        return &g_single_wrap_end;
+     }
+ 
+     nu_typesetter_cache_t *cached = nui_typesetter_for(text, length, size, bold);
+@@ -3669,15 +3723,36 @@ static BOOL nui_a11y_label_matches_role(NSString *label, NSString *role) {
+ 
+ static NSAccessibilityElement *nui_a11y_build_node(
+     NSDictionary *node, NSView *view, NSRect local_frame, NSRect parent_frame,
+-    id parent) {
++    id parent, NaxA11yElement *previous);
++
++static void nui_a11y_update_children(NaxA11yElement *element, NSDictionary *node,
++                                     NSView *view, NSRect local_frame) {
++    NSArray *children = [node[@"children"] isKindOfClass:[NSArray class]] ? node[@"children"] : @[];
++    NSArray *oldChildren = element.accessibilityChildren;
++    if (children.count == 0 && oldChildren.count == 0) return;
++    NSMutableArray *built = [NSMutableArray arrayWithCapacity:children.count];
++    BOOL changed = children.count != oldChildren.count;
++    for (NSUInteger i = 0; i < children.count; i++) {
++        if (![children[i] isKindOfClass:[NSDictionary class]]) { changed = YES; continue; }
++        NaxA11yElement *previous = i < oldChildren.count ? oldChildren[i] : nil;
++        NSRect frame = nui_a11y_child_frame(children[i], local_frame, i, children.count);
++        NSAccessibilityElement *child = nui_a11y_build_node(children[i], view, frame, local_frame,
++                                                            element, previous);
++        if (child) [built addObject:child];
++        if (!child || child != previous) changed = YES;
++    }
++    if (changed) element.accessibilityChildren = built;
++}
++
++static NSAccessibilityElement *nui_a11y_build_node(
++    NSDictionary *node, NSView *view, NSRect local_frame, NSRect parent_frame,
++    id parent, NaxA11yElement *previous) {
+     NSString *role;
+     NSString *label;
+     NSString *hint;
+     NSString *path;
+     NSString *value;
+     NaxA11yElement *element;
+-    NSArray *children;
+-    NSMutableArray *built;
+     NSNumber *checked;
+     NSNumber *expanded;
+     NSNumber *selected;
+@@ -3689,7 +3764,6 @@ static BOOL nui_a11y_label_matches_role(NSString *label, NSString *role) {
+     NSNumber *focused;
+     id expanded_relevant;
+     id live_region;
+-    NSUInteger i;
+     NSRect parent_space;
+     NaxUIWindowContext *ctx = nui_active_context();
+ 
+@@ -3706,6 +3780,39 @@ static BOOL nui_a11y_label_matches_role(NSString *label, NSString *role) {
+         ([role isEqualToString:@"textbox"] || [role isEqualToString:@"progressbar"])) {
+         value = label;
+     }
++    // Passive text and containers can change label, help and geometry at the
++    // same path. Controls retain the full construction path for role-specific state.
++    BOOL reusable = ([role isEqualToString:@"group"] || [role isEqualToString:@"text"] ||
++                     [role isEqualToString:@"list"] || [role isEqualToString:@"listitem"]) && path.length &&
++        ![node[@"expandedRelevant"] boolValue] && ![node[@"liveRegion"] boolValue] &&
++        ![node[@"focused"] boolValue];
++    if (reusable && [previous.reusableRole isEqualToString:role] &&
++        [previous.accessibilityIdentifier isEqualToString:path] && !previous.naxFocused) {
++        if (![previous.accessibilityLabel isEqualToString:label]) previous.accessibilityLabel = label;
++        if (previous.accessibilityHelp != hint && ![previous.accessibilityHelp isEqualToString:hint])
++            previous.accessibilityHelp = hint;
++        BOOL enabledNow = ![node[@"enabled"] isKindOfClass:[NSNumber class]] || [node[@"enabled"] boolValue];
++        if (previous.isAccessibilityEnabled != enabledNow) previous.accessibilityEnabled = enabledNow;
++        if (previous.naxSelectedRelevant) {
++            BOOL selectedNow = [node[@"selected"] boolValue];
++            if (previous.isAccessibilitySelected != selectedNow) previous.accessibilitySelected = selectedNow;
++        }
++        NSRect relative = local_frame;
++        if (parent_frame.size.width > 0 || parent_frame.size.height > 0)
++            relative = NSOffsetRect(relative, -parent_frame.origin.x, -parent_frame.origin.y);
++        if (!NSEqualRects(previous.accessibilityFrameInParentSpace, relative))
++            previous.accessibilityFrameInParentSpace = relative;
++        NSRect screen = nui_a11y_screen_rect(view, local_frame);
++        if (!NSEqualRects(previous.accessibilityFrame, screen)) {
++            previous.accessibilityFrame = screen;
++        }
++        NSRect resolvedFrame = previous.accessibilityFrame;
++        NSPoint center = NSMakePoint(NSMidX(resolvedFrame), NSMidY(resolvedFrame));
++        if (!NSEqualPoints(previous.accessibilityActivationPoint, center))
++            previous.accessibilityActivationPoint = center;
++        nui_a11y_update_children(previous, node, view, local_frame);
++        return previous;
++    }
+     checked = [node[@"checked"] isKindOfClass:[NSNumber class]] ? node[@"checked"] : nil;
+     expanded = [node[@"expanded"] isKindOfClass:[NSNumber class]] ? node[@"expanded"] : nil;
+     selected = [node[@"selected"] isKindOfClass:[NSNumber class]] ? node[@"selected"] : nil;
+@@ -3730,6 +3837,7 @@ static BOOL nui_a11y_label_matches_role(NSString *label, NSString *role) {
+                                label:label
+                               parent:parent];
+     if (!element) return nil;
++    if (reusable) element.reusableRole = role;
+     element.naxExpandedRelevant = [expanded_relevant respondsToSelector:
+                                       @selector(boolValue)]
+                                       ? [expanded_relevant boolValue]
+@@ -3844,23 +3952,7 @@ static BOOL nui_a11y_label_matches_role(NSString *label, NSString *role) {
+                                 [role isEqualToString:@"textarea"];
+     }
+ 
+-    children = [node[@"children"] isKindOfClass:[NSArray class]] ? node[@"children"] : @[];
+-    built = [NSMutableArray arrayWithCapacity:children.count];
+-    for (i = 0; i < children.count; i++) {
+-        NSDictionary *child_node = [children[i] isKindOfClass:[NSDictionary class]]
+-                                       ? children[i]
+-                                       : nil;
+-        NSRect child_frame;
+-        NSAccessibilityElement *child;
+-        if (!child_node) continue;
+-        child_frame = nui_a11y_child_frame(child_node, local_frame, i,
+-                                          children.count);
+-        child = nui_a11y_build_node(child_node, view, child_frame, local_frame,
+-                                    element);
+-        if (!child) continue;
+-        [element accessibilityAddChildElement:child];
+-        [built addObject:child];
+-    }
++    nui_a11y_update_children(element, node, view, local_frame);
+     return element;
+ }
+ 
+@@ -3904,12 +3996,8 @@ static NSUInteger nui_a11y_layout_node_hash(NSDictionary *node) {
+     return hash;
+ }
+ 
+-static BOOL nui_a11y_rebuild(BOOL *layout_changed) {
+-    NSString *json;
+-    NSData *data;
+-    NSError *error = nil;
+-    id object;
+-    NSDictionary *root;
++static BOOL nui_a11y_rebuild(NSDictionary *root, BOOL *layout_changed) {
++    NSArray *previousChildren = g_a11y_children;
+     NSArray *children;
+     NSMutableArray *built;
+     NSRect frame;
+@@ -3934,31 +4022,12 @@ static BOOL nui_a11y_rebuild(BOOL *layout_changed) {
+     ctx.a11yFocusedElement = nil;
+     ctx.a11yFocusPath = nil;
+     ctx.a11yFocusEditable = NO;
+-    if (!ctx->a11y_json || !ctx->a11y_json[0]) {
++    if (!root) {
+         g_a11y_layout_hash = 0;
+         nui_a11y_announce_new_live_nodes(previous_live_nodes, @[]);
+         if (layout_changed && previous_layout != 0) *layout_changed = YES;
+         return NO;
+     }
+-    json = [NSString stringWithUTF8String:g_a11y_json];
+-    if (!json) {
+-        fprintf(stderr, "[NaxUI] a11y JSON is not valid UTF-8\n");
+-        g_a11y_layout_hash = 0;
+-        nui_a11y_announce_new_live_nodes(previous_live_nodes, @[]);
+-        if (layout_changed && previous_layout != 0) *layout_changed = YES;
+-        return NO;
+-    }
+-    data = [json dataUsingEncoding:NSUTF8StringEncoding];
+-    object = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+-    if (![object isKindOfClass:[NSDictionary class]]) {
+-        fprintf(stderr, "[NaxUI] a11y JSON parse failed: %s\n",
+-                error ? error.localizedDescription.UTF8String : "not-an-object");
+-        g_a11y_layout_hash = 0;
+-        nui_a11y_announce_new_live_nodes(previous_live_nodes, @[]);
+-        if (layout_changed && previous_layout != 0) *layout_changed = YES;
+-        return NO;
+-    }
+-    root = (NSDictionary *) object;
+     layout_hash = nui_a11y_layout_node_hash(root);
+     if (layout_changed) *layout_changed = previous_layout != layout_hash;
+     g_a11y_layout_hash = layout_hash;
+@@ -3989,14 +4058,14 @@ static BOOL nui_a11y_rebuild(BOOL *layout_changed) {
+         child = nui_a11y_build_node(child_node, g_view,
+                                     nui_a11y_child_frame(child_node, frame, i,
+                                                          children.count),
+-                                    frame, g_view);
++                                    frame, g_view, i < previousChildren.count ? previousChildren[i] : nil);
+         if (child) [built addObject:child];
+     }
+     g_a11y_children = [built copy];
+     nui_a11y_collect_live_nodes(built, live_nodes);
+     ctx.a11yLiveNodes = [live_nodes copy];
+     nui_a11y_announce_new_live_nodes(previous_live_nodes, ctx.a11yLiveNodes);
+-    return ![previous_focus isEqualToString:ctx.a11yFocusPath];
++    return previous_focus != ctx.a11yFocusPath && ![previous_focus isEqualToString:ctx.a11yFocusPath];
+ }
+ 
+ static void nui_publish_frame(void) {
+@@ -7417,6 +7486,10 @@ static void nui_window_teardown(int id) {
+     free(ctx->a11y_json);
+     ctx->a11y_json = NULL;
+     ctx->a11y_json_capacity = 0;
++    ctx.axPassiveElements = nil;
++    ctx.axLayoutHashStale = NO;
++    ctx.axPending = nil;
++    ctx.axPublished = nil;
+     ctx.a11yChildren = nil;
+     ctx.a11yRootLabel = nil;
+     ctx.a11yRootHint = nil;
+@@ -8256,10 +8329,221 @@ void nu_resize(int width, int height) {
+     }
+ }
+ 
++static void nui_ax_publish(NSDictionary *root) {
++    NaxUIWindowContext *ctx = nui_active_context();
++    BOOL layout_changed = NO;
++    BOOL focus_changed = nui_a11y_rebuild(root, &layout_changed);
++    if (g_view) {
++        id target = ctx.a11yFocusedElement ?: g_view;
++        if (layout_changed) {
++            NSDictionary *info = ctx.a11yFocusedElement
++                ? @{NSAccessibilityUIElementsKey:
++                        @[ctx.a11yFocusedElement]}
++                : nil;
++            NSAccessibilityPostNotificationWithUserInfo(
++                target, NSAccessibilityLayoutChangedNotification, info);
++        }
++        if (focus_changed) {
++            NSAccessibilityPostNotification(
++                target,
++                NSAccessibilityFocusedUIElementChangedNotification);
++        } else if (ctx.a11yFocusedElement) {
++            NSAccessibilityPostNotification(
++                ctx.a11yFocusedElement,
++                NSAccessibilityValueChangedNotification);
++            if (nui_a11y_should_announce_value_change(
++                    ctx.a11yFocusedElement)) {
++                NSAccessibilityPostNotification(
++                    ctx.a11yFocusedElement,
++                    NSAccessibilityFocusedUIElementChangedNotification);
++            }
++        }
++    }
++}
++
++static NSString *nui_ax_string(const char *bytes, int64_t length) {
++    if (!length) return @"";
++    return [[NSString alloc] initWithBytes:bytes length:(NSUInteger)length
++                                  encoding:NSUTF8StringEncoding] ?: @"";
++}
++
++static const char *nui_ax_bytes(NaxAXSnapshot *snapshot, const nu_ax_row_t *r, int field) {
++    NSUInteger offset = r->start;
++    for (int i = 0; i < field; ++i) offset += r->lengths[i];
++    return (const char *)snapshot.strings.bytes + offset;
++}
++
++static NSString *nui_ax_text(NaxAXSnapshot *snapshot, const nu_ax_row_t *r, int field) {
++    return nui_ax_string(nui_ax_bytes(snapshot, r, field), r->lengths[field]);
++}
++
++@implementation NaxAXSnapshot
++- (instancetype)init {
++    if ((self = [super init])) {
++        _rows = [NSMutableData data];
++        _strings = [NSMutableData data];
++        _ancestors = [NSMutableArray array];
++    }
++    return self;
++}
++
++// The full AppKit builder also serves controls, live regions and structural edits.
++- (NSDictionary *)tree {
++    NSMutableArray *nodes = [NSMutableArray array];
++    const nu_ax_row_t *rows = _rows.bytes;
++    for (NSUInteger i = 0; i < _rows.length / sizeof(*rows); ++i) {
++        const nu_ax_row_t *r = &rows[i];
++        NSMutableArray *children = [NSMutableArray array];
++        NSMutableDictionary *node = [@{
++            @"path": nui_ax_text(self, r, 0),
++            @"role": nui_ax_text(self, r, 1),
++            @"label": nui_ax_text(self, r, 2),
++            @"value": nui_ax_text(self, r, 4),
++            @"x": @(r->x),
++            @"y": @(r->y),
++            @"w": @(r->w),
++            @"h": @(r->h),
++            @"min": @(r->min),
++            @"max": @(r->max),
++            @"selectionStart": @(r->selection_start),
++            @"selectionEnd": @(r->selection_end),
++            @"checked": @((BOOL)r->checked),
++            @"expanded": @((BOOL)r->expanded),
++            @"expandedRelevant": @((BOOL)r->expanded_relevant),
++            @"selected": @((BOOL)r->selected),
++            @"focused": @((BOOL)r->focused),
++            @"liveRegion": @((BOOL)r->live_region),
++            @"rangeValue": @((BOOL)r->range_value),
++            @"multiline": @((BOOL)r->multiline),
++            @"actionable": @((BOOL)r->actionable),
++            @"enabled": @((BOOL)r->enabled),
++            @"children": children
++        } mutableCopy];
++        if (r->lengths[3]) node[@"hint"] = nui_ax_text(self, r, 3);
++        if (i) [nodes[r->parent][@"children"] addObject:node];
++        [nodes addObject:node];
++    }
++    return nodes.firstObject;
++}
++@end
++
++void nu_ax_record(const nu_ax_record_t *r, int64_t depth) {
++    NaxUIWindowContext *ctx = nui_active_context();
++    if (!depth) ctx.axPending = [NaxAXSnapshot new];
++    NaxAXSnapshot *s = ctx.axPending;
++    NSUInteger index = s.rows.length / sizeof(nu_ax_row_t);
++    nu_ax_row_t row = {
++        .start = s.strings.length, .depth = depth,
++        .parent = depth ? s.ancestors[depth - 1].unsignedIntegerValue : 0,
++        .lengths = {r->path_len, r->role_len, r->label_len, r->hint_len, r->value_len},
++        .x = r->x, .y = r->y, .w = r->w,
++        .h = r->h, .min = r->min, .max = r->max,
++        .selection_start = r->selection_start, .selection_end = r->selection_end, .checked = r->checked,
++        .expanded = r->expanded, .expanded_relevant = r->expanded_relevant, .selected = r->selected,
++        .focused = r->focused, .live_region = r->live_region, .range_value = r->range_value,
++        .multiline = r->multiline, .actionable = r->actionable, .enabled = r->enabled,
++    };
++    [s.rows appendBytes:&row length:sizeof(row)];
++    const char *parts[] = {r->path, r->role, r->label, r->hint, r->value};
++    for (int i = 0; i < 5; ++i) {
++        if (row.lengths[i]) [s.strings appendBytes:parts[i] length:row.lengths[i]];
++    }
++    s.ancestors[depth] = @(index);
++}
++
++static BOOL nui_ax_passive_elements(NSArray *children, NSMutableArray *out) {
++    for (NaxA11yElement *element in children) {
++        if (!element.reusableRole) return NO;
++        [out addObject:element];
++        if (!nui_ax_passive_elements(element.accessibilityChildren, out)) return NO;
++    }
++    return YES;
++}
++
++static BOOL nui_ax_same_text(NaxAXSnapshot *a, const nu_ax_row_t *ar,
++                             NaxAXSnapshot *b, const nu_ax_row_t *br, int field) {
++    return ar->lengths[field] == br->lengths[field] &&
++           (!ar->lengths[field] || !memcmp(nui_ax_bytes(a, ar, field),
++                                           nui_ax_bytes(b, br, field), ar->lengths[field]));
++}
++
++// Validate the complete topology before mutating any AppKit element. A change
++// to a role, action, focus or control state goes through the full builder.
++static BOOL nui_ax_patch(NaxUIWindowContext *ctx, NaxAXSnapshot *next, BOOL screenChanged) {
++    NaxAXSnapshot *old = ctx.axPublished;
++    if (!ctx.axPassiveElements || old.rows.length != next.rows.length) return NO;
++    const nu_ax_row_t *a = old.rows.bytes, *b = next.rows.bytes;
++    NSUInteger count = next.rows.length / sizeof(*b);
++    if (!count || count - 1 != ctx.axPassiveElements.count) return NO;
++    for (NSUInteger i = 0; i < count; ++i) {
++        if (a[i].parent != b[i].parent || a[i].depth != b[i].depth ||
++            a[i].w <= 0 || a[i].h <= 0 || b[i].w <= 0 || b[i].h <= 0 ||
++            b[i].focused || b[i].live_region || b[i].expanded_relevant ||
++            memcmp(&a[i].min, &b[i].min, offsetof(nu_ax_row_t, enabled) + sizeof(b[i].enabled) - offsetof(nu_ax_row_t, min)) ||
++            !nui_ax_same_text(old, &a[i], next, &b[i], 0) ||
++            !nui_ax_same_text(old, &a[i], next, &b[i], 1) ||
++            !nui_ax_same_text(old, &a[i], next, &b[i], 4)) return NO;
++    }
++    if (!nui_ax_same_text(old, a, next, b, 2) || !nui_ax_same_text(old, a, next, b, 3)) return NO;
++    BOOL layout = NO;
++    for (NSUInteger i = 0; i < count; ++i) {
++        BOOL moved = memcmp(&a[i].x, &b[i].x, 4 * sizeof(int64_t)) != 0;
++        layout |= moved;
++        if (!i) continue;
++        NaxA11yElement *element = ctx.axPassiveElements[i - 1];
++        if (!nui_ax_same_text(old, &a[i], next, &b[i], 2)) {
++            NSString *label = nui_ax_text(next, &b[i], 2);
++            element.accessibilityLabel = nui_a11y_label_matches_role(label, element.reusableRole) ? @"" : label;
++        }
++        if (!nui_ax_same_text(old, &a[i], next, &b[i], 3))
++            element.accessibilityHelp = b[i].lengths[3] ? nui_ax_text(next, &b[i], 3) : nil;
++        NSUInteger parent = b[i].parent;
++        NSRect local = NSMakeRect(b[i].x, b[i].y, b[i].w, b[i].h);
++        if (moved || b[parent].x != a[parent].x || b[parent].y != a[parent].y)
++            element.accessibilityFrameInParentSpace = NSOffsetRect(local, -b[parent].x, -b[parent].y);
++        if (!moved && !screenChanged && b[parent].x == a[parent].x && b[parent].y == a[parent].y) continue;
++        NSRect screen = nui_a11y_screen_rect(ctx.view, local);
++        if (!NSEqualRects(element.accessibilityFrame, screen)) element.accessibilityFrame = screen;
++        NSRect resolved = element.accessibilityFrame;
++        NSPoint center = NSMakePoint(NSMidX(resolved), NSMidY(resolved));
++        if (!NSEqualPoints(element.accessibilityActivationPoint, center)) element.accessibilityActivationPoint = center;
++    }
++    if (layout) {
++        ctx.axLayoutHashStale = YES;
++        NSAccessibilityPostNotification(ctx.view, NSAccessibilityLayoutChangedNotification);
++    }
++    return YES;
++}
++
++static void nui_ax_sync_layout_hash(NaxUIWindowContext *ctx) {
++    if (ctx.axLayoutHashStale) {
++        ctx.a11yLayoutHash = nui_a11y_layout_node_hash([ctx.axPublished tree]);
++        ctx.axLayoutHashStale = NO;
++    }
++}
++
++void nu_ax_commit(void) {
++    NaxUIWindowContext *ctx = nui_active_context();
++    NaxAXSnapshot *next = ctx.axPending;
++    ctx.axPending = nil;
++    NSRect basis = nui_a11y_screen_rect(ctx.view, NSMakeRect(0, 0, 1, 1));
++    BOOL screenChanged = !NSEqualRects(ctx.axScreenBasis, basis);
++    ctx.axScreenBasis = basis;
++    if (!screenChanged && ctx.axPublished && [next.rows isEqualToData:ctx.axPublished.rows] &&
++        [next.strings isEqualToData:ctx.axPublished.strings]) return;
++    if (!nui_ax_patch(ctx, next, screenChanged)) {
++        nui_ax_sync_layout_hash(ctx);
++        nui_ax_publish([next tree]);
++        NSMutableArray *flat = [NSMutableArray array];
++        ctx.axPassiveElements = nui_ax_passive_elements(ctx.a11yChildren, flat) ? flat : nil;
++    }
++    ctx.axPublished = next;
++}
++
+ void nu_set_a11y_json(const char *json) {
+     NaxUIWindowContext *ctx = nui_active_context();
+     if (!json) return;
+-    if (ctx->a11y_json && strcmp(ctx->a11y_json, json) == 0) return;
++    if (!ctx.axPublished && ctx->a11y_json && strcmp(ctx->a11y_json, json) == 0) return;
+     size_t size = strlen(json) + 1;
+     if (size > ctx->a11y_json_capacity) {
+         char *buffer = realloc(ctx->a11y_json, size);
+@@ -8268,38 +8552,15 @@ void nu_set_a11y_json(const char *json) {
+         ctx->a11y_json_capacity = size;
+     }
+     memcpy(ctx->a11y_json, json, size);
+-    {
+-        BOOL layout_changed = NO;
+-        BOOL focus_changed = nui_a11y_rebuild(&layout_changed);
+-        if (g_view) {
+-            id target = ctx.a11yFocusedElement ?: g_view;
+-            if (layout_changed) {
+-                NSDictionary *info = ctx.a11yFocusedElement
+-                    ? @{NSAccessibilityUIElementsKey:
+-                            @[ctx.a11yFocusedElement]}
+-                    : nil;
+-                NSAccessibilityPostNotificationWithUserInfo(
+-                    target, NSAccessibilityLayoutChangedNotification, info);
+-            }
+-            if (focus_changed) {
+-                NSAccessibilityPostNotification(
+-                    target,
+-                    NSAccessibilityFocusedUIElementChangedNotification);
+-            } else if (ctx.a11yFocusedElement) {
+-                NSAccessibilityPostNotification(
+-                    ctx.a11yFocusedElement,
+-                    NSAccessibilityValueChangedNotification);
+-                if (nui_a11y_should_announce_value_change(
+-                        ctx.a11yFocusedElement)) {
+-                    NSAccessibilityPostNotification(
+-                        ctx.a11yFocusedElement,
+-                        NSAccessibilityFocusedUIElementChangedNotification);
+-                }
+-            }
+-        }
+-    }
++    nui_ax_sync_layout_hash(ctx);
++    ctx.axPublished = nil;
++    ctx.axPassiveElements = nil;
++    NSData *data = [NSData dataWithBytesNoCopy:ctx->a11y_json length:size - 1 freeWhenDone:NO];
++    id root = size > 1 ? [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL] : nil;
++    nui_ax_publish([root isKindOfClass:NSDictionary.class] ? root : nil);
+ }
+ 
++
+ static NSAccessibilityElement *nui_a11y_find_element(NSArray *elements,
+                                                       NSString *path) {
+     NSUInteger i;
+@@ -9104,7 +9365,7 @@ static void nui_test_pump(void) {
+             sscanf(line + 12, "%d %1023[^\n]", &id, label);
+             if (nu_select_window(id)) {
+                 printf("SMOKE a11y label=%s window-id=%d json=%s\n",
+-                       label, id, g_a11y_json ?: "");
++                       label, id, nui_test_a11y_json().UTF8String);
+             } else {
+                 printf("SMOKE a11y label=%s window-id=%d found=0\n",
+                        label, id);
+@@ -9124,10 +9385,10 @@ static void nui_test_pump(void) {
+                 fflush(stdout);
+             }
+         } else if (strcmp(line, "a11y") == 0) {
+-            printf("SMOKE a11y=%s\n", g_a11y_json ?: "");
++            printf("SMOKE a11y=%s\n", nui_test_a11y_json().UTF8String);
+             fflush(stdout);
+         } else if (strncmp(line, "a11y ", 5) == 0) {
+-            printf("SMOKE a11y label=%s json=%s\n", line + 5, g_a11y_json ?: "");
++            printf("SMOKE a11y label=%s json=%s\n", line + 5, nui_test_a11y_json().UTF8String);
+             fflush(stdout);
+         } else if (strcmp(line, "a11y-native") == 0) {
+             nui_test_emit_native_a11y("state");
+diff --git a/native/native.n b/native/native.n
+index a39f76d..34f8d0d 100644
+--- a/native/native.n
++++ b/native/native.n
+@@ -79,6 +79,9 @@ fn nu_svg(int x, int y, int w, int h, libc.cstr commands, int opacity):int
+ #linkid nu_measure_text
+ fn nu_measure_text(libc.cstr text, int size, int bold):int
+ 
++#linkid nu_fitting_text_width
++fn nu_fitting_text_width(libc.cstr text, int length, int size, int bold, int width):i32
++
+ #linkid nu_wrap_text
+ fn nu_wrap_text(libc.cstr text, int length, int size, int bold, int width,
+                 ptr<i32> count):ptr<i32>
+@@ -107,6 +110,12 @@ fn nu_invalidate_view()
+ #linkid nu_view_version
+ fn nu_view_version():u64
+ 
++#linkid nu_full_view_version
++fn nu_full_view_version():u64
++
++#linkid nu_wake_views
++fn nu_wake_views()
++
+ #linkid nu_wait_idle
+ fn nu_wait_idle(int timeout_ms):int
+ 
+@@ -146,6 +155,9 @@ fn nu_event_ctrl():int
+ #linkid nu_event_alt
+ fn nu_event_alt():int
+ 
++#linkid nu_compact_a11y
++fn nu_compact_a11y():int
++
+ #linkid nu_set_a11y_json
+ fn nu_set_a11y_json(libc.cstr json)
+ 
+@@ -684,6 +696,13 @@ fn native_measure(string s, int size, bool bold):int {
+     return nu_measure_text(s.to_cstr(), size, weight)
+ }
+ 
++fn native_single_line_width(string s, int size, int width, bool bold):int {
++    if s.len() == 0 || s.len() > 64 { return -1 }
++    var weight = 0
++    if bold { weight = 1 }
++    return nu_fitting_text_width(s.to_cstr(), s.len(), size, weight, width) as int
++}
++
+ fn native_wrap(string s, int size, int width, bool bold, bool with_text):ui.text_wrap_t {
+     var weight = 0
+     if bold { weight = 1 }
+@@ -748,6 +767,7 @@ fn use_native_metrics() {
+     ui.set_text_measure(native_measure)
+     if backend_name() == 'macos-cocoa-metal-coregraphics' {
+         ui.set_text_wrap(native_wrap)
++        ui.set_single_line_width(native_single_line_width)
+     }
+     ui.set_text_metrics(native_measure_metric)
+     ui.set_rich_text_metrics(native_measure_rich)
+@@ -969,7 +989,82 @@ fn draw_plain(ui.node_t node, int w, int h, string focus) {
+     draw_state(node, w, h, focus, 0, -1, 0)
+ }
+ 
++// Fixed-width ABI shared with nu_ax_record in macos.m. The backend copies
++// strings before the synchronous call returns, including embedded NUL bytes.
++type ax_record_t = struct {
++    libc.cstr path
++    i64 path_len
++    libc.cstr role
++    i64 role_len
++    libc.cstr label
++    i64 label_len
++    libc.cstr hint
++    i64 hint_len
++    libc.cstr value
++    i64 value_len
++    i64 x
++    i64 y
++    i64 w
++    i64 h
++    i64 min
++    i64 max
++    i64 selection_start
++    i64 selection_end
++    bool checked
++    bool expanded
++    bool expanded_relevant
++    bool selected
++    bool focused
++    bool live_region
++    bool range_value
++    bool multiline
++    bool actionable
++    bool enabled
++}
++
++#linkid nu_ax_record
++fn nu_ax_record(ptr<ax_record_t> record, int depth)
++#linkid nu_ax_commit
++fn nu_ax_commit()
++
++fn ax_field(ui.a11y_node_t node, ui.box_t? box, int depth) {
++    var record = ax_record_t{
++        path: node.path.to_cstr(), path_len: node.path.len(),
++        role: node.role.to_cstr(), role_len: node.role.len(),
++        label: node.label.to_cstr(), label_len: node.label.len(),
++        hint: node.hint.to_cstr(), hint_len: node.hint.len(),
++        value: node.value.to_cstr(), value_len: node.value.len(),
++        min: node.min,
++        max: node.max,
++        selection_start: node.selection_start,
++        selection_end: node.selection_end,
++        checked: node.checked,
++        expanded: node.expanded,
++        expanded_relevant: node.expanded_relevant,
++        selected: node.selected,
++        focused: node.focused,
++        live_region: node.live_region,
++        range_value: node.range_value,
++        multiline: node.multiline,
++        actionable: node.actionable,
++        enabled: node.enabled,
++    }
++    if box is ui.box_t {
++        var bounds = box as ui.box_t
++        record.x = bounds.x
++        record.y = bounds.y
++        record.w = bounds.w
++        record.h = bounds.h
++    }
++    nu_ax_record(&record, depth)
++}
++
+ fn publish_a11y(ui.node_t node, ui.box_t box, string focus) {
++    if nu_compact_a11y() != 0 {
++        node.visit_a11y_bounds('0', focus, box, false, false, ax_field, 0)
++        nu_ax_commit()
++        return
++    }
+     nu_set_a11y_json(ui.a11y_json_with_bounds_focused(node, box, focus).to_cstr())
+ }
+ 
+@@ -1016,11 +1111,15 @@ fn window_a11y_json(ui.node_t node, ui.box_t box, string focus,
+             return popup_json
+         }
+     }
+-    return ui.a11y_json_with_bounds_focused(node, box, focus)
++    return ui.a11y_json_for_backend(node, box, focus, nu_compact_a11y() != 0)
+ }
+ 
+ fn publish_a11y_popup(ui.node_t node, ui.box_t box, string focus,
+                       string open_select, string query, int cursor) {
++    if open_select.len() == 0 {
++        publish_a11y(node, box, focus)
++        return
++    }
+     nu_set_a11y_json(
+         window_a11y_json(node, box, focus, open_select, query, cursor).to_cstr(),
+     )
+@@ -1115,8 +1214,8 @@ type run_view_t = struct {
+     string modal_return_focus
+ }
+ 
+-fn settle_run_view(ui.node_t root, int w, int h, int scroll_y, string active_modal, string modal_return_focus, string focus):run_view_t {
+-    var box = layout_root_scrolled(root, w, h, scroll_y)
++fn settle_run_view(ui.node_t root, ui.box_t box, int w, int h,
++                   string active_modal, string modal_return_focus, string focus):run_view_t {
+     var next_modal = ui.open_modal_path(root)
+     var hits = vec<ui.hit_t>.cap_of(0)
+     var hits_valid = focus.len() > 0 || active_modal.len() > 0 || next_modal.len() > 0
+@@ -1319,11 +1418,18 @@ pub type window_spec_t = struct {
+     int width
+     int height
+     window_view_fn_t view = empty_window_view as window_view_fn_t
++    bool reactive
+ }
+ 
+ type run_window_t = struct {
+     window_model.window_state_t state
+     window_view_fn_t view = empty_window_view as window_view_fn_t
++    bool reactive
++    ref<ui.signal_queue_t> signals = new ui.signal_queue_t()
++    ref<ui.signal_observer_t>? view_observer = null
++    {int: mounted_binding_t} bindings = {}
++    int next_binding_id
++    u64 full_view_version
+     int view_epoch_ms
+     ui.node_t root = ui.text('')
+     ui.box_t box
+@@ -1381,13 +1487,28 @@ fn save_scroll_offset(ref<run_window_t> w, string path, int x, int y) {
+ }
+ 
+ fn eval_window_view(ref<run_window_t> w):ui.node_t {
++    dispose_window_bindings(w)
++    w.full_view_version = nu_full_view_version()
+     ui.set_motion_epoch(w.view_epoch_ms)
+-    var root = w.view()
++    var captured = ui.capture_signals<ui.node_t>(fn():ui.node_t { return w.view() })
+     ui.clear_motion_epoch()
+-    return root
++    if captured.reads.len() > 0 {
++        var observer = new ui.signal_observer_t(queue = w.signals)
++        w.view_observer = observer
++        ui.watch_signal_reads(observer, captured.reads)
++    }
++    if w.reactive || captured.value.has_bindings() {
++        return mount_node(w, captured.value, null, 0)
++    }
++    return captured.value
+ }
+ 
+ fn rebuild_window(ref<run_window_t> w) {
++    if w.reactive {
++        refresh_window(w, false)
++        w.state.dirty = true
++        return
++    }
+     if nu_select_window(w.state.id) == 0 {
+         w.state.open = false
+         return
+@@ -1458,7 +1579,11 @@ fn apply_scroll_delta(ref<run_window_t> w, string path, int delta):int {
+         save_scroll_offset(w, path, style.scroll_x, next)
+         w.root = ui.with_scroll_y(w.root, path, next)
+         ui.dispatch(w.root, ui.scroll(path, applied))
+-        rebuild_window(w)
++        if w.reactive {
++            refresh_window(w, true)
++        } else {
++            rebuild_window(w)
++        }
+     }
+     return applied
+ }
+@@ -1476,7 +1601,11 @@ fn apply_scroll_x_delta(ref<run_window_t> w, string path, int delta):int {
+         save_scroll_offset(w, path, next, style.scroll_y)
+         w.root = ui.with_scroll_x(w.root, path, next)
+         ui.dispatch(w.root, ui.scroll_x(path, applied))
+-        rebuild_window(w)
++        if w.reactive {
++            refresh_window(w, true)
++        } else {
++            rebuild_window(w)
++        }
+     }
+     return applied
+ }
+@@ -1618,20 +1747,24 @@ fn settle_window(ref<run_window_t> w) {
+         w.state.open = false
+         return
+     }
++    w.view_epoch_ms = ui.now_ms()
++    w.root = apply_saved_scroll_offsets(eval_window_view(w), w.scroll_offsets)
++    w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
++    relayout_window(w)
++    settle_window_tree(w)
++}
++
++fn settle_window_tree(ref<run_window_t> w) {
+     var previous_focus = w.state.focus
+-    var root = apply_saved_scroll_offsets(eval_window_view(w), w.scroll_offsets)
+     var settled = settle_run_view(
+-        root,
++        w.root,
++        w.box,
+         w.state.width,
+         w.state.height,
+-        w.state.scroll_y,
+         w.state.active_modal,
+         w.state.modal_return_focus,
+         w.state.focus,
+     )
+-    w.root = settled.root
+-    w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
+-    w.box = settled.box
+     w.accessibility_dirty = true
+     w.hits = settled.hits
+     w.hits_valid = settled.hits_valid
+@@ -1648,8 +1781,12 @@ fn settle_window(ref<run_window_t> w) {
+ }
+ 
+ fn settle_window_event(ref<run_window_t> w) {
+-    w.view_epoch_ms = ui.now_ms()
+-    settle_window(w)
++    if w.reactive {
++        refresh_window(w, false)
++        w.state.dirty = true
++    } else {
++        settle_window(w)
++    }
+ }
+ 
+ fn window_index([ref<run_window_t>] windows, int id):int {
+@@ -1668,6 +1805,8 @@ fn drop_window([ref<run_window_t>] windows, int id):[ref<run_window_t>] {
+     for w in windows {
+         if w.state.id != id {
+             next.push(w)
++        } else {
++            dispose_window_bindings(w)
+         }
+     }
+     return next
+@@ -1712,6 +1851,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
+     if height < 1 { height = 620 }
+     w.state = window_model.new_window_state(id, spec.title, width, height)
+     w.view = spec.view as window_view_fn_t
++    w.reactive = spec.reactive
+     w.view_epoch_ms = ui.now_ms()
+     w.hover = vec<string>.cap_of(0)
+     w.rating_hover = ''
+@@ -1814,19 +1954,30 @@ pub fn request_frame() {
+ 
+ // Open a native window. Returns false when no window backend is available (CI).
+ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
+-    var specs = vec<window_spec_t>.cap_of(1)
+-    specs.push(window_spec_t{
++    return run_windows([window_spec_t{
+         title: title,
+         width: w,
+         height: h,
+         view: view as window_view_fn_t,
+-    })
+-    return run_windows(specs)
++    }])
++}
++
++// Event handlers in a reactive window update signals. A direct read in view
++// tracks the whole window; node bindings narrow the scope to their owners.
++pub fn run_reactive(string title, int w, int h, fn():ui.node_t view):bool {
++    return run_windows([window_spec_t{
++        title: title,
++        width: w,
++        height: h,
++        view: view as window_view_fn_t,
++        reactive: true,
++    }])
+ }
+ 
+ fn run_open_windows([window_spec_t] specs):bool {
+     use_native_metrics()
+     ui.set_view_invalidation(request_frame)
++    ui.set_signal_invalidation(nu_wake_views)
+     ui.set_motion_reduced(nu_reduce_motion() == 1)
+     var installed_clock = false
+     if !ui.clock_installed() {
+@@ -1853,6 +2004,8 @@ fn run_open_windows([window_spec_t] specs):bool {
+             for w in windows {
+                 if w.state.open && nu_window_exists(w.state.id) == 1 {
+                     next.push(w)
++                } else {
++                    dispose_window_bindings(w)
+                 }
+             }
+             windows = next
+@@ -1864,7 +2017,8 @@ fn run_open_windows([window_spec_t] specs):bool {
+         var frame_started = native_now_ms()
+         var now = ui.now_ms()
+         var next_version = nu_view_version()
+-        var refresh = motion_changed || next_version != version
++        var next_full_version = nu_full_view_version()
++        var signal_changed = next_version != version
+         version = next_version
+         var animation_pending = false
+         var scheduled_work = false
+@@ -1880,9 +2034,11 @@ fn run_open_windows([window_spec_t] specs):bool {
+                 var expired = ui.expire_toasts(w.root, now)
+                 toast_changed = overflow + expired > 0
+             }
+-            if refresh || toast_changed {
+-                w.view_epoch_ms = now
++            if motion_changed || toast_changed {
+                 settle_window(w)
++            } else if signal_changed || next_full_version != w.full_view_version ||
++                      ui.signal_updates_pending(w.signals) {
++                refresh_window(w, false)
+             }
+             if !w.state.open {
+                 continue
+@@ -1964,7 +2120,7 @@ fn run_open_windows([window_spec_t] specs):bool {
+             scheduled_work = scheduled_work ||
+                 (w.pointer_tip.armed && !w.pointer_tip.shown) ||
+                 (w.focus_tip.armed && !w.focus_tip.shown) ||
+-                w.accessibility_dirty
++                w.accessibility_dirty || ui.signal_updates_pending(w.signals)
+             var animating = false
+             if w.state.dirty || w.state.was_animating {
+                 animating = ui.animations_active_at(w.root, now)
+@@ -2077,11 +2233,11 @@ fn run_open_windows([window_spec_t] specs):bool {
+                 windows[at].accessibility_urgent = true
+                 windows[at].accessibility_dirty = true
+             }
+-            if windows.len() > 1 && ev != 7 && ev != 8 {
+-                request_frame()
+-            }
+         }
+     }
++    for w in windows {
++        dispose_window_bindings(w)
++    }
+     nu_close()
+     ui.clear_view_invalidation()
+     ui.clear_text_measure()
+@@ -2320,7 +2476,11 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
+         if next_tooltip != w.pointer_tip.path {
+             w.pointer_tip = ui.tooltip_session_arm(next_tooltip, next_delay)
+         }
+-        rebuild_window(w)
++        if w.reactive {
++            refresh_window(w, false)
++        } else {
++            rebuild_window(w)
++        }
+         var preview = rating_preview_for(
+             w.root, w.box, w.hover, w.pointer_x, w.pointer_y,
+         )
+diff --git a/native/platform.c b/native/platform.c
+index 6c4f497..4053ebd 100644
+--- a/native/platform.c
++++ b/native/platform.c
+@@ -11,20 +11,45 @@
+ #include <stdint.h>
+ 
+ static _Atomic uint64_t nu_view_revision;
++static _Atomic uint64_t nu_full_view_revision;
+ void nu_post_wake(void);
+ 
+-void nu_invalidate_view(void) {
++void nu_wake_views(void) {
+     atomic_fetch_add_explicit(&nu_view_revision, 1, memory_order_release);
+ #if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
+     nu_post_wake();
+ #endif
+ }
+ 
++void nu_invalidate_view(void) {
++    atomic_fetch_add_explicit(&nu_full_view_revision, 1, memory_order_release);
++    nu_wake_views();
++}
++
+ uint64_t nu_view_version(void) {
+     return atomic_load_explicit(&nu_view_revision, memory_order_acquire);
+ }
+ 
++uint64_t nu_full_view_version(void) {
++    return atomic_load_explicit(&nu_full_view_revision, memory_order_acquire);
++}
++
++int nu_compact_a11y(void) {
++#if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
++    return 1;
++#else
++    return 0;
++#endif
++}
++
+ #if !defined(__APPLE__) || defined(NAXUI_PORTABLE)
++void nu_ax_record(const void *record, int64_t depth) { (void)record; (void)depth; }
++void nu_ax_commit(void) {}
++
++int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
++    return -1;
++}
++
+ const int *nu_wrap_text(const char *text, int length, int size, int bold,
+                         int width, int *count) {
+     (void)text;
+diff --git a/core/binding.n b/core/binding.n
+new file mode 100644
+index 0000000..d30356c
+--- /dev/null
++++ b/core/binding.n
+@@ -0,0 +1,147 @@
++mod core
++
++pub type binding_impact_t = enum {
++    PAINT,
++    TEXT,
++    LAYOUT,
++    CHILDREN,
++    KEYED_CHILDREN,
++}
++
++pub type binding_result_t = struct {
++    node_t node
++    [signal_read_t] reads
++    bool changed
++}
++
++pub type node_binding_t = struct {
++    binding_impact_t impact
++    [signal_read_t] reads
++    fn(anyptr) update
++}
++
++pub fn node_binding_t.evaluate(&self, node_t current):binding_result_t {
++    var result = binding_result_t{node: current}
++    self.update(&result as anyptr)
++    return result
++}
++
++pub fn node_t.has_bindings(self):bool {
++    if self.bindings.len() > 0 { return true }
++    for child in self.children {
++        if child.has_bindings() { return true }
++    }
++    return false
++}
++
++fn add_binding(node_t source, fn(node_t):node_t? apply, binding_impact_t impact):node_t {
++    var captured = capture_signals<node_t?>(fn():node_t? { return apply(source) })
++    var node = source
++    match captured.value {
++        is node_t initial -> { node = initial }
++        is null -> {}
++    }
++    var binding = new node_binding_t(
++        impact = impact,
++        reads = captured.reads,
++        update = fn(anyptr output) {
++            var result = output as ptr<binding_result_t>
++            var current = (*result).node
++            var next = capture_signals<node_t?>(fn():node_t? { return apply(current) })
++            (*result).reads = next.reads
++            if next.value is node_t {
++                (*result).node = next.value as node_t
++                (*result).changed = true
++            }
++        },
++    )
++    node.bindings = source.bindings.concat([binding])
++    return node
++}
++
++// Bind this node's attributes. Child insertion and removal use bind_children
++// or bind_each, which also manage the lifetime of child bindings.
++pub fn node_t.bind(self, fn(node_t):node_t apply):node_t {
++    return add_binding(self, fn(node_t current):node_t? {
++        var next = apply(current)
++        next.children = current.children
++        return next
++    }, binding_impact_t.LAYOUT)
++}
++
++pub fn node_t.bind_text(self, fn():string read):node_t {
++    return add_binding(self, fn(node_t node):node_t? {
++        var value = read()
++        if node.text == value { return null }
++        node.text = value
++        return node
++    }, binding_impact_t.TEXT)
++}
++
++pub fn bind_text(fn():string read):node_t {
++    return text('').bind_text(read)
++}
++
++pub fn node_t.bind_bg(self, fn():color_t read):node_t {
++    return add_binding(self, fn(node_t node):node_t? {
++        var value = read()
++        if node.style.bg.pack() == value.pack() && node.style.bg.a == value.a &&
++           node.style.bg_token == color_token_t.NONE {
++            return null
++        }
++        return node.bg(value)
++    }, binding_impact_t.PAINT)
++}
++
++pub fn node_t.bind_fg(self, fn():color_t read):node_t {
++    return add_binding(self, fn(node_t node):node_t? {
++        var value = read()
++        if node.style.fg.pack() == value.pack() && node.style.fg.a == value.a &&
++           node.style.fg_token == color_token_t.NONE {
++            return null
++        }
++        return node.fg(value)
++    }, binding_impact_t.PAINT)
++}
++
++pub fn node_t.bind_children(self, fn():[node_t] read):node_t {
++    return add_binding(self, fn(node_t node):node_t? {
++        return node.with_children(read())
++    }, binding_impact_t.CHILDREN)
++}
++
++// A key identifies one mounted child. The row factory runs when a key is
++// inserted; the row can declare bindings for its own changing data.
++pub fn node_t.bind_each(self, fn():[string] read, fn(string):node_t render):node_t {
++    return add_binding(self, fn(node_t node):node_t? {
++        var keys = read()
++        var same = keys.len() == node.children.len()
++        if same {
++            for int i = 0; i < keys.len(); i += 1 {
++                if keys[i] != node.children[i].key {
++                    same = false
++                    break
++                }
++            }
++        }
++        if same { return null }
++        {string: node_t} current = {}
++        for child in node.children {
++            current[child.key] = child
++        }
++        var children = vec<node_t>.cap_of(keys.len())
++        for key in keys {
++            if current.contains(key) {
++                children.push(current[key])
++                current.del(key)
++            } else {
++                var captured = capture_signals<node_t>(fn():node_t { return render(key) })
++                var child = captured.value
++                child.retained = null
++                child.key = key
++                children.push(child)
++            }
++        }
++        return node.with_children(children)
++    }, binding_impact_t.KEYED_CHILDREN)
++}
+diff --git a/core/kernels/ascii.x b/core/kernels/ascii.x
+new file mode 100644
+index 0000000..070b6e6
+--- /dev/null
++++ b/core/kernels/ascii.x
+@@ -0,0 +1,11 @@
++// A non-ASCII byte requires the full UTF-8 / emoji path. ASCII keycap
++// sequences also contain non-ASCII bytes, so they take that path.
++pub fn control_count(string text):int {
++    var count = 0
++    for int i = 0; i < text.len(); i += 1 {
++        var b = text[i]
++        if b >= 128 { return -1 }
++        if b < 32 { count += 1 }
++    }
++    return count
++}
+diff --git a/core/kernels/flex.x b/core/kernels/flex.x
+new file mode 100644
+index 0000000..916d406
+--- /dev/null
++++ b/core/kernels/flex.x
+@@ -0,0 +1,94 @@
++// Temporary numeric state for one flex container. No UI nodes or GC references.
++import allocator as ac
++
++pub type item_t = struct {
++    int main_size
++    int cross_size
++    int grow
++    int shrink
++    int minimum
++    int maximum
++    int baseline
++    int child_index
++    int line
++}
++
++pub fn reserve(int count):vec<item_t> {
++    return vec<item_t>.alloc(&ac.heap, item_t{}, count)
++}
++
++pub fn grow(vec<item_t> items, int start, int end, int free) {
++    if free <= 0 { return }
++    var remaining = free
++    for int pass = 0; pass < 6; pass += 1 {
++        var weight = 0
++        for int i = start; i < end; i += 1 {
++            if items[i].grow > 0 && (items[i].maximum < 0 || items[i].main_size < items[i].maximum) {
++                weight += items[i].grow
++            }
++        }
++        if weight <= 0 || remaining <= 0 { break }
++        var base = remaining
++        for int i = start; i < end; i += 1 {
++            if items[i].grow > 0 {
++                var add = base * items[i].grow / weight
++                var cap = add
++                if items[i].maximum >= 0 {
++                    cap = items[i].maximum - items[i].main_size
++                    if cap < 0 { cap = 0 }
++                }
++                if add > cap { add = cap }
++                if add > 0 {
++                    items[i].main_size = items[i].main_size + add
++                    remaining -= add
++                }
++            }
++        }
++    }
++    for int pass = 0; pass < 4; pass += 1 {
++        if remaining <= 0 { break }
++        for int i = start; i < end; i += 1 {
++            if remaining <= 0 { break }
++            if items[i].grow > 0 && (items[i].maximum < 0 || items[i].main_size < items[i].maximum) {
++                items[i].main_size = items[i].main_size + 1
++                remaining -= 1
++            }
++        }
++    }
++}
++
++pub fn shrink(vec<item_t> items, int start, int end, int overflow) {
++    if overflow >= 0 { return }
++    var deficit = 0 - overflow
++    for int pass = 0; pass < 6; pass += 1 {
++        var weight = 0
++        for int i = start; i < end; i += 1 {
++            if items[i].shrink > 0 && items[i].main_size > items[i].minimum {
++                weight += items[i].shrink
++            }
++        }
++        if weight <= 0 || deficit <= 0 { break }
++        var base = deficit
++        for int i = start; i < end; i += 1 {
++            if items[i].shrink > 0 && items[i].main_size > items[i].minimum {
++                var cut = base * items[i].shrink / weight
++                var cap = items[i].main_size - items[i].minimum
++                if cut > cap { cut = cap }
++                if cut > 0 {
++                    items[i].main_size = items[i].main_size - cut
++                    deficit -= cut
++                }
++            }
++        }
++    }
++    for int pass = 0; pass < 8; pass += 1 {
++        if deficit <= 0 { break }
++        for int i = start; i < end; i += 1 {
++            if deficit <= 0 { break }
++            if items[i].shrink > 0 && items[i].main_size > items[i].minimum {
++                items[i].main_size = items[i].main_size - 1
++                deficit -= 1
++            }
++        }
++    }
++}
+diff --git a/core/kernels/geometry.x b/core/kernels/geometry.x
+new file mode 100644
+index 0000000..2be6230
+--- /dev/null
++++ b/core/kernels/geometry.x
+@@ -0,0 +1,8 @@
++// Scalar layout operations shared by measurement and arrangement.
++pub fn basis(int configured, int natural):int {
++    return configured >= 0 ? configured : natural
++}
++
++pub fn intrinsic_aspect(int width, int height, int aspect_w, int aspect_h):bool {
++    return width < 0 && height < 0 && aspect_w > 0 && aspect_h > 0
++}
+diff --git a/core/layout_cache.n b/core/layout_cache.n
+new file mode 100644
+index 0000000..b058b8a
+--- /dev/null
++++ b/core/layout_cache.n
+@@ -0,0 +1,93 @@
++mod core
++
++type measured_layout_t = struct {
++    int revision = -1
++    int width
++    size_t result
++}
++
++type arranged_layout_t = struct {
++    int revision = -1
++    clip_t viewport
++    clip_t clip
++    box_t result
++}
++
++// A mount belongs to one native window. Descriptions can be shared between
++// windows while each mount keeps its own observer IDs and layout results.
++pub type retained_node_t = struct {
++    ref<retained_node_t>? parent = null
++    int index
++    [int] observers
++    measured_layout_t measure_recent
++    measured_layout_t measure_previous
++    arranged_layout_t arrange_recent
++}
++
++int g_layout_metrics_revision = 0
++
++pub fn invalidate_retained_layout(node_t node) {
++    if node.retained is ref<retained_node_t> {
++        var state = node.retained as ref<retained_node_t>
++        state.measure_recent.revision = -1
++        state.measure_previous.revision = -1
++        state.arrange_recent = arranged_layout_t{}
++    }
++}
++
++fn measured_for(measured_layout_t entry, int width):bool {
++    return entry.revision == g_layout_metrics_revision && entry.width == width
++}
++
++fn node_t.measure(self, int avail):size_t {
++    if self.retained is ref<retained_node_t> {
++        var state = self.retained as ref<retained_node_t>
++        if measured_for(state.measure_recent, avail) {
++            return state.measure_recent.result
++        }
++        if measured_for(state.measure_previous, avail) {
++            return state.measure_previous.result
++        }
++        var result = self.measure_node(avail)
++        state.measure_previous = state.measure_recent
++        state.measure_recent = measured_layout_t{
++            revision: g_layout_metrics_revision, width: avail, result: result,
++        }
++        return result
++    }
++    return self.measure_node(avail)
++}
++
++fn same_layout_clip(clip_t a, clip_t b):bool {
++    return a.active == b.active &&
++        (!a.active || (a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h))
++}
++
++fn node_t.arrange(self, string path, int x, int y, int w, int h):box_t {
++    if self.retained is ref<retained_node_t> {
++        var state = self.retained as ref<retained_node_t>
++        var viewport = clip_t{
++            x: g_layout_viewport_x, y: g_layout_viewport_y,
++            w: g_layout_viewport_w, h: g_layout_viewport_h, active: g_layout_viewport_active,
++        }
++        var clip = clip_t{
++            x: g_layout_clip_x, y: g_layout_clip_y,
++            w: g_layout_clip_w, h: g_layout_clip_h, active: g_layout_clip_active,
++        }
++        var cached = state.arrange_recent
++        if !scrolls_any(self) && cached.revision == g_layout_metrics_revision &&
++           cached.result.path == path && cached.result.x == x && cached.result.y == y &&
++           cached.result.w == w && cached.result.h == h &&
++           same_layout_clip(cached.viewport, viewport) && same_layout_clip(cached.clip, clip) {
++            return cached.result
++        }
++        var result = self.arrange_node(path, x, y, w, h)
++        if !scrolls_any(self) {
++            state.arrange_recent = arranged_layout_t{
++                revision: g_layout_metrics_revision, viewport: viewport, clip: clip, result: result,
++            }
++        }
++        return result
++    }
++    return self.arrange_node(path, x, y, w, h)
++}
+diff --git a/core/signal.n b/core/signal.n
+new file mode 100644
+index 0000000..5c16b32
+--- /dev/null
++++ b/core/signal.n
+@@ -0,0 +1,328 @@
++mod core
++
++import co.mutex
++
++#linkid coroutine_get
++fn signal_capture_owner():anyptr
++
++#linkid rt_mutex_lock
++fn lock_signals(ptr<mutex.mutex_t> lock)
++
++#linkid rt_mutex_unlock
++fn unlock_signals(ptr<mutex.mutex_t> lock)
++
++type signal_revision_t = struct {
++    u64 version
++    u64 latest_capture
++    ref<signal_observer_t>? first = null
++    ref<signal_edge_t>? others = null
++}
++
++type signal_edge_t = struct {
++    ref<signal_revision_t> source
++    ref<signal_observer_t> observer
++    ref<signal_edge_t>? previous = null
++    ref<signal_edge_t>? next = null
++}
++
++pub type signal_read_t = struct {
++    ref<signal_revision_t> source
++    u64 version
++}
++
++type signal_capture_t = struct {
++    anyptr owner
++    [signal_read_t] reads
++    u64 id
++}
++
++pub type signal_result_t<T> = struct {
++    T value
++    [signal_read_t] reads
++}
++
++pub type signal_queue_t = struct {
++    [ref<signal_observer_t>] pending
++}
++
++pub type signal_observer_t = struct {
++    ref<signal_queue_t> queue
++    int id
++    [signal_read_t] reads
++    [ref<signal_edge_t>] extra_edges
++    bool queued
++    bool disposed
++}
++
++pub type view_invalidation_fn_t = fn()
++
++u64 g_capture_id = 0
++mutex.mutex_t g_signal_lock = mutex.mutex_t{}
++{anyptr: ref<signal_capture_t>} g_signal_captures = {}
++ref<signal_capture_t>? g_recent_capture = null
++view_invalidation_fn_t? g_view_invalidation = null
++view_invalidation_fn_t? g_signal_invalidation = null
++
++pub fn set_view_invalidation(fn() callback) {
++    lock_signals(&g_signal_lock)
++    g_view_invalidation = callback as view_invalidation_fn_t
++    unlock_signals(&g_signal_lock)
++}
++
++pub fn set_signal_invalidation(fn() callback) {
++    lock_signals(&g_signal_lock)
++    g_signal_invalidation = callback as view_invalidation_fn_t
++    unlock_signals(&g_signal_lock)
++}
++
++pub fn clear_view_invalidation() {
++    lock_signals(&g_signal_lock)
++    g_view_invalidation = null
++    g_signal_invalidation = null
++    unlock_signals(&g_signal_lock)
++}
++
++fn invalidate_view() {
++    lock_signals(&g_signal_lock)
++    var callback = g_view_invalidation
++    unlock_signals(&g_signal_lock)
++    if callback is view_invalidation_fn_t {
++        (callback as view_invalidation_fn_t)()
++    }
++}
++
++pub fn capture_signals<T>(fn():T read):signal_result_t<T> {
++    var owner = signal_capture_owner()
++    var capture = new signal_capture_t(owner = owner)
++    capture.reads = vec<signal_read_t>.cap_of(0)
++    ref<signal_capture_t>? previous = null
++
++    lock_signals(&g_signal_lock)
++    g_capture_id += 1
++    capture.id = g_capture_id
++    if g_signal_captures.contains(owner) {
++        previous = g_signal_captures[owner]
++    }
++    g_signal_captures[owner] = capture
++    g_recent_capture = capture
++    unlock_signals(&g_signal_lock)
++
++    var value = read()
++
++    lock_signals(&g_signal_lock)
++    if previous is ref<signal_capture_t> {
++        g_signal_captures[owner] = previous as ref<signal_capture_t>
++    } else {
++        g_signal_captures.del(owner)
++    }
++    g_recent_capture = previous
++    unlock_signals(&g_signal_lock)
++    return signal_result_t<T>{value: value, reads: capture.reads}
++}
++
++pub fn signal_reads_changed([signal_read_t] reads):bool {
++    if reads.len() == 0 {
++        return false
++    }
++    lock_signals(&g_signal_lock)
++    for read in reads {
++        if read.version != read.source.version {
++            unlock_signals(&g_signal_lock)
++            return true
++        }
++    }
++    unlock_signals(&g_signal_lock)
++    return false
++}
++
++fn detach_signal_reads(ref<signal_observer_t> observer) {
++    for read in observer.reads {
++        if read.source.first is ref<signal_observer_t> &&
++           (read.source.first as ref<signal_observer_t>) as anyptr == observer as anyptr {
++            read.source.first = null
++        }
++    }
++    for edge in observer.extra_edges {
++        if edge.previous is ref<signal_edge_t> {
++            (edge.previous as ref<signal_edge_t>).next = edge.next
++        } else {
++            ref<signal_revision_t> source = edge.source
++            source.others = edge.next
++        }
++        if edge.next is ref<signal_edge_t> {
++            (edge.next as ref<signal_edge_t>).previous = edge.previous
++        }
++    }
++    if observer.extra_edges.len() > 0 {
++        observer.extra_edges = []
++    }
++}
++
++fn enqueue_signal_observer(ref<signal_observer_t> observer) {
++    if !observer.queued {
++        observer.queued = true
++        observer.queue.pending.push(observer)
++    }
++}
++
++// Replace the edges after evaluation. A concurrent write between a read and
++// installation leaves the observer queued for another pass.
++pub fn watch_signal_reads(ref<signal_observer_t> observer, [signal_read_t] reads) {
++    lock_signals(&g_signal_lock)
++    if !observer.disposed {
++        detach_signal_reads(observer)
++        observer.reads = reads
++        for read in reads {
++            if !(read.source.first is ref<signal_observer_t>) {
++                read.source.first = observer
++            } else {
++                var edge = new signal_edge_t(source = read.source, observer = observer, next = read.source.others)
++                if edge.next is ref<signal_edge_t> {
++                    (edge.next as ref<signal_edge_t>).previous = edge
++                }
++                read.source.others = edge
++                observer.extra_edges.push(edge)
++            }
++            if read.version != read.source.version {
++                enqueue_signal_observer(observer)
++            }
++        }
++    }
++    unlock_signals(&g_signal_lock)
++}
++
++pub fn dispose_signal_observer(ref<signal_observer_t> observer) {
++    lock_signals(&g_signal_lock)
++    detach_signal_reads(observer)
++    observer.reads = []
++    observer.disposed = true
++    unlock_signals(&g_signal_lock)
++}
++
++pub fn take_signal_updates(ref<signal_queue_t> queue):[int] {
++    lock_signals(&g_signal_lock)
++    var ids = vec<int>.cap_of(queue.pending.len())
++    for observer in queue.pending {
++        observer.queued = false
++        if !observer.disposed {
++            ids.push(observer.id)
++        }
++    }
++    queue.pending = []
++    unlock_signals(&g_signal_lock)
++    return ids
++}
++
++pub fn signal_updates_pending(ref<signal_queue_t> queue):bool {
++    lock_signals(&g_signal_lock)
++    var pending = queue.pending.len() > 0
++    unlock_signals(&g_signal_lock)
++    return pending
++}
++
++// Capture the first version read, so a write during evaluation leaves the
++// result dirty for another frame. Captures belong to the reading coroutine.
++fn record_signal_read(ref<signal_revision_t> source) {
++    if g_signal_captures.len() == 0 {
++        return
++    }
++    var owner = signal_capture_owner()
++    var recent = g_recent_capture
++    if recent is ref<signal_capture_t> && (recent as ref<signal_capture_t>).owner == owner {
++        append_signal_read(recent as ref<signal_capture_t>, source)
++        return
++    }
++    if g_signal_captures.contains(owner) {
++        var capture = g_signal_captures[owner]
++        g_recent_capture = capture
++        append_signal_read(capture, source)
++    }
++}
++
++fn append_signal_read(ref<signal_capture_t> capture, ref<signal_revision_t> source) {
++    if source.latest_capture == capture.id { return }
++    if source.latest_capture > capture.id {
++        // A nested or concurrent capture has already touched this source.
++        // Preserve its stamp and consult this capture's own first-read list.
++        for read in capture.reads {
++            if read.source as anyptr == source as anyptr { return }
++        }
++    } else {
++        source.latest_capture = capture.id
++    }
++    capture.reads.push(signal_read_t{source: source, version: source.version})
++}
++
++pub type signal_t<T> = struct {
++    T value
++    vec<fn()> subscribers
++    ref<signal_revision_t> revision = new signal_revision_t()
++}
++
++pub fn signal<T>(T initial):ref<signal_t<T>> {
++    var s = new signal_t<T>()
++    s.value = initial
++    s.subscribers = vec<fn()>.cap_of(0)
++    return s
++}
++
++pub fn signal_t<T>.get(&self):T {
++    lock_signals(&g_signal_lock)
++    record_signal_read(self.revision)
++    var value = self.value
++    unlock_signals(&g_signal_lock)
++    return value
++}
++
++pub fn signal_t<T>.set(&self, T v) {
++    lock_signals(&g_signal_lock)
++    self.value = v
++    self.publish_signal()
++}
++
++pub fn signal_t<T>.update(&self, fn(T):T f) {
++    lock_signals(&g_signal_lock)
++    var value = self.value
++    unlock_signals(&g_signal_lock)
++    self.set(f(value))
++}
++
++pub fn signal_t<T>.subscribe(&self, fn() f) {
++    lock_signals(&g_signal_lock)
++    var next = vec<fn()>.cap_of(self.subscribers.len() + 1)
++    next.append(self.subscribers)
++    next.push(f)
++    self.subscribers = next
++    unlock_signals(&g_signal_lock)
++}
++
++pub fn signal_t<T>.notify(&self) {
++    lock_signals(&g_signal_lock)
++    self.publish_signal()
++}
++
++// The value and its revision are published under the same lock.
++fn signal_t<T>.publish_signal(&self) {
++    self.revision.version += 1
++    if self.revision.first is ref<signal_observer_t> {
++        enqueue_signal_observer(self.revision.first as ref<signal_observer_t>)
++    }
++    var edge = self.revision.others
++    for edge is ref<signal_edge_t> {
++        var current = edge as ref<signal_edge_t>
++        enqueue_signal_observer(current.observer)
++        edge = current.next
++    }
++    var subscribers = self.subscribers
++    var selective = g_signal_invalidation
++    unlock_signals(&g_signal_lock)
++    for f in subscribers {
++        f()
++    }
++    // Imperative subscribers can also change state outside signals.
++    if subscribers.len() > 0 || !(selective is view_invalidation_fn_t) {
++        invalidate_view()
++    } else {
++        (selective as view_invalidation_fn_t)()
++    }
++}
+diff --git a/native/refresh.n b/native/refresh.n
+new file mode 100644
+index 0000000..c4ee213
+--- /dev/null
++++ b/native/refresh.n
+@@ -0,0 +1,274 @@
++mod native
++
++import fmt
++import naxui.core as ui
++
++type mounted_binding_t = struct {
++    ref<ui.node_binding_t> binding
++    ref<ui.signal_observer_t> observer
++    ref<ui.retained_node_t> node
++}
++
++type binding_updates_t = struct {
++    {int: bool} bindings = {}
++    // Direct children on dirty paths, shared by all bindings in this batch.
++    {anyptr: [ref<ui.retained_node_t>]} nodes = {}
++}
++
++type node_refresh_t = struct {
++    ui.node_t node
++    bool changed
++    bool layout
++    bool accessibility
++    bool children
++}
++
++fn mount_node(ref<run_window_t> w, ui.node_t node,
++              ref<ui.retained_node_t>? parent, int index):ui.node_t {
++    var mounted = new ui.retained_node_t(parent = parent, index = index)
++    node.retained = mounted
++    for binding in node.bindings {
++        w.next_binding_id += 1
++        var observer = new ui.signal_observer_t(queue = w.signals, id = w.next_binding_id)
++        w.bindings[observer.id] = mounted_binding_t{binding: binding, observer: observer, node: mounted}
++        mounted.observers.push(observer.id)
++        ui.watch_signal_reads(observer, binding.reads)
++    }
++    if node.children.len() > 0 {
++        var children = vec<ui.node_t>.cap_of(node.children.len())
++        for int i = 0; i < node.children.len(); i += 1 {
++            children.push(mount_node(w, node.children[i], mounted, i))
++        }
++        node.children = children
++    }
++    return node
++}
++
++fn unmount_node(ref<run_window_t> w, ui.node_t node) {
++    if node.retained is ref<ui.retained_node_t> {
++        var mounted = node.retained as ref<ui.retained_node_t>
++        for id in mounted.observers {
++            ui.dispose_signal_observer(w.bindings[id].observer)
++            w.bindings.del(id)
++        }
++        mounted.parent = null
++        for child in node.children {
++            unmount_node(w, child)
++        }
++    }
++}
++
++fn dispose_window_bindings(ref<run_window_t> w) {
++    if w.view_observer is ref<ui.signal_observer_t> {
++        ui.dispose_signal_observer(w.view_observer as ref<ui.signal_observer_t>)
++        w.view_observer = null
++    }
++    unmount_node(w, w.root)
++    ui.take_signal_updates(w.signals)
++}
++
++fn replace_bound_children(ref<run_window_t> w, ui.node_t previous, ui.node_t next,
++                          ref<ui.retained_node_t> parent, bool keyed):[ui.node_t] {
++    var children = vec<ui.node_t>.cap_of(next.children.len())
++    {anyptr: bool} kept = {}
++    for int i = 0; i < next.children.len(); i += 1 {
++        var child = next.children[i]
++        if keyed && child.retained is ref<ui.retained_node_t> {
++            var state = child.retained as ref<ui.retained_node_t>
++            state.index = i
++            kept[state as anyptr] = true
++            children.push(child)
++        } else {
++            children.push(mount_node(w, child, parent, i))
++        }
++    }
++    for child in previous.children {
++        if !kept.contains((child.retained as ref<ui.retained_node_t>) as anyptr) {
++            unmount_node(w, child)
++        }
++    }
++    return children
++}
++
++fn mark_binding_update(ref<binding_updates_t> updates, mounted_binding_t binding) {
++    updates.bindings[binding.observer.id] = true
++    var node = binding.node
++    if updates.nodes.contains(node as anyptr) { return }
++    updates.nodes[node as anyptr] = []
++    for node.parent is ref<ui.retained_node_t> {
++        var parent = node.parent as ref<ui.retained_node_t>
++        var key = parent as anyptr
++        if updates.nodes.contains(key) {
++            var children = updates.nodes[key]
++            children.push(node)
++            updates.nodes[key] = children
++            return
++        }
++        updates.nodes[key] = [node]
++        node = parent
++    }
++}
++
++fn update_bound_node(ref<run_window_t> w, ui.node_t node,
++                     ref<binding_updates_t> updates, bool baseline,
++                     bool intrinsic):node_refresh_t {
++    var result = node_refresh_t{node: node}
++    var mounted = node.retained as ref<ui.retained_node_t>
++    for id in mounted.observers {
++        if !updates.bindings.contains(id) { continue }
++        var entry = w.bindings[id]
++        var update = entry.binding.evaluate(result.node)
++        ui.watch_signal_reads(entry.observer, update.reads)
++        if !update.changed { continue }
++        var next = update.node
++        var impact = entry.binding.impact
++        if impact == ui.binding_impact_t.CHILDREN || impact == ui.binding_impact_t.KEYED_CHILDREN {
++            next.children = replace_bound_children(w, result.node, next, mounted,
++                impact == ui.binding_impact_t.KEYED_CHILDREN)
++            result.children = true
++        }
++        next.retained = mounted
++        next.bindings = node.bindings
++        next.key = node.key
++        result.node = next
++        result.changed = true
++        if impact != ui.binding_impact_t.PAINT {
++            result.accessibility = true
++            if impact != ui.binding_impact_t.TEXT || baseline || intrinsic ||
++               next.kind != ui.kind_t.TEXT || next.style.width < 0 || next.style.height < 0 {
++                result.layout = true
++            }
++        }
++    }
++    var dirty = updates.nodes[mounted as anyptr]
++    if dirty.len() > 0 {
++        // Copy a sibling vector only if a child changes. A signal can dirty
++        // multiple children, and those edits share this one copy.
++        var children = result.node.children
++        var copied = false
++        var measure_text = intrinsic || result.node.kind == ui.kind_t.TABLE ||
++            result.node.kind == ui.kind_t.BREADCRUMBS
++        for state in dirty {
++            // A structural binding above this child may have moved or removed it.
++            if !(state.parent is ref<ui.retained_node_t>) { continue }
++            var i = state.index
++            var child = children[i]
++            var align = result.node.style.align
++            if child.style.align_set { align = child.style.align }
++            var child_result = update_bound_node(w, child, updates,
++                result.node.kind == ui.kind_t.ROW && align == ui.align_t.BASELINE, measure_text)
++            if !child_result.changed { continue }
++            if !copied {
++                var next = vec<ui.node_t>.cap_of(children.len())
++                next.append(children)
++                children = next
++                copied = true
++            }
++            children[i] = child_result.node
++            result.changed = true
++            result.layout = result.layout || child_result.layout
++            result.accessibility = result.accessibility || child_result.accessibility
++            result.children = result.children || child_result.children
++        }
++        if copied { result.node.children = children }
++    }
++    if result.layout { ui.invalidate_retained_layout(result.node) }
++    return result
++}
++
++fn mount_at(ui.node_t root, string path):ref<ui.retained_node_t>? {
++    if path.len() > 0 {
++        match ui.node_at_path(root, path) {
++            is ui.node_t node -> { return node.retained }
++            is null -> {}
++        }
++    }
++    return null
++}
++
++fn path_for_mount(ui.node_t root, ref<ui.retained_node_t>? mount):string {
++    if !(mount is ref<ui.retained_node_t>) { return '' }
++    var node = mount as ref<ui.retained_node_t>
++    var suffix = ''
++    for node.parent is ref<ui.retained_node_t> {
++        suffix = fmt.sprintf('.%d', node.index) + suffix
++        node = node.parent as ref<ui.retained_node_t>
++    }
++    if node as anyptr != (root.retained as ref<ui.retained_node_t>) as anyptr { return '' }
++    return '0' + suffix
++}
++
++fn apply_binding_updates(ref<run_window_t> w, ref<binding_updates_t> updates,
++                         bool force_layout) {
++    var previous = w.root
++    ui.set_motion_epoch(ui.now_ms())
++    var result = update_bound_node(w, w.root, updates, false, false)
++    ui.clear_motion_epoch()
++    w.root = result.node
++    if result.children {
++        var next_focus = path_for_mount(w.root, mount_at(previous, w.state.focus))
++        if w.state.focus.len() > 0 && next_focus.len() == 0 {
++            nu_preedit_reset()
++            w.state.caret = -1
++            w.state.anchor = 0
++        }
++        w.state.focus = next_focus
++        w.state.modal_return_focus = path_for_mount(w.root, mount_at(previous, w.state.modal_return_focus))
++        w.state.open_select = path_for_mount(w.root, mount_at(previous, w.state.open_select))
++        var offsets = vec<ui.scroll_offset_t>.cap_of(w.scroll_offsets.len())
++        for offset in w.scroll_offsets {
++            var path = path_for_mount(w.root, mount_at(previous, offset.path))
++            if path.len() > 0 {
++                offsets.push(ui.scroll_offset_t{path: path, x: offset.x, y: offset.y})
++            }
++        }
++        w.scroll_offsets = offsets
++        w.hover = []
++        w.pointer_tip = ui.tooltip_session_clear()
++        w.focus_tip = ui.tooltip_session_clear()
++        w.scrollbar_hover = ''
++        w.scrollbar_drag = ''
++        w.state.drag_slider = ''
++        w.rating_hover = ''
++        w.rating_preview = -1
++        w.check_toasts = w.check_toasts || ui.has_toasts(w.root)
++    }
++    if result.layout || force_layout {
++        relayout_window(w)
++        settle_window_tree(w)
++    } else if result.accessibility {
++        w.accessibility_dirty = true
++        w.hits_valid = false
++    }
++    w.state.dirty = w.state.dirty || result.changed
++}
++
++fn refresh_window(ref<run_window_t> w, bool force_layout) {
++    var pending = ui.take_signal_updates(w.signals)
++    var full = w.full_view_version != nu_full_view_version()
++    for id in pending {
++        if id == 0 { full = true }
++    }
++    if full {
++        settle_window(w)
++        return
++    }
++    if pending.len() == 0 && !force_layout { return }
++    if nu_select_window(w.state.id) == 0 {
++        w.state.open = false
++        return
++    }
++    if pending.len() == 0 {
++        relayout_window(w)
++        return
++    }
++    var updates = new binding_updates_t()
++    for id in pending {
++        if w.bindings.contains(id) { mark_binding_update(updates, w.bindings[id]) }
++    }
++    if updates.nodes.len() > 0 {
++        apply_binding_updates(w, updates, force_layout)
++    } else if force_layout {
++        relayout_window(w)
++    }
++}

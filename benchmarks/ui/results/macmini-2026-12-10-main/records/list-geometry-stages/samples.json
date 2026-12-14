@@ -1,0 +1,16 @@
+[
+  {
+    "scene": "list",
+    "block": 0,
+    "beforeClearMs": 2.5239416666666665,
+    "paintMs": 0.514525,
+    "presentMs": 1.0576166666666666,
+    "viewAndScrollMs": 0.3251,
+    "relayoutMs": 1.0123666666666666,
+    "settleTreeMs": 0.103875,
+    "accessibilityMs": 0.330925,
+    "otherBeforeClearMs": 0.7516749999999999,
+    "presentingThreadIsMain": true,
+    "presentingThreadMs": 3.321463891666667
+  }
+]

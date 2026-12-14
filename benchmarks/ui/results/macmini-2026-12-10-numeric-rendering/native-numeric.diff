@@ -1,0 +1,505 @@
+--- a/native/macos.m
++++ b/native/macos.m
+@@ -66,6 +66,8 @@
+ #define NU_EVENT_REDRAW 8
+ #define NU_TEXT_COMMAND_MAX 4096
+ #define NU_TEXT_BYTES_MAX 4096
++#define NU_NUMERIC_TEXT_MAX 16
++#define NU_NUMERIC_GLYPH_COUNT 12
+ #define NU_GLYPH_QUAD_MAX 32768
+ #define NU_GLYPH_BATCH_MAX 512
+ #define NU_COLOR_GLYPH_CACHE 256
+@@ -90,6 +92,8 @@
+ #define NU_RELAUNCH_ARG_MAX 64
+ #define NU_MAX_WINDOWS 16
+ 
++typedef struct nu_numeric_font_cache nu_numeric_font_cache_t;
++
+ typedef struct {
+     int x;
+     int y;
+@@ -104,6 +108,11 @@
+     int clip_h;
+     CTLineRef line;
+     CGFloat ascent;
++    nu_numeric_font_cache_t *numeric_cache;
++    int numeric_count;
++    CGGlyph numeric_glyphs[NU_NUMERIC_TEXT_MAX];
++    CGFloat numeric_positions[NU_NUMERIC_TEXT_MAX];
++    char numeric_text[NU_NUMERIC_TEXT_MAX + 1];
+ } nu_text_command_t;
+ 
+ typedef struct {
+@@ -400,6 +409,33 @@
+     CGFloat ascent;
+ } nu_line_cache_t;
+ 
++struct nu_numeric_font_cache {
++    CTFontRef font;
++    int size;
++    int bold;
++    int italic;
++    CGGlyph glyphs[NU_NUMERIC_GLYPH_COUNT];
++    CGSize advances[NU_NUMERIC_GLYPH_COUNT];
++    CGFloat pair_adjustments[NU_NUMERIC_GLYPH_COUNT][NU_NUMERIC_GLYPH_COUNT];
++    uint8_t pair_ready[NU_NUMERIC_GLYPH_COUNT][NU_NUMERIC_GLYPH_COUNT];
++    nu_glyph_atlas_entry_t atlas_entries[NU_NUMERIC_GLYPH_COUNT];
++    uint64_t atlas_generation;
++    uint16_t atlas_entry_mask;
++    CGFloat ascent;
++};
++
++typedef struct {
++    nu_numeric_font_cache_t *font;
++    int size;
++    int bold;
++    int italic;
++    size_t length;
++    char text[NU_NUMERIC_TEXT_MAX + 1];
++    CGGlyph glyphs[NU_NUMERIC_TEXT_MAX];
++    CGFloat positions[NU_NUMERIC_TEXT_MAX];
++    double width;
++} nu_numeric_layout_cache_t;
++
+ typedef struct {
+     int width;
+     int count;
+@@ -425,6 +461,30 @@
+ } nu_wrap_width_t;
+ 
+ static nu_line_cache_t g_lines[NU_LINE_CACHE];
++static nu_numeric_font_cache_t g_numeric_fonts[NU_FONT_CACHE];
++static int g_numeric_font_count;
++static nu_numeric_layout_cache_t g_recent_numeric_layout;
++#ifdef NAXUI_MACOS_TEST_CONTROL
++static uint64_t g_numeric_fast_commands;
++static uint64_t g_numeric_coretext_pairs;
++static uint64_t g_numeric_atlas_mask_hits;
++static uint64_t g_numeric_atlas_requests;
++
++void naxui_numeric_benchmark_reset(void) {
++    g_numeric_fast_commands = 0;
++    g_numeric_coretext_pairs = 0;
++    g_numeric_atlas_mask_hits = 0;
++    g_numeric_atlas_requests = 0;
++}
++
++void naxui_numeric_benchmark_report(void) {
++    printf("NUMERIC_STATS commands=%llu pairLines=%llu atlasHits=%llu atlasRequests=%llu\n",
++           (unsigned long long)g_numeric_fast_commands,
++           (unsigned long long)g_numeric_coretext_pairs,
++           (unsigned long long)g_numeric_atlas_mask_hits,
++           (unsigned long long)g_numeric_atlas_requests);
++}
++#endif
+ static nu_typesetter_cache_t g_typesetters[NU_TYPESETTER_CACHE];
+ static nu_wrap_width_t g_wrap_widths[NU_WRAP_WIDTH_CACHE];
+ static uint8_t g_wrap_width_next[NU_WRAP_WIDTH_CACHE / NU_TEXT_CACHE_WAYS];
+@@ -441,6 +501,7 @@
+ static uint64_t g_queued_text_signature;
+ #endif
+ static nu_glyph_atlas_t *g_glyph_atlas;
++static uint64_t g_glyph_atlas_generation;
+ static nu_glyph_vertex_t g_glyph_vertices[NU_GLYPH_QUAD_MAX * 6];
+ static nu_glyph_batch_t g_glyph_batches[NU_GLYPH_BATCH_MAX];
+ static int g_glyph_vertex_count;
+@@ -939,6 +1000,175 @@
+     return line;
+ }
+ 
++static int nui_numeric_character_index(unsigned char character) {
++    if (character >= '0' && character <= '9') return character - '0';
++    if (character == '.') return 10;
++    if (character == '-') return 11;
++    return -1;
++}
++
++static nu_numeric_font_cache_t *nui_numeric_font_for(int size, int bold,
++                                                      int italic) {
++    for (int i = 0; i < g_numeric_font_count; i++) {
++        nu_numeric_font_cache_t *cached = &g_numeric_fonts[i];
++        if (cached->size == size && cached->bold == bold &&
++            cached->italic == italic) {
++            return cached;
++        }
++    }
++    if (g_numeric_font_count >= NU_FONT_CACHE) return NULL;
++
++    CTFontRef font = nui_font_for(size, bold, italic);
++    if (!font) return NULL;
++    static const UniChar characters[NU_NUMERIC_GLYPH_COUNT] = {
++        '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-',
++    };
++    nu_numeric_font_cache_t cached = {0};
++    if (!CTFontGetGlyphsForCharacters(font, characters, cached.glyphs,
++                                      NU_NUMERIC_GLYPH_COUNT)) {
++        return NULL;
++    }
++    for (int i = 0; i < NU_NUMERIC_GLYPH_COUNT; i++) {
++        if (cached.glyphs[i] == 0) return NULL;
++    }
++    CTFontGetAdvancesForGlyphs(font, kCTFontOrientationHorizontal,
++                               cached.glyphs, cached.advances,
++                               NU_NUMERIC_GLYPH_COUNT);
++    cached.font = font;
++    cached.size = size;
++    cached.bold = bold;
++    cached.italic = italic;
++    cached.ascent = CTFontGetAscent(font);
++    g_numeric_fonts[g_numeric_font_count] = cached;
++    return &g_numeric_fonts[g_numeric_font_count++];
++}
++
++static BOOL nui_numeric_pair_adjustment(nu_numeric_font_cache_t *font,
++                                        int left, int right,
++                                        CGFloat *adjustment) {
++    if (!font || left < 0 || left >= NU_NUMERIC_GLYPH_COUNT ||
++        right < 0 || right >= NU_NUMERIC_GLYPH_COUNT) {
++        return NO;
++    }
++    if (!font->pair_ready[left][right]) {
++        static const char characters[NU_NUMERIC_GLYPH_COUNT] = {
++            '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '-',
++        };
++        char pair[2] = {characters[left], characters[right]};
++        CTLineRef line = nui_shape_line(pair, sizeof(pair), font->size,
++                                        font->bold, font->italic);
++        if (!line) return NO;
++#ifdef NAXUI_MACOS_TEST_CONTROL
++        g_numeric_coretext_pairs++;
++#endif
++        double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
++        CFRelease(line);
++        CGFloat value = (CGFloat)width - font->advances[left].width -
++                        font->advances[right].width;
++        if (!isfinite(value)) return NO;
++        font->pair_adjustments[left][right] = value;
++        font->pair_ready[left][right] = 1;
++    }
++    *adjustment = font->pair_adjustments[left][right];
++    return YES;
++}
++
++static BOOL nui_numeric_layout(const char *text, size_t length, int size,
++                               int bold, int italic,
++                               nu_text_command_t *command,
++                               double *measured_width) {
++    if (!text || length == 0 || length > NU_NUMERIC_TEXT_MAX || size <= 0) {
++        return NO;
++    }
++    nu_numeric_layout_cache_t *recent = &g_recent_numeric_layout;
++    if (recent->font && recent->size == size && recent->bold == !!bold &&
++        recent->italic == !!italic && recent->length == length &&
++        memcmp(recent->text, text, length) == 0) {
++        if (command) {
++            command->line = NULL;
++            command->ascent = recent->font->ascent;
++            command->numeric_cache = recent->font;
++            command->numeric_count = (int)length;
++            memcpy(command->numeric_glyphs, recent->glyphs,
++                   length * sizeof(recent->glyphs[0]));
++            memcpy(command->numeric_positions, recent->positions,
++                   length * sizeof(recent->positions[0]));
++            memcpy(command->numeric_text, text, length);
++            command->numeric_text[length] = '\0';
++#ifdef NAXUI_MACOS_TEST_CONTROL
++            g_numeric_fast_commands++;
++#endif
++        }
++        if (measured_width) *measured_width = recent->width;
++        return YES;
++    }
++    BOOL decimal_seen = NO;
++    BOOL digit_seen = NO;
++    int indices[NU_NUMERIC_TEXT_MAX];
++    CGGlyph glyphs[NU_NUMERIC_TEXT_MAX];
++    CGFloat positions[NU_NUMERIC_TEXT_MAX];
++    for (size_t i = 0; i < length; i++) {
++        int index = nui_numeric_character_index((unsigned char)text[i]);
++        if (index < 0) return NO;
++        if (index < 10) {
++            digit_seen = YES;
++        } else if (index == 10) {
++            if (decimal_seen) return NO;
++            decimal_seen = YES;
++        } else if (i != 0) {
++            return NO;
++        }
++        indices[i] = index;
++    }
++    if (!digit_seen) return NO;
++
++    nu_numeric_font_cache_t *font = nui_numeric_font_for(size, bold, italic);
++    if (!font) return NO;
++    CGFloat x = 0;
++    for (size_t i = 0; i < length; i++) {
++        if (i > 0) {
++            CGFloat adjustment = 0;
++            if (!nui_numeric_pair_adjustment(font, indices[i - 1], indices[i],
++                                             &adjustment)) {
++                return NO;
++            }
++            x += adjustment;
++        }
++        glyphs[i] = font->glyphs[indices[i]];
++        positions[i] = x;
++        x += font->advances[indices[i]].width;
++    }
++
++    if (command) {
++        command->line = NULL;
++        command->ascent = font->ascent;
++        command->numeric_cache = font;
++        command->numeric_count = (int)length;
++        memcpy(command->numeric_glyphs, glyphs,
++               length * sizeof(glyphs[0]));
++        memcpy(command->numeric_positions, positions,
++               length * sizeof(positions[0]));
++        memcpy(command->numeric_text, text, length);
++        command->numeric_text[length] = '\0';
++#ifdef NAXUI_MACOS_TEST_CONTROL
++        g_numeric_fast_commands++;
++#endif
++    } else {
++        recent->font = font;
++        recent->size = size;
++        recent->bold = !!bold;
++        recent->italic = !!italic;
++        recent->length = length;
++        memcpy(recent->text, text, length);
++        recent->text[length] = '\0';
++        memcpy(recent->glyphs, glyphs, length * sizeof(glyphs[0]));
++        memcpy(recent->positions, positions, length * sizeof(positions[0]));
++        recent->width = x;
++    }
++    if (measured_width) *measured_width = x;
++    return YES;
++}
++
+ static void nui_typesetter_clear(nu_typesetter_cache_t *entry) {
+     free(entry->text);
+     if (entry->typesetter) CFRelease(entry->typesetter);
+@@ -1011,6 +1241,12 @@
+     if (length <= 0 || length > 64 || width <= 0 || size <= 0) return -1;
+     for (int i = 0; i < length; i++) {
+         if ((unsigned char)text[i] < 32 || (unsigned char)text[i] > 126) return -1;
++    }
++    double numeric_width = 0;
++    if (nui_numeric_layout(text, (size_t)length, size, bold, 0, NULL,
++                           &numeric_width)) {
++        return numeric_width >= 0 && numeric_width <= width
++            ? (int)ceil(numeric_width) : -1;
+     }
+     CTLineRef line = nui_make_line(text, size, bold, 0, NULL);
+     if (!line) return -1;
+@@ -1187,6 +1423,44 @@
+     *quad_width = (float) pixel_width;
+     *quad_height = (float) pixel_height;
+     return 1;
++}
++
++static int nui_numeric_atlas_entry(nu_numeric_font_cache_t *font, int index,
++                                   nu_glyph_atlas_entry_t *entry) {
++    if (!font || !g_glyph_atlas || !entry || index < 0 ||
++        index >= NU_NUMERIC_GLYPH_COUNT) {
++        return 0;
++    }
++    if (font->atlas_generation != g_glyph_atlas_generation) {
++        font->atlas_generation = g_glyph_atlas_generation;
++        font->atlas_entry_mask = 0;
++    }
++    uint16_t bit = (uint16_t)(1u << index);
++    if (font->atlas_entry_mask & bit) {
++#ifdef NAXUI_MACOS_TEST_CONTROL
++        g_numeric_atlas_mask_hits++;
++#endif
++        *entry = font->atlas_entries[index];
++        return 1;
++    }
++
++    nu_glyph_request_t request = {font->font, font->glyphs[index]};
++    uint64_t key = nui_glyph_key(font->font, font->size, font->bold,
++                                 font->glyphs[index]);
++#ifdef NAXUI_MACOS_TEST_CONTROL
++    g_numeric_atlas_requests++;
++#endif
++    if (nu_glyph_atlas_ensure(g_glyph_atlas, key, &request,
++                              nui_rasterize_glyph, entry)) {
++        font->atlas_entries[index] = *entry;
++        font->atlas_entry_mask |= bit;
++        return 1;
++    }
++    if (!nu_glyph_atlas_grow(g_glyph_atlas)) return 0;
++    g_glyph_atlas_generation++;
++    font->atlas_generation = g_glyph_atlas_generation;
++    font->atlas_entry_mask = 0;
++    return 2;
+ }
+ 
+ // Color glyphs are rasterized into premultiplied RGBA rather than the shared
+@@ -1346,6 +1620,7 @@
+     g_glyph_atlas = nu_glyph_atlas_create(
+         NU_ATLAS_INITIAL_SIZE, NU_ATLAS_INITIAL_SIZE, NU_ATLAS_MAX_SIZE,
+         g_pixel_scale);
++    if (g_glyph_atlas) g_glyph_atlas_generation++;
+     return g_glyph_atlas != NULL;
+ }
+ 
+@@ -1356,6 +1631,7 @@
+     if (g_glyph_atlas) {
+         nu_glyph_atlas_destroy(g_glyph_atlas);
+         g_glyph_atlas = NULL;
++        g_glyph_atlas_generation++;
+     }
+     g_glyph_vertex_count = 0;
+     g_glyph_batch_count = 0;
+@@ -1365,8 +1641,10 @@
+ 
+ static void nui_release_text_commands(void) {
+     for (int i = 0; i < g_text_command_count; i++) {
+-        CFRelease(g_text_commands[i].line);
++        if (g_text_commands[i].line) CFRelease(g_text_commands[i].line);
+         g_text_commands[i].line = NULL;
++        g_text_commands[i].numeric_cache = NULL;
++        g_text_commands[i].numeric_count = 0;
+     }
+     g_text_command_count = 0;
+     g_frame_text_signature = 0;
+@@ -1424,8 +1702,16 @@
+         const nu_text_command_t *command = &g_text_commands[i];
+         CGRect clip = CGRectMake(command->clip_x, command->clip_y,
+                                  command->clip_w, command->clip_h);
+-        nui_draw_shaped_text(&g_back, command->line, command->ascent,
+-                             command->x, command->y, command->rgb, command->alpha, clip);
++        if (command->line) {
++            nui_draw_shaped_text(&g_back, command->line, command->ascent,
++                                 command->x, command->y, command->rgb,
++                                 command->alpha, clip);
++        } else if (command->numeric_count > 0) {
++            nui_draw_text_on_surface(&g_back, command->x, command->y,
++                                     command->numeric_text, command->size,
++                                     command->bold, command->italic,
++                                     command->rgb, command->alpha, clip);
++        }
+     }
+     nui_release_text_commands();
+ }
+@@ -1542,7 +1828,9 @@
+     for (int command_index = 0; command_index < g_text_command_count; command_index++) {
+         nu_text_command_t *command = &g_text_commands[command_index];
+         if (command->clip_w <= 0 || command->clip_h <= 0) continue;
+-        CFArrayRef runs = CTLineGetGlyphRuns(command->line);
++        BOOL numeric = command->numeric_count > 0;
++        CFArrayRef runs = numeric ? NULL : CTLineGetGlyphRuns(command->line);
++        CFIndex run_count = numeric ? 1 : CFArrayGetCount(runs);
+         float r = ((command->rgb >> 16) & 0xff) / 255.0f;
+         float g = ((command->rgb >> 8) & 0xff) / 255.0f;
+         float b = (command->rgb & 0xff) / 255.0f;
+@@ -1551,12 +1839,15 @@
+         float clip_top = command->clip_y * (float)scale;
+         float clip_right = clip_left + command->clip_w * (float)scale;
+         float clip_bottom = clip_top + command->clip_h * (float)scale;
+-        for (CFIndex run_index = 0; run_index < CFArrayGetCount(runs); run_index++) {
+-            CTRunRef run = (CTRunRef) CFArrayGetValueAtIndex(runs, run_index);
+-            CFIndex glyph_count = CTRunGetGlyphCount(run);
+-            CTFontRef run_font = (CTFontRef) CFDictionaryGetValue(
+-                (CFDictionaryRef) CTRunGetAttributes(run),
+-                kCTFontAttributeName);
++        for (CFIndex run_index = 0; run_index < run_count; run_index++) {
++            CTRunRef run = numeric ? NULL :
++                (CTRunRef) CFArrayGetValueAtIndex(runs, run_index);
++            CFIndex glyph_count = numeric
++                ? command->numeric_count : CTRunGetGlyphCount(run);
++            CTFontRef run_font = numeric ? command->numeric_cache->font :
++                (CTFontRef) CFDictionaryGetValue(
++                    (CFDictionaryRef) CTRunGetAttributes(run),
++                    kCTFontAttributeName);
+             if (last_font != (__bridge id)run_font ||
+                 last_size != command->size || last_bold != command->bold) {
+                 last_font = (__bridge id)run_font;
+@@ -1572,8 +1863,16 @@
+                 CFIndex chunk = glyph_count - offset;
+                 CFIndex i;
+                 if (chunk > 128) chunk = 128;
+-                CTRunGetGlyphs(run, CFRangeMake(offset, chunk), glyphs);
+-                CTRunGetPositions(run, CFRangeMake(offset, chunk), positions);
++                if (numeric) {
++                    for (i = 0; i < chunk; i++) {
++                        glyphs[i] = command->numeric_glyphs[offset + i];
++                        positions[i] = CGPointMake(
++                            command->numeric_positions[offset + i], 0);
++                    }
++                } else {
++                    CTRunGetGlyphs(run, CFRangeMake(offset, chunk), glyphs);
++                    CTRunGetPositions(run, CFRangeMake(offset, chunk), positions);
++                }
+                 for (i = 0; i < chunk; i++) {
+                     uint64_t key = nui_hash_mix(font_key, &glyphs[i], sizeof(glyphs[i]));
+                     if (!nui_glyph_has_ink(run_font, glyphs[i], key)) continue;
+@@ -1609,17 +1908,27 @@
+                         }
+                         continue;
+                     }
+-                    nu_glyph_request_t request;
+                     nu_glyph_atlas_entry_t entry;
+-                    request.font = run_font;
+-                    request.glyph = glyphs[i];
+-                    if (!nu_glyph_atlas_ensure(g_glyph_atlas, key, &request,
+-                                               nui_rasterize_glyph, &entry)) {
+-                        if (!nu_glyph_atlas_grow(g_glyph_atlas)) return 2;
+-                        if (!nu_glyph_atlas_ensure(g_glyph_atlas, key,
+-                                                   &request,
+-                                                   nui_rasterize_glyph,
+-                                                   &entry)) return 0;
++                    if (numeric) {
++                        int text_index = (int)offset + (int)i;
++                        int numeric_index = nui_numeric_character_index(
++                            (unsigned char)command->numeric_text[text_index]);
++                        int atlas_status = nui_numeric_atlas_entry(
++                            command->numeric_cache, numeric_index, &entry);
++                        if (atlas_status != 1) return atlas_status == 2 ? 2 : 0;
++                    } else {
++                        nu_glyph_request_t request;
++                        request.font = run_font;
++                        request.glyph = glyphs[i];
++                        if (!nu_glyph_atlas_ensure(
++                                g_glyph_atlas, key, &request,
++                                nui_rasterize_glyph, &entry)) {
++                            if (!nu_glyph_atlas_grow(g_glyph_atlas)) return 2;
++                            g_glyph_atlas_generation++;
++                            if (!nu_glyph_atlas_ensure(
++                                    g_glyph_atlas, key, &request,
++                                    nui_rasterize_glyph, &entry)) return 0;
++                        }
+                     }
+                     float left = glyph_x + entry.quad_x;
+                     float top = glyph_y + entry.quad_y;
+@@ -2636,6 +2945,7 @@
+     glyph_status = nui_build_glyph_quads();
+     if (glyph_status == 2) {
+         nu_glyph_atlas_reset(g_glyph_atlas);
++        g_glyph_atlas_generation++;
+         glyph_status = nui_build_glyph_quads();
+     }
+     if (glyph_status != 1 || !nui_metal_upload_atlas() ||
+@@ -7901,11 +8211,15 @@
+         return 1;
+     }
+     command = &g_text_commands[g_text_command_count];
+-    command->line = nui_make_line(text, size, bold, italic, &command->ascent);
+-    if (!command->line) {
+-        nui_flush_text_commands_software();
+-        g_text_frame_software = 1;
+-        return 1;
++    command->numeric_count = 0;
++    command->numeric_cache = NULL;
++    if (!nui_numeric_layout(text, length, size, bold, italic, command, NULL)) {
++        command->line = nui_make_line(text, size, bold, italic, &command->ascent);
++        if (!command->line) {
++            nui_flush_text_commands_software();
++            g_text_frame_software = 1;
++            return 1;
++        }
+     }
+     command->x = x;
+     command->y = y;

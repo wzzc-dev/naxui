@@ -1,0 +1,179 @@
+{
+  "samples": [
+    {
+      "variant": "reference",
+      "updates": 120,
+      "metalFrames": 120,
+      "cpuMsPerUpdate": 1.337925,
+      "p99Ms": 23.7035,
+      "wallMsPerUpdate": 16.671538,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    },
+    {
+      "variant": "surfaces",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.335175,
+      "p99Ms": 22.499875,
+      "wallMsPerUpdate": 16.674902,
+      "tileBuilds": 3,
+      "tileCpuMs": 8.542
+    },
+    {
+      "variant": "surfaces-jumps",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.580375,
+      "p99Ms": 28.428042,
+      "wallMsPerUpdate": 16.96313,
+      "tileBuilds": 13,
+      "tileCpuMs": 28.796
+    },
+    {
+      "variant": "reference-jumps",
+      "updates": 120,
+      "metalFrames": 120,
+      "cpuMsPerUpdate": 1.366183,
+      "p99Ms": 22.697916,
+      "wallMsPerUpdate": 16.66436,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    },
+    {
+      "variant": "tiles-warm",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.247342,
+      "p99Ms": 18.745625,
+      "wallMsPerUpdate": 16.667612,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    },
+    {
+      "variant": "tiles-warm",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.262575,
+      "p99Ms": 24.563584,
+      "wallMsPerUpdate": 16.645023,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    },
+    {
+      "variant": "reference-jumps",
+      "updates": 120,
+      "metalFrames": 120,
+      "cpuMsPerUpdate": 1.415092,
+      "p99Ms": 24.503959,
+      "wallMsPerUpdate": 16.668182,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    },
+    {
+      "variant": "surfaces-jumps",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.6071,
+      "p99Ms": 27.913917,
+      "wallMsPerUpdate": 16.687931,
+      "tileBuilds": 13,
+      "tileCpuMs": 30.331
+    },
+    {
+      "variant": "surfaces",
+      "updates": 120,
+      "metalFrames": 0,
+      "cpuMsPerUpdate": 0.296292,
+      "p99Ms": 21.246458,
+      "wallMsPerUpdate": 16.667679,
+      "tileBuilds": 3,
+      "tileCpuMs": 8.112
+    },
+    {
+      "variant": "reference",
+      "updates": 120,
+      "metalFrames": 120,
+      "cpuMsPerUpdate": 1.418792,
+      "p99Ms": 23.662834,
+      "wallMsPerUpdate": 16.671128,
+      "tileBuilds": 0,
+      "tileCpuMs": 0.0
+    }
+  ],
+  "median": {
+    "reference": {
+      "updates": 120.0,
+      "metalFrames": 120.0,
+      "cpuMsPerUpdate": 1.3783585,
+      "p99Ms": 23.683167,
+      "wallMsPerUpdate": 16.671333,
+      "tileBuilds": 0.0,
+      "tileCpuMs": 0.0
+    },
+    "surfaces": {
+      "updates": 120.0,
+      "metalFrames": 0.0,
+      "cpuMsPerUpdate": 0.3157335,
+      "p99Ms": 21.8731665,
+      "wallMsPerUpdate": 16.6712905,
+      "tileBuilds": 3.0,
+      "tileCpuMs": 8.327
+    },
+    "surfaces-jumps": {
+      "updates": 120.0,
+      "metalFrames": 0.0,
+      "cpuMsPerUpdate": 0.5937375,
+      "p99Ms": 28.1709795,
+      "wallMsPerUpdate": 16.8255305,
+      "tileBuilds": 13.0,
+      "tileCpuMs": 29.5635
+    },
+    "reference-jumps": {
+      "updates": 120.0,
+      "metalFrames": 120.0,
+      "cpuMsPerUpdate": 1.3906375,
+      "p99Ms": 23.6009375,
+      "wallMsPerUpdate": 16.666271,
+      "tileBuilds": 0.0,
+      "tileCpuMs": 0.0
+    },
+    "tiles-warm": {
+      "updates": 120.0,
+      "metalFrames": 0.0,
+      "cpuMsPerUpdate": 0.2549585,
+      "p99Ms": 21.6546045,
+      "wallMsPerUpdate": 16.6563175,
+      "tileBuilds": 0.0,
+      "tileCpuMs": 0.0
+    }
+  },
+  "animation": [
+    {
+      "offsets": [
+        168,
+        656,
+        1112
+      ],
+      "slots": 120,
+      "cpuMsPerSlot": 0.010067,
+      "elapsedMs": 2000.03,
+      "prepCpuMs": 21.631,
+      "prepWallMs": 24.278,
+      "tiles": 6
+    },
+    {
+      "offsets": [
+        168,
+        656,
+        1112
+      ],
+      "slots": 120,
+      "cpuMsPerSlot": 0.009667,
+      "elapsedMs": 1999.561,
+      "prepCpuMs": 26.171,
+      "prepWallMs": 29.847,
+      "tiles": 6
+    }
+  ]
+}

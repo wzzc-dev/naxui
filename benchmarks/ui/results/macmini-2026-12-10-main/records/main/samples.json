@@ -1,0 +1,374 @@
+{
+  "date": "2026-12-10T03:35:03Z",
+  "samples": [
+    {
+      "round": 1,
+      "framework": "gpui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 3.0177921999999997,
+      "idleMemory": 29787024.0,
+      "startupMs": 172.138667
+    },
+    {
+      "round": 1,
+      "framework": "gpui",
+      "scene": "document",
+      "cpuMsPerFrame": 3.9554286666666667,
+      "fps": 60.00111002053538,
+      "maxMs": 23.645,
+      "p50Ms": 16.665,
+      "p99Ms": 22.808,
+      "peakMemory": 110166928.0
+    },
+    {
+      "round": 1,
+      "framework": "gpui",
+      "scene": "grid",
+      "cpuMsPerFrame": 12.117831508333333,
+      "fps": 60.00057000541505,
+      "maxMs": 16.689,
+      "p50Ms": 16.666,
+      "p99Ms": 16.688,
+      "peakMemory": 112608168.0
+    },
+    {
+      "round": 1,
+      "framework": "gpui",
+      "scene": "list",
+      "cpuMsPerFrame": 3.139626825,
+      "fps": 60.000090000134996,
+      "maxMs": 18.668,
+      "p50Ms": 16.667,
+      "p99Ms": 18.664,
+      "peakMemory": 99599272.0
+    },
+    {
+      "round": 1,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.142772,
+      "idleMemory": 33014912.0,
+      "startupMs": 147.481834
+    },
+    {
+      "round": 1,
+      "framework": "mygo",
+      "scene": "document",
+      "cpuMsPerFrame": 2.8656150416666666,
+      "fps": 59.995560328535696,
+      "maxMs": 17.819,
+      "p50Ms": 16.655,
+      "p99Ms": 17.818,
+      "peakMemory": 128517320.0
+    },
+    {
+      "round": 1,
+      "framework": "mygo",
+      "scene": "grid",
+      "cpuMsPerFrame": 6.320594225,
+      "fps": 59.96695820602848,
+      "maxMs": 17.754,
+      "p50Ms": 16.693,
+      "p99Ms": 17.712,
+      "peakMemory": 131974320.0
+    },
+    {
+      "round": 1,
+      "framework": "mygo",
+      "scene": "list",
+      "cpuMsPerFrame": 2.1943261250000003,
+      "fps": 60.00033000181501,
+      "maxMs": 17.203,
+      "p50Ms": 16.655,
+      "p99Ms": 17.172,
+      "peakMemory": 119882952.0
+    },
+    {
+      "round": 1,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 3.1475768,
+      "idleMemory": 34194416.0,
+      "startupMs": 137.897417
+    },
+    {
+      "round": 1,
+      "framework": "naxui",
+      "scene": "document",
+      "cpuMsPerFrame": 8.126135341666666,
+      "fps": 60.4257599042856,
+      "maxMs": 18.669,
+      "p50Ms": 16.643,
+      "p99Ms": 18.194,
+      "peakMemory": 155157560.0
+    },
+    {
+      "round": 1,
+      "framework": "naxui",
+      "scene": "grid",
+      "cpuMsPerFrame": 10.573835225,
+      "fps": 55.60500797236802,
+      "maxMs": 40.212,
+      "p50Ms": 16.681,
+      "p99Ms": 39.22,
+      "peakMemory": 271729840.0
+    },
+    {
+      "round": 1,
+      "framework": "naxui",
+      "scene": "list",
+      "cpuMsPerFrame": 8.284858066666667,
+      "fps": 59.145582909292365,
+      "maxMs": 33.913,
+      "p50Ms": 16.689,
+      "p99Ms": 31.194,
+      "peakMemory": 148259872.0
+    },
+    {
+      "round": 2,
+      "framework": "gpui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 2.9497302000000003,
+      "idleMemory": 29770640.0,
+      "startupMs": 190.248375
+    },
+    {
+      "round": 2,
+      "framework": "gpui",
+      "scene": "document",
+      "cpuMsPerFrame": 3.7963321,
+      "fps": 59.9661790750017,
+      "maxMs": 22.901,
+      "p50Ms": 16.665,
+      "p99Ms": 21.517,
+      "peakMemory": 110068648.0
+    },
+    {
+      "round": 2,
+      "framework": "gpui",
+      "scene": "grid",
+      "cpuMsPerFrame": 12.122039575,
+      "fps": 59.999910000135,
+      "maxMs": 18.583,
+      "p50Ms": 16.666,
+      "p99Ms": 16.69,
+      "peakMemory": 112149392.0
+    },
+    {
+      "round": 2,
+      "framework": "gpui",
+      "scene": "list",
+      "cpuMsPerFrame": 3.117718725,
+      "fps": 59.95395536228176,
+      "maxMs": 18.648,
+      "p50Ms": 16.666,
+      "p99Ms": 18.579,
+      "peakMemory": 99894184.0
+    },
+    {
+      "round": 2,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1242446,
+      "idleMemory": 33997928.0,
+      "startupMs": 149.302583
+    },
+    {
+      "round": 2,
+      "framework": "mygo",
+      "scene": "document",
+      "cpuMsPerFrame": 2.8987974166666666,
+      "fps": 59.98905199801037,
+      "maxMs": 17.856,
+      "p50Ms": 16.654,
+      "p99Ms": 17.74,
+      "peakMemory": 128271536.0
+    },
+    {
+      "round": 2,
+      "framework": "mygo",
+      "scene": "grid",
+      "cpuMsPerFrame": 6.431493666666666,
+      "fps": 59.971483559567424,
+      "maxMs": 17.079,
+      "p50Ms": 16.68,
+      "p99Ms": 17.078,
+      "peakMemory": 131761328.0
+    },
+    {
+      "round": 2,
+      "framework": "mygo",
+      "scene": "list",
+      "cpuMsPerFrame": 2.2027071916666667,
+      "fps": 59.99619024191964,
+      "maxMs": 17.379,
+      "p50Ms": 16.663,
+      "p99Ms": 17.23,
+      "peakMemory": 121341104.0
+    },
+    {
+      "round": 2,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 2.9903008,
+      "idleMemory": 34178032.0,
+      "startupMs": 166.10675
+    },
+    {
+      "round": 2,
+      "framework": "naxui",
+      "scene": "document",
+      "cpuMsPerFrame": 8.172540308333334,
+      "fps": 60.52502432349415,
+      "maxMs": 19.173,
+      "p50Ms": 16.64,
+      "p99Ms": 18.889,
+      "peakMemory": 156075064.0
+    },
+    {
+      "round": 2,
+      "framework": "naxui",
+      "scene": "grid",
+      "cpuMsPerFrame": 10.556933208333334,
+      "fps": 56.1878772781843,
+      "maxMs": 37.89,
+      "p50Ms": 16.561,
+      "p99Ms": 36.502,
+      "peakMemory": 262882456.0
+    },
+    {
+      "round": 2,
+      "framework": "naxui",
+      "scene": "list",
+      "cpuMsPerFrame": 8.424922024999999,
+      "fps": 58.474203374253904,
+      "maxMs": 36.542,
+      "p50Ms": 16.723,
+      "p99Ms": 34.554,
+      "peakMemory": 150701136.0
+    },
+    {
+      "round": 3,
+      "framework": "gpui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 2.8527104000000003,
+      "idleMemory": 29737896.0,
+      "startupMs": 175.07575
+    },
+    {
+      "round": 3,
+      "framework": "gpui",
+      "scene": "document",
+      "cpuMsPerFrame": 3.882258775,
+      "fps": 60.002100073502575,
+      "maxMs": 22.847,
+      "p50Ms": 16.665,
+      "p99Ms": 20.806,
+      "peakMemory": 110150568.0
+    },
+    {
+      "round": 3,
+      "framework": "gpui",
+      "scene": "grid",
+      "cpuMsPerFrame": 12.003256825,
+      "fps": 60.00033000181501,
+      "maxMs": 17.095,
+      "p50Ms": 16.666,
+      "p99Ms": 16.689,
+      "peakMemory": 112591784.0
+    },
+    {
+      "round": 3,
+      "framework": "gpui",
+      "scene": "list",
+      "cpuMsPerFrame": 3.1461293083333337,
+      "fps": 60.00174005046146,
+      "maxMs": 18.563,
+      "p50Ms": 16.666,
+      "p99Ms": 18.514,
+      "peakMemory": 99435432.0
+    },
+    {
+      "round": 3,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1462376,
+      "idleMemory": 32982144.0,
+      "startupMs": 150.781625
+    },
+    {
+      "round": 3,
+      "framework": "mygo",
+      "scene": "document",
+      "cpuMsPerFrame": 2.856585575,
+      "fps": 59.98899201996434,
+      "maxMs": 17.83,
+      "p50Ms": 16.659,
+      "p99Ms": 17.697,
+      "peakMemory": 128648392.0
+    },
+    {
+      "round": 3,
+      "framework": "mygo",
+      "scene": "grid",
+      "cpuMsPerFrame": 6.286242083333334,
+      "fps": 59.96644877191211,
+      "maxMs": 17.647,
+      "p50Ms": 16.66,
+      "p99Ms": 17.602,
+      "peakMemory": 132039856.0
+    },
+    {
+      "round": 3,
+      "framework": "mygo",
+      "scene": "list",
+      "cpuMsPerFrame": 2.162164625,
+      "fps": 59.99937000661494,
+      "maxMs": 17.163,
+      "p50Ms": 16.659,
+      "p99Ms": 17.125,
+      "peakMemory": 120964248.0
+    },
+    {
+      "round": 3,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 3.0870539999999997,
+      "idleMemory": 34178080.0,
+      "startupMs": 165.970416
+    },
+    {
+      "round": 3,
+      "framework": "naxui",
+      "scene": "document",
+      "cpuMsPerFrame": 8.24093495,
+      "fps": 60.26413771560751,
+      "maxMs": 18.7,
+      "p50Ms": 16.646,
+      "p99Ms": 18.299,
+      "peakMemory": 156107832.0
+    },
+    {
+      "round": 3,
+      "framework": "naxui",
+      "scene": "grid",
+      "cpuMsPerFrame": 10.5576434,
+      "fps": 56.34056746219549,
+      "maxMs": 35.317,
+      "p50Ms": 16.596,
+      "p99Ms": 33.533,
+      "peakMemory": 266372272.0
+    },
+    {
+      "round": 3,
+      "framework": "naxui",
+      "scene": "list",
+      "cpuMsPerFrame": 8.336002875,
+      "fps": 59.604316743299606,
+      "maxMs": 31.673,
+      "p50Ms": 16.661,
+      "p99Ms": 31.584,
+      "peakMemory": 151422032.0
+    }
+  ]
+}

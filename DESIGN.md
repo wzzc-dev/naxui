@@ -33,7 +33,13 @@ NSGo 的“组件只运行一次、signal 只更新读取它的部分”适合�
 - 大树会重复布局/绘制；
 - 输入焦点、光标、动画需要额外的身份保持（例如 `node_t.key` 和路径）。
 
-NaxUI 0.2.1 已经用稳定下标路径保持交互身份：Web 在根片段替换后按 `data-path` 恢复输入焦点、光标和选区，Native 用焦点路径在 `box_t` 树中画焦点框，并把按键/IME/鼠标转换成同一套 `input_event`。还没有做的是局部 diff、动画状态保持和按路径的增量更新；`signal_t<T>` 的 subscriber 列表留作这些工作的插入点。
+NaxUI 0.2.1 已经用稳定下标路径保持交互身份：Web 在根片段替换后按 `data-path` 恢复输入焦点、光标和选区，Native 用焦点路径在 `box_t` 树中画焦点框，并把按键/IME/鼠标转换成同一套 `input_event`。
+
+原生刷新借鉴 MyGo 的信号依赖跟踪。每次求值只收集当前协程、当前绑定读取的信号。每个信号保存依赖它的观察者，写入时把观察者加入所属窗口的队列，同一批次按观察者去重。再次求值后替换依赖，卸载节点时解除订阅。直接在窗口视图中读取信号会注册窗口级观察者。[MyGo signal](https://github.com/egoist/mygo/blob/a71a8419c9d4be3dbf4e3ddbe22b4ab02cb16a56/internal/reactive/signal.go) · [MyGo effect](https://github.com/egoist/mygo/blob/a71a8419c9d4be3dbf4e3ddbe22b4ab02cb16a56/internal/reactive/effect.go)
+
+响应式原生窗口为节点挂载独立状态，记录父节点、当前位置、绑定观察者和布局缓存。调度器从受影响的观察者沿父链找到更新路径。属性修改复用兄弟节点，条件子树重新挂载，带键的列表按键保留行。结构变化后按挂载身份更新焦点、打开的选择器及已保存的滚动路径。
+
+`measure` 缓存宽度和文字度量版本，`arrange` 还检查路径、几何、裁剪和视口。布局变化会使相应节点及其祖先的缓存失效。固定尺寸且不参与父级文字度量的文本、仅颜色变化的节点可沿用现有布局。一次显示更新仍绘制所属窗口。同一层的子节点数组在更新时可能需要复制。默认窗口保留事件后重建视图的行为，`run_reactive` 允许事件仅投递信号更新。
 
 ## 3. 事件是 union，不是字符串 switch
 
@@ -493,9 +499,9 @@ title/size 的查询映射，`set_window_title(id, title)` 更新运行时标题
 每窗口状态包括 view closure、root tree、layout box、hits、focus/focus_editable、
 anchor/caret、scroll_y、open_select/select_cursor、drag_slider、
 active_modal/modal_return_focus、hover chain、pointer 坐标/inside、pointer/focus
-tooltip session、dirty、was_animating、size 和 title。view 回调
-每窗口每帧单独求值；signal 或 overlay 状态只属于该窗口。事件循环只 poll 一次，
-`nu_event_window()` 返回事件所属 id，路由规则是：
+tooltip session、dirty、was_animating、size、title 和信号读取记录。窗口独立
+管理 overlay 状态。多个窗口可以读同一个信号，各自在它变化时请求刷新。
+事件循环只 poll 一次，`nu_event_window()` 返回事件所属 id。
 
 | 事件 | 目标 |
 | --- | --- |
@@ -794,8 +800,8 @@ toast episode 各一次 `Draft saved` 朗读；Linux/Windows 的 overlay GUI/读
 - 桌面服务按 key/focused 窗口工作：macOS 有真实 NSMenu/panel/alert/Carbon hotkey、`NSStatusItem`、LaunchServices URL、NSDocumentController 和 SMAppService，Windows 有 Win32 menu/dialog/hotkey 与 `Shell_NotifyIconW` tray，Linux 有 GTK dialog/X11 hotkey；Linux GTK 菜单/通知、Windows 通知和 raw macOS 二进制通知均显式 unsupported，Wayland 全局快捷键 blocked。macOS desktop shell 有 Aqua 运行时证据；Windows tray 和 Linux/Windows 的其余 shell 服务只有编译/static marker 或精确 blocker，不声称 GUI parity。macOS 的自动化菜单选择不作为通过证据，真实右键和物理全局快捷键仍需 bring-up runbook 手测；
 - overlay 复用单一值树和共享 hit/paint/focus 契约；popover 已支持 viewport collision、flip、8 px clamp、显式 placement、滚动跟随和键盘打开后的 panel 焦点转移/关闭回焦，toast stack 已支持默认上限 3、REPLACE_OLDEST/QUEUE、hover pause、剩余时间恢复、once-only dismissal 和 live-region 公告。仍未实现按 key/level 的 toast 分组/合并、OS 原生 modal/panel、Web `<dialog>.showModal()` top-layer、跨窗口/跨会话队列协调；macOS Aqua 的 overlay 交互和 VoiceOver 已通过，Windows/Linux 的 overlay GUI 仍只证明编译/static 与共享 core，不声称 parity；
 - 状态在进程内，多用户 Web 会共享；生产需要 session/状态隔离；
-- 没有并发渲染锁；Native 多窗口单线程，每窗口状态隔离但没有跨窗口同步/批处理；Web 由 `std/http` 协程调度；
-- `signal_t<T>` 的订阅是同步调用，没有批处理/去重。
+- Native 多窗口在 UI 线程布局和绘制。后台协程可以通过 signal 发布状态，Web 由 `std/http` 协程调度。
+- `signal_t<T>` 的 `subscribe()` 回调同步执行。原生窗口和文本绑定在帧循环中合并同一批信号变化。
 - 安装交付覆盖 macOS `.app`/DMG、Linux deb/rpm 和 Windows per-user NSIS，但没有 MSI/MSIX/AppImage；POSIX 运行时 updater 已实现 check/stage/apply/rollback/status，但没有 delta、后台调度、自动重启或 Windows updater；macOS 本机只有 ad-hoc，Linux rpm 在 Ubuntu 上以 `--nodeps` 验证且未做真实 Fedora/SUSE 依赖求解。
 
 这些取舍在 0.2.6 是刻意选择：先把“Nax 写 UI 是什么样”跑通，再逐项替换成更复杂的实现。

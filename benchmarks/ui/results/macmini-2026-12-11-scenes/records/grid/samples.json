@@ -1,0 +1,50 @@
+[
+  {
+    "round": 1,
+    "workload": "grid",
+    "variant": "standard",
+    "frames": 120,
+    "cpuMs": 7.9551083333333334,
+    "p99Ms": 23.213,
+    "peakMiB": 137.96975708007812,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 0
+  },
+  {
+    "round": 1,
+    "workload": "grid",
+    "variant": "retained",
+    "frames": 120,
+    "cpuMs": 1.016425,
+    "p99Ms": 17.038,
+    "peakMiB": 106.79790496826172,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 120
+  },
+  {
+    "round": 2,
+    "workload": "grid",
+    "variant": "retained",
+    "frames": 120,
+    "cpuMs": 1.0882666666666667,
+    "p99Ms": 17.531,
+    "peakMiB": 107.09473419189453,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 120
+  },
+  {
+    "round": 2,
+    "workload": "grid",
+    "variant": "standard",
+    "frames": 120,
+    "cpuMs": 7.85785,
+    "p99Ms": 22.307,
+    "peakMiB": 137.50102996826172,
+    "tiles": 0,
+    "composed": 0,
+    "decimal": 0
+  }
+]

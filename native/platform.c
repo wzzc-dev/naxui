@@ -10,21 +10,108 @@
 #include <stdatomic.h>
 #include <stdint.h>
 
-static _Atomic uint64_t nu_view_revision;
-void nu_post_wake(void);
+void nu_rect(int x, int y, int width, int height, int rgb, int alpha, int radius);
+void nu_stroke(int x, int y, int width, int height, int rgb, int alpha,
+               int radius, int border);
+void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha);
 
-void nu_invalidate_view(void) {
+// Fixed-width records written by core/virtual_paint.n.
+typedef struct {
+    int32_t kind, x, y, w, h, radius, border, rgb, alpha, size, bold, text_offset;
+} nu_paint_command_t;
+
+void nu_replay_paint(const nu_paint_command_t *commands, int64_t count,
+                     const char *text, int64_t x, int64_t y) {
+    for (int64_t i = 0; i < count; i++) {
+        const nu_paint_command_t *c = &commands[i];
+        int left = (int)(x + c->x);
+        int top = (int)(y + c->y);
+        switch (c->kind) {
+            case 1:
+                nu_rect(left, top, c->w, c->h, c->rgb, c->alpha, c->radius);
+                break;
+            case 2:
+                nu_stroke(left, top, c->w, c->h, c->rgb, c->alpha, c->radius, c->border);
+                break;
+            case 3:
+                nu_text(left, top, text + c->text_offset, c->size, c->bold, c->rgb, c->alpha);
+                break;
+        }
+    }
+}
+static _Atomic uint64_t nu_view_revision;
+static _Atomic uint64_t nu_full_view_revision;
+static _Atomic uint32_t nu_paint_frames;
+void nu_post_wake(void);
+#if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
+void nu_post_paint_wake(void);
+#endif
+
+void nu_wake_views(void) {
     atomic_fetch_add_explicit(&nu_view_revision, 1, memory_order_release);
 #if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
     nu_post_wake();
 #endif
 }
 
+void nu_request_paint_frame(int64_t window_id) {
+    if (window_id < 0 || window_id >= 16) return;
+    uint32_t bit = UINT32_C(1) << window_id;
+    uint32_t previous = atomic_fetch_or_explicit(&nu_paint_frames, bit, memory_order_release);
+    if (previous & bit) return;
+#if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
+    nu_post_paint_wake();
+#endif
+}
+
+int nu_paint_frames_pending(void) {
+    return atomic_load_explicit(&nu_paint_frames, memory_order_acquire) != 0;
+}
+
+uint32_t nu_take_paint_frames(void) {
+    if (!atomic_load_explicit(&nu_paint_frames, memory_order_relaxed)) return 0;
+    return atomic_exchange_explicit(&nu_paint_frames, 0, memory_order_acquire);
+}
+
+void nu_invalidate_view(void) {
+    atomic_fetch_add_explicit(&nu_full_view_revision, 1, memory_order_release);
+    nu_wake_views();
+}
+
 uint64_t nu_view_version(void) {
     return atomic_load_explicit(&nu_view_revision, memory_order_acquire);
 }
 
+uint64_t nu_full_view_version(void) {
+    return atomic_load_explicit(&nu_full_view_revision, memory_order_acquire);
+}
+
+int nu_compact_a11y(void) {
+#if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
+    return 1;
+#else
+    return 0;
+#endif
+}
+
 #if !defined(__APPLE__) || defined(NAXUI_PORTABLE)
+int nu_list_stage(const void *frame) { (void)frame; return 0; }
+int nu_list_has_tile(int64_t tile) { (void)tile; return 0; }
+int nu_list_begin_tile(void) { return 0; }
+int nu_list_end_tile(int64_t tile, int64_t valid) { (void)tile; (void)valid; return 0; }
+int nu_list_finish(void) { return 0; }
+int nu_decimal_values(const void *grid, const void *values, int64_t count) {
+    (void)grid; (void)values; (void)count; return 0;
+}
+int nu_decimal_stage(const void *frame, const void *values) { (void)frame; (void)values; return 0; }
+
+void nu_ax_record(const void *record, int64_t depth) { (void)record; (void)depth; }
+void nu_ax_commit(void) {}
+
+int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+    return -1;
+}
+
 const int *nu_wrap_text(const char *text, int length, int size, int bold,
                         int width, int *count) {
     (void)text;
@@ -34,6 +121,19 @@ const int *nu_wrap_text(const char *text, int length, int size, int bold,
     (void)width;
     *count = 0;
     return NULL;
+}
+
+int nu_measure_wrapped_text(const char *text, int length, int size, int bold, int width,
+                            int *count) {
+    nu_wrap_text(text, length, size, bold, width, count);
+    return 0;
+}
+
+int nu_draw_wrapped_text(const char *text, int length, const void *paint) {
+    (void)text;
+    (void)length;
+    (void)paint;
+    return 0;
 }
 
 int nu_wait_idle(int timeout_ms) {

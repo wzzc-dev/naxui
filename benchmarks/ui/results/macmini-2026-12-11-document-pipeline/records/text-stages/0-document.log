@@ -1,0 +1,18 @@
+2026-12-11 03:27:22.562 stages[88321:3749919] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=15780 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=31 quads=2214 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=23
+ready
+start
+FRAME_THREAD 1 352647250
+DOCUMENT_STAGE backgroundRaster 120 18421953 18541617
+DOCUMENT_STAGE backgroundUpload 20 44757334 44769541
+DOCUMENT_STAGE glyphsAndBuffers 120 23430002 23573831
+DOCUMENT_STAGE nextDrawable 120 8108586 636440416
+DOCUMENT_STAGE encodeAndCommit 120 13608301 13669169
+DOCUMENT_STAGE waitForCompletion 120 1833713 186117376
+DOCUMENT_WORK 5760 10560 3960 238320 153600000 120 60280444
+UPDATE 27518000 90859000 7349000 10365000 0
+STAGES 229541000 25412000 183990000
+done {"frames":120,"wallUs":1979289,"p50Us":16608,"p99Us":18628,"maxUs":18696}

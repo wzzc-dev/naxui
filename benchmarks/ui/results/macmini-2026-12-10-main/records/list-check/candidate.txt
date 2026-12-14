@@ -1,0 +1,10 @@
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=10539 title=Accessibility updates content=320x200 scale=2
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=1 window-count=2
+[NaxUI] macOS window id=1 cocoa-window=10541 title=Other window content=180x100 scale=2
+AX_GEOMETRY 0 relative={{5, 4}, {75, 16}} frame={{15, 66}, {75, 16}} activation={52.5, 74}
+AX_GEOMETRY 1 relative={{5, 4}, {75, 16}} frame={{15, 58}, {75, 16}} activation={52.5, 66}
+AX_GEOMETRY 2 relative={{5, 4}, {75, 16}} frame={{15, 50}, {75, 16}} activation={52.5, 58}
+AX_GEOMETRY 3 relative={{5, 4}, {75, 16}} frame={{15, 42}, {75, 16}} activation={52.5, 50}
+PASS passive identity, compact defaults, changed label/help/bounds, removal, role, selection and window isolation

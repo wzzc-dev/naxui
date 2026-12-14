@@ -1,0 +1,77 @@
+--- a/core/signal.n
++++ b/core/signal.n
+@@ -31,7 +31,6 @@
+ }
+ 
+ type signal_capture_t = struct {
+-    anyptr owner
+     [signal_read_t] reads
+     u64 id
+ }
+@@ -59,7 +58,6 @@
+ u64 g_capture_id = 0
+ mutex.mutex_t g_signal_lock = mutex.mutex_t{}
+ {anyptr: ref<signal_capture_t>} g_signal_captures = {}
+-ref<signal_capture_t>? g_recent_capture = null
+ view_invalidation_fn_t? g_view_invalidation = null
+ view_invalidation_fn_t? g_signal_invalidation = null
+ 
+@@ -93,7 +91,7 @@
+ 
+ pub fn capture_signals<T>(fn():T read):signal_result_t<T> {
+     var owner = signal_capture_owner()
+-    var capture = new signal_capture_t(owner = owner)
++    var capture = new signal_capture_t()
+     capture.reads = vec<signal_read_t>.cap_of(0)
+     ref<signal_capture_t>? previous = null
+ 
+@@ -104,7 +102,6 @@
+         previous = g_signal_captures[owner]
+     }
+     g_signal_captures[owner] = capture
+-    g_recent_capture = capture
+     unlock_signals(&g_signal_lock)
+ 
+     var value = read()
+@@ -115,7 +112,6 @@
+     } else {
+         g_signal_captures.del(owner)
+     }
+-    g_recent_capture = previous
+     unlock_signals(&g_signal_lock)
+     return signal_result_t<T>{value: value, reads: capture.reads}
+ }
+@@ -227,28 +223,14 @@
+         return
+     }
+     var owner = signal_capture_owner()
+-    var recent = g_recent_capture
+-    if recent is ref<signal_capture_t> && (recent as ref<signal_capture_t>).owner == owner {
+-        append_signal_read(recent as ref<signal_capture_t>, source)
++    if !g_signal_captures.contains(owner) {
+         return
+-    }
+-    if g_signal_captures.contains(owner) {
+-        var capture = g_signal_captures[owner]
+-        g_recent_capture = capture
+-        append_signal_read(capture, source)
+     }
+-}
+-
+-fn append_signal_read(ref<signal_capture_t> capture, ref<signal_revision_t> source) {
+-    if source.latest_capture == capture.id { return }
+-    if source.latest_capture > capture.id {
+-        // A nested or concurrent capture has already touched this source.
+-        // Preserve its stamp and consult this capture's own first-read list.
+-        for read in capture.reads {
+-            if read.source as anyptr == source as anyptr { return }
++    var capture = g_signal_captures[owner]
++    for read in capture.reads {
++        if read.source as anyptr == source as anyptr {
++            return
+         }
+-    } else {
+-        source.latest_capture = capture.id
+     }
+     capture.reads.push(signal_read_t{source: source, version: source.version})
+ }

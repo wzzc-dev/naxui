@@ -6,32 +6,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include "document-fixture.h"
 
-enum { paragraphs = 40, columns = 20, rounds = 3, max_text = 700 };
-static const char *word_list[] = {
-    "window", "button", "layout", "render", "scroll", "update", "shadow", "cursor",
-    "memory", "thread", "signal", "bitmap", "stroke", "column", "editor", "kernel",
-    "packet", "vector", "syntax", "buffer", "format", "cipher", "socket", "module",
-    "branch", "commit", "server", "client", "screen", "pointer", "display", "palette",
-};
+enum { paragraphs = document_paragraphs, columns = 20, rounds = 3,
+       max_text = document_fixture_bytes };
 
 typedef struct {
     int count;
     int ends[64];
 } breaks_t;
-
-static void fixture(char *out, uint32_t seed) {
-    int length = 0;
-    for (int i = 0; i < 70; i++) {
-        seed = seed * 1103515245u + 12345u;
-        const char *word = word_list[(seed >> 16) % 32];
-        if (i != 0) out[length++] = ' ';
-        size_t bytes = strlen(word);
-        memcpy(out + length, word, bytes);
-        length += (int)bytes;
-    }
-    out[length] = '\0';
-}
 
 static CFAttributedStringRef attributed(const char *text, CTFontRef font) {
     CFStringRef string = CFStringCreateWithCString(NULL, text, kCFStringEncodingUTF8);
@@ -85,7 +68,7 @@ static breaks_t prepared(const char *text, int length, int width, CTFontRef font
                          CTTypesetterRef typesetter, bool verify_boundaries) {
     breaks_t result = {0};
     int start = 0;
-    while (start < length) {
+    while (start < length && result.count < (int)(sizeof(result.ends) / sizeof(result.ends[0]))) {
         CFIndex count = CTTypesetterSuggestClusterBreak(typesetter, start, width);
         int end = start + (count > 0 ? (int)count : 1);
         if (verify_boundaries) {
@@ -95,6 +78,7 @@ static breaks_t prepared(const char *text, int length, int width, CTFontRef font
         result.ends[result.count++] = end;
         start = end;
     }
+    if (start < length) result.count = 0;
     return result;
 }
 
@@ -150,12 +134,12 @@ static uint64_t now(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW); }
 extern const int *nu_wrap_text(const char *text, int length, int size, int bold,
                                int width, int *count);
 
-static bool native_matches(const char *text, int length, int width, int bold,
+static bool native_matches(const char *text, int length, int size, int width, int bold,
                            breaks_t expected) {
     int count = 0;
-    const int *ends = nu_wrap_text(text, length, 13, bold, width, &count);
+    const int *ends = nu_wrap_text(text, length, size, bold, width, &count);
     return count == expected.count &&
-        memcmp(ends, expected.ends, (size_t)count * sizeof(*ends)) == 0;
+        (!count || (ends && memcmp(ends, expected.ends, (size_t)count * sizeof(*ends)) == 0));
 }
 
 static int check_extra_text(CTFontRef regular) {
@@ -174,7 +158,7 @@ static int check_extra_text(CTFontRef regular) {
             int length = (int)strlen(sample);
             for (size_t w = 0; w < sizeof(widths) / sizeof(widths[0]); w++) {
                 breaks_t expected = legacy(sample, widths[w], weight ? bold : regular);
-                if (!native_matches(sample, length, widths[w], weight, expected)) failures++;
+                if (!native_matches(sample, length, 13, widths[w], weight, expected)) failures++;
             }
         }
     }
@@ -187,9 +171,69 @@ static int check_extra_text(CTFontRef regular) {
     }
     return failures;
 }
+
+static int check_paragraph_reflow(void) {
+    const char *samples[] = {
+        "  AVATAR and VAW  To Ty W.  0123456789 @ 00:59.13    Pause here, then go.   To and Ty.",
+        "office affinity flier offline fluff, offsite and affix; finance finds fine results.",
+        "WWWMixedCaseIdentifier123WithNoSeparatorsAndManyWideLettersToExerciseNarrowWrapping",
+        "The panel updates when the user drags an edge, then holds its current width until the next resize.",
+        "Many Authors use fractions 1/2, 3/4 or 3.14.  Which tabs stay in view when the panel shifts?",
+        "Ref: /app/static/[v3] <legacy> -> {a: '~', b: \"AV\", c: '_'}; email dev+ui@example.com.",
+        "||| 111 llll iiii .... !?!?    iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii   ",
+    };
+    const int sizes[] = {10, 13, 21, 28};
+    enum { first_width = 1, widths = 317 };
+    unsigned comparisons = 0;
+    for (int bold = 0; bold <= 1; bold++) {
+        for (size_t f = 0; f < sizeof(sizes) / sizeof(sizes[0]); f++) {
+            int size = sizes[f];
+            CTFontRef font = CTFontCreateUIFontForLanguage(
+                bold ? kCTFontUIFontEmphasizedSystem : kCTFontUIFontSystem, size, NULL);
+            for (size_t s = 0; s < sizeof(samples) / sizeof(samples[0]); s++) {
+                const char *sample = samples[s];
+                int length = (int)strlen(sample);
+                CFAttributedStringRef text = attributed(sample, font);
+                CTTypesetterRef typesetter = CTTypesetterCreateWithAttributedString(text);
+                CFRelease(text);
+                breaks_t expected[widths];
+                for (int w = 0; w < widths; w++) {
+                    expected[w] = prepared(sample, length, first_width + w, font, typesetter, true);
+                }
+                CFRelease(typesetter);
+                for (int pass = 0; pass < 3; pass++) {
+                    for (int i = 0; i < widths; i++) {
+                        int w = pass == 0 ? (i + 113) % widths :
+                            pass == 1 ? widths - 1 - i : (i * 61) % widths;
+                        if (!native_matches(sample, length, size, first_width + w, bold, expected[w])) {
+                            fprintf(stderr, "Paragraph breaks changed at width %d, size %d, bold %d, pass %d: %s\n",
+                                    first_width + w, size, bold, pass, sample);
+                            CFRelease(font);
+                            return 1;
+                        }
+                        comparisons++;
+                    }
+                }
+            }
+            CFRelease(font);
+        }
+    }
+    CTFontRef regular = CTFontCreateUIFontForLanguage(kCTFontUIFontSystem, 13, NULL);
+    int failures = check_extra_text(regular);
+    CFRelease(regular);
+    printf("Paragraph break parity: %u layouts, %d fallback failures\n", comparisons, failures);
+    return failures != 0;
+}
 #endif
 
-int main(void) {
+int main(int argc, char **argv) {
+#ifdef NAXUI_TEST_NATIVE_WRAP
+    if (argc == 2 && strcmp(argv[1], "--paragraph-parity") == 0)
+        return check_paragraph_reflow();
+#else
+    (void)argc;
+    (void)argv;
+#endif
     char texts[paragraphs][max_text];
     int lengths[paragraphs];
     CTTypesetterRef typesetters[paragraphs];
@@ -203,7 +247,7 @@ int main(void) {
     int native_failures = 0;
 #endif
     for (int p = 0; p < paragraphs; p++) {
-        fixture(texts[p], (uint32_t)p + 1u);
+        document_fixture(texts[p], (uint32_t)p + 1u);
         lengths[p] = (int)strlen(texts[p]);
         total_chars += lengths[p];
     }
@@ -265,7 +309,7 @@ int main(void) {
                     memcmp(old.ends, next.ends, (size_t)old.count * sizeof(int)) != 0)
                     fast_nonmatching++;
 #ifdef NAXUI_TEST_NATIVE_WRAP
-                if (!native_matches(texts[p], lengths[p], width, 0, old)) native_failures++;
+                if (!native_matches(texts[p], lengths[p], 13, width, 0, old)) native_failures++;
 #endif
                 total++;
             }

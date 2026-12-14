@@ -1,0 +1,12 @@
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+Apple M4
+weekly.2026.50
+31dd967aa478c01ddb10f233de0af9dba048a4beccf216f971137514c9be61e6  control/core/signal.n
+9f1b99a7e8529cc11e3dbde0d3678975c5bbade92ba0258720d9e7bb2c06e87e  candidate/core/signal.n
+d4f645622c385e94e6796f0665a7dd60ec156fc385b15dac82d12834b862d3b9  control/benchmarks/ui/ui.n
+d4f645622c385e94e6796f0665a7dd60ec156fc385b15dac82d12834b862d3b9  candidate/benchmarks/ui/ui.n
+3bde74352ad0306cc4e4423fa5855ef4362451daa0627c4ac4d3638e306a4e28  cached/core/signal.n
+d4f645622c385e94e6796f0665a7dd60ec156fc385b15dac82d12834b862d3b9  cached/benchmarks/ui/ui.n
+495d96164de2a2001d734c5c140ed709e19e038b318509672ae41f8d8fa0f5d8

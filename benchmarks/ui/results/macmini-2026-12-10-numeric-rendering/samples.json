@@ -1,0 +1,102 @@
+[
+  {
+    "block": 1,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.881575,
+    "p99Ms": 20.029,
+    "peakMiB": 137.78227996826172,
+    "numericStats": null
+  },
+  {
+    "block": 1,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.9609,
+    "p99Ms": 24.712,
+    "peakMiB": 134.65725708007812,
+    "numericStats": {
+      "commands": 72000,
+      "pairLines": 0,
+      "atlasHits": 424037,
+      "atlasRequests": 0
+    }
+  },
+  {
+    "block": 2,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.9103666666666665,
+    "p99Ms": 23.471,
+    "peakMiB": 134.59475708007812,
+    "numericStats": {
+      "commands": 72000,
+      "pairLines": 0,
+      "atlasHits": 424037,
+      "atlasRequests": 0
+    }
+  },
+  {
+    "block": 2,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 8.096433333333334,
+    "p99Ms": 20.771,
+    "peakMiB": 137.03225708007812,
+    "numericStats": null
+  },
+  {
+    "block": 3,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.74465,
+    "p99Ms": 23.822,
+    "peakMiB": 137.90727996826172,
+    "numericStats": null
+  },
+  {
+    "block": 3,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.9548,
+    "p99Ms": 22.687,
+    "peakMiB": 134.53225708007812,
+    "numericStats": {
+      "commands": 72000,
+      "pairLines": 0,
+      "atlasHits": 424037,
+      "atlasRequests": 0
+    }
+  },
+  {
+    "block": 4,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.804191666666667,
+    "p99Ms": 23.854,
+    "peakMiB": 133.92290496826172,
+    "numericStats": {
+      "commands": 72000,
+      "pairLines": 0,
+      "atlasHits": 424037,
+      "atlasRequests": 0
+    }
+  },
+  {
+    "block": 4,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.92435,
+    "p99Ms": 20.967,
+    "peakMiB": 136.90727996826172,
+    "numericStats": null
+  }
+]

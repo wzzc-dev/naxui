@@ -1,0 +1,50 @@
+{
+  "list": {
+    "frames": 120,
+    "hash": "bab78c63235b06dc",
+    "counts": {
+      "rowFactories": 24,
+      "listArranges": 120,
+      "arrangedRows": 2376,
+      "gridUpdates": 0,
+      "gridCells": 0,
+      "axCommits": 19,
+      "axRows": 1913,
+      "axRebuilds": 9,
+      "axNoFlatTree": 0,
+      "axCountChanges": 9,
+      "axOtherFallbacks": 0,
+      "lineRequests": 26136,
+      "lineShapes": 700,
+      "backgroundRasterizations": 0,
+      "backgroundRects": 0,
+      "changedRectSlots": 0,
+      "backgroundUploads": 0,
+      "uploadedBytes": 0
+    }
+  },
+  "grid": {
+    "frames": 120,
+    "hash": "e0e5826a105cdd34",
+    "counts": {
+      "rowFactories": 0,
+      "listArranges": 0,
+      "arrangedRows": 0,
+      "gridUpdates": 120,
+      "gridCells": 72000,
+      "axCommits": 18,
+      "axRows": 11376,
+      "axRebuilds": 0,
+      "axNoFlatTree": 0,
+      "axCountChanges": 0,
+      "axOtherFallbacks": 0,
+      "lineRequests": 144000,
+      "lineShapes": 72000,
+      "backgroundRasterizations": 58,
+      "backgroundRects": 34858,
+      "changedRectSlots": 67,
+      "backgroundUploads": 58,
+      "uploadedBytes": 445440000
+    }
+  }
+}

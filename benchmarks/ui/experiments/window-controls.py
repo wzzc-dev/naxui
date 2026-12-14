@@ -123,6 +123,15 @@ def multiwindow(window):
     window.send("window-count")
     window.wait(r"^SMOKE window-count=2$")
     b = window.a11y("before", 1)
+    window.send("focus-window 1")
+    window.send("click-window 1 " + center(find(b, "button", "Shared increment")))
+    for window_id in (0, 1):
+        find(window.a11y(f"shared{window_id}", window_id), "text", "shared=1")
+    window.send("click-window 1 " + center(find(b, "button", "Open B modal")))
+    assert find(window.a11y("modal", 1), "dialog", "Window B modal")["expanded"]
+    window.send("key-window 1 escape")
+    closed = window.a11y("dismissed", 1)
+    assert not any(node["role"] == "dialog" for node in nodes(closed))
     window.send("close-window 0")
     window.send("window-count")
     window.wait(r"^SMOKE window-count=1$")

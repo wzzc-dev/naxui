@@ -14,3 +14,16 @@ test 'accessibility input label stays separate from its value' {
     testing.assert(tree.children[1].label == '姓名')
     testing.assert(tree.children[1].value == 'Nax')
 }
+
+test 'streamed bounds preserve filtered indices, escaping and popover state' {
+    var root = ui.overlay([
+        ui.dialog('closed', ui.text('hidden')),
+        ui.text('引号 " 和换行\n'),
+        ui.popover(ui.button('open'), ui.text('body')).set_open(true),
+    ])
+    var box = ui.layout_viewport(root, 12, 8, 320, 200)
+    var focus = '0.2.0'
+    // An absent select path leaves the materialized semantic tree intact.
+    var reference = ui.a11y_json_with_bounds_focused_popup(root, box, focus, '0.9', '', 0, 0, 0, 0, 0)
+    testing.assert(ui.a11y_json_with_bounds_focused(root, box, focus) == reference)
+}

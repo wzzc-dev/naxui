@@ -1,0 +1,74 @@
+{
+  "list": {
+    "mainThreadSamples": 5378,
+    "inclusiveSamples": {
+      "appX": 12,
+      "axUpdate": 574,
+      "axCommit": 524,
+      "axNativeBuildOrPatch": 216,
+      "axRectLookup": 413,
+      "drawState": 142,
+      "hitRoot": 0,
+      "fittingLineWidth": 112,
+      "coreTextShaping": 71,
+      "glyphQuads": 52,
+      "backgroundRaster": 0,
+      "gridUpdate": 0,
+      "format": 4,
+      "setAdd": 2,
+      "directionResolution": 0,
+      "transitionTree": 0,
+      "gcAllocation": 28,
+      "gcWork": 2,
+      "metalDrawableOrCompletion": 2217
+    }
+  },
+  "grid": {
+    "mainThreadSamples": 6063,
+    "inclusiveSamples": {
+      "appX": 9,
+      "axUpdate": 61,
+      "axCommit": 16,
+      "axNativeBuildOrPatch": 0,
+      "axRectLookup": 0,
+      "drawState": 981,
+      "hitRoot": 0,
+      "fittingLineWidth": 830,
+      "coreTextShaping": 601,
+      "glyphQuads": 56,
+      "backgroundRaster": 190,
+      "gridUpdate": 573,
+      "format": 475,
+      "setAdd": 217,
+      "directionResolution": 0,
+      "transitionTree": 0,
+      "gcAllocation": 132,
+      "gcWork": 14,
+      "metalDrawableOrCompletion": 2077
+    }
+  },
+  "document": {
+    "mainThreadSamples": 6115,
+    "inclusiveSamples": {
+      "appX": 0,
+      "axUpdate": 50,
+      "axCommit": 46,
+      "axNativeBuildOrPatch": 0,
+      "axRectLookup": 37,
+      "drawState": 749,
+      "hitRoot": 0,
+      "fittingLineWidth": 1,
+      "coreTextShaping": 1992,
+      "glyphQuads": 65,
+      "backgroundRaster": 18,
+      "gridUpdate": 0,
+      "format": 0,
+      "setAdd": 0,
+      "directionResolution": 0,
+      "transitionTree": 0,
+      "gcAllocation": 4,
+      "gcWork": 0,
+      "metalDrawableOrCompletion": 3096
+    }
+  }
+}

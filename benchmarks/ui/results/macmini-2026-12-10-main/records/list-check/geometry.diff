@@ -1,0 +1,58 @@
+--- a/native/macos.m
++++ b/native/macos.m
+@@ -291,6 +291,13 @@
+ @end
+ 
+ @implementation NaxA11yElement
++- (NSPoint)accessibilityActivationPoint {
++    // AppKit resolves the frame through its accessibility parents. Only a
++    // client asking for the activation point needs that screen-space lookup.
++    NSRect frame = self.accessibilityFrame;
++    return NSMakePoint(NSMidX(frame), NSMidY(frame));
++}
++
+ - (BOOL)isAccessibilityFocused {
+     return self.naxFocused;
+ }
+@@ -3800,16 +3807,8 @@
+         NSRect relative = local_frame;
+         if (parent_frame.size.width > 0 || parent_frame.size.height > 0)
+             relative = NSOffsetRect(relative, -parent_frame.origin.x, -parent_frame.origin.y);
+-        if (!NSEqualRects(previous.accessibilityFrameInParentSpace, relative))
+-            previous.accessibilityFrameInParentSpace = relative;
+-        NSRect screen = nui_a11y_screen_rect(view, local_frame);
+-        if (!NSEqualRects(previous.accessibilityFrame, screen)) {
+-            previous.accessibilityFrame = screen;
+-        }
+-        NSRect resolvedFrame = previous.accessibilityFrame;
+-        NSPoint center = NSMakePoint(NSMidX(resolvedFrame), NSMidY(resolvedFrame));
+-        if (!NSEqualPoints(previous.accessibilityActivationPoint, center))
+-            previous.accessibilityActivationPoint = center;
++        previous.accessibilityFrameInParentSpace = relative;
++        previous.accessibilityFrame = nui_a11y_screen_rect(view, local_frame);
+         nui_a11y_update_children(previous, node, view, local_frame);
+         return previous;
+     }
+@@ -3883,9 +3882,6 @@
+     element.accessibilityFrame = nui_a11y_screen_rect(view, local_frame);
+     element.accessibilityWindow = view.window;
+     element.accessibilityTopLevelUIElement = view.window;
+-    element.accessibilityActivationPoint =
+-        NSMakePoint(NSMidX(element.accessibilityFrame),
+-                    NSMidY(element.accessibilityFrame));
+     if (hint.length > 0) element.accessibilityHelp = hint;
+     if (label.length > 0 &&
+         ([role isEqualToString:@"menuitem"] ||
+@@ -8502,11 +8498,7 @@
+         if (moved || b[parent].x != a[parent].x || b[parent].y != a[parent].y)
+             element.accessibilityFrameInParentSpace = NSOffsetRect(local, -b[parent].x, -b[parent].y);
+         if (!moved && !screenChanged && b[parent].x == a[parent].x && b[parent].y == a[parent].y) continue;
+-        NSRect screen = nui_a11y_screen_rect(ctx.view, local);
+-        if (!NSEqualRects(element.accessibilityFrame, screen)) element.accessibilityFrame = screen;
+-        NSRect resolved = element.accessibilityFrame;
+-        NSPoint center = NSMakePoint(NSMidX(resolved), NSMidY(resolved));
+-        if (!NSEqualPoints(element.accessibilityActivationPoint, center)) element.accessibilityActivationPoint = center;
++        element.accessibilityFrame = nui_a11y_screen_rect(ctx.view, local);
+     }
+     if (layout) {
+         ctx.axLayoutHashStale = YES;

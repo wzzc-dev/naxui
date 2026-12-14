@@ -1,0 +1,17 @@
+[package]
+name = "bench-cpui"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+cpui = { git = "https://github.com/DEEIX-AI/cpui.git", rev = "638eed7d53a919abb87050f67c29e1450f68acbb" }
+
+[profile.release]
+opt-level = 2
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"

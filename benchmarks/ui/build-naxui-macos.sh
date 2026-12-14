@@ -18,8 +18,10 @@ xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/glyph_atlas.c" \
     -o "$OBJ_DIR/glyph_atlas.o"
 xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/platform.c" \
     -o "$OBJ_DIR/platform.o"
+xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/diagnostics.c" \
+    -o "$OBJ_DIR/diagnostics.o"
 
-LINK_FLAGS="$OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 \
 	-o "$OUTPUT" --ldflags "$LINK_FLAGS" "$ROOT/benchmarks/ui/ui.n"
 STRIPPED_OUTPUT="$OUTPUT.stripped"

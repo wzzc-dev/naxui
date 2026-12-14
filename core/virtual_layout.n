@@ -1,0 +1,228 @@
+mod core
+
+import libc
+
+// These flow nodes depend on style and text. Their geometry translates with
+// their parent, including baseline alignment. Popovers depend on the viewport.
+fn node_t.supports_virtual_layout(self):bool {
+    if self.kind != kind_t.ROW && self.kind != kind_t.COLUMN && self.kind != kind_t.TEXT {
+        return false
+    }
+    if self.kind == kind_t.TEXT && self.children.len() != 0 { return false }
+    if self.decimal_grid is ref<decimal_grid_t> { return false }
+    for child in self.children {
+        if !child.supports_virtual_layout() { return false }
+    }
+    return true
+}
+
+type virtual_row_part_t = struct {
+    kind_t kind
+    direction_t direction
+    direction_t text_direction
+    style_t style
+    string text
+    string placeholder_text
+    [virtual_row_part_t] children
+}
+
+type virtual_row_layout_t = struct {
+    int revision = -1
+    box_t box
+    virtual_row_part_t? root = null
+    bool static_paint
+    ref<row_commands_t>? paint = null
+}
+
+fn remember_virtual_part(ptr<node_t> node, ptr<bool> static_paint):virtual_row_part_t {
+    if *static_paint {
+        *static_paint = row_style_static(node.style) && node.bindings.len() == 0 &&
+            !node.style.sticky && !node.style.sticky_x
+    }
+    var children = vec<virtual_row_part_t>.cap_of(node.children.len())
+    for int i = 0; i < node.children.len(); i += 1 {
+        children.push(remember_virtual_part(&node.children[i], static_paint))
+    }
+    return virtual_row_part_t{
+        kind: node.kind, direction: node.resolved_direction, text_direction: node.resolved_text_direction,
+        style: node.style, text: node.text, placeholder_text: node.placeholder_text,
+        children: children,
+    }
+}
+
+pub fn static_identity_transform(style_t style):bool {
+    return !(style.translate_x_anim is anim_t) && !(style.translate_y_anim is anim_t) &&
+           !(style.scale_anim is anim_t) && !(style.rotate_anim is anim_t) &&
+           transform_is_identity(resolved_transform(style, 0))
+}
+
+fn row_style_static(style_t style):bool {
+    if !static_identity_transform(style) { return false }
+    if style.scroll || style.scroll_x_enabled { return false }
+    if style.opacity_anim is anim_t { return false }
+    if style.offset_x_anim is anim_t { return false }
+    if style.offset_y_anim is anim_t { return false }
+    if style.bg_anim is color_anim_t { return false }
+    if style.fg_anim is color_anim_t { return false }
+    if style.border_anim is color_anim_t { return false }
+    return true
+}
+
+fn virtual_row_matches(ptr<virtual_row_part_t> part, ptr<node_t> node):bool {
+    // Nodes and their public child vectors can be edited after construction.
+    // A byte difference (including a paint-only change) just causes a miss.
+    if part.kind != node.kind || part.children.len() != node.children.len() ||
+       part.direction != node.resolved_direction || part.text_direction != node.resolved_text_direction ||
+       part.text != node.text || part.placeholder_text != node.placeholder_text ||
+       libc.memcmp(&part.style as anyptr, &node.style as anyptr, @sizeof(style_t) as u64) != 0 {
+        return false
+    }
+    for int i = 0; i < part.children.len(); i += 1 {
+        if !virtual_row_matches(&part.children[i], &node.children[i]) { return false }
+    }
+    return true
+}
+
+fn box_t.relative_row(self, int parent_x, int parent_y):box_t {
+    var box = self
+    box.sig_ready = false
+    box.path = ''
+    box.x -= parent_x
+    box.y -= parent_y
+    if self.children.len() > 0 {
+        box.relative_children = true
+        box.children = vec<box_t>.cap_of(self.children.len())
+        for child in self.children {
+            box.children.push(child.relative_row(self.x, self.y))
+        }
+    }
+    return box
+}
+
+fn box_t.absolute_row(self):box_t {
+    if !self.relative_children { return self }
+    var box = self
+    box.relative_children = false
+    box.children = vec<box_t>.cap_of(self.children.len())
+    for int i = 0; i < self.children.len(); i += 1 {
+        box.children.push(self.child_box(i).absolute_row())
+    }
+    return box
+}
+
+fn node_t.arrange_virtual_row(self, string path, int x, int y, int w, int h):box_t {
+    var cache = self.virtual_layout as ref<virtual_row_layout_t>
+    if cache.revision == g_layout_metrics_revision && cache.box.w == w && cache.box.h == h &&
+       cache.root is virtual_row_part_t {
+        var prior = cache.root as virtual_row_part_t
+        if virtual_row_matches(&prior, &self) {
+            var box = cache.box
+            box.path = path
+            box.x = x
+            box.y = y
+            if g_layout_relative_rows { return box }
+            return box.absolute_row()
+        }
+    }
+    var result = self.arrange(path, x, y, w, h)
+    cache.paint = null
+    if self.supports_virtual_layout() {
+        var static_paint = true
+        cache.root = remember_virtual_part(&self, &static_paint)
+        cache.static_paint = static_paint
+        cache.box = result.relative_row(x, y)
+        cache.revision = g_layout_metrics_revision
+        if g_layout_relative_rows && cache.box.relative_children {
+            var box = cache.box
+            box.path = path
+            box.x = result.x
+            box.y = result.y
+            return box
+        }
+    } else {
+        cache.revision = -1
+    }
+    return result
+}
+
+fn mount_virtual_offset(node_t list, int offset):node_t {
+    var source = list.virtual_source as ref<virtual_list_source_t>
+    var viewport = list.style.height
+    var item = max_int(list.item_height, 1)
+    list.style.scroll_y = clamp_int(offset, 0, max_int(0, list.value * item - viewport))
+    var range = virtual_window(list.value, item, viewport, list.style.scroll_y, list.overscan)
+    if source.revision == source.cache.revision && list.children.len() == range.count &&
+       (range.count == 0 || list.children[0].value == range.first) {
+        return list
+    }
+    var cache = source.cache
+    var next = new virtual_list_source_t(cache = cache, render = source.render, revision = cache.revision)
+    var rows = vec<node_t>.cap_of(range.count)
+    for int i = range.first; i <= range.last; i += 1 {
+        rows.push(virtual_item(cached_virtual_item(next, i), i, item))
+    }
+    cache.first = range.first
+    cache.rows = rows
+    list.virtual_source = next
+    list.children = rows
+    return list
+}
+
+pub type virtual_scroll_frame_t = struct {
+    node_t node
+    box_t box
+    bool changed
+}
+
+pub fn queue_mounted_list_scroll(node_t list, int offset):bool {
+    if !(list.virtual_source is ref<virtual_list_source_t>) || list.scrolls.len() != 0 {
+        return false
+    }
+    var source = list.virtual_source as ref<virtual_list_source_t>
+    source.cache.scroll_to(offset)
+    return true
+}
+
+fn can_translate_rows(box_t box):bool {
+    for row in box.children {
+        if row.children.len() > 0 && !row.relative_children { return false }
+    }
+    return true
+}
+
+// The translated box retains the ordinary child_box, hit and accessibility
+// coordinate semantics. Only a new mounted range needs to arrange rows.
+pub fn take_virtual_scroll_frame(node_t list, box_t box):virtual_scroll_frame_t {
+    if !(list.virtual_source is ref<virtual_list_source_t>) {
+        return virtual_scroll_frame_t{node: list, box: box}
+    }
+    var source = list.virtual_source as ref<virtual_list_source_t>
+    var cache = source.cache
+    if !(cache.pending_scroll is int) && cache.revision == source.revision {
+        return virtual_scroll_frame_t{node: list, box: box}
+    }
+    var offset = list.style.scroll_y
+    if cache.pending_scroll is int {
+        offset = cache.pending_scroll as int
+        cache.pending_scroll = null
+    }
+    var next = mount_virtual_offset(list, offset)
+    if cache.revision == source.revision && next.children.len() == list.children.len() &&
+       (next.children.len() == 0 || next.children[0].value == list.children[0].value) &&
+       can_translate_rows(box) {
+        box.child_offset_y += list.style.scroll_y - next.style.scroll_y
+        box.sig_ready = false
+    } else {
+        // The last full layout's path keys describe a different mounted range.
+        // Reuse per-row geometry, but never look up those keys for new rows.
+        layout_cache_begin_layout()
+        var prior = g_layout_relative_rows
+        g_layout_relative_rows = true
+        var direction = direction_t.LTR
+        if box.rtl { direction = direction_t.RTL }
+        next = next.with_resolved_directions(direction)
+        box = next.arrange_node(box.path, box.x, box.y, box.w, box.h)
+        g_layout_relative_rows = prior
+    }
+    return virtual_scroll_frame_t{node: next, box: box, changed: true}
+}

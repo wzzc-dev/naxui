@@ -1,0 +1,65 @@
+[
+  {
+    "scene": "list",
+    "block": 0,
+    "beforeClearMs": 4.215625,
+    "paintMs": 0.5001916666666667,
+    "presentMs": 0.9814166666666667
+  },
+  {
+    "scene": "grid",
+    "block": 0,
+    "beforeClearMs": 5.4229666666666665,
+    "paintMs": 2.05745,
+    "presentMs": 1.0814416666666666
+  },
+  {
+    "scene": "document",
+    "block": 0,
+    "beforeClearMs": 5.280591666666667,
+    "paintMs": 2.0143166666666668,
+    "presentMs": 0.724025
+  },
+  {
+    "scene": "list",
+    "block": 1,
+    "beforeClearMs": 4.409725,
+    "paintMs": 0.5039666666666667,
+    "presentMs": 0.831775
+  },
+  {
+    "scene": "grid",
+    "block": 1,
+    "beforeClearMs": 5.138575,
+    "paintMs": 1.884675,
+    "presentMs": 0.9902416666666667
+  },
+  {
+    "scene": "document",
+    "block": 1,
+    "beforeClearMs": 5.26245,
+    "paintMs": 1.9766666666666666,
+    "presentMs": 0.7527166666666667
+  },
+  {
+    "scene": "list",
+    "block": 2,
+    "beforeClearMs": 4.456125,
+    "paintMs": 0.5066416666666667,
+    "presentMs": 0.85005
+  },
+  {
+    "scene": "grid",
+    "block": 2,
+    "beforeClearMs": 5.396308333333334,
+    "paintMs": 1.9990083333333333,
+    "presentMs": 1.0163666666666666
+  },
+  {
+    "scene": "document",
+    "block": 2,
+    "beforeClearMs": 5.272483333333334,
+    "paintMs": 1.9675916666666666,
+    "presentMs": 0.7480166666666667
+  }
+]

@@ -1,0 +1,33 @@
+{
+  "document": {
+    "mainThreadSamples": 5466,
+    "inclusiveSamples": {
+      "appX": 2,
+      "axUpdate": 33,
+      "axCommit": 7,
+      "axNativeBuildOrPatch": 0,
+      "axRectLookup": 0,
+      "drawState": 105,
+      "hitRoot": 0,
+      "windowRelayout": 372,
+      "columnArrange": 182,
+      "measureNode": 275,
+      "nativeWrap": 203,
+      "fittingLineWidth": 3,
+      "coreTextShaping": 0,
+      "glyphQuads": 56,
+      "backgroundRaster": 66,
+      "backgroundTextureUpload": 163,
+      "gridUpdate": 0,
+      "format": 0,
+      "setAdd": 0,
+      "directionResolution": 0,
+      "transitionTree": 0,
+      "gcAllocation": 16,
+      "gcWork": 0,
+      "nextDrawable": 3130,
+      "metalCompletion": 457,
+      "metalDrawableOrCompletion": 3587
+    }
+  }
+}

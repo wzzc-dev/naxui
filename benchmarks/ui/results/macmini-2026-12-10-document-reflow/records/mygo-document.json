@@ -1,0 +1,61 @@
+{
+  "date": "2026-12-10T13:22:12Z",
+  "commit": "904a74239c5fb0b0d1843abaf6d5aa7c485f3912",
+  "machine": {
+    "os": "macOS 26.5.2",
+    "model": "Mac16,10",
+    "cpu": "Apple M4",
+    "cpus": 10,
+    "memory": 17179869184,
+    "display": "3840 x 2160 (2160p/4K UHD 1 - Ultra High Definition)"
+  },
+  "versions": {
+    "go": "1.27.3",
+    "gpuiShaders": "",
+    "mygo": "1.0.0-beta.7",
+    "rustc": "1.100.1"
+  },
+  "runs": 3,
+  "frames": 120,
+  "warmup": 20,
+  "idle": "5s",
+  "frameworks": {
+    "mygo": {
+      "size": 9884530,
+      "scenes": {
+        "document": {
+          "cpuMsPerFrame": {
+            "median": 2.8957907583333333,
+            "low": 2.2128845833333335,
+            "high": 2.917619775
+          },
+          "fps": {
+            "median": 59.998890020534624,
+            "low": 59.99496042332444,
+            "high": 60.004440328584316
+          },
+          "maxMs": {
+            "median": 17.8,
+            "low": 17.751,
+            "high": 17.844
+          },
+          "p50Ms": {
+            "median": 16.661,
+            "low": 16.66,
+            "high": 16.669
+          },
+          "p99Ms": {
+            "median": 17.738,
+            "low": 17.727,
+            "high": 17.741
+          },
+          "peakMemory": {
+            "median": 130761928,
+            "low": 129385696,
+            "high": 130778312
+          }
+        }
+      }
+    }
+  }
+}

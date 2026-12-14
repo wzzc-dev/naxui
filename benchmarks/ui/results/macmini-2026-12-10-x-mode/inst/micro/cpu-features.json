@@ -1,0 +1,5 @@
+{
+  "hw.optional.arm.FEAT_CSSC": "0",
+  "hw.optional.arm.FEAT_FP16": "1",
+  "machdep.cpu.brand_string": "Apple M4"
+}

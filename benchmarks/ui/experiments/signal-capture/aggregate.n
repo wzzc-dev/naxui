@@ -1,0 +1,30 @@
+import libc
+import os
+import naxui.core as ui
+
+fn main() {
+    var args = os.args()
+    var count = libc.atoi(args[1].to_cstr()) as int
+    var passes = libc.atoi(args[2].to_cstr()) as int
+    var cells = vec<ref<ui.signal_t<int>>>.cap_of(count)
+    for int i = 0; i < count; i += 1 {
+        cells.push(ui.signal<int>(i))
+    }
+    var read = fn():int {
+        var total = 0
+        for cell in cells {
+            total += cell.get()
+        }
+        return total
+    }
+    var start = libc.uv_hrtime()
+    for int i = 0; i <= passes; i += 1 {
+        cells[0].set(i)
+        if i == 1 { start = libc.uv_hrtime() }
+        var result = ui.capture_signals<int>(read)
+        if result.value != count * (count - 1) / 2 + i || result.reads.len() != count {
+            libc.exit(1)
+        }
+    }
+    println('TOTAL_NS', libc.uv_hrtime() - start)
+}

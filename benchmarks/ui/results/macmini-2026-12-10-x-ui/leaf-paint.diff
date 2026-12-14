@@ -1,0 +1,35 @@
+--- a/core/paint.n
++++ b/core/paint.n
+@@ -835,19 +835,20 @@
+         }
+     }
+ 
++    var clipped = n.style.scroll || n.style.scroll_x_enabled
++    if !clipped && n.children.len() == 0 { return }
+     var scroll_clip_w = b.w
+     var scroll_clip_h = b.h
+-    if scrollbar_visible_for_node(n, b) {
++    if n.style.scroll && scrollbar_visible_for_node(n, b) {
+         scroll_clip_w -= scrollbar_width()
+         if scroll_clip_w < 0 { scroll_clip_w = 0 }
+     }
+-    if scrollbar_x_visible_for_node(n, b) {
++    if n.style.scroll_x_enabled && scrollbar_x_visible_for_node(n, b) {
+         scroll_clip_h -= scrollbar_width()
+         if scroll_clip_h < 0 { scroll_clip_h = 0 }
+     }
+     var hidden = (n.kind == kind_t.MODAL || n.kind == kind_t.TOAST) && !n.open
+     if !hidden {
+-        var clipped = scrolls_any(n)
+         if clipped {
+             c.push_clip(x, y, scroll_clip_w, scroll_clip_h)
+         }
+@@ -866,7 +867,7 @@
+         if clipped {
+             c.pop_clip()
+         }
+-        if scrolls_any(n) {
++        if clipped {
+             paint_scrollbar(n, b, c, alpha, own_x, own_y, scrollbar_hover, scrollbar_drag)
+         }
+         if clipped {

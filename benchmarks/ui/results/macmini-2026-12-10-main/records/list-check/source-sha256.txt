@@ -1,0 +1,2 @@
+1f245037d64423e6a135cbbea66bc647b47f0a37839dcf15059645a6fd2be1b4  candidate/native/macos.m
+c93778543e104b2398e3b29e73290999efa53d713dd50d7d19942d7df9db0c35  geometry/native/macos.m

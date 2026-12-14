@@ -1,0 +1,44 @@
+run: building mygo
+run: building naxui
+In file included from /Users/weiwenhao/Code/naxui-weekly51-idle-20261213/naxui-src/benchmarks/ui/naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-weekly51-idle-20261213/naxui-src/benchmarks/ui/../../native/macos.m:7447:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7447 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /Users/weiwenhao/Code/naxui-weekly51-idle-20261213/naxui-src/benchmarks/ui/naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-weekly51-idle-20261213/naxui-src/benchmarks/ui/../../native/macos.m:7485:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7485 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/mygo-comparison-3210887053/naxui: Mach-O 64-bit executable arm64
+NaxUI benchmark binary size 16523152 bytes
+2026-12-13 01:05:55.334 mygo[62582:6715443] _NS_4445425547=NO
+2026-12-13 01:05:56.368 naxui[62587:6715514] _NS_4445425547=NO
+2026-12-13 01:05:56.533 mygo[62592:6715729] _NS_4445425547=NO
+run: round 1 mygo counter: map[idleCpuMsPerSec:0.16212759999999998 idleMemory:3.5964032e+07 startupMs:193.947041]
+2026-12-13 01:06:07.046 naxui[62638:6715957] _NS_4445425547=NO
+run: round 1 naxui counter: map[idleCpuMsPerSec:0.5553136000000001 idleMemory:3.6504632e+07 startupMs:158.460875]
+2026-12-13 01:06:17.236 mygo[62681:6716280] _NS_4445425547=NO
+run: round 2 mygo counter: map[idleCpuMsPerSec:0.1640776 idleMemory:3.5456128e+07 startupMs:201.889667]
+2026-12-13 01:06:27.450 naxui[62726:6716526] _NS_4445425547=NO
+run: round 2 naxui counter: map[idleCpuMsPerSec:0.4190436 idleMemory:3.609496e+07 startupMs:164.263416]
+2026-12-13 01:06:37.649 mygo[62768:6716828] _NS_4445425547=NO
+run: round 3 mygo counter: map[idleCpuMsPerSec:0.1901932 idleMemory:3.5193984e+07 startupMs:225.669958]
+2026-12-13 01:06:47.870 naxui[62809:6717115] _NS_4445425547=NO
+run: round 3 naxui counter: map[idleCpuMsPerSec:0.45636720000000003 idleMemory:3.6340768e+07 startupMs:167.49525]
+2026-12-13 01:06:58.054 mygo[62874:6717571] _NS_4445425547=NO
+run: round 4 mygo counter: map[idleCpuMsPerSec:0.1669524 idleMemory:3.5292288e+07 startupMs:202.222708]
+2026-12-13 01:07:08.267 naxui[62915:6717789] _NS_4445425547=NO
+run: round 4 naxui counter: map[idleCpuMsPerSec:0.3826948 idleMemory:3.6176928e+07 startupMs:169.523958]
+2026-12-13 01:07:18.433 mygo[62959:6718092] _NS_4445425547=NO
+run: round 5 mygo counter: map[idleCpuMsPerSec:0.1660524 idleMemory:3.5193984e+07 startupMs:167.420292]
+2026-12-13 01:07:28.629 naxui[63004:6718413] _NS_4445425547=NO
+run: round 5 naxui counter: map[idleCpuMsPerSec:0.4439094 idleMemory:3.5931144e+07 startupMs:158.311667]
+run: saved UI benchmark results to /Users/weiwenhao/Code/naxui-weekly51-idle-20261213/results/results.json

@@ -1,0 +1,28 @@
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12461 title=NaxUI GPU grid POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+SMOKE key-down chars= length=1
+APPKIT frames=140 inputReceived=1
+GRID_GPU_POC variant=buffered-appkit frames=120 cpuMsPerFrame=0.905525 p99Ms=21.532208 wallMsPerFrame=16.695644
+GPU_EXECUTION variant=buffered-appkit meanMs=0.220435
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12464 title=NaxUI GPU grid POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+GRID_GPU_POC variant=buffered frames=120 cpuMsPerFrame=0.997742 p99Ms=23.977625 wallMsPerFrame=16.715397
+GPU_EXECUTION variant=buffered meanMs=0.209858
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12468 title=NaxUI GPU grid POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+GRID_GPU_POC variant=buffered frames=120 cpuMsPerFrame=0.997550 p99Ms=22.973709 wallMsPerFrame=16.692854
+GPU_EXECUTION variant=buffered meanMs=0.247625
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12471 title=NaxUI GPU grid POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+SMOKE key-down chars= length=1
+APPKIT frames=140 inputReceived=1
+GRID_GPU_POC variant=buffered-appkit frames=120 cpuMsPerFrame=0.885908 p99Ms=17.226500 wallMsPerFrame=16.667411
+GPU_EXECUTION variant=buffered-appkit meanMs=0.216108

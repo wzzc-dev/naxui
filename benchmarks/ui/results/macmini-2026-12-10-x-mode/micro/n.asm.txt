@@ -1,0 +1,96 @@
+
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-x-mode-q354522y/n:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+00000001000386b0 <_n.ops.clamp_dim>:
+1000386b0: d10043ff    	sub	sp, sp, #0x10
+1000386b4: a9007bfd    	stp	x29, x30, [sp]
+1000386b8: 910003fd    	mov	x29, sp
+1000386bc: f9400370    	ldr	x16, [x27]
+1000386c0: b5000270    	cbnz	x16, 0x10003870c <_n.ops.clamp_dim+0x5c>
+1000386c4: eb01001f    	cmp	x0, x1
+1000386c8: 5400026a    	b.ge	0x100038714 <_n.ops.clamp_dim+0x64>
+1000386cc: aa0103e0    	mov	x0, x1
+1000386d0: f100005f    	cmp	x2, #0x0
+1000386d4: 1a9fb7e1    	cset	w1, ge
+1000386d8: 52800003    	mov	w3, #0x0                ; =0
+1000386dc: 6b01007f    	cmp	w3, w1
+1000386e0: 540001c0    	b.eq	0x100038718 <_n.ops.clamp_dim+0x68>
+1000386e4: eb02001f    	cmp	x0, x2
+1000386e8: 1a9fd7e3    	cset	w3, gt
+1000386ec: 2a0303e1    	mov	w1, w3
+1000386f0: 52800003    	mov	w3, #0x0                ; =0
+1000386f4: 6b01007f    	cmp	w3, w1
+1000386f8: 54000120    	b.eq	0x10003871c <_n.ops.clamp_dim+0x6c>
+1000386fc: aa0203e0    	mov	x0, x2
+100038700: a9407bfd    	ldp	x29, x30, [sp]
+100038704: 910043ff    	add	sp, sp, #0x10
+100038708: d65f03c0    	ret
+10003870c: 94003565    	bl	0x100045ca0 <_assist_preempt_yield>
+100038710: 17ffffed    	b	0x1000386c4 <_n.ops.clamp_dim+0x14>
+100038714: 17ffffef    	b	0x1000386d0 <_n.ops.clamp_dim+0x20>
+100038718: 17fffff6    	b	0x1000386f0 <_n.ops.clamp_dim+0x40>
+10003871c: 17fffff9    	b	0x100038700 <_n.ops.clamp_dim+0x50>
+
+0000000100038720 <_n.ops.offset>:
+100038720: d10043ff    	sub	sp, sp, #0x10
+100038724: a9007bfd    	stp	x29, x30, [sp]
+100038728: 910003fd    	mov	x29, sp
+10003872c: f9400370    	ldr	x16, [x27]
+100038730: b50006d0    	cbnz	x16, 0x100038808 <_n.ops.offset+0xe8>
+100038734: d2800002    	mov	x2, #0x0                ; =0
+100038738: 1400002a    	b	0x1000387e0 <_n.ops.offset+0xc0>
+10003873c: d2820010    	mov	x16, #0x1000            ; =4096
+100038740: eb10005f    	cmp	x2, x16
+100038744: 1a9f27e3    	cset	w3, lo
+100038748: 52800024    	mov	w4, #0x1                ; =1
+10003874c: 6b03009f    	cmp	w4, w3
+100038750: 540000a0    	b.eq	0x100038764 <_n.ops.offset+0x44>
+100038754: aa0203e0    	mov	x0, x2
+100038758: d2820001    	mov	x1, #0x1000             ; =4096
+10003875c: 94001a1d    	bl	0x10003efd0 <_throw_index_out_error>
+100038760: 14000024    	b	0x1000387f0 <_n.ops.offset+0xd0>
+100038764: d2800083    	mov	x3, #0x4                ; =4
+100038768: 9b030043    	madd	x3, x2, x3, x0
+10003876c: 52800024    	mov	w4, #0x1                ; =1
+100038770: d2820010    	mov	x16, #0x1000            ; =4096
+100038774: eb10005f    	cmp	x2, x16
+100038778: 1a9f27e5    	cset	w5, lo
+10003877c: 6b05009f    	cmp	w4, w5
+100038780: 540000a0    	b.eq	0x100038794 <_n.ops.offset+0x74>
+100038784: aa0203e0    	mov	x0, x2
+100038788: d2820001    	mov	x1, #0x1000             ; =4096
+10003878c: 94001a11    	bl	0x10003efd0 <_throw_index_out_error>
+100038790: 14000018    	b	0x1000387f0 <_n.ops.offset+0xd0>
+100038794: d2800084    	mov	x4, #0x4                ; =4
+100038798: 9b040044    	madd	x4, x2, x4, x0
+10003879c: 52800025    	mov	w5, #0x1                ; =1
+1000387a0: d2820010    	mov	x16, #0x1000            ; =4096
+1000387a4: eb10005f    	cmp	x2, x16
+1000387a8: 1a9f27e6    	cset	w6, lo
+1000387ac: 6b0600bf    	cmp	w5, w6
+1000387b0: 540000a0    	b.eq	0x1000387c4 <_n.ops.offset+0xa4>
+1000387b4: aa0203e0    	mov	x0, x2
+1000387b8: d2820001    	mov	x1, #0x1000             ; =4096
+1000387bc: 94001a05    	bl	0x10003efd0 <_throw_index_out_error>
+1000387c0: 1400000c    	b	0x1000387f0 <_n.ops.offset+0xd0>
+1000387c4: bd400080    	ldr	s0, [x4]
+1000387c8: d2800084    	mov	x4, #0x4                ; =4
+1000387cc: 9b040444    	madd	x4, x2, x4, x1
+1000387d0: bd400090    	ldr	s16, [x4]
+1000387d4: 1e302800    	fadd	s0, s0, s16
+1000387d8: bd000060    	str	s0, [x3]
+1000387dc: 91000442    	add	x2, x2, #0x1
+1000387e0: d2820010    	mov	x16, #0x1000            ; =4096
+1000387e4: eb10005f    	cmp	x2, x16
+1000387e8: 54fffaab    	b.lt	0x10003873c <_n.ops.offset+0x1c>
+1000387ec: 14000004    	b	0x1000387fc <_n.ops.offset+0xdc>
+1000387f0: a9407bfd    	ldp	x29, x30, [sp]
+1000387f4: 910043ff    	add	sp, sp, #0x10
+1000387f8: d65f03c0    	ret
+1000387fc: a9407bfd    	ldp	x29, x30, [sp]
+100038800: 910043ff    	add	sp, sp, #0x10
+100038804: d65f03c0    	ret
+100038808: 94003526    	bl	0x100045ca0 <_assist_preempt_yield>
+10003880c: 17ffffca    	b	0x100038734 <_n.ops.offset+0x14>

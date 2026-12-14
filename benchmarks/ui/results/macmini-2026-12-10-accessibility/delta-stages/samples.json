@@ -1,0 +1,110 @@
+[
+  {
+    "scene": "list",
+    "block": 0,
+    "beforeClearMs": 3.8921,
+    "paintMs": 0.5059666666666667,
+    "presentMs": 1.0341916666666666,
+    "viewAndScrollMs": 0.359,
+    "relayoutMs": 1.029575,
+    "settleTreeMs": 0.10359166666666667,
+    "accessibilityMs": 1.6062083333333332,
+    "otherBeforeClearMs": 0.7937250000000002
+  },
+  {
+    "scene": "grid",
+    "block": 0,
+    "beforeClearMs": 3.7619833333333332,
+    "paintMs": 2.9229166666666666,
+    "presentMs": 1.4705,
+    "viewAndScrollMs": 1.84575,
+    "relayoutMs": 0.9719,
+    "settleTreeMs": 0.08268333333333333,
+    "accessibilityMs": 0.210125,
+    "otherBeforeClearMs": 0.6515249999999999
+  },
+  {
+    "scene": "document",
+    "block": 0,
+    "beforeClearMs": 5.205908333333333,
+    "paintMs": 2.0049916666666667,
+    "presentMs": 0.744075,
+    "viewAndScrollMs": 0.05441666666666667,
+    "relayoutMs": 4.791375,
+    "settleTreeMs": 0.010191666666666667,
+    "accessibilityMs": 0.14883333333333335,
+    "otherBeforeClearMs": 0.20109166666666667
+  },
+  {
+    "scene": "list",
+    "block": 1,
+    "beforeClearMs": 3.6021083333333332,
+    "paintMs": 0.48020833333333335,
+    "presentMs": 1.0776166666666667,
+    "viewAndScrollMs": 0.3274,
+    "relayoutMs": 0.9555583333333333,
+    "settleTreeMs": 0.098925,
+    "accessibilityMs": 1.4738833333333334,
+    "otherBeforeClearMs": 0.7463416666666665
+  },
+  {
+    "scene": "grid",
+    "block": 1,
+    "beforeClearMs": 3.7266416666666666,
+    "paintMs": 2.866258333333333,
+    "presentMs": 1.555325,
+    "viewAndScrollMs": 1.8660333333333334,
+    "relayoutMs": 0.967275,
+    "settleTreeMs": 0.0841,
+    "accessibilityMs": 0.19656666666666667,
+    "otherBeforeClearMs": 0.6126666666666667
+  },
+  {
+    "scene": "document",
+    "block": 1,
+    "beforeClearMs": 5.301416666666666,
+    "paintMs": 2.0505166666666668,
+    "presentMs": 0.8531666666666666,
+    "viewAndScrollMs": 0.05316666666666667,
+    "relayoutMs": 4.936841666666667,
+    "settleTreeMs": 0.010833333333333334,
+    "accessibilityMs": 0.14620833333333333,
+    "otherBeforeClearMs": 0.15436666666666632
+  },
+  {
+    "scene": "list",
+    "block": 2,
+    "beforeClearMs": 3.818766666666667,
+    "paintMs": 0.5072666666666666,
+    "presentMs": 0.948825,
+    "viewAndScrollMs": 0.3824416666666667,
+    "relayoutMs": 1.0070666666666668,
+    "settleTreeMs": 0.10415833333333334,
+    "accessibilityMs": 1.4782416666666667,
+    "otherBeforeClearMs": 0.8468583333333335
+  },
+  {
+    "scene": "grid",
+    "block": 2,
+    "beforeClearMs": 3.8480166666666666,
+    "paintMs": 2.9781166666666667,
+    "presentMs": 1.608675,
+    "viewAndScrollMs": 1.898825,
+    "relayoutMs": 1.008975,
+    "settleTreeMs": 0.09335833333333333,
+    "accessibilityMs": 0.20954166666666665,
+    "otherBeforeClearMs": 0.6373166666666665
+  },
+  {
+    "scene": "document",
+    "block": 2,
+    "beforeClearMs": 5.205966666666667,
+    "paintMs": 2.0349916666666665,
+    "presentMs": 0.8225166666666667,
+    "viewAndScrollMs": 0.05266666666666667,
+    "relayoutMs": 4.811058333333333,
+    "settleTreeMs": 0.010716666666666666,
+    "accessibilityMs": 0.15580833333333333,
+    "otherBeforeClearMs": 0.1757166666666672
+  }
+]

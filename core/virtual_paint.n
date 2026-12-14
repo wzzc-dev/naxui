@@ -1,0 +1,231 @@
+mod core
+
+// The native replay ABI uses point coordinates. Clip rectangles are applied
+// against the current window clip when replayed.
+const ROW_RECT = 1
+const ROW_STROKE = 2
+const ROW_TEXT = 3
+
+type row_command_t = struct {
+    i32 kind
+    i32 x
+    i32 y
+    i32 w
+    i32 h
+    i32 radius
+    i32 border
+    i32 rgb
+    i32 alpha
+    i32 size
+    i32 bold
+    i32 text_offset
+}
+
+type row_commands_t:canvas_t = struct {
+    [row_command_t] commands
+    [u8] text
+    int parent_alpha
+    int theme_revision
+}
+
+pub type paint_replay_fn_t = fn(anyptr, int, anyptr, int, int):void
+paint_replay_fn_t? g_row_replay = null
+
+fn row_commands_t.clear(&self, int w, int h, color_t color) {}
+
+fn row_commands_t.rect(&self, int x, int y, int w, int h, int radius, color_t color) {
+    self.commands.push(row_command_t{
+        kind: ROW_RECT as i32,
+        x: x as i32, y: y as i32, w: w as i32, h: h as i32, radius: radius as i32,
+        rgb: color.pack() as i32, alpha: color.a as i32,
+    })
+}
+
+fn row_commands_t.stroke(&self, int x, int y, int w, int h, int radius, int width, color_t color) {
+    self.commands.push(row_command_t{
+        kind: ROW_STROKE as i32,
+        x: x as i32, y: y as i32, w: w as i32, h: h as i32, radius: radius as i32,
+        border: width as i32, rgb: color.pack() as i32, alpha: color.a as i32,
+    })
+}
+
+fn row_commands_t.text(&self, int x, int y, string value, int size, int weight, color_t color) {
+    var start = self.text.len()
+    for int i = 0; i < value.len(); i += 1 {
+        self.text.push(value[i])
+    }
+    self.text.push(0)
+    self.commands.push(row_command_t{
+        kind: ROW_TEXT as i32,
+        x: x as i32, y: y as i32, rgb: color.pack() as i32, alpha: color.a as i32,
+        size: size as i32, bold: weight as i32, text_offset: start as i32,
+    })
+}
+
+fn row_commands_t.line(&self, int x1, int y1, int x2, int y2, int width, color_t color) {}
+fn row_commands_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    return false
+}
+fn row_commands_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+fn row_commands_t.push_clip(&self, int x, int y, int w, int h) {}
+fn row_commands_t.pop_clip(&self) {}
+// Only untransformed flow rows are eligible for this recorder.
+fn row_commands_t.push_transform(&self, int center_x, int center_y, int translate_x,
+                                 int translate_y, int scale_milli, int rotate_milli) {}
+fn row_commands_t.pop_transform(&self) {}
+fn row_commands_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {}
+fn row_commands_t.pop_affine(&self) {}
+
+fn virtual_row_commands(node_t node, box_t box, int at_ms, int parent_alpha):ref<row_commands_t>? {
+    if !(node.virtual_layout is ref<virtual_row_layout_t>) { return null }
+    var layout = node.virtual_layout as ref<virtual_row_layout_t>
+    if layout.revision != g_layout_metrics_revision || layout.box.w != box.w ||
+       layout.box.h != box.h || !layout.static_paint || !(layout.root is virtual_row_part_t) {
+        return null
+    }
+    var source = layout.root as virtual_row_part_t
+    // Fixed-size text and paint-only bindings can change without a layout pass.
+    if !virtual_row_matches(&source, &node) { return null }
+    var recording = layout.paint
+    if recording is ref<row_commands_t> {
+        var saved = recording as ref<row_commands_t>
+        if saved.parent_alpha != parent_alpha || saved.theme_revision != g_theme_revision {
+            recording = null
+        }
+    }
+    if !(recording is ref<row_commands_t>) {
+        var created = new row_commands_t(parent_alpha = parent_alpha, theme_revision = g_theme_revision)
+        var local = layout.box
+        local.path = box.path
+        canvas_t canvas = created
+        var replay = g_row_replay
+        var paragraph_draw = set_paragraph_draw(null)
+        g_row_replay = null
+        paint_alpha(node, local, canvas, at_ms, parent_alpha, 0, 0, [], '', '', '', -1)
+        g_row_replay = replay
+        set_paragraph_draw(paragraph_draw)
+        layout.paint = created
+        recording = created
+    }
+    return recording
+}
+
+fn replay_virtual_row(node_t node, box_t box, int at_ms, int parent_alpha,
+                      int offset_x, int offset_y):bool {
+    var commands = virtual_row_commands(node, box, at_ms, parent_alpha)
+    if !(commands is ref<row_commands_t>) { return false }
+    var saved = commands as ref<row_commands_t>
+    var replay = g_row_replay as paint_replay_fn_t
+    if saved.commands.len() > 0 {
+        replay(saved.commands.ref(), saved.commands.len(), saved.text.ref(),
+               box.x + offset_x, box.y + offset_y)
+    }
+    return true
+}
+
+// Fixed-width layout shared with nu_list_stage().
+pub type list_composition_t = struct {
+    i64 id
+    i64 revision
+    i64 theme
+    i64 metrics
+    i32 width
+    i32 height
+    i32 item_height
+    i32 total
+    i32 offset
+    i32 bg
+    i32 track_rgb
+    i32 thumb_rgb
+    i32 thumb_alpha
+    i32 track_w
+    i32 thumb_y
+    i32 thumb_h
+}
+
+// Start with a single opaque, rectangular viewport. Other trees use the
+// regular painter so their stacking, clips and transient controls agree.
+pub fn list_composition(node_t list, box_t box, int w, int h,
+                        scrollbar_paint_state_t state):list_composition_t {
+    if !(list.virtual_source is ref<virtual_list_source_t>) ||
+       list.kind != kind_t.VIRTUAL_LIST || box.x != 0 || box.y != 0 || box.w != w || box.h != h ||
+       !static_identity_transform(list.style) || list.item_height <= 0 || list.style.height != h || list.style.padding_x != 0 ||
+       list.style.padding_y != 0 || !list.style.scroll || list.style.scroll_x_enabled ||
+       list.style.opacity != 255 || list.style.offset_x != 0 || list.style.offset_y != 0 ||
+       list.style.radius != 0 || list.style.border_width != 0 ||
+       list.style.opacity_anim is anim_t || list.style.offset_x_anim is anim_t ||
+       list.style.offset_y_anim is anim_t || list.style.bg_anim is color_anim_t {
+        return list_composition_t{}
+    }
+    var bg = style_bg_at(list.style, 0)
+    var scrollbar = scrollbar_geometry_node(list, box)
+    var source = list.virtual_source as ref<virtual_list_source_t>
+    if bg.a != 255 || !scrollbar.visible || list.children.len() == 0 ||
+       list.value > 2147483647 / list.item_height || source.revision != source.cache.revision ||
+       list.style.scroll_y < 0 || list.style.scroll_y > list.value * list.item_height - h {
+        return list_composition_t{}
+    }
+    var visible = virtual_window(list.value, list.item_height, h, list.style.scroll_y, 0)
+    if list.children[0].value > visible.first ||
+       list.children[list.children.len() - 1].value < visible.last {
+        return list_composition_t{}
+    }
+    var track = track_color()
+    var thumb = scaled(muted(), 130)
+    if state.hover == box.path {
+        track = line_color()
+        thumb = primary_color()
+    }
+    if state.drag == box.path {
+        track = line_color()
+        thumb = primary_hover()
+    }
+    if track.a != 255 { return list_composition_t{} }
+    return list_composition_t{
+        id: source.cache.composition_id as i64, revision: source.revision as i64,
+        theme: g_theme_revision as i64, metrics: g_layout_metrics_revision as i64,
+        width: w as i32, height: h as i32, item_height: list.item_height as i32,
+        total: list.value as i32, offset: list.style.scroll_y as i32, bg: bg.pack() as i32,
+        track_rgb: track.pack() as i32, thumb_rgb: thumb.pack() as i32, thumb_alpha: thumb.a as i32,
+        track_w: scrollbar.track_w as i32, thumb_y: scrollbar.thumb_y as i32,
+        thumb_h: scrollbar.thumb_h as i32,
+    }
+}
+
+pub fn paint_list_chunk(node_t list, int width, int first, int count,
+                        paint_replay_fn_t replay):bool {
+    var source = list.virtual_source as ref<virtual_list_source_t>
+    var mounted = list.children
+    var mounted_first = mounted[0].value
+    var height = list.item_height
+    for int i = 0; i < count; i += 1 {
+        var index = first + i
+        var at = index - mounted_first
+        var row = list
+        if at >= 0 && at < mounted.len() {
+            row = mounted[at]
+        } else {
+            row = virtual_item(cached_virtual_item(source, index), index, height)
+        }
+        if !(row.virtual_layout is ref<virtual_row_layout_t>) { return false }
+        var box = row.arrange_virtual_row('', 0, 0, width, height)
+        var commands = virtual_row_commands(row, box, 0, 255)
+        if !(commands is ref<row_commands_t>) { return false }
+        var saved = commands as ref<row_commands_t>
+        for command in saved.commands {
+            var bottom = (command.y + command.h) as int
+            if command.kind == ROW_TEXT {
+                bottom = (command.y as int) + line_height(command.size as int)
+            }
+            if command.y < 0 || bottom > height {
+                return false
+            }
+        }
+        if saved.commands.len() > 0 {
+            replay(saved.commands.ref(), saved.commands.len(), saved.text.ref(), 0, i * height)
+        }
+    }
+    return true
+}

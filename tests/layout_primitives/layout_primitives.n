@@ -72,6 +72,49 @@ fn fake_metrics(string s, int size, int weight, int which):int {
     return ui.text_width_weighted(s, size, weight)
 }
 
+int paragraph_measures = 0
+
+fn measure_paragraph(string text, int font, int width, int weight, bool with_text):ui.text_wrap_t {
+    paragraph_measures += 1
+    var count = 2
+    if width < 100 { count += 1 }
+    if weight >= 700 { count += 2 }
+    if text[0] == 'B'.char() { count += 4 }
+    return ui.text_wrap_t{count: count, natural_width: width}
+}
+
+test 'retained layout shares a text measurement and respects changes to the wrap inputs' {
+    ui.set_text_wrap(measure_paragraph)
+    defer ui.clear_text_measure()
+    var paragraph = ui.text('A paragraph long enough to wrap differently when the available width changes.').font(13)
+    var repeated = ui.overlay([ui.column().w(180).with_children([paragraph, paragraph])])
+    paragraph_measures = 0
+    var box = ui.layout_retained(repeated, 0, 0, 300, 0, 250)
+    testing.assert(paragraph_measures == 1)
+    testing.assert(box.children[0].children[1].h == ui.line_height(13) * 2)
+
+    var variants = ui.overlay([ui.column().w(180).with_children([
+        paragraph,
+        paragraph.w(90),
+        paragraph.font(17).bold(),
+        paragraph.set_text('Both content and width are inputs to paragraph measurements in this test.'),
+    ])])
+    var next = ui.layout_retained(variants, 0, 0, 300, 0, 400)
+    var children = next.children[0].children
+    testing.assert(children[0].h == ui.line_height(13) * 2)
+    testing.assert(children[1].h == ui.line_height(13) * 3)
+    testing.assert(children[2].h == ui.line_height(17) * 4)
+    testing.assert(children[3].h == ui.line_height(13) * 6)
+
+    // A font backend can replace its metrics during a custom measure hook.
+    ui.set_text_wrap(fn(string text, int font, int width, int weight, bool with_text):ui.text_wrap_t {
+        ui.set_text_wrap(measure_paragraph)
+        return ui.text_wrap_t{count: 1, natural_width: width}
+    })
+    var changed = ui.layout_retained(repeated, 0, 0, 300, 0, 250)
+    testing.assert(changed.children[0].children[0].h == ui.line_height(13) * 2)
+}
+
 test 'aspect derives from a known column width and clamps min/max' {
     var root = ui.column().w(300).with_children([
         ui.column().aspect(16, 9).fill(),
@@ -132,6 +175,21 @@ test 'aspect works in grid and keeps absolute children out of cells' {
     testing.assert(b.children[2].y == 0)
     testing.assert(b.children[3].x == 0)
     testing.assert(b.children[3].y == 84 + 10)
+}
+
+test 'wrapped lines distribute space independently across absolute children' {
+    var root = ui.row().w(100).wrap().with_children([
+        ui.column().w(30).h(10).grow(1).max_w(35),
+        ui.column().absolute(3, 4).w(8).h(8),
+        ui.column().w(40).h(12).grow(1),
+        ui.column().w(60).h(15).grow(1),
+    ])
+    var b = ui.layout(root, 0, 0, 100)
+    testing.assert(b.children.len() == 4)
+    testing.assert(b.children[0].w == 35)
+    testing.assert(b.children[1].x == 3 && b.children[1].y == 4)
+    testing.assert(b.children[2].x == 35 && b.children[2].w == 65)
+    testing.assert(b.children[3].x == 0 && b.children[3].y == 12 && b.children[3].w == 100)
 }
 
 test 'absolute removes a child from flow and uses the padding-box origin' {

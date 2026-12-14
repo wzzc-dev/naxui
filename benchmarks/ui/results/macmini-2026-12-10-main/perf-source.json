@@ -1,0 +1,16 @@
+{
+  "revision": "worktree",
+  "lines": {
+    ".c": 15615,
+    ".cpp": 315,
+    ".h": 310,
+    ".m": 10731,
+    ".n": 29405,
+    ".x": 113
+  },
+  "xFiles": {
+    "core/kernels/ascii.x": 11,
+    "core/kernels/flex.x": 94,
+    "core/kernels/geometry.x": 8
+  }
+}

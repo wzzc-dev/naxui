@@ -66,7 +66,7 @@ naxui-cli agent validate                  # 响应式布局检查
 
 ## 概览
 
-NaxUI 的设计目标是让界面代码保持 Nax 的值语义：视图函数返回一棵完整的 `node_t` 树，所有链式修饰符都返回新值，而不是维护一棵长期存活的引用树。事件到达后，调用方更新 `signal` 或其他状态，重新执行视图函数，核心重新布局并通过 `canvas_t` 接口交给后端绘制。这个循环简单、可预测，便于测试和跨后端复用。
+NaxUI 的界面代码使用 Nax 的值语义。视图函数返回一棵 `node_t` 树，链式修饰符返回新值。核心通过 `canvas_t` 接口把布局结果交给后端绘制。原生运行时按窗口和文本绑定跟踪信号依赖。
 
 在 0.2.x 中，NaxUI 同时覆盖以下运行形态：
 
@@ -124,17 +124,41 @@ NaxUI 的设计目标是让界面代码保持 Nax 的值语义：视图函数返
 
 `node_t` 是普通 Nax `struct`，子节点是 `[node_t]` 数组。`ui.column()`、`ui.button()`、`.pad()`、`.gap()` 等 API 都返回新的节点值；视图函数每次返回完整的树，旧树由 Nax 的 GC 回收。跨渲染共享的状态使用 `ref<signal_t<T>>`，signal 的订阅是同步闭包。
 
-### 即时模式渲染循环
+### 原生视图刷新与属性绑定
 
-一次交互的基本流程是：
+用 `native.run_reactive()` 打开响应式窗口，多窗口应用可在对应的 `window_spec_t` 上设置 `reactive: true`。事件处理函数写入信号后，运行时会更新读取该信号的绑定。组件只需声明变化的值，依赖收集、合并更新和卸载订阅都由框架处理。
 
-1. 事件（点击、输入、复选框/开关变化、select/range/toggle、滚动、pointer 生命周期、wheel、focus/blur）通过 `event_t` union 到达；
-2. 事件闭包更新 signal 或普通值；
-3. 重新执行视图函数，得到新的 `node_t` 树；
-4. 核心执行 `measure`/`arrange`，生成 `box_t` 布局树；
-5. 通过 `canvas_t` 接口按后端绘制。
+```nax
+import naxui.core as ui
+import naxui.native as native
 
-核心没有保留树 diff；输入焦点、光标和选区依靠稳定的下标路径恢复。`node_t.path`、signal 订阅和 `canvas_t` 是后续局部重绘和后端扩展的插入点；动画 v1 把补间参数放在 `node_t` 上，由 native paint 或 Web CSS 按当前时钟解析。
+fn main() {
+    var status = ui.signal<string>('Ready')
+    native.run_reactive('Status', 320, 180, fn():ui.node_t {
+        return ui.column().with_children([
+            ui.bind_text(fn():string { return status.get() }).size(180, 24),
+            ui.button('Start').on_click(fn() { status.set('Running') }),
+        ])
+    })
+}
+```
+
+| 变化 | 对应 API 与更新范围 |
+| --- | --- |
+| 文本 | `bind_text` 修改文字。自然尺寸、基线和表格依赖文字度量时，会重新布局受影响的分支。 |
+| 前景色、背景色 | `bind_fg`、`bind_bg` 只请求重绘。 |
+| 其他节点属性 | `node.bind(fn(ui.node_t n):ui.node_t { ... })` 接收当前节点，返回更新后的属性，并请求布局。 |
+| 条件内容 | `bind_children` 接收返回子节点数组的函数。更新时替换子树并解除旧子树的订阅。 |
+| 列表 | `bind_each` 接收返回唯一字符串键数组的函数和行工厂。键保留时复用已有行。行内可变字段用属性绑定读取。 |
+
+直接在 `view()` 中读取信号会使整个窗口依赖它。原有 `native.run()` 和默认窗口继续支持在点击回调中修改普通变量。响应式窗口中若修改了没有绑定的外部状态，可用 `native.request_frame()` 请求所有窗口重新求值。`subscribe()` 的同步回调也可能修改普通状态，因此会请求全局刷新。Web 和离屏后端在构建节点时取得绑定的当前值。[多窗口计数器完整示例](examples/multiwindow/multiwindow.n)
+
+### 固定尺寸场景的 macOS 渲染
+
+- 用 `ui.composited_list_cache()` 和 `ui.virtual_list_cached()` 建立固定行高列表。单独铺满窗口的矩形不透明列表可复用 Metal 分块。行工厂应能按索引生成视口外的静态行。索引对应的数据变化后调用 `cache.clear()`，再请求更新。用 `window_spec_t.update_frame` 更新已挂载列表时，可调用 `cache.scroll_to(offset)` 设置绝对滚动位置。框架仍使用同一份行节点和布局做输入命中与无障碍查询。
+- 用 `ui.decimal_grid()` 创建数值缓冲，再用 `ui.decimal_grid_view()` 生成固定布局的文本节点。每格保存一个 `u32`，以百分之一为单位显示 `0.00` 至 `999.99`。在 UI 线程的 `update_frame` 中写固定长度的 `grid.values` 并返回 `true`。铺满窗口且布局匹配的 11 点数字格可在 Metal 上批量绘制。其他布局和软件后端沿用普通文本绘制。
+
+两个入口都可在基准应用中单独启用。列表合成提交、仪表盘 Metal 完成帧和普通渲染路径都有独立对照。[基准与复跑入口](benchmarks/ui/README.md)
 
 ### 事件模型
 
@@ -964,9 +988,9 @@ Windows GUI 已通过。macOS/Linux 的 watch 语义只覆盖当前 smoke 的轮
 
 ### 本地测试
 
-macOS arm64 上的三框架 UI 性能基准、每轮原始测量、profile 和复跑脚本见
-[`benchmarks/ui/README.md`](benchmarks/ui/README.md)。基准固定使用 Nax
-`weekly.2026.50`。[Mach-O `strip -x` 兼容问题](benchmarks/ui/issues/nax-weekly-2026-50-darwin-strip.md) ·
+macOS arm64 上的 MyGo、NaxUI、GPUI 和 CPUI 四框架 UI 性能基准、每轮原始测量、profile 和复跑脚本见
+[`benchmarks/ui/README.md`](benchmarks/ui/README.md)。基准默认使用 Nax
+`weekly.2026.51`。[Mach-O `strip -x` 兼容问题](benchmarks/ui/issues/nax-weekly-2026-50-darwin-strip.md) ·
 [测试失败时的退出码问题](benchmarks/ui/issues/nax-weekly-2026-50-test-exit-status.md)
 
 原生窗口按需更新。界面信号的变化会请求新一帧，外部的普通状态变化可通过

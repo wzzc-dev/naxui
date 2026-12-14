@@ -1,0 +1,8 @@
+2026-12-10 11:44:35.886 profile-upstream-bin[37088:2734889] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=10513 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=51 quads=717 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=37
+ready
+start
+done {"frames":900,"wallUs":15130288,"p50Us":16707,"p99Us":30269,"maxUs":58641}

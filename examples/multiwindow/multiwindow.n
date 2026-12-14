@@ -21,18 +21,15 @@ fn flag_text(bool value):string {
 
 fn make_view(string label, demo_state_t state):native.window_view_fn_t {
     return fn():ui.node_t {
-        var modal_state = 'closed'
-        if state.modal_open.get() {
-            modal_state = 'open'
-        }
         var rows = vec<ui.node_t>.cap_of(14)
         rows.push(ui.heading(fmt.sprintf('NaxUI · Window %s', label)))
         rows.push(ui.muted_text(
             'Each window owns its own focus, scroll, overlay and model state.',
         ))
         rows.push(ui.card().gap(12).with_children([
-            ui.text(fmt.sprintf('%s counter: %d', label, state.count.get()))
-                .font(28)
+            ui.bind_text(fn():string {
+                return fmt.sprintf('%s counter: %d', label, state.count.get())
+            }).font(28)
                 .bold()
                 .center(),
             ui.row().gap(10).center().with_children([
@@ -48,11 +45,15 @@ fn make_view(string label, demo_state_t state):native.window_view_fn_t {
                     state.count.set(0)
                 }),
             ]),
-            ui.checkbox(fmt.sprintf('%s flag', label), state.flag.get()).on_change(fn(bool value) {
+            ui.checkbox(fmt.sprintf('%s flag', label), false).bind(fn(ui.node_t n):ui.node_t {
+                return n.set_checked(state.flag.get())
+            }).on_change(fn(bool value) {
                 state.flag.set(value)
             }),
         ]))
-        rows.push(ui.input_value(fmt.sprintf('%s note', label), state.note.get()).on_input(fn(string value) {
+        rows.push(ui.input(fmt.sprintf('%s note', label)).bind_text(fn():string {
+            return state.note.get()
+        }).on_input(fn(string value) {
             state.note.set(value)
         }))
         rows.push(ui.row().gap(10).with_children([
@@ -62,16 +63,19 @@ fn make_view(string label, demo_state_t state):native.window_view_fn_t {
             ui.primary_button('Shared increment').on_click(fn() {
                 state.shared.set(state.shared.get() + 1)
             }),
-            ui.text(fmt.sprintf('shared=%d', state.shared.get())).font(14).bold(),
+            ui.bind_text(fn():string {
+                return fmt.sprintf('shared=%d', state.shared.get())
+            }).font(14).bold(),
         ]))
-        rows.push(ui.text(fmt.sprintf(
-            'state count=%d flag=%s note=%s shared=%d modal=%s',
-            state.count.get(),
-            flag_text(state.flag.get()),
-            state.note.get(),
-            state.shared.get(),
-            modal_state,
-        )).font(12).fg(ui.muted()))
+        rows.push(ui.bind_text(fn():string {
+            var modal_state = 'closed'
+            if state.modal_open.get() { modal_state = 'open' }
+            return fmt.sprintf(
+                'state count=%d flag=%s note=%s shared=%d modal=%s',
+                state.count.get(), flag_text(state.flag.get()), state.note.get(),
+                state.shared.get(), modal_state,
+            )
+        }).font(12).fg(ui.muted()))
         rows.push(ui.divider())
         var i = 1
         for i <= 8 {
@@ -88,7 +92,9 @@ fn make_view(string label, demo_state_t state):native.window_view_fn_t {
                 ui.text('This modal and its focus restoration belong to one window.'),
                 ui.muted_text('Press Escape or click the backdrop to dismiss it.'),
             ]),
-        ).set_open(state.modal_open.get()).on_dismiss(fn() {
+        ).bind(fn(ui.node_t n):ui.node_t {
+            return n.set_open(state.modal_open.get())
+        }).on_dismiss(fn() {
             state.modal_open.set(false)
         }))
         return ui.column().pad(24).gap(12).fill().with_children(rows)
@@ -116,12 +122,14 @@ fn main() {
         title: 'NaxUI Multi-Window A',
         width: 420,
         height: 520,
+        reactive: true,
         view: make_view('A', state_a) as native.window_view_fn_t,
     })
     specs.push(native.window_spec_t{
         title: 'NaxUI Multi-Window B',
         width: 420,
         height: 520,
+        reactive: true,
         view: make_view('B', state_b) as native.window_view_fn_t,
     })
     if !native.run_windows(specs) {

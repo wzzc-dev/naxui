@@ -1,0 +1,14 @@
+{
+  "control": {
+    "fmtSourceSha256": "a8ff86d694706e1f1e2e33c183600873f98adc27843c99c3acfa300e3fab9b22",
+    "symbol": "___pkg_5f8404d13cc68377.sprintf",
+    "directCallSites": 125,
+    "rtSetAddCallSites": 7
+  },
+  "candidate": {
+    "fmtSourceSha256": "5c7aa4471fbb037ba5b4a352edce2a5ea1716df9b0e2152a3e9758654048d400",
+    "symbol": "___pkg_1594670fd8db5fd1.sprintf",
+    "directCallSites": 117,
+    "rtSetAddCallSites": 0
+  }
+}

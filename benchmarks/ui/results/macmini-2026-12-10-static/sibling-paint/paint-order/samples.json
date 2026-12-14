@@ -1,0 +1,82 @@
+[
+  {
+    "block": 1,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.721883333333333,
+    "p99Ms": 21.0,
+    "peakMiB": 136.45415496826172,
+    "numericStats": null
+  },
+  {
+    "block": 1,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 8.003491666666667,
+    "p99Ms": 20.771,
+    "peakMiB": 136.6729278564453,
+    "numericStats": null
+  },
+  {
+    "block": 2,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.981641666666667,
+    "p99Ms": 20.663,
+    "peakMiB": 137.23540496826172,
+    "numericStats": null
+  },
+  {
+    "block": 2,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.809925,
+    "p99Ms": 22.466,
+    "peakMiB": 136.46977996826172,
+    "numericStats": null
+  },
+  {
+    "block": 3,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 8.107308333333332,
+    "p99Ms": 20.315,
+    "peakMiB": 136.46977996826172,
+    "numericStats": null
+  },
+  {
+    "block": 3,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 8.005108333333332,
+    "p99Ms": 21.561,
+    "peakMiB": 137.67290496826172,
+    "numericStats": null
+  },
+  {
+    "block": 4,
+    "scene": "grid",
+    "variant": "candidate",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.957741666666667,
+    "p99Ms": 20.838,
+    "peakMiB": 137.46977996826172,
+    "numericStats": null
+  },
+  {
+    "block": 4,
+    "scene": "grid",
+    "variant": "control",
+    "hash": "e0e5826a105cdd34",
+    "cpuMs": 7.956891666666667,
+    "p99Ms": 21.399,
+    "peakMiB": 136.87602996826172,
+    "numericStats": null
+  }
+]

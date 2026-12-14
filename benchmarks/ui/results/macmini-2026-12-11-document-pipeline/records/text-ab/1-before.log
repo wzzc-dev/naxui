@@ -1,0 +1,9 @@
+2026-12-11 03:26:00.562 coordinate-paint[87796:3747400] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=15604 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=31 quads=2214 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=23
+ready
+start
+RETAINED {"cpuNs":506444000,"peakBytes":135857160,"composed":0,"decimal":0,"tiles":0}
+done {"frames":120,"wallUs":1982287,"p50Us":16615,"p99Us":17701,"maxUs":18606}

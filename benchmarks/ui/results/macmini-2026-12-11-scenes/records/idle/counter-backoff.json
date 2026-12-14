@@ -1,0 +1,47 @@
+{
+  "date": "2026-12-10T20:38:22Z",
+  "commit": "904a74239c5fb0b0d1843abaf6d5aa7c485f3912",
+  "machine": {
+    "os": "macOS 26.5.2",
+    "model": "Mac16,10",
+    "cpu": "Apple M4",
+    "cpus": 10,
+    "memory": 17179869184,
+    "display": "3840 x 2160 (2160p/4K UHD 1 - Ultra High Definition)"
+  },
+  "versions": {
+    "go": "1.27.3",
+    "gpuiShaders": "runtime",
+    "mygo": "1.0.0-beta.7",
+    "naxui": "NaxUI 0.2.6 @ 607a17423b33a5abf29d0258c087bb1552ed59b5, implementation-source=0db6e88c8a818538eaa296352eeed587d7d3c714b07032a3ea9f66ce35e802ef, benchmark-source=6b3089663ff7c32594b4a83da6af330c0679102908da6b30bc94040ea1eda23e, nax weekly.2026.50 - release build 2026-12-08",
+    "rustc": "1.100.1"
+  },
+  "runs": 3,
+  "frames": 120,
+  "warmup": 20,
+  "idle": "5s",
+  "frameworks": {
+    "naxui": {
+      "size": 16516480,
+      "scenes": {
+        "counter": {
+          "idleCpuMsPerSec": {
+            "median": 1.4935336,
+            "low": 1.4914336000000001,
+            "high": 1.5177822
+          },
+          "idleMemory": {
+            "median": 36619296,
+            "low": 36193288,
+            "high": 37291016
+          },
+          "startupMs": {
+            "median": 154.151166,
+            "low": 146.436875,
+            "high": 160.143667
+          }
+        }
+      }
+    }
+  }
+}

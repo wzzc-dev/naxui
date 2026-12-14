@@ -34,6 +34,32 @@ fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selecto
     return size + selector + extra
 }
 
+test 'fixed-point formatting preserves the sign, decimal scale and full int range' {
+    testing.assert(ui.format_fixed(0, 2) == '0.00')
+    testing.assert(ui.format_fixed(-1, 2) == '-0.01')
+    testing.assert(ui.format_fixed(1200, 2) == '12.00')
+    testing.assert(ui.format_fixed(123456, 0) == '123456')
+    testing.assert(ui.format_fixed(1, 19) == '0.000000000000000001')
+    testing.assert(ui.format_fixed(-9223372036854775807 - 1, 18) == '-9.223372036854775808')
+    testing.assert(ui.format_fixed(9223372036854775807, -1) == '9223372036854775807')
+}
+
+test 'float text rounds the original binary64 value once and keeps the sign' {
+    testing.assert(ui.format_float(2.675, 2) == '2.67')
+    testing.assert(ui.format_float(0.125, 2) == '0.12')
+    testing.assert(ui.format_float(-0.375, 2) == '-0.38')
+    testing.assert(ui.format_float(9.999, 2) == '10.00')
+    testing.assert(ui.format_float(-0.0001, 2) == '-0.00')
+    testing.assert(ui.format_float(2.5, -1) == '2')
+    testing.assert(ui.format_float(3.5, 0) == '4')
+    testing.assert(ui.format_float(0.1, 19) == '0.100000000000000006')
+    testing.assert(ui.format_float(0.000000000000000001, 18) == '0.000000000000000001')
+    testing.assert(ui.format_float(9007199254740992.0, 2) == '9007199254740992.00')
+    testing.assert(ui.format_float(9999.999999999998, 5) == '10000.00000')
+    testing.assert(ui.format_float(0.015625, 5) == '0.01562')
+    testing.assert(ui.format_float(0.046875, 5) == '0.04688')
+}
+
 fn has_box(ui.box_t root, string path):bool {
     match ui.box_at_path(root, path) {
         is ui.box_t box -> { return true }
@@ -78,6 +104,174 @@ test 'signal stores and notifies' {
     s.set(7)
     testing.assert(s.get() == 7)
     testing.assert(hits == 1)
+}
+
+test 'signal reads follow the active branch and deduplicate reads' {
+    var choose_left = ui.signal<bool>(true)
+    var left = ui.signal<int>(10)
+    var right = ui.signal<int>(20)
+    var read = fn():int {
+        if choose_left.get() {
+            return left.get() + left.get()
+        }
+        return right.get()
+    }
+    var initial = ui.capture_signals<int>(read)
+    testing.assert(initial.value == 20 && initial.reads.len() == 2)
+    right.set(21)
+    testing.assert(!ui.signal_reads_changed(initial.reads))
+    choose_left.set(false)
+    testing.assert(ui.signal_reads_changed(initial.reads))
+    var next = ui.capture_signals<int>(read)
+    testing.assert(next.value == 21 && next.reads.len() == 2)
+    left.set(11)
+    testing.assert(!ui.signal_reads_changed(next.reads))
+    right.set(22)
+    testing.assert(ui.signal_reads_changed(next.reads))
+}
+
+test 'node bindings update values and refresh their dependency sets' {
+    var content = ui.signal<string>('first')
+    var font = ui.signal<int>(14)
+    var captured = ui.capture_signals<ui.node_t>(fn():ui.node_t {
+        var label = ui.text('').bind_text(fn():string {
+            return content.get()
+        })
+        return label.bind(fn(ui.node_t node):ui.node_t {
+            return node.font(font.get())
+        })
+    })
+    var label = captured.value
+    testing.assert(label.text == 'first' && label.style.font_size == 14)
+    testing.assert(label.bindings.len() == 2)
+    var text_binding = label.bindings[0]
+    var style_binding = label.bindings[1]
+    testing.assert(captured.reads.len() == 0)
+    content.set('second')
+    var text_update = text_binding.evaluate(label)
+    testing.assert(text_update.changed && text_update.node.text == 'second')
+    testing.assert(!ui.signal_reads_changed(text_update.reads))
+    font.set(18)
+    var style_update = style_binding.evaluate(label)
+    testing.assert(style_update.changed && style_update.node.style.font_size == 18)
+}
+
+test 'reactive bindings support child collections and keyed reorder' {
+    var contents = ui.signal<[string]>(['one'])
+    var container = ui.column().bind_children(fn():[ui.node_t] {
+        var values = contents.get()
+        var children = vec<ui.node_t>.cap_of(values.len())
+        for item in values {
+            children.push(ui.text(item))
+        }
+        return children
+    })
+    testing.assert(container.children.len() == 1 && container.children[0].text == 'one')
+    contents.set(['two', 'three'])
+    var child_update = container.bindings[0].evaluate(container)
+    testing.assert(child_update.changed && child_update.node.children.len() == 2)
+    testing.assert(child_update.node.children[1].text == 'three')
+
+    var keys = ui.signal<[string]>(['a', 'b'])
+    var keyed = ui.column().bind_each(fn():[string] { return keys.get() },
+        fn(string key):ui.node_t { return ui.text(key) })
+    testing.assert(keyed.children[0].key == 'a' && keyed.children[1].key == 'b')
+    keys.set(['b', 'a'])
+    var keyed_update = keyed.bindings[0].evaluate(keyed)
+    testing.assert(keyed_update.changed && keyed_update.node.children[0].key == 'b')
+    testing.assert(keyed_update.node.children[1].key == 'a')
+}
+
+test 'signal observers receive coalesced updates and can be disposed' {
+    var source = ui.signal<int>(0)
+    var queue = new ui.signal_queue_t()
+    var captured = ui.capture_signals<int>(fn():int { return source.get() })
+    var observer = new ui.signal_observer_t(queue = queue, id = 7)
+    ui.watch_signal_reads(observer, captured.reads)
+    source.set(1)
+    source.set(2)
+    testing.assert(ui.signal_updates_pending(queue))
+    var updates = ui.take_signal_updates(queue)
+    testing.assert(updates.len() == 1 && updates[0] == 7)
+    ui.dispose_signal_observer(observer)
+    source.set(3)
+    testing.assert(!ui.signal_updates_pending(queue))
+}
+
+test 'a write during capture leaves the first read stale' {
+    var source = ui.signal<int>(1)
+    var captured = ui.capture_signals<int>(fn():int {
+        var before = source.get()
+        source.set(2)
+        return before + source.get()
+    })
+    testing.assert(captured.value == 3 && ui.signal_reads_changed(captured.reads))
+}
+
+test 'overlapping captures retain their own first read' {
+    var a = ui.signal<int>(1)
+    var b = ui.signal<int>(2)
+    var outer = ui.capture_signals<int>(fn():int {
+        var first = a.get()
+        var inner = ui.capture_signals<int>(fn():int { return a.get() + b.get() })
+        if inner.value != 3 || inner.reads.len() != 2 { return -1 }
+        a.set(4)
+        return first + a.get() + b.get() + b.get()
+    })
+    testing.assert(outer.value == 9 && outer.reads.len() == 2)
+    testing.assert(ui.signal_reads_changed(outer.reads))
+}
+
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+test 'coroutines keep captured and untracked reads separate' {
+    var left = ui.signal<int>(3)
+    var right = ui.signal<int>(5)
+    var unrelated = ui.signal<int>(7)
+    var captured = ui.capture_signals<int>(fn():int {
+        var left_value = left.get()
+        var task = @async(other_coroutine_read(unrelated))
+        var other = task.await() catch e { return -1 }
+        return left_value + right.get() + other
+    })
+    testing.assert(captured.value == 22 && captured.reads.len() == 2)
+    unrelated.set(11)
+    testing.assert(!ui.signal_reads_changed(captured.reads))
+    right.set(8)
+    testing.assert(ui.signal_reads_changed(captured.reads))
+}
+
+test 'shared signals survive overlapping subscriptions and observer replacement' {
+    var cells = vec<ref<ui.signal_t<int>>>.cap_of(600)
+    for int i = 0; i < 600; i += 1 {
+        cells.push(ui.signal<int>(i))
+    }
+    var reads = ui.capture_signals<int>(fn():int {
+        var sum = 0
+        for cell in cells {
+            sum += cell.get()
+        }
+        return sum
+    })
+    var queue = new ui.signal_queue_t()
+    var shared = new ui.signal_observer_t(queue = queue, id = 0)
+    ui.watch_signal_reads(shared, reads.reads)
+    for int i = 1; i <= 120; i += 1 {
+        var observer = new ui.signal_observer_t(queue = queue, id = i)
+        ui.watch_signal_reads(observer, reads.reads)
+        cells[0].set(i)
+        var ids = ui.take_signal_updates(queue)
+        testing.assert(ids.len() == 2 && ids[0] != ids[1] && ids[0] + ids[1] == i)
+        ui.dispose_signal_observer(observer)
+    }
+    ui.dispose_signal_observer(shared)
+    cells[0].set(0)
+    testing.assert(!ui.signal_updates_pending(queue))
 }
 
 test 'color hex' {
@@ -2121,6 +2315,29 @@ test 'paint hash cache reuses one layout epoch across repaints' {
     testing.assert(hashes.misses == 2)
     testing.assert(hashes.hits == 1)
     testing.assert(hashes.size == 2)
+}
+
+test 'decimal grid fallback repaints updated values and palette on the same layout' {
+    ui.reset_paint_cache()
+    var grid = ui.decimal_grid(1, 1, 80, 24, 11, ui.ink(), ui.decimal_palette_t{
+        first_limit: 100, second_limit: 500, first: ui.white(),
+        second: ui.line_color(), third: ui.track_color(),
+    })
+    var node = ui.decimal_grid_view(grid, null)
+    var box = ui.layout_viewport(node, 0, 0, 80, 24)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    grid.values[0] = 9
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_text == '0.09')
+    testing.assert(fake.last_rect_color.pack() == ui.white().pack())
+    grid.values[0] = 1234
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_text == '12.34')
+    testing.assert(fake.last_rect_color.pack() == ui.track_color().pack())
+    grid.palette.third = ui.ink()
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_rect_color.pack() == ui.ink().pack())
 }
 
 test 'paint cache invalidates text, style and arranged box changes' {

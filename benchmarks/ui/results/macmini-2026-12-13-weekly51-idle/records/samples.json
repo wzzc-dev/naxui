@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-12T17:05:23Z",
+  "samples": [
+    {
+      "round": 1,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.16212759999999998,
+      "idleMemory": 35964032.0,
+      "startupMs": 193.947041
+    },
+    {
+      "round": 1,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.5553136000000001,
+      "idleMemory": 36504632.0,
+      "startupMs": 158.460875
+    },
+    {
+      "round": 2,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1640776,
+      "idleMemory": 35456128.0,
+      "startupMs": 201.889667
+    },
+    {
+      "round": 2,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.4190436,
+      "idleMemory": 36094960.0,
+      "startupMs": 164.263416
+    },
+    {
+      "round": 3,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1901932,
+      "idleMemory": 35193984.0,
+      "startupMs": 225.669958
+    },
+    {
+      "round": 3,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.45636720000000003,
+      "idleMemory": 36340768.0,
+      "startupMs": 167.49525
+    },
+    {
+      "round": 4,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1669524,
+      "idleMemory": 35292288.0,
+      "startupMs": 202.222708
+    },
+    {
+      "round": 4,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.3826948,
+      "idleMemory": 36176928.0,
+      "startupMs": 169.523958
+    },
+    {
+      "round": 5,
+      "framework": "mygo",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.1660524,
+      "idleMemory": 35193984.0,
+      "startupMs": 167.420292
+    },
+    {
+      "round": 5,
+      "framework": "naxui",
+      "scene": "counter",
+      "idleCpuMsPerSec": 0.4439094,
+      "idleMemory": 35931144.0,
+      "startupMs": 158.311667
+    }
+  ]
+}

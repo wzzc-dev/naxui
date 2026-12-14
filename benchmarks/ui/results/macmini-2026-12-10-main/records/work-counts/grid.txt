@@ -1,0 +1,27 @@
+2026-12-10 11:51:51.932 frame-counts[39109:2742745] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=10535 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=600 quads=3530 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=11
+ready
+start
+CPU_NS 960045000 HASH e0e5826a105cdd34
+COUNT rowFactories 0
+COUNT listArranges 0
+COUNT arrangedRows 0
+COUNT gridUpdates 120
+COUNT gridCells 72000
+COUNT axCommits 18
+COUNT axRows 11376
+COUNT axRebuilds 0
+COUNT axNoFlatTree 0
+COUNT axCountChanges 0
+COUNT axOtherFallbacks 0
+COUNT lineRequests 144000
+COUNT lineShapes 72000
+COUNT backgroundRasterizations 58
+COUNT backgroundRects 34858
+COUNT changedRectSlots 67
+COUNT backgroundUploads 58
+COUNT uploadedBytes 445440000
+done {"frames":120,"wallUs":1985369,"p50Us":16542,"p99Us":23256,"maxUs":24533}

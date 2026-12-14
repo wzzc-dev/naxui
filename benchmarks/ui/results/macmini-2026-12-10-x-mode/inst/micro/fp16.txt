@@ -1,0 +1,22 @@
+FP16_OK
+
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-x-mode-ojxnmjrm/fp16-probe:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+0000000100001210 <_main.add_half8>:
+100001210: d10043ff    	sub	sp, sp, #0x10
+100001214: a9007bfd    	stp	x29, x30, [sp]
+100001218: 910003fd    	mov	x29, sp
+10000121c: 3dc00000    	ldr	q0, [x0]
+100001220: 3dc00021    	ldr	q1, [x1]
+100001224: 4e411402    	fadd.8h	v2, v0, v1
+100001228: 3d800042    	str	q2, [x2]
+10000122c: d10003bf    	sub	sp, x29, #0x0
+100001230: a9407bfd    	ldp	x29, x30, [sp]
+100001234: 910043ff    	add	sp, sp, #0x10
+100001238: d65f03c0    	ret
+10000123c: d10003bf    	sub	sp, x29, #0x0
+100001240: a9407bfd    	ldp	x29, x30, [sp]
+100001244: 910043ff    	add	sp, sp, #0x10
+100001248: d65f03c0    	ret

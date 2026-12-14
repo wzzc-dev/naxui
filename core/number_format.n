@@ -1,0 +1,20 @@
+mod core
+
+import libc
+import naxui.core.number
+import runtime
+
+// Display an integer in fixed-point units, e.g. 1234 at 2 places is 12.34.
+// Precision is clamped to 0..18. Only the final string escapes the call.
+pub fn format_fixed(int value, int places):string {
+    var buffer = number.buffer_t{}
+    var text = number.write_fixed(&buffer, value, places) as libc.cstr
+    return text.to_string()
+}
+
+// Format the exact binary64 input, rounding ties to even at 0..18 places.
+pub fn format_float(f64 value, int places):string {
+    var buffer = number.float_buffer_t{}
+    var start = number.write_float(&buffer, value, places)
+    return runtime.string_ref_new(&buffer.bytes[start] as anyptr, number.FLOAT_END - start)
+}

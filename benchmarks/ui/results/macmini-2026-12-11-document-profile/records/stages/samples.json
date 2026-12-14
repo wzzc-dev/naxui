@@ -1,0 +1,59 @@
+[
+  {
+    "scene": "document",
+    "block": 0,
+    "beforeClearMs": 1.9232833333333332,
+    "paintMs": 0.25508333333333333,
+    "presentMs": 1.4802166666666667,
+    "viewAndScrollMs": 0.1979,
+    "relayoutMs": 0.8813833333333333,
+    "settleTreeMs": 0.05115,
+    "accessibilityMs": 0.07908333333333334,
+    "frameUpdateMs": 0.0,
+    "otherBeforeClearMs": 0.7137666666666667,
+    "presentingThreadIsMain": true,
+    "presentingThreadMs": 2.971559375,
+    "document": {
+      "measureCalls": 14400,
+      "wrapCalls": 19200,
+      "wrapCacheMisses": 3960,
+      "hashedTextBytes": 9511680,
+      "uploadedBackgroundBytes": 153600000,
+      "gpuSamples": 120,
+      "gpuNs": 48126598,
+      "gpuMs": 0.40105498333333334,
+      "metal": {
+        "backgroundRaster": {
+          "calls": 120,
+          "mainThreadMs": 0.158469475,
+          "wallMs": 0.15941635833333334
+        },
+        "backgroundUpload": {
+          "calls": 20,
+          "mainThreadMs": 0.34921246666666667,
+          "wallMs": 0.3493031
+        },
+        "glyphsAndBuffers": {
+          "calls": 120,
+          "mainThreadMs": 0.18828438333333333,
+          "wallMs": 0.18887366666666666
+        },
+        "nextDrawable": {
+          "calls": 120,
+          "mainThreadMs": 0.06102184166666667,
+          "wallMs": 6.4207965
+        },
+        "encodeAndCommit": {
+          "calls": 120,
+          "mainThreadMs": 0.11220101666666667,
+          "wallMs": 0.113615275
+        },
+        "waitForCompletion": {
+          "calls": 120,
+          "mainThreadMs": 0.015044108333333334,
+          "wallMs": 1.2993662833333333
+        }
+      }
+    }
+  }
+]

@@ -1,0 +1,15 @@
+2026-12-13T08:01:04Z
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+hw.model: Mac16,10
+hw.memsize: 17179869184
+machdep.cpu.brand_string: Apple M4
+Apple clang version 17.0.0 (clang-1700.0.13.3)
+Target: arm64-apple-darwin25.5.0
+Thread model: posix
+InstalledDir: /Library/Developer/CommandLineTools/usr/bin
+go version go1.27.3 darwin/arm64
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+nax weekly.2026.51 - release build 2026-12-12

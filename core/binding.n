@@ -1,0 +1,147 @@
+mod core
+
+pub type binding_impact_t = enum {
+    PAINT,
+    TEXT,
+    LAYOUT,
+    CHILDREN,
+    KEYED_CHILDREN,
+}
+
+pub type binding_result_t = struct {
+    node_t node
+    [signal_read_t] reads
+    bool changed
+}
+
+pub type node_binding_t = struct {
+    binding_impact_t impact
+    [signal_read_t] reads
+    fn(anyptr) update
+}
+
+pub fn node_binding_t.evaluate(&self, node_t current):binding_result_t {
+    var result = binding_result_t{node: current}
+    self.update(&result as anyptr)
+    return result
+}
+
+pub fn node_t.has_bindings(self):bool {
+    if self.bindings.len() > 0 { return true }
+    for child in self.children {
+        if child.has_bindings() { return true }
+    }
+    return false
+}
+
+fn add_binding(node_t source, fn(node_t):node_t? apply, binding_impact_t impact):node_t {
+    var captured = capture_signals<node_t?>(fn():node_t? { return apply(source) })
+    var node = source
+    match captured.value {
+        is node_t initial -> { node = initial }
+        is null -> {}
+    }
+    var binding = new node_binding_t(
+        impact = impact,
+        reads = captured.reads,
+        update = fn(anyptr output) {
+            var result = output as ptr<binding_result_t>
+            var current = (*result).node
+            var next = capture_signals<node_t?>(fn():node_t? { return apply(current) })
+            (*result).reads = next.reads
+            if next.value is node_t {
+                (*result).node = next.value as node_t
+                (*result).changed = true
+            }
+        },
+    )
+    node.bindings = source.bindings.concat([binding])
+    return node
+}
+
+// Bind this node's attributes. Child insertion and removal use bind_children
+// or bind_each, which also manage the lifetime of child bindings.
+pub fn node_t.bind(self, fn(node_t):node_t apply):node_t {
+    return add_binding(self, fn(node_t current):node_t? {
+        var next = apply(current)
+        next.children = current.children
+        return next
+    }, binding_impact_t.LAYOUT)
+}
+
+pub fn node_t.bind_text(self, fn():string read):node_t {
+    return add_binding(self, fn(node_t node):node_t? {
+        var value = read()
+        if node.text == value { return null }
+        node.text = value
+        return node
+    }, binding_impact_t.TEXT)
+}
+
+pub fn bind_text(fn():string read):node_t {
+    return text('').bind_text(read)
+}
+
+pub fn node_t.bind_bg(self, fn():color_t read):node_t {
+    return add_binding(self, fn(node_t node):node_t? {
+        var value = read()
+        if node.style.bg.pack() == value.pack() && node.style.bg.a == value.a &&
+           node.style.bg_token == color_token_t.NONE {
+            return null
+        }
+        return node.bg(value)
+    }, binding_impact_t.PAINT)
+}
+
+pub fn node_t.bind_fg(self, fn():color_t read):node_t {
+    return add_binding(self, fn(node_t node):node_t? {
+        var value = read()
+        if node.style.fg.pack() == value.pack() && node.style.fg.a == value.a &&
+           node.style.fg_token == color_token_t.NONE {
+            return null
+        }
+        return node.fg(value)
+    }, binding_impact_t.PAINT)
+}
+
+pub fn node_t.bind_children(self, fn():[node_t] read):node_t {
+    return add_binding(self, fn(node_t node):node_t? {
+        return node.with_children(read())
+    }, binding_impact_t.CHILDREN)
+}
+
+// A key identifies one mounted child. The row factory runs when a key is
+// inserted; the row can declare bindings for its own changing data.
+pub fn node_t.bind_each(self, fn():[string] read, fn(string):node_t render):node_t {
+    return add_binding(self, fn(node_t node):node_t? {
+        var keys = read()
+        var same = keys.len() == node.children.len()
+        if same {
+            for int i = 0; i < keys.len(); i += 1 {
+                if keys[i] != node.children[i].key {
+                    same = false
+                    break
+                }
+            }
+        }
+        if same { return null }
+        {string: node_t} current = {}
+        for child in node.children {
+            current[child.key] = child
+        }
+        var children = vec<node_t>.cap_of(keys.len())
+        for key in keys {
+            if current.contains(key) {
+                children.push(current[key])
+                current.del(key)
+            } else {
+                var captured = capture_signals<node_t>(fn():node_t { return render(key) })
+                var child = captured.value
+                child.retained = null
+                child.key = key
+                children.push(child)
+            }
+        }
+        return node.with_children(children)
+    }, binding_impact_t.KEYED_CHILDREN)
+}

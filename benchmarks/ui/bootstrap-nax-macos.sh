@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TOOLCHAIN_DIR="${1:-${NAX_TOOLCHAIN_DIR:-$ROOT/.toolchain}}"
-TAG="weekly.2026.50"
-SHA256="b2698f41c1cc4005069b14ec1fa2069e537913d57baeb3a6ab6a6fca983e0a40"
+TAG="weekly.2026.51"
+SHA256="7f75d43377fe0b65096b4ef7b6ffd7aa7dd2918f01e15d8fb12de43f33356edb"
 ARCHIVE="nax-${TAG}-darwin-arm64.tar.gz"
 INSTALL_DIR="$TOOLCHAIN_DIR/$TAG"
 

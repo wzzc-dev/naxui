@@ -1,0 +1,34 @@
+import libc
+import "ops.n"
+
+const WARMUP_CALLS = 33554432
+const MEASURED_CALLS = 67108864
+
+fn clamp_work(int count):int {
+    int total = 0
+    for int i = 0; i < count; i += 1 {
+        total += ops.clamp_dim((i & 31) - 5, 0, 16)
+    }
+    return total
+}
+
+fn main() {
+    // Include the negative upper sentinel and inverted bounds outside timing.
+    for int v = -8; v <= 8; v += 1 {
+        for int lo = -4; lo <= 4; lo += 1 {
+            for int hi = -4; hi <= 4; hi += 1 {
+                var expected = v < lo ? lo : v
+                if hi >= 0 && expected > hi { expected = hi }
+                if ops.clamp_dim(v, lo, hi) != expected { libc.exit(1) }
+            }
+        }
+    }
+
+    // Each 32-call period spans [-5, 26]. The clipped values sum to 296.
+    if clamp_work(WARMUP_CALLS) != WARMUP_CALLS / 32 * 296 { libc.exit(1) }
+    var start = libc.uv_hrtime()
+    var total = clamp_work(MEASURED_CALLS)
+    var elapsed = libc.uv_hrtime() - start
+    if total != MEASURED_CALLS / 32 * 296 { libc.exit(1) }
+    println('LEAF', MEASURED_CALLS, elapsed, total)
+}

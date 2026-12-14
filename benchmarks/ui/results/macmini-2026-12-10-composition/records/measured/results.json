@@ -1,0 +1,204 @@
+{
+  "list": {
+    "samples": [
+      {
+        "variant": "tiles-warm",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.2454,
+        "p99Ms": 22.716667,
+        "wallMsPerUpdate": 16.665012,
+        "tileBuilds": 0,
+        "tileCpuMs": 0.0
+      },
+      {
+        "variant": "reference-jumps",
+        "updates": 120,
+        "metalFrames": 120,
+        "cpuMsPerUpdate": 1.5287,
+        "p99Ms": 23.505667,
+        "wallMsPerUpdate": 16.693564,
+        "tileBuilds": 0,
+        "tileCpuMs": 0.0
+      },
+      {
+        "variant": "surfaces-jumps",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.581633,
+        "p99Ms": 29.039,
+        "wallMsPerUpdate": 16.80682,
+        "tileBuilds": 13,
+        "tileCpuMs": 27.701
+      },
+      {
+        "variant": "surfaces",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.334175,
+        "p99Ms": 24.233708,
+        "wallMsPerUpdate": 16.645776,
+        "tileBuilds": 3,
+        "tileCpuMs": 8.549
+      },
+      {
+        "variant": "surfaces",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.290942,
+        "p99Ms": 24.226708,
+        "wallMsPerUpdate": 16.670545,
+        "tileBuilds": 3,
+        "tileCpuMs": 7.587
+      },
+      {
+        "variant": "surfaces-jumps",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.608275,
+        "p99Ms": 29.571958,
+        "wallMsPerUpdate": 16.806831,
+        "tileBuilds": 13,
+        "tileCpuMs": 29.057
+      },
+      {
+        "variant": "reference-jumps",
+        "updates": 120,
+        "metalFrames": 120,
+        "cpuMsPerUpdate": 1.487567,
+        "p99Ms": 23.733208,
+        "wallMsPerUpdate": 16.636458,
+        "tileBuilds": 0,
+        "tileCpuMs": 0.0
+      },
+      {
+        "variant": "tiles-warm",
+        "updates": 120,
+        "metalFrames": 0,
+        "cpuMsPerUpdate": 0.237508,
+        "p99Ms": 23.507333,
+        "wallMsPerUpdate": 16.667942,
+        "tileBuilds": 0,
+        "tileCpuMs": 0.0
+      }
+    ],
+    "median": {
+      "tiles-warm": {
+        "updates": 120.0,
+        "metalFrames": 0.0,
+        "cpuMsPerUpdate": 0.241454,
+        "p99Ms": 23.112,
+        "wallMsPerUpdate": 16.666477,
+        "tileBuilds": 0.0,
+        "tileCpuMs": 0.0
+      },
+      "reference-jumps": {
+        "updates": 120.0,
+        "metalFrames": 120.0,
+        "cpuMsPerUpdate": 1.5081335,
+        "p99Ms": 23.6194375,
+        "wallMsPerUpdate": 16.665011,
+        "tileBuilds": 0.0,
+        "tileCpuMs": 0.0
+      },
+      "surfaces-jumps": {
+        "updates": 120.0,
+        "metalFrames": 0.0,
+        "cpuMsPerUpdate": 0.594954,
+        "p99Ms": 29.305479,
+        "wallMsPerUpdate": 16.8068255,
+        "tileBuilds": 13.0,
+        "tileCpuMs": 28.379
+      },
+      "surfaces": {
+        "updates": 120.0,
+        "metalFrames": 0.0,
+        "cpuMsPerUpdate": 0.3125585,
+        "p99Ms": 24.230208,
+        "wallMsPerUpdate": 16.6581605,
+        "tileBuilds": 3.0,
+        "tileCpuMs": 8.068
+      }
+    }
+  },
+  "animation": [
+    {
+      "slots": 120,
+      "cpuMsPerSlot": 0.010592,
+      "elapsedMs": 2000.052,
+      "prepCpuMs": 22.027,
+      "prepWallMs": 25.797,
+      "tiles": 6,
+      "offsets": [
+        168,
+        656,
+        1112
+      ]
+    },
+    {
+      "slots": 120,
+      "cpuMsPerSlot": 0.00925,
+      "elapsedMs": 2000.011,
+      "prepCpuMs": 21.732,
+      "prepWallMs": 24.782,
+      "tiles": 6,
+      "offsets": [
+        168,
+        648,
+        1112
+      ]
+    }
+  ],
+  "grid": {
+    "samples": [
+      {
+        "variant": "buffered-appkit",
+        "frames": 120,
+        "cpuMsPerFrame": 0.900717,
+        "p99Ms": 20.431083,
+        "wallMsPerFrame": 16.67249,
+        "gpuMsPerFrame": 0.209313
+      },
+      {
+        "variant": "buffered-interactive",
+        "frames": 120,
+        "cpuMsPerFrame": 0.876075,
+        "p99Ms": 17.672375,
+        "wallMsPerFrame": 16.670834,
+        "gpuMsPerFrame": 0.208956
+      },
+      {
+        "variant": "buffered-interactive",
+        "frames": 120,
+        "cpuMsPerFrame": 0.920458,
+        "p99Ms": 22.734334,
+        "wallMsPerFrame": 16.662494,
+        "gpuMsPerFrame": 0.211427
+      },
+      {
+        "variant": "buffered-appkit",
+        "frames": 120,
+        "cpuMsPerFrame": 0.923717,
+        "p99Ms": 22.010292,
+        "wallMsPerFrame": 16.669087,
+        "gpuMsPerFrame": 0.213576
+      }
+    ],
+    "median": {
+      "buffered-appkit": {
+        "frames": 120.0,
+        "cpuMsPerFrame": 0.912217,
+        "p99Ms": 21.2206875,
+        "wallMsPerFrame": 16.6707885,
+        "gpuMsPerFrame": 0.2114445
+      },
+      "buffered-interactive": {
+        "frames": 120.0,
+        "cpuMsPerFrame": 0.8982665,
+        "p99Ms": 20.2033545,
+        "wallMsPerFrame": 16.666664,
+        "gpuMsPerFrame": 0.2101915
+      }
+    }
+  }
+}

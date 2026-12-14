@@ -1,0 +1,3 @@
+THREADS window=3s mouse=0 main/mach_msg2_trap=8.474ms t/__semwait_signal=3.852ms t/__workq_kernreturn=0.509ms t/__workq_kernreturn=2.365ms t/__workq_kernreturn=1.297ms t/__workq_kernreturn=2.570ms com.apple.NSEventThread/mach_msg2_trap=0.486ms t/mach_msg2_trap=0.299ms
+THREADS window=3s mouse=0 main/mach_msg2_trap=0.868ms t/__semwait_signal=3.761ms t/__workq_kernreturn=0.051ms t/__workq_kernreturn=0.209ms t/mach_msg2_trap=0.631ms
+THREADS window=3s mouse=0 main/mach_msg2_trap=0.335ms t/__semwait_signal=4.117ms t/__workq_kernreturn=0.248ms t/__workq_kernreturn=0.025ms t/mach_msg2_trap=0.381ms

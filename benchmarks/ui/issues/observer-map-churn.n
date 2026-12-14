@@ -1,0 +1,28 @@
+import libc
+type value_t = struct {
+    int id
+}
+type source_t = struct {
+    {anyptr: ref<value_t>} observers = {}
+}
+fn main() {
+    var sources = vec<ref<source_t>>.cap_of(600)
+    for int i = 0; i < 600; i += 1 {
+        sources.push(new source_t())
+    }
+    for int i = 0; i < 180; i += 1 {
+        var value = new value_t(id = i)
+        for source in sources {
+            source.observers[value as anyptr] = value
+        }
+        for source in sources {
+            if source.observers.len() != 1 { println('length before', source.observers.len(), i); libc.exit(1) }
+            for _, item in source.observers {
+                if item as anyptr != value as anyptr { println('identity mismatch', i); libc.exit(1) }
+            }
+            source.observers.del(value as anyptr)
+            if source.observers.len() != 0 { println('length after', source.observers.len(), i); libc.exit(1) }
+        }
+    }
+    println('PASS')
+}

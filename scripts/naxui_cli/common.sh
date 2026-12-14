@@ -624,13 +624,13 @@ naxui_cli_watch_changed() {
     local dir
     [[ -f "$stamp" ]] || return 0
 
-    if find "$project" -type f \( -name '*.n' -o -name 'package.toml' -o -name 'naxui.toml' \) \
+    if find "$project" -type f \( -name '*.n' -o -name '*.x' -o -name 'package.toml' -o -name 'naxui.toml' \) \
         -newer "$stamp" -print -quit 2>/dev/null | grep -q .; then
         return 0
     fi
     for dir in core native desktop web; do
         [[ -d "$root/$dir" ]] || continue
-        if find "$root/$dir" -type f \( -name '*.n' -o -name '*.c' -o -name '*.h' -o -name '*.m' \) \
+        if find "$root/$dir" -type f \( -name '*.n' -o -name '*.x' -o -name '*.c' -o -name '*.h' -o -name '*.m' -o -name '*.inc' \) \
             -newer "$stamp" -print -quit 2>/dev/null | grep -q .; then
             return 0
         fi

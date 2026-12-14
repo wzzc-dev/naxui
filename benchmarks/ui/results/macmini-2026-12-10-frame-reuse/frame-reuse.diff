@@ -1,0 +1,843 @@
+--- a/core/core.n
++++ b/core/core.n
+@@ -174,6 +174,7 @@
+ }
+ 
+ theme_t? g_theme = null
++int g_theme_revision = 0
+ 
+ pub fn theme():theme_t {
+     match g_theme {
+@@ -188,6 +189,7 @@
+ 
+ pub fn set_theme(theme_t t) {
+     g_theme = t
++    g_theme_revision += 1
+     invalidate_view()
+ }
+ 
+@@ -4385,7 +4387,7 @@
+             return old_rows[previous]
+         }
+         var row = render(index)
+-        if row.children.len() > 0 && row.supports_virtual_layout() {
++        if row.supports_virtual_layout() {
+             row.virtual_layout = new virtual_row_layout_t()
+         }
+         return row
+@@ -7460,10 +7462,8 @@
+ 
+ fn a11y_node_t.write_json(self, box_t? maybe_box, bool bounds, [string] parts):[string] {
+     parts = self.write_json_fields(maybe_box, bounds, false, parts)
+-    var boxes = vec<box_t>.cap_of(0)
+-    if maybe_box is box_t {
+-        boxes = (maybe_box as box_t).children
+-    }
++    var parent = box_t{}
++    if maybe_box is box_t { parent = maybe_box as box_t }
+     var index = 0
+     for child in self.children {
+         if index > 0 { parts.push(',') }
+@@ -7477,8 +7477,8 @@
+                 child_index = child_index * 10 + (child.path[at] as int) - 48
+                 at += 1
+             }
+-            if child_index < boxes.len() {
+-                child_box = boxes[child_index]
++            if child_index < parent.children.len() {
++                child_box = parent.child_box(child_index)
+             }
+         }
+         parts = child.write_json(child_box, bounds, parts)
+@@ -7528,7 +7528,7 @@
+         box_t? child_box = null
+         if box is box_t {
+             var parent = box as box_t
+-            if i < parent.children.len() { child_box = parent.children[i] }
++            if i < parent.children.len() { child_box = parent.child_box(i) }
+         }
+         child.visit_a11y_bounds(path + '.' + decimal(i), focus, child_box,
+             self.kind == kind_t.POPOVER && i < 2, self.open, enter, depth + 1)
+@@ -7552,7 +7552,7 @@
+         box_t? child_box = null
+         if box is box_t {
+             var parent = box as box_t
+-            if i < parent.children.len() { child_box = parent.children[i] }
++            if i < parent.children.len() { child_box = parent.child_box(i) }
+         }
+         parts = child.write_a11y_bounds(path + '.' + decimal(i), focus, child_box,
+             self.kind == kind_t.POPOVER && i < 2, self.open, compact, parts)
+--- a/core/layout.n
++++ b/core/layout.n
+@@ -16,6 +16,17 @@
+     int w
+     int h
+     [box_t] children
++    bool relative_children
++}
++
++fn box_t.child_box(self, int index):box_t {
++    var child = self.children[index]
++    if self.relative_children {
++        child.path = self.path + '.' + decimal(index)
++        child.x += self.x
++        child.y += self.y
++    }
++    return child
+ }
+ 
+ fn size(int w, int h):size_t {
+@@ -45,6 +56,7 @@
+ int g_layout_clip_w = 0
+ int g_layout_clip_h = 0
+ bool g_layout_clip_active = false
++bool g_layout_relative_rows = false
+ 
+ fn layout_set_viewport(int x, int y, int w, int h) {
+     g_layout_viewport_x = x
+@@ -2270,6 +2282,16 @@
+         return layout_viewport(root, x, y, avail, viewport_h)
+     }
+     return layout_scrolled(root, x, y, avail, scroll_y)
++}
++
++// The native window consumes boxes through the layout, paint and hit-test
++// walkers. Relative row children avoid materializing their positions on scroll.
++pub fn layout_retained(node_t root, int x, int y, int avail, int scroll_y, int viewport_h):box_t {
++    var previous = g_layout_relative_rows
++    g_layout_relative_rows = true
++    var result = layout_scrolled_in_viewport(root, x, y, avail, scroll_y, viewport_h)
++    g_layout_relative_rows = previous
++    return result
+ }
+ 
+ // ---------------------------------------------------------------------------
+@@ -2466,7 +2488,7 @@
+     for idx in self.sibling_indices(false) {
+         var c = children[idx]
+         if idx < b.children.len() {
+-            var cb = b.children[idx]
++            var cb = b.child_box(idx)
+             var visible = true
+             if c.hidden_for_hit() {
+                 visible = false
+@@ -2526,7 +2548,7 @@
+ fn node_t.collect_floating_hits(self, box_t b, clip_t clip, [hit_t] out):[hit_t] {
+     for idx in self.sibling_indices(false) {
+         if idx < b.children.len() {
+-            var cb = b.children[idx]
++            var cb = b.child_box(idx)
+             var c = self.children[idx]
+             if c.hidden_for_hit() {
+                 // Hidden overlays must not expose descendant hit targets.
+@@ -2537,7 +2559,7 @@
+     }
+     for idx in self.sibling_indices(true) {
+         if idx < b.children.len() {
+-            var cb = b.children[idx]
++            var cb = b.child_box(idx)
+             var c = self.children[idx]
+             if !c.hidden_for_hit() {
+                 var child_hits = c.collect_hits(cb, clip)
+@@ -2716,7 +2738,8 @@
+     if n.kind == kind_t.VIRTUAL_LIST {
+         bottom = top + n.value * n.item_height
+     } else {
+-        for child in b.children {
++        for int i = 0; i < b.children.len(); i += 1 {
++            var child = b.child_box(i)
+             var cb = child.y + child.h
+             if cb > bottom {
+                 bottom = cb
+@@ -2734,7 +2757,8 @@
+     if n.kind == kind_t.VIRTUAL_LIST {
+         right = left + n.value * n.item_height
+     } else {
+-        for child in b.children {
++        for int i = 0; i < b.children.len(); i += 1 {
++            var child = b.child_box(i)
+             var cb = child.x + child.w
+             if cb > right {
+                 right = cb
+@@ -3391,7 +3415,7 @@
+     }
+     var idx = path[depth]
+     if idx >= 0 && idx < self.children.len() {
+-        return self.children[idx].find_box(path, depth + 1)
++        return self.child_box(idx).find_box(path, depth + 1)
+     }
+     return null
+ }
+@@ -3414,8 +3438,8 @@
+         out += '  '
+     }
+     out += fmt.sprintf('%s @ %d,%d %dx%d\n', self.path, self.x, self.y, self.w, self.h)
+-    for c in self.children {
+-        out += c.dump(depth + 1)
++    for int i = 0; i < self.children.len(); i += 1 {
++        out += self.child_box(i).dump(depth + 1)
+     }
+     return out
+ }
+--- a/core/paint.n
++++ b/core/paint.n
+@@ -383,6 +383,11 @@
+ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int offset_x, int offset_y,
+                string scrollbar_hover, string scrollbar_drag,
+                string rating_hover, int rating_preview) {
++    if g_row_replay is paint_replay_fn_t {
++        if n.virtual_layout is ref<virtual_row_layout_t> {
++            if replay_virtual_row(n, b, at_ms, parent_alpha, offset_x, offset_y) { return }
++        }
++    }
+     if n.kind == kind_t.TOAST && (b.w <= 0 || b.h <= 0) {
+         return
+     }
+@@ -865,7 +870,7 @@
+                 if n.kind == kind_t.RATING && b.path != rating_hover {
+                     child_preview = -1
+                 }
+-                paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
++                paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
+                             scrollbar_hover, scrollbar_drag, rating_hover,
+                             child_preview)
+             }
+@@ -886,7 +891,7 @@
+                 if n.kind == kind_t.RATING && b.path != rating_hover {
+                     child_preview = -1
+                 }
+-                paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
++                paint_alpha(child, b.child_box(idx), c, at_ms, alpha, own_x, own_y,
+                             scrollbar_hover, scrollbar_drag, rating_hover,
+                             child_preview)
+             }
+@@ -928,6 +933,15 @@
+     paint_alpha(n, b, c, now_ms(), 255, 0, 0, scrollbar.hover, scrollbar.drag,
+                 scrollbar.rating_hover, scrollbar.rating_preview)
+     c.pop_clip()
++}
++
++pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,
++                               int x, int y, int vw, int vh,
++                               scrollbar_paint_state_t scrollbar, paint_replay_fn_t replay) {
++    var previous = g_row_replay
++    g_row_replay = replay
++    paint_root_viewport_state(n, b, c, w, h, x, y, vw, vh, scrollbar)
++    g_row_replay = previous
+ }
+ 
+ pub fn paint_tooltip(string text, box_t trigger, canvas_t c, int w, int h, int vx, int vy, int vw, int vh) {
+--- a/core/virtual_layout.n
++++ b/core/virtual_layout.n
+@@ -20,67 +20,111 @@
+     style_t style
+     string text
+     string placeholder_text
+-    string path
+-    int dx
+-    int dy
+-    int w
+-    int h
+     [virtual_row_part_t] children
+ }
+ 
+ type virtual_row_layout_t = struct {
+     int revision = -1
++    box_t box
+     virtual_row_part_t? root = null
++    bool static_paint
++    ref<row_commands_t>? paint = null
+ }
+ 
+-fn remember_virtual_part(node_t node, box_t box, int x, int y):virtual_row_part_t {
+-    var children = vec<virtual_row_part_t>.cap_of(box.children.len())
+-    for int i = 0; i < box.children.len(); i += 1 {
+-        children.push(remember_virtual_part(node.children[i], box.children[i], x, y))
++fn remember_virtual_part(ptr<node_t> node, ptr<bool> static_paint):virtual_row_part_t {
++    if *static_paint {
++        *static_paint = row_style_static(node.style)
++    }
++    var children = vec<virtual_row_part_t>.cap_of(node.children.len())
++    for int i = 0; i < node.children.len(); i += 1 {
++        children.push(remember_virtual_part(&node.children[i], static_paint))
+     }
+     return virtual_row_part_t{
+         kind: node.kind, style: node.style, text: node.text, placeholder_text: node.placeholder_text,
+-        path: box.path, dx: box.x - x, dy: box.y - y, w: box.w, h: box.h, children: children,
++        children: children,
+     }
+ }
+ 
+-fn virtual_row_part_t.matches(self, node_t node):bool {
++fn row_style_static(style_t style):bool {
++    if style.scroll || style.scroll_x_enabled { return false }
++    if style.opacity_anim is anim_t { return false }
++    if style.offset_x_anim is anim_t { return false }
++    if style.offset_y_anim is anim_t { return false }
++    if style.bg_anim is color_anim_t { return false }
++    if style.fg_anim is color_anim_t { return false }
++    if style.border_anim is color_anim_t { return false }
++    return true
++}
++
++fn virtual_row_matches(ptr<virtual_row_part_t> part, ptr<node_t> node):bool {
+     // Nodes and their public child vectors can be edited after construction.
+     // A byte difference (including a paint-only change) just causes a miss.
+-    if self.kind != node.kind || self.children.len() != node.children.len() ||
+-       self.text != node.text || self.placeholder_text != node.placeholder_text ||
+-       libc.memcmp(&self.style as anyptr, &node.style as anyptr, @sizeof(style_t) as u64) != 0 {
++    if part.kind != node.kind || part.children.len() != node.children.len() ||
++       part.text != node.text || part.placeholder_text != node.placeholder_text ||
++       libc.memcmp(&part.style as anyptr, &node.style as anyptr, @sizeof(style_t) as u64) != 0 {
+         return false
+     }
+-    for int i = 0; i < self.children.len(); i += 1 {
+-        if !self.children[i].matches(node.children[i]) { return false }
++    for int i = 0; i < part.children.len(); i += 1 {
++        if !virtual_row_matches(&part.children[i], &node.children[i]) { return false }
+     }
+     return true
+ }
+ 
+-fn virtual_row_part_t.place(self, string path, int x, int y):box_t {
+-    var children = vec<box_t>.cap_of(self.children.len())
++fn box_t.relative_row(self, int parent_x, int parent_y):box_t {
++    var box = self
++    box.path = ''
++    box.x -= parent_x
++    box.y -= parent_y
++    if self.children.len() > 0 {
++        box.relative_children = true
++        box.children = vec<box_t>.cap_of(self.children.len())
++        for child in self.children {
++            box.children.push(child.relative_row(self.x, self.y))
++        }
++    }
++    return box
++}
++
++fn box_t.absolute_row(self):box_t {
++    if !self.relative_children { return self }
++    var box = self
++    box.relative_children = false
++    box.children = vec<box_t>.cap_of(self.children.len())
+     for int i = 0; i < self.children.len(); i += 1 {
+-        var part = self.children[i]
+-        var child_path = part.path
+-        if path != self.path { child_path = path + '.' + decimal(i) }
+-        children.push(part.place(child_path, x, y))
++        box.children.push(self.child_box(i).absolute_row())
+     }
+-    return box_t{path: path, x: x + self.dx, y: y + self.dy, w: self.w, h: self.h, children: children}
++    return box
+ }
+ 
+ fn node_t.arrange_virtual_row(self, string path, int x, int y, int w, int h):box_t {
+     var cache = self.virtual_layout as ref<virtual_row_layout_t>
+-    if cache.revision == g_layout_metrics_revision && cache.root is virtual_row_part_t {
++    if cache.revision == g_layout_metrics_revision && cache.box.w == w && cache.box.h == h &&
++       cache.root is virtual_row_part_t {
+         var prior = cache.root as virtual_row_part_t
+-        if prior.w == w && prior.h == h && prior.matches(self) {
+-            return prior.place(path, x, y)
++        if virtual_row_matches(&prior, &self) {
++            var box = cache.box
++            box.path = path
++            box.x = x
++            box.y = y
++            if g_layout_relative_rows { return box }
++            return box.absolute_row()
+         }
+     }
+     var result = self.arrange(path, x, y, w, h)
++    cache.paint = null
+     if self.supports_virtual_layout() {
+-        cache.root = remember_virtual_part(self, result, x, y)
++        var static_paint = true
++        cache.root = remember_virtual_part(&self, &static_paint)
++        cache.static_paint = static_paint
++        cache.box = result.relative_row(x, y)
+         cache.revision = g_layout_metrics_revision
++        if g_layout_relative_rows && cache.box.relative_children {
++            var box = cache.box
++            box.path = path
++            box.x = result.x
++            box.y = result.y
++            return box
++        }
+     } else {
+         cache.revision = -1
+     }
+--- /dev/null
++++ b/core/virtual_paint.n
+@@ -0,0 +1,112 @@
++mod core
++
++// The native replay ABI uses point coordinates. Clip rectangles are applied
++// against the current window clip when replayed.
++const ROW_RECT = 1
++const ROW_STROKE = 2
++const ROW_TEXT = 3
++
++type row_command_t = struct {
++    i32 kind
++    i32 x
++    i32 y
++    i32 w
++    i32 h
++    i32 radius
++    i32 border
++    i32 rgb
++    i32 alpha
++    i32 size
++    i32 bold
++    i32 text_offset
++}
++
++type row_commands_t:canvas_t = struct {
++    [row_command_t] commands
++    [u8] text
++    int parent_alpha
++    int theme_revision
++}
++
++pub type paint_replay_fn_t = fn(anyptr, int, anyptr, int, int):void
++paint_replay_fn_t? g_row_replay = null
++
++fn row_commands_t.clear(&self, int w, int h, color_t color) {}
++
++fn row_commands_t.rect(&self, int x, int y, int w, int h, int radius, color_t color) {
++    self.commands.push(row_command_t{
++        kind: ROW_RECT as i32,
++        x: x as i32, y: y as i32, w: w as i32, h: h as i32, radius: radius as i32,
++        rgb: color.pack() as i32, alpha: color.a as i32,
++    })
++}
++
++fn row_commands_t.stroke(&self, int x, int y, int w, int h, int radius, int width, color_t color) {
++    self.commands.push(row_command_t{
++        kind: ROW_STROKE as i32,
++        x: x as i32, y: y as i32, w: w as i32, h: h as i32, radius: radius as i32,
++        border: width as i32, rgb: color.pack() as i32, alpha: color.a as i32,
++    })
++}
++
++fn row_commands_t.text(&self, int x, int y, string value, int size, bool bold, color_t color) {
++    var start = self.text.len()
++    for int i = 0; i < value.len(); i += 1 {
++        self.text.push(value[i])
++    }
++    self.text.push(0)
++    var weight = 0
++    if bold { weight = 1 }
++    self.commands.push(row_command_t{
++        kind: ROW_TEXT as i32,
++        x: x as i32, y: y as i32, rgb: color.pack() as i32, alpha: color.a as i32,
++        size: size as i32, bold: weight as i32, text_offset: start as i32,
++    })
++}
++
++fn row_commands_t.line(&self, int x1, int y1, int x2, int y2, int width, color_t color) {}
++fn row_commands_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
++    return false
++}
++fn row_commands_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
++    return false
++}
++fn row_commands_t.push_clip(&self, int x, int y, int w, int h) {}
++fn row_commands_t.pop_clip(&self) {}
++
++fn replay_virtual_row(node_t node, box_t box, int at_ms, int parent_alpha,
++                      int offset_x, int offset_y):bool {
++    var layout = node.virtual_layout as ref<virtual_row_layout_t>
++    if layout.revision != g_layout_metrics_revision || layout.box.w != box.w ||
++       layout.box.h != box.h || !layout.static_paint || !(layout.root is virtual_row_part_t) {
++        return false
++    }
++    var source = layout.root as virtual_row_part_t
++    // Fixed-size text and paint-only bindings can change without a layout pass.
++    if !virtual_row_matches(&source, &node) { return false }
++    var recording = layout.paint
++    if recording is ref<row_commands_t> {
++        var saved = recording as ref<row_commands_t>
++        if saved.parent_alpha != parent_alpha || saved.theme_revision != g_theme_revision {
++            recording = null
++        }
++    }
++    var replay = g_row_replay as paint_replay_fn_t
++    if !(recording is ref<row_commands_t>) {
++        var created = new row_commands_t(parent_alpha = parent_alpha, theme_revision = g_theme_revision)
++        var local = layout.box
++        local.path = box.path
++        canvas_t canvas = created
++        g_row_replay = null
++        paint_alpha(node, local, canvas, at_ms, parent_alpha, 0, 0, '', '', '', -1)
++        g_row_replay = replay
++        layout.paint = created
++        recording = created
++    }
++    var saved = recording as ref<row_commands_t>
++    if saved.commands.len() > 0 {
++        replay(saved.commands.ref(), saved.commands.len(), saved.text.ref(),
++               box.x + offset_x, box.y + offset_y)
++    }
++    return true
++}
+--- a/native/platform.c
++++ b/native/platform.c
+@@ -10,8 +10,38 @@
+ #include <stdatomic.h>
+ #include <stdint.h>
+ 
++void nu_rect(int x, int y, int width, int height, int rgb, int alpha, int radius);
++void nu_stroke(int x, int y, int width, int height, int rgb, int alpha,
++               int radius, int border);
++void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha);
++
++// Fixed-width records written by core/virtual_paint.n.
++typedef struct {
++    int32_t kind, x, y, w, h, radius, border, rgb, alpha, size, bold, text_offset;
++} nu_paint_command_t;
++
++void nu_replay_paint(const nu_paint_command_t *commands, int64_t count,
++                     const char *text, int64_t x, int64_t y) {
++    for (int64_t i = 0; i < count; i++) {
++        const nu_paint_command_t *c = &commands[i];
++        int left = (int)(x + c->x);
++        int top = (int)(y + c->y);
++        switch (c->kind) {
++            case 1:
++                nu_rect(left, top, c->w, c->h, c->rgb, c->alpha, c->radius);
++                break;
++            case 2:
++                nu_stroke(left, top, c->w, c->h, c->rgb, c->alpha, c->radius, c->border);
++                break;
++            case 3:
++                nu_text(left, top, text + c->text_offset, c->size, c->bold, c->rgb, c->alpha);
++                break;
++        }
++    }
++}
+ static _Atomic uint64_t nu_view_revision;
+ static _Atomic uint64_t nu_full_view_revision;
++static _Atomic uint32_t nu_paint_frames;
+ void nu_post_wake(void);
+ 
+ void nu_wake_views(void) {
+@@ -19,6 +49,17 @@
+ #if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
+     nu_post_wake();
+ #endif
++}
++
++void nu_request_paint_frame(int64_t window_id) {
++    if (window_id < 0 || window_id >= 16) return;
++    atomic_fetch_or_explicit(&nu_paint_frames, UINT32_C(1) << window_id, memory_order_release);
++    nu_wake_views();
++}
++
++uint32_t nu_take_paint_frames(void) {
++    if (!atomic_load_explicit(&nu_paint_frames, memory_order_relaxed)) return 0;
++    return atomic_exchange_explicit(&nu_paint_frames, 0, memory_order_acquire);
+ }
+ 
+ void nu_invalidate_view(void) {
+--- a/native/native.n
++++ b/native/native.n
+@@ -98,6 +98,9 @@
+ #linkid nu_pop_clip
+ fn nu_pop_clip()
+ 
++#linkid nu_replay_paint
++fn nu_replay_paint(anyptr commands, int count, anyptr text, int x, int y)
++
+ #linkid nu_present
+ fn nu_present()
+ 
+@@ -223,6 +226,7 @@
+ type surface_t:ui.canvas_t = struct {}
+ 
+ pub type window_view_fn_t = fn():ui.node_t
++pub type window_frame_fn_t = fn(ui.node_t):bool
+ 
+ // Compile-time backend family for this binary. Linux resolves to linux-gtk3,
+ // Windows to windows-win32-gdi, and macOS to
+@@ -305,11 +309,11 @@
+ 
+ fn layout_root_scrolled(ui.node_t node, int w, int h, int scroll_y):ui.box_t {
+     if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
+-        return ui.layout_scrolled_in_viewport(node, 0, 0, w, h, h)
++        return ui.layout_retained(node, 0, 0, w, h, h)
+     }
+     var avail = w - 48
+     if avail < 1 { avail = 1 }
+-    return ui.layout_scrolled_in_viewport(node, 24, 24, avail, scroll_y, viewport_height(h))
++    return ui.layout_retained(node, 24, 24, avail, scroll_y, viewport_height(h))
+ }
+ 
+ fn viewport_width(int w):int {
+@@ -823,12 +827,12 @@
+     var surface = new surface_t()
+     ui.canvas_t canvas = surface
+     if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
+-        ui.paint_root_viewport_state(node, box, canvas, w, h, 0, 0, w, h,
+-                                     scrollbar)
++        ui.paint_retained_viewport(node, box, canvas, w, h, 0, 0, w, h,
++                                   scrollbar, nu_replay_paint as ui.paint_replay_fn_t)
+     } else {
+-        ui.paint_root_viewport_state(node, box, canvas, w, h, 24, 24,
+-                                     viewport_width(w), viewport_height(h),
+-                                     scrollbar)
++        ui.paint_retained_viewport(node, box, canvas, w, h, 24, 24,
++                                   viewport_width(w), viewport_height(h),
++                                   scrollbar, nu_replay_paint as ui.paint_replay_fn_t)
+     }
+     if focus.len() > 0 {
+         if node.kind == ui.kind_t.OVERLAY || node.kind == ui.kind_t.LAYER {
+@@ -1419,12 +1423,17 @@
+     int height
+     window_view_fn_t view = empty_window_view as window_view_fn_t
+     bool reactive
++    // Runs on the UI thread with the current window selected. Edit the
++    // mounted descendants' paint fields or text with fixed geometry and
++    // baseline, then return true to paint and publish accessibility updates.
++    window_frame_fn_t? update_frame = null
+ }
+ 
+ type run_window_t = struct {
+     window_model.window_state_t state
+     window_view_fn_t view = empty_window_view as window_view_fn_t
+     bool reactive
++    window_frame_fn_t? update_frame = null
+     ref<ui.signal_queue_t> signals = new ui.signal_queue_t()
+     ref<ui.signal_observer_t>? view_observer = null
+     {int: mounted_binding_t} bindings = {}
+@@ -1852,6 +1861,7 @@
+     w.state = window_model.new_window_state(id, spec.title, width, height)
+     w.view = spec.view as window_view_fn_t
+     w.reactive = spec.reactive
++    w.update_frame = spec.update_frame
+     w.view_epoch_ms = ui.now_ms()
+     w.hover = vec<string>.cap_of(0)
+     w.rating_hover = ''
+@@ -1952,6 +1962,26 @@
+     nu_invalidate_view()
+ }
+ 
++// Schedule one batch of paint updates without invalidating the view or layout.
++pub fn request_paint_frame(int window_id) {
++    nu_request_paint_frame(window_id)
++}
++
++#linkid nu_request_paint_frame
++fn nu_request_paint_frame(int window_id)
++
++#linkid nu_take_paint_frames
++fn nu_take_paint_frames():u32
++
++fn update_window_frame(ref<run_window_t> w) {
++    if w.update_frame is window_frame_fn_t {
++        if (w.update_frame as window_frame_fn_t)(w.root) {
++            w.state.dirty = true
++            w.accessibility_dirty = true
++        }
++    }
++}
++
+ // Open a native window. Returns false when no window backend is available (CI).
+ pub fn run(string title, int w, int h, fn():ui.node_t view):bool {
+     return run_windows([window_spec_t{
+@@ -2017,6 +2047,7 @@
+         var frame_started = native_now_ms()
+         var now = ui.now_ms()
+         var next_version = nu_view_version()
++        var paint_frames = nu_take_paint_frames()
+         var next_full_version = nu_full_view_version()
+         var signal_changed = next_version != version
+         version = next_version
+@@ -2042,6 +2073,9 @@
+             }
+             if !w.state.open {
+                 continue
++            }
++            if (paint_frames & (1 as u32 << w.state.id as u32)) != 0 {
++                if nu_select_window(w.state.id) != 0 { update_window_frame(w) }
+             }
+             if w.check_toasts {
+                 scheduled_work = scheduled_work || toast_changed ||
+@@ -2238,6 +2272,7 @@
+     for w in windows {
+         dispose_window_bindings(w)
+     }
++    nu_take_paint_frames()
+     nu_close()
+     ui.clear_view_invalidation()
+     ui.clear_text_measure()
+--- a/benchmarks/ui/ui.n
++++ b/benchmarks/ui/ui.n
+@@ -3,6 +3,8 @@
+ import fmt
+ import libc
+ import os
++import runtime
++import "grid_values.x"
+ import naxui.core as ui
+ import naxui.desktop as desktop
+ import naxui.native as native
+@@ -25,6 +27,8 @@
+     string scene
+     [ref<ui.signal_t<int>>] amounts
+     bool menu_ready
++    bool batch_grid
++    [grid_values.cell_t] values
+     ui.node_t grid = ui.column()
+     [ui.node_t] paragraphs
+ }
+@@ -177,6 +181,21 @@
+     }
+ }
+ 
++fn update_grid_values(ui.node_t grid, [grid_values.cell_t] values, int frame) {
++    grid_values.fill(values.ref() as ptr<grid_values.cell_t>, values.len(), frame)
++    var colors = [ui.rgb(0xf6, 0xc9, 0xc4), ui.rgb(0xf4, 0xe8, 0xb8), ui.rgb(0xc6, 0xe9, 0xc8)]
++    var index = 0
++    for row in grid.children {
++        var cells = row.children
++        for int column = 0; column < cells.len(); column += 1 {
++            var value = &values[index]
++            cells[column].style.bg = colors[value.bucket as int]
++            cells[column].text = runtime.string_new(&value.text as anyptr)
++            index += 1
++        }
++    }
++}
++
+ fn document_view([ui.node_t] paragraphs, int frame):ui.node_t {
+     var body = ui.column()
+         .w(document_width(frame))
+@@ -207,10 +226,15 @@
+         if state.scene == 'counter' {
+             return ui.overlay([counter_view(counter)])
+         }
++        var frame = naxui_bench_frame_index()
++        if state.scene == 'grid' && state.batch_grid {
++            update_grid_values(state.grid, state.values, frame)
++            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
++            return ui.overlay([state.grid])
++        }
+         if naxui_bench_has_next_frame() != 0 {
+             native.request_frame()
+         }
+-        var frame = naxui_bench_frame_index()
+         if state.scene == 'aggregate' {
+             // Change one line item and display the total across all editable amounts.
+             state.amounts[0].set(frame)
+@@ -257,6 +281,10 @@
+         state.paragraphs = paragraphs()
+     } else if scene == 'grid' {
+         state.grid = make_grid()
++        state.batch_grid = environment_int('NAXUI_BENCH_BATCH_GRID', 2) == 1
++        if state.batch_grid {
++            state.values = vec<grid_values.cell_t>.new(grid_values.cell_t{}, GRID_COLUMNS * GRID_ROWS)
++        }
+     }
+     var counter = ui.signal<int>(0)
+ 
+@@ -270,7 +298,19 @@
+         naxui_bench_configure(environment_int('BENCH_WARMUP', 120),
+                               environment_int('BENCH_FRAMES', 600))
+     }
+-    if !native.run('Benchmark', width, height, make_view(state, counter)) {
++    var window = native.window_spec_t{
++        title: 'Benchmark', width: width, height: height,
++        view: make_view(state, counter) as native.window_view_fn_t,
++    }
++    if state.batch_grid {
++        var update = fn(ui.node_t root):bool {
++            update_grid_values(root.children[0], state.values, naxui_bench_frame_index())
++            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
++            return true
++        }
++        window.update_frame = update as native.window_frame_fn_t
++    }
++    if !native.run_windows([window]) {
+         libc.exit(1)
+     }
+ }
+--- /dev/null
++++ b/benchmarks/ui/grid_values.x
+@@ -0,0 +1,33 @@
++// Each cell value is an integer number of cents. Keep formatting and the
++// bucket calculation in one pass over the fixed-size output records.
++pub type cell_t = struct {
++    [u8; 7] text
++    i32 bucket
++}
++
++pub fn fill(ptr<cell_t> cells, int count, int frame) {
++    for int index = 0; index < count; index += 1 {
++        var cents = (index * 7919 + frame * 31) % 100000
++        var out = (cells as anyptr + (index * @sizeof(cell_t)) as anyptr) as ptr<cell_t>
++        var offset = 0
++        if cents >= 10000 {
++            out.text[offset] = (48 + cents / 10000) as u8
++            offset += 1
++        }
++        if cents >= 1000 {
++            out.text[offset] = (48 + cents / 1000 % 10) as u8
++            offset += 1
++        }
++        out.text[offset] = (48 + cents / 100 % 10) as u8
++        out.text[offset + 1] = 46
++        out.text[offset + 2] = (48 + cents / 10 % 10) as u8
++        out.text[offset + 3] = (48 + cents % 10) as u8
++        out.text[offset + 4] = 0
++        out.bucket = 2
++        if cents < 33300 {
++            out.bucket = 0
++        } else if cents < 66600 {
++            out.bucket = 1
++        }
++    }
++}
+--- a/tests/widgets/widgets.n
++++ b/tests/widgets/widgets.n
+@@ -268,6 +268,38 @@
+                         ui.layout_viewport(fresh, 23, 15, width, 100))
+ }
+ 
++test 'native relative row boxes preserve hit paths and accessibility geometry' {
++    var cache = ui.virtual_list_cache()
++    var render = fn(int i):ui.node_t {
++        return ui.row().pad(2).with_children([
++            ui.column().with_children([
++                ui.text(fmt.sprintf('Item %d', i)).on_click(fn() {}),
++                ui.text('Detail'),
++            ]),
++        ])
++    }
++    for offset in [0, 5, 40, 45, 85, 5] {
++        var retained = ui.overlay([ui.virtual_list_cached(cache, 50, 40, 120, offset, render)])
++        var fresh = ui.overlay([ui.virtual_list(50, 40, 120, offset, render)])
++        var a = ui.layout_retained(retained, 7, 11, 180, 0, 120)
++        var b = ui.layout_viewport(fresh, 7, 11, 180, 120)
++        var expected = ui.hit_test_viewport(fresh, b, 7, 11, 180, 120)
++        var hits = ui.hit_test_viewport(retained, a, 7, 11, 180, 120)
++        testing.assert(hits.len() == expected.len())
++        testing.assert(hits.len() > 1)
++        for int i = 0; i < hits.len(); i += 1 {
++            var hit = hits[i]
++            var want = expected[i]
++            testing.assert(hit.path == want.path)
++            testing.assert(hit.x == want.x && hit.y == want.y)
++            testing.assert(hit.w == want.w && hit.h == want.h)
++        }
++        testing.assert(ui.a11y_json_with_bounds(retained, a) == ui.a11y_json_with_bounds(fresh, b))
++        testing.assert(ui.a11y_json_for_backend(retained, a, '', true) ==
++                       ui.a11y_json_for_backend(fresh, b, '', true))
++    }
++}
++
+ test 'virtual list html reserves full scroll height' {
+     var root = ui.virtual_list(10000, 30, 240, 300, fn(int index):ui.node_t {
+         return ui.text(fmt.sprintf('row %d', index))

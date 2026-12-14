@@ -1,6 +1,8 @@
 mod core
 
 import fmt
+import "kernels/flex.x"
+import "kernels/geometry.x"
 
 pub type size_t = struct {
     int w
@@ -25,6 +27,19 @@ pub type box_t = struct {
     bool sig_ready
     int sig_a
     int sig_b
+    bool relative_children
+    int child_offset_y
+}
+
+fn box_t.child_box(self, int index):box_t {
+    var child = self.children[index]
+    if self.relative_children {
+        child.path = self.path + '.' + decimal(index)
+        child.x += self.x
+        child.y += self.y
+    }
+    child.y += self.child_offset_y
+    return child
 }
 
 fn size(int w, int h):size_t {
@@ -70,10 +85,11 @@ const LAYOUT_LEAF_CACHE_WAYS = 4
 const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
 const LAYOUT_PATH_TABLE_CAPACITY = 131072
 const LAYOUT_SCOPE_TABLE_CAPACITY = 64
-// Calibrated from the real macOS arm64 test binary, not just static frame
-// arithmetic. Depth 55 passed and 56 crashed in the column path; row and grid
-// frames are heavier, so the shared limit keeps a conservative margin.
-const LAYOUT_MAX_DEPTH = 40
+// Nax runs `main` on roughly half of the native stack (about 4 MB on macOS),
+// so this guard must cover the heavier X-mode frames, not just the old scalar
+// path. An arm64 frame audit puts grid arrange near 3.7 MB at 40 levels before
+// runner overhead; 32 keeps a conservative margin under the shared stack.
+const LAYOUT_MAX_DEPTH = 32
 
 int g_layout_measure_depth = 0
 int g_layout_arrange_depth = 0
@@ -1015,6 +1031,7 @@ fn layout_box_signature(box_t b):layout_hash_t {
     h = layout_hash_int(h, b.padding_right)
     h = layout_hash_int(h, b.padding_top)
     h = layout_hash_int(h, b.padding_bottom)
+    if b.child_offset_y != 0 { h = layout_hash_int(h, b.child_offset_y) }
     h = layout_hash_int(h, b.children.len())
     var i = 0
     for i < b.children.len() {
@@ -1281,10 +1298,10 @@ fn layout_fingerprint_result(node_t root, string scope, int generation, bool tra
             dirty_paths: empty,
         }
     }
-    var overflow = view_dirty_overflowed(scope)
-    var dirty = take_view_dirty_paths(scope)
+    var changes = take_view_dirty_scope(scope)
+    var dirty = changes.paths
     g_layout_dirty_paths += dirty.len()
-    if overflow {
+    if changes.overflow {
         g_layout_fingerprint_fallbacks += 1
         return layout_fingerprint_full_result(root, scope, generation)
     }
@@ -1454,27 +1471,74 @@ fn layout_key_lookup(string path):layout_hash_t? {
 }
 
 fn layout_cache_prepare(node_t n, string path):layout_hash_t {
-    var h = layout_node_hash(n)
+    // Preparation runs on arbitrary user trees, including trees deeper than
+    // the layout recursion guard. Keep it off the call stack so depth fails
+    // closed through the guard instead of exhausting the stack first.
+    var nodes = vec<node_t>.cap_of(16)
+    var paths = vec<string>.cap_of(16)
+    var nexts = vec<int>.cap_of(16)
+    var hashes = vec<layout_hash_t>.cap_of(16)
+    var root_hash = layout_node_hash(n)
     // Resolved direction can be inherited from an ancestor, so it belongs in
     // the per-path subtree key rather than the raw root fingerprint.
-    h = layout_hash_int(h, n.resolved_direction as int)
-    h = layout_hash_int(h, n.resolved_text_direction as int)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        h = layout_hash_child(h, i, layout_cache_prepare(n.children[i], child_path))
-        i += 1
+    root_hash = layout_hash_int(root_hash, n.resolved_direction as int)
+    root_hash = layout_hash_int(root_hash, n.resolved_text_direction as int)
+    root_hash = layout_hash_int(root_hash, n.children.len())
+    nodes.push(n)
+    paths.push(path)
+    nexts.push(0)
+    hashes.push(root_hash)
+    var depth = 1
+    var result = layout_hash_new()
+    for depth > 0 {
+        var top = depth - 1
+        if nexts[top] < nodes[top].children.len() {
+            var child_index = nexts[top]
+            nexts[top] = child_index + 1
+            var child_path = paths[top] + '.' + decimal(child_index)
+            var child = nodes[top].children[child_index]
+            var child_hash = layout_node_hash(child)
+            child_hash = layout_hash_int(child_hash, child.resolved_direction as int)
+            child_hash = layout_hash_int(
+                child_hash,
+                child.resolved_text_direction as int,
+            )
+            child_hash = layout_hash_int(child_hash, child.children.len())
+            if depth < nodes.len() {
+                nodes[depth] = child
+                paths[depth] = child_path
+                nexts[depth] = 0
+                hashes[depth] = child_hash
+            } else {
+                nodes.push(child)
+                paths.push(child_path)
+                nexts.push(0)
+                hashes.push(child_hash)
+            }
+            depth += 1
+        } else {
+            layout_key_put(
+                paths[top],
+                hashes[top],
+                nodes[top].children.len(),
+                nodes[top].resolved_direction as int,
+                nodes[top].resolved_text_direction as int,
+            )
+            g_layout_prepare_nodes += 1
+            var finished = hashes[top]
+            depth -= 1
+            if depth == 0 {
+                result = finished
+            } else {
+                hashes[depth - 1] = layout_hash_child(
+                    hashes[depth - 1],
+                    nexts[depth - 1] - 1,
+                    finished,
+                )
+            }
+        }
     }
-    layout_key_put(
-        path,
-        h,
-        n.children.len(),
-        n.resolved_direction as int,
-        n.resolved_text_direction as int,
-    )
-    g_layout_prepare_nodes += 1
-    return h
+    return result
 }
 
 fn layout_path_ancestor_at_depth(string path, int depth):string {
@@ -1516,35 +1580,87 @@ fn layout_cache_prepare_subtree(node_t n, string path):layout_hash_t? {
             return null
         }
     }
-    var h = layout_node_hash(n)
-    h = layout_hash_int(h, n.resolved_direction as int)
-    h = layout_hash_int(h, n.resolved_text_direction as int)
-    h = layout_hash_int(h, n.children.len())
-    var i = 0
-    for i < n.children.len() {
-        var child_path = path + '.' + decimal(i)
-        var child = layout_cache_prepare_subtree(n.children[i], child_path)
-        match child {
-            is layout_hash_t found -> {
-                h = layout_hash_child(h, i, found)
+    var nodes = vec<node_t>.cap_of(16)
+    var paths = vec<string>.cap_of(16)
+    var nexts = vec<int>.cap_of(16)
+    var hashes = vec<layout_hash_t>.cap_of(16)
+    var root_hash = layout_node_hash(n)
+    root_hash = layout_hash_int(root_hash, n.resolved_direction as int)
+    root_hash = layout_hash_int(root_hash, n.resolved_text_direction as int)
+    root_hash = layout_hash_int(root_hash, n.children.len())
+    nodes.push(n)
+    paths.push(path)
+    nexts.push(0)
+    hashes.push(root_hash)
+    var depth = 1
+    var result = layout_hash_new()
+    for depth > 0 {
+        var top = depth - 1
+        if nexts[top] < nodes[top].children.len() {
+            var child_index = nexts[top]
+            nexts[top] = child_index + 1
+            var child_path = paths[top] + '.' + decimal(child_index)
+            var child = nodes[top].children[child_index]
+            var child_stored = layout_path_get_resolved_entry(
+                g_layout_scope,
+                child_path,
+            )
+            var child_ok = false
+            match child_stored {
+                is layout_path_entry_t found -> {
+                    child_ok = found.resolved_children == child.children.len()
+                }
+                is null -> {
+                    child_ok = false
+                }
             }
-            is null -> {
+            if !child_ok {
                 return null
             }
+            var child_hash = layout_node_hash(child)
+            child_hash = layout_hash_int(child_hash, child.resolved_direction as int)
+            child_hash = layout_hash_int(
+                child_hash,
+                child.resolved_text_direction as int,
+            )
+            child_hash = layout_hash_int(child_hash, child.children.len())
+            if depth < nodes.len() {
+                nodes[depth] = child
+                paths[depth] = child_path
+                nexts[depth] = 0
+                hashes[depth] = child_hash
+            } else {
+                nodes.push(child)
+                paths.push(child_path)
+                nexts.push(0)
+                hashes.push(child_hash)
+            }
+            depth += 1
+        } else {
+            if !layout_key_put(
+                paths[top],
+                hashes[top],
+                nodes[top].children.len(),
+                nodes[top].resolved_direction as int,
+                nodes[top].resolved_text_direction as int,
+            ) {
+                return null
+            }
+            g_layout_prepare_nodes += 1
+            var finished = hashes[top]
+            depth -= 1
+            if depth == 0 {
+                result = finished
+            } else {
+                hashes[depth - 1] = layout_hash_child(
+                    hashes[depth - 1],
+                    nexts[depth - 1] - 1,
+                    finished,
+                )
+            }
         }
-        i += 1
     }
-    if !layout_key_put(
-        path,
-        h,
-        n.children.len(),
-        n.resolved_direction as int,
-        n.resolved_text_direction as int,
-    ) {
-        return null
-    }
-    g_layout_prepare_nodes += 1
-    return h
+    return result
 }
 
 // Rebuild one ancestor from the already-refreshed child keys. An inherited
@@ -1809,6 +1925,7 @@ fn layout_measure_cache_put(layout_hash_t fp, int avail, size_t measured) {
 
 fn layout_arrange_context():layout_hash_t {
     var h = layout_hash_new()
+    if g_layout_relative_rows { h = layout_hash_bool(h, true) }
     h = layout_hash_bool(h, g_layout_viewport_active)
     h = layout_hash_int(h, g_layout_viewport_x)
     h = layout_hash_int(h, g_layout_viewport_y)
@@ -2019,6 +2136,7 @@ int g_layout_clip_y = 0
 int g_layout_clip_w = 0
 int g_layout_clip_h = 0
 bool g_layout_clip_active = false
+bool g_layout_relative_rows = false
 
 fn layout_set_viewport(int x, int y, int w, int h) {
     g_layout_viewport_x = x
@@ -2110,22 +2228,20 @@ fn aspect_width_for(node_t c, int height, int fallback):int {
 }
 
 fn aspect_height_known(node_t c):bool {
-    return aspect_on(c) && c.style.width < 0 && c.style.height < 0
+    return geometry.intrinsic_aspect(c.style.width, c.style.height,
+                                     c.style.aspect_w, c.style.aspect_h)
 }
 
 fn in_flow(node_t c):bool {
     return !c.style.absolute
 }
 
-fn scrolls_any(node_t n):bool {
-    return n.style.scroll || n.style.scroll_x_enabled
+fn main_base(node_t c, int natural):int {
+    return geometry.basis(c.style.basis, natural)
 }
 
-fn main_base(node_t c, int natural):int {
-    if c.style.basis >= 0 {
-        return c.style.basis
-    }
-    return natural
+fn scrolls_any(node_t n):bool {
+    return n.style.scroll || n.style.scroll_x_enabled
 }
 
 fn grid_columns(node_t n):int {
@@ -2133,86 +2249,6 @@ fn grid_columns(node_t n):int {
         return 1
     }
     return n.style.grid_columns
-}
-
-fn distribute_grow([int] sizes, [int] grows, [int] maxs, int free):[int] {
-    var out = sizes
-    if free <= 0 { return out }
-    var remaining = free
-    for int pass = 0; pass < 6; pass += 1 {
-        var weight = 0
-        for int i = 0; i < out.len(); i += 1 {
-            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
-                weight += grows[i]
-            }
-        }
-        if weight <= 0 || remaining <= 0 { break }
-        var base = remaining
-        for int i = 0; i < out.len(); i += 1 {
-            if grows[i] > 0 {
-                var add = base * grows[i] / weight
-                var cap = add
-                if maxs[i] >= 0 {
-                    cap = maxs[i] - out[i]
-                    if cap < 0 { cap = 0 }
-                }
-                if add > cap { add = cap }
-                if add > 0 {
-                    out[i] = out[i] + add
-                    remaining -= add
-                }
-            }
-        }
-    }
-    for int pass = 0; pass < 4; pass += 1 {
-        if remaining <= 0 { break }
-        for int i = 0; i < out.len(); i += 1 {
-            if remaining <= 0 { break }
-            if grows[i] > 0 && (maxs[i] < 0 || out[i] < maxs[i]) {
-                out[i] = out[i] + 1
-                remaining -= 1
-            }
-        }
-    }
-    return out
-}
-
-fn distribute_shrink([int] sizes, [int] shrinks, [int] mins, int overflow):[int] {
-    var out = sizes
-    if overflow >= 0 { return out }
-    var deficit = 0 - overflow
-    for int pass = 0; pass < 6; pass += 1 {
-        var weight = 0
-        for int i = 0; i < out.len(); i += 1 {
-            if shrinks[i] > 0 && out[i] > mins[i] {
-                weight += shrinks[i]
-            }
-        }
-        if weight <= 0 || deficit <= 0 { break }
-        var base = deficit
-        for int i = 0; i < out.len(); i += 1 {
-            if shrinks[i] > 0 && out[i] > mins[i] {
-                var cut = base * shrinks[i] / weight
-                var cap = out[i] - mins[i]
-                if cut > cap { cut = cap }
-                if cut > 0 {
-                    out[i] = out[i] - cut
-                    deficit -= cut
-                }
-            }
-        }
-    }
-    for int pass = 0; pass < 8; pass += 1 {
-        if deficit <= 0 { break }
-        for int i = 0; i < out.len(); i += 1 {
-            if deficit <= 0 { break }
-            if shrinks[i] > 0 && out[i] > mins[i] {
-                out[i] = out[i] - 1
-                deficit -= 1
-            }
-        }
-    }
-    return out
 }
 
 fn row_wrap_size(node_t self, string path, int avail):size_t {
@@ -2231,8 +2267,8 @@ fn row_wrap_size(node_t self, string path, int avail):size_t {
         var ms = c.measure_at(child_path, avail)
         var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
-            bw = main_base(c, aspect_width_for(c, bh, bw))
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+            bw = geometry.basis(c.style.basis, aspect_width_for(c, bh, bw))
         }
         if line_w > 0 && line_w + gap + bw > avail {
             widest = max_int(widest, line_w)
@@ -2466,6 +2502,25 @@ fn node_t.measure_at(*self, string path, int avail):size_t {
 }
 
 fn node_t.measure_guarded_at(*self, string path, int avail):size_t {
+    if self.retained is ref<retained_node_t> {
+        var state = self.retained as ref<retained_node_t>
+        if measured_for(state.measure_recent, avail) {
+            return state.measure_recent.result
+        }
+        if measured_for(state.measure_previous, avail) {
+            return state.measure_previous.result
+        }
+        var result = (*self).measure_node(path, avail)
+        state.measure_previous = state.measure_recent
+        state.measure_recent = measured_layout_t{
+            revision: g_layout_metrics_revision, width: avail, result: result,
+        }
+        return result
+    }
+    return (*self).measure_node(path, avail)
+}
+
+fn node_t.measure_node(*self, string path, int avail):size_t {
     g_layout_measure_calls += 1
     if self.kind == kind_t.TEXT && self.style.width >= 0 && self.style.height >= 0 {
         return size(
@@ -2573,18 +2628,19 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
 
     match self.kind {
         kind_t.TEXT -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style))
             var text_avail = inner_avail
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
             } else {
                 text_avail = wrap_avail(*self, text_avail, pad_x)
             }
-            var lines = text_line_count(self.text, font, text_avail, style_weight(self.style))
+            var text_size = measure_text_lines(self.text, font, text_avail,
+                                               style_weight(self.style))
+            cw = text_size.w
             if cw > text_avail && text_avail > 0 {
                 cw = text_avail
             }
-            ch = line_height(font) * lines
+            ch = line_height(font) * text_size.h
         }
         kind_t.RICH_TEXT -> {
             var text_avail = inner_avail
@@ -2853,13 +2909,13 @@ fn node_t.measure_flow_row_content_at(*self, string path, int inner_avail, int p
                     if !first {
                         total_w += self.style.gap
                     }
-                    var child_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
+                    var child_w = clamp_dim(geometry.basis(c.style.basis, ms.w), c.style.min_width, c.style.max_width)
                     var child_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
-                    if aspect_height_known(c) && known_row_h >= 0 && c.style.width < 0 {
+                    if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && known_row_h >= 0 && c.style.width < 0 {
                         child_h = clamp_dim(known_row_h, c.style.min_height, c.style.max_height)
-                        child_w = main_base(c, aspect_width_for(c, child_h, child_w))
-                    } else if aspect_height_known(c) {
-                        child_w = main_base(c, aspect_width_for(c, child_h, child_w))
+                        child_w = geometry.basis(c.style.basis, aspect_width_for(c, child_h, child_w))
+                    } else if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                        child_w = geometry.basis(c.style.basis, aspect_width_for(c, child_h, child_w))
                     }
                     tallest = max_int(tallest, child_h)
                     total_w += child_w
@@ -3523,12 +3579,8 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
     if ch < 0 { ch = 0 }
     var gap = self.style.gap
     var children = self.children
-    var widths = vec<int>.cap_of(children.len())
-    var heights = vec<int>.cap_of(children.len())
-    var grows = vec<int>.cap_of(children.len())
-    var shrinks = vec<int>.cap_of(children.len())
-    var mins = vec<int>.cap_of(children.len())
-    var maxs = vec<int>.cap_of(children.len())
+    var items = flex.reserve(children.len())
+    defer items.deinit()
     var total = 0
     var count = 0
     var index = 0
@@ -3540,21 +3592,21 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
         var child_path = path + '.' + decimal(index)
         var ms = c.measure_at(child_path, cw)
         var base_w = clamp_dim(ms.w, c.style.min_width, c.style.max_width)
-        var base_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
-        if aspect_height_known(c) {
+        var base_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
             var known_w = base_w
             if self.style.width >= 0 || c.style.fill_width || c.style.stretch {
                 known_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
                 base_w = known_w
             }
-            base_h = main_base(c, aspect_height_for(c, known_w, base_h))
+            base_h = geometry.basis(c.style.basis, aspect_height_for(c, known_w, base_h))
         }
-        widths.push(base_w)
-        heights.push(base_h)
-        grows.push(c.style.grow)
-        shrinks.push(c.style.shrink)
-        mins.push(c.style.min_height)
-        maxs.push(c.style.max_height)
+        items[count].cross_size = base_w
+        items[count].main_size = base_h
+        items[count].grow = c.style.grow
+        items[count].shrink = c.style.shrink
+        items[count].minimum = c.style.min_height
+        items[count].maximum = c.style.max_height
         if count > 0 { total += gap }
         total += base_h
         count += 1
@@ -3563,12 +3615,12 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
     var free = ch - total
     if self.style.scroll {
         if free > 0 {
-            heights = distribute_grow(heights, grows, maxs, free)
+            flex.grow(items, 0, count, free)
         }
     } else if free > 0 {
-        heights = distribute_grow(heights, grows, maxs, free)
+        flex.grow(items, 0, count, free)
     } else if free < 0 {
-        heights = distribute_shrink(heights, shrinks, mins, free)
+        flex.shrink(items, 0, count, free)
     }
     var offset = 0
     if self.style.scroll && self.style.scroll_y > 0 {
@@ -3583,7 +3635,7 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
     var flow_idx = 0
     for c in children {
         var child_path = path + '.' + decimal(idx)
-        if !in_flow(c) {
+        if c.style.absolute {
             var abs_x = x
             var abs_y = y
             if self.style.scroll && self.style.scroll_y > 0 {
@@ -3598,11 +3650,13 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
         }
         var margin = c.margins()
         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
-        var child_w = widths[flow_idx]
+        var child_w = items[flow_idx].cross_size
         var child_x = align_x_dir(effective, cx + margin.left,
                                   cw - margin.left - margin.right, child_w,
                                   self.resolved_direction)
-        if c.style.fill_width || c.style.stretch || (aspect_height_known(c) && self.style.width >= 0) {
+        if c.style.fill_width || c.style.stretch ||
+           (geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) &&
+            c.style.width < 0 && c.style.height < 0 && self.style.width >= 0) {
             child_w = clamp_dim(cw - margin.left - margin.right, c.style.min_width, c.style.max_width)
             child_x = align_x_dir(effective, cx + margin.left,
                                   cw - margin.left - margin.right, child_w,
@@ -3610,13 +3664,17 @@ fn node_t.arrange_column(*self, string path, int x, int y, int w, int h):box_t {
             if c.style.stretch { child_x = cx + margin.left }
         }
         child_x += h_offset
-        var child_h = heights[flow_idx]
-        if aspect_height_known(c) {
+        var child_h = items[flow_idx].main_size
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
             child_h = aspect_height_for(c, child_w, child_h)
         }
         var child_y = cy + offset
-        child_y = apply_sticky_y(c, cy, ch, child_y, child_h, self.style.scroll)
-        child_x = apply_sticky_x(c, cx, cw, child_x, child_w, self.style.scroll_x_enabled)
+        if self.style.scroll && c.style.sticky {
+            child_y = apply_sticky_y(c, cy, ch, child_y, child_h, self.style.scroll)
+        }
+        if self.style.scroll_x_enabled && c.style.sticky_x {
+            child_x = apply_sticky_x(c, cx, cw, child_x, child_w, self.style.scroll_x_enabled)
+        }
         kids.push(c.arrange(child_path, child_x, child_y, child_w, child_h))
         offset += child_h + gap
         idx += 1
@@ -3637,12 +3695,8 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
     if ch < 0 { ch = 0 }
     var gap = self.style.gap
     var children = self.children
-    var widths = vec<int>.cap_of(children.len())
-    var heights = vec<int>.cap_of(children.len())
-    var grows = vec<int>.cap_of(children.len())
-    var shrinks = vec<int>.cap_of(children.len())
-    var mins = vec<int>.cap_of(children.len())
-    var maxs = vec<int>.cap_of(children.len())
+    var items = flex.reserve(children.len())
+    defer items.deinit()
     var total = 0
     var count = 0
     var index = 0
@@ -3656,12 +3710,12 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
         var margin = c.margins()
         var base_w = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var base_h = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
-        widths.push(base_w)
-        heights.push(base_h)
-        grows.push(c.style.grow)
-        shrinks.push(c.style.shrink)
-        mins.push(c.style.min_width)
-        maxs.push(c.style.max_width)
+        items[count].main_size = base_w
+        items[count].cross_size = base_h
+        items[count].grow = c.style.grow
+        items[count].shrink = c.style.shrink
+        items[count].minimum = c.style.min_width
+        items[count].maximum = c.style.max_width
         if count > 0 { total += gap }
         total += margin.left + base_w + margin.right
         count += 1
@@ -3669,43 +3723,41 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
     }
     var free = cw - total
     if free > 0 {
-        widths = distribute_grow(widths, grows, maxs, free)
+        flex.grow(items, 0, count, free)
     } else if free < 0 {
-        widths = distribute_shrink(widths, shrinks, mins, free)
+        flex.shrink(items, 0, count, free)
     }
-    var final_heights = heights
     var flow_idx = 0
     for c in children {
-        if !in_flow(c) {
+        if c.style.absolute {
             continue
         }
         if c.style.stretch {
-            final_heights[flow_idx] = clamp_dim(ch, c.style.min_height, c.style.max_height)
+            items[flow_idx].cross_size = clamp_dim(ch, c.style.min_height, c.style.max_height)
         }
-        if aspect_height_known(c) && self.style.height >= 0 {
-            final_heights[flow_idx] = clamp_dim(ch, c.style.min_height, c.style.max_height)
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && self.style.height >= 0 {
+            items[flow_idx].cross_size = clamp_dim(ch, c.style.min_height, c.style.max_height)
         }
-        if aspect_height_known(c) {
-            widths[flow_idx] = main_base(c, aspect_width_for(c, final_heights[flow_idx], widths[flow_idx]))
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+            items[flow_idx].main_size = geometry.basis(c.style.basis, aspect_width_for(c, items[flow_idx].cross_size, items[flow_idx].main_size))
         }
         flow_idx += 1
     }
-    var baseline_offsets = vec<int>.cap_of(children.len())
     var row_baseline = 0
     flow_idx = 0
     for c in children {
-        if !in_flow(c) {
+        if c.style.absolute {
             continue
         }
         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
         var offset = -1
         if effective == align_t.BASELINE {
-            offset = node_baseline_offset(c, final_heights[flow_idx])
+            offset = node_baseline_offset(c, items[flow_idx].cross_size)
             if offset > row_baseline {
                 row_baseline = offset
             }
         }
-        baseline_offsets.push(offset)
+        items[flow_idx].baseline = offset
         flow_idx += 1
     }
     var offset = 0
@@ -3718,7 +3770,7 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
     flow_idx = 0
     for c in children {
         var child_path = path + '.' + decimal(idx)
-        if !in_flow(c) {
+        if c.style.absolute {
             var abs_x = x
             if self.style.scroll_x_enabled && self.style.scroll_x > 0 {
                 abs_x -= self.style.scroll_x
@@ -3728,21 +3780,21 @@ fn node_t.arrange_row(*self, string path, int x, int y, int w, int h):box_t {
             continue
         }
         var effective = child_align(self.style.align, c.style.align_set, c.style.align)
-        var child_h = final_heights[flow_idx]
+        var child_h = items[flow_idx].cross_size
         var child_y = align_y(effective, cy, ch, child_h)
-        if effective == align_t.BASELINE && baseline_offsets[flow_idx] >= 0 && row_baseline > 0 {
-            child_y = cy + row_baseline - baseline_offsets[flow_idx]
+        if effective == align_t.BASELINE && items[flow_idx].baseline >= 0 && row_baseline > 0 {
+            child_y = cy + row_baseline - items[flow_idx].baseline
         } else if c.style.stretch && child_h == ch {
             child_y = cy
         }
         var margin = c.margins()
         var child_x = cx + offset + margin.left + h_offset
         if self.resolved_direction == direction_t.RTL {
-            child_x = cx + cw - offset - margin.right - widths[flow_idx] + h_offset
+            child_x = cx + cw - offset - margin.right - items[flow_idx].main_size + h_offset
         }
-        child_x = apply_sticky_x(c, cx, cw, child_x, widths[flow_idx], self.style.scroll_x_enabled)
-        kids.push(c.arrange(child_path, child_x, child_y, widths[flow_idx], child_h))
-        offset += margin.left + widths[flow_idx] + margin.right + gap
+        child_x = apply_sticky_x(c, cx, cw, child_x, items[flow_idx].main_size, self.style.scroll_x_enabled)
+        kids.push(c.arrange(child_path, child_x, child_y, items[flow_idx].main_size, child_h))
+        offset += margin.left + items[flow_idx].main_size + margin.right + gap
         idx += 1
         flow_idx += 1
     }
@@ -3761,23 +3813,20 @@ fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t
     if ch < 0 { ch = 0 }
     var gap = self.style.gap
     var children = self.children
-    var line_of = vec<int>.cap_of(children.len())
-    var flow_indices = vec<int>.cap_of(children.len())
-    var natural_w = vec<int>.cap_of(children.len())
-    var natural_h = vec<int>.cap_of(children.len())
+    var items = flex.reserve(children.len())
+    defer items.deinit()
+    var item_count = 0
     var line_w = 0
     var line = 0
-    var cinfo = 0
-    var index = 0
+    var child_index = 0
     for c in children {
         if !in_flow(c) {
-            cinfo += 1
-            index += 1
+            child_index += 1
             continue
         }
-        var child_path = path + '.' + decimal(index)
+        var child_path = path + '.' + decimal(child_index)
         var ms = c.measure_at(child_path, cw)
-        var margin = c.margins()
+        var margin = resolved_margins(c)
         var bw = clamp_dim(main_base(c, ms.w), c.style.min_width, c.style.max_width)
         var bh = clamp_dim(ms.h, c.style.min_height, c.style.max_height)
         if line_w > 0 && line_w + gap + margin.left + bw + margin.right > cw {
@@ -3786,12 +3835,16 @@ fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t
         }
         if line_w > 0 { line_w += gap }
         line_w += margin.left + bw + margin.right
-        line_of.push(line)
-        flow_indices.push(cinfo)
-        natural_w.push(bw)
-        natural_h.push(bh)
-        cinfo += 1
-        index += 1
+        items[item_count].line = line
+        items[item_count].child_index = child_index
+        items[item_count].main_size = bw
+        items[item_count].cross_size = bh
+        items[item_count].grow = c.style.grow
+        items[item_count].shrink = c.style.shrink
+        items[item_count].minimum = c.style.min_width
+        items[item_count].maximum = c.style.max_width
+        item_count += 1
+        child_index += 1
     }
     var kids = vec<box_t>.cap_of(children.len())
     var abs_idx = 0
@@ -3808,90 +3861,72 @@ fn node_t.arrange_row_wrap(*self, string path, int x, int y, int w, int h):box_t
         abs_idx += 1
     }
     var line_y = 0
-    var current_line = 0
-    for current_line <= line {
-        var members = vec<int>.cap_of(children.len())
-        var widths = vec<int>.cap_of(children.len())
-        var heights = vec<int>.cap_of(children.len())
-        var grows = vec<int>.cap_of(children.len())
-        var shrinks = vec<int>.cap_of(children.len())
-        var mins = vec<int>.cap_of(children.len())
-        var maxs = vec<int>.cap_of(children.len())
-        var line_height_value = 0
-        var i = 0
-        for i < line_of.len() {
-            if line_of[i] == current_line {
-                var child_i = flow_indices[i]
-                members.push(child_i)
-                widths.push(natural_w[i])
-                heights.push(natural_h[i])
-                grows.push(children[child_i].style.grow)
-                shrinks.push(children[child_i].style.shrink)
-                mins.push(children[child_i].style.min_width)
-                maxs.push(children[child_i].style.max_width)
-                line_height_value = max_int(line_height_value, natural_h[i])
-            }
-            i += 1
+    var start = 0
+    for start < item_count {
+        var end = start + 1
+        var line_index = items[start].line
+        var line_height_value = items[start].cross_size
+        for end < item_count && items[end].line == line_index {
+            line_height_value = max_int(line_height_value, items[end].cross_size)
+            end += 1
         }
-        var total = gap * (members.len() - 1)
-        i = 0
-        for i < widths.len() {
-            var margin = resolved_margins(children[members[i]])
-            total += margin.left + widths[i] + margin.right
-            i += 1
+        var total = gap * (end - start - 1)
+        for int i = start; i < end; i += 1 {
+            var c = children[items[i].child_index]
+            var margin = resolved_margins(c)
+            total += margin.left + items[i].main_size + margin.right
         }
         var free = cw - total
         if free > 0 {
-            widths = distribute_grow(widths, grows, maxs, free)
+            flex.grow(items, start, end, free)
         } else if free < 0 {
-            widths = distribute_shrink(widths, shrinks, mins, free)
+            flex.shrink(items, start, end, free)
         }
-        var final_h = heights
-        var base_offsets = vec<int>.cap_of(members.len())
         var line_baseline = 0
-        i = 0
-        for i < members.len() {
-            var c = children[members[i]]
+        var i = start
+        for i < end {
+            var c = children[items[i].child_index]
             if c.style.stretch {
-                final_h[i] = clamp_dim(line_height_value, c.style.min_height, c.style.max_height)
+                items[i].cross_size = clamp_dim(line_height_value, c.style.min_height, c.style.max_height)
             }
-            if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
-                widths[i] = main_base(c, aspect_width_for(c, final_h[i], widths[i]))
+            if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                items[i].main_size = geometry.basis(c.style.basis, aspect_width_for(c, items[i].cross_size, items[i].main_size))
             }
             var effective = child_align(self.style.align, c.style.align_set, c.style.align)
             var baseline = -1
             if effective == align_t.BASELINE {
-                baseline = node_baseline_offset(c, final_h[i])
+                baseline = node_baseline_offset(c, items[i].cross_size)
                 if baseline > line_baseline {
                     line_baseline = baseline
                 }
             }
-            base_offsets.push(baseline)
+            items[i].baseline = baseline
             i += 1
         }
         var offset = 0
-        i = 0
-        for i < members.len() {
-            var child_idx = members[i]
+        i = start
+        for i < end {
+            var child_idx = items[i].child_index
             var c = children[child_idx]
-            var child_h = final_h[i]
+            var child_h = items[i].cross_size
             var effective = child_align(self.style.align, c.style.align_set, c.style.align)
             var child_y = cy + line_y + align_y(effective, 0, line_height_value, child_h)
-            if effective == align_t.BASELINE && base_offsets[i] >= 0 && line_baseline > 0 {
-                child_y = cy + line_y + line_baseline - base_offsets[i]
+            if effective == align_t.BASELINE && items[i].baseline >= 0 && line_baseline > 0 {
+                child_y = cy + line_y + line_baseline - items[i].baseline
             }
             var child_path = path + '.' + decimal(child_idx)
             var margin = c.margins()
             var child_x = cx + offset + margin.left
             if self.resolved_direction == direction_t.RTL {
-                child_x = cx + cw - offset - margin.right - widths[i]
+                child_x = cx + cw - offset - margin.right - items[i].main_size
             }
-            kids[child_idx] = c.arrange(child_path, child_x, child_y, widths[i], child_h)
-            offset += margin.left + widths[i] + margin.right + gap
+            kids[child_idx] = c.arrange(child_path, child_x, child_y,
+                                        items[i].main_size, child_h)
+            offset += margin.left + items[i].main_size + margin.right + gap
             i += 1
         }
         line_y += line_height_value + gap
-        current_line += 1
+        start = end
     }
     b.children = kids
     return b
@@ -3911,7 +3946,7 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
     var children = self.children
     var flow_count = 0
     for c in children {
-        if in_flow(c) {
+        if !c.style.absolute {
             flow_count += 1
         }
     }
@@ -3959,11 +3994,11 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
     // known rather than relying on the intrinsic (often zero) measure.
     idx = 0
     for c in children {
-        if !in_flow(c) {
+        if c.style.absolute {
             continue
         }
         var row = idx / cols
-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 && !c.style.stretch {
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && !c.style.stretch {
             var cell_child_w = clamp_dim(measures[idx].w, c.style.min_width, c.style.max_width)
             if c.style.fill_width || c.style.stretch {
                 cell_child_w = clamp_dim(share, c.style.min_width, c.style.max_width)
@@ -3998,7 +4033,7 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
     idx = 0
     var child_idx = 0
     for c in children {
-        if !in_flow(c) {
+        if c.style.absolute {
             child_idx += 1
             continue
         }
@@ -4026,7 +4061,7 @@ fn node_t.arrange_grid(*self, string path, int x, int y, int w, int h):box_t {
                                   child_w, self.resolved_direction)
             if c.style.stretch { child_x = cell_x + margin.left }
         }
-        if aspect_on(c) && c.style.width < 0 && c.style.height < 0 && !c.style.stretch {
+        if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) && !c.style.stretch {
             child_h = aspect_height_for(c, child_w, child_h)
         }
         if c.style.stretch {
@@ -4161,7 +4196,11 @@ fn node_t.arrange_virtual(*self, string path, int x, int y, int w, int h):box_t 
     for child in self.children {
         var row_y = cy + child.value * item - scroll_y
         var child_path = path + '.' + decimal(index)
-        kids.push(child.arrange(child_path, cx, row_y, cw, item))
+        if child.virtual_layout is ref<virtual_row_layout_t> {
+            kids.push(child.arrange_virtual_row(child_path, cx, row_y, cw, item))
+        } else {
+            kids.push(child.arrange(child_path, cx, row_y, cw, item))
+        }
         index += 1
     }
     b.children = kids
@@ -4233,9 +4272,9 @@ fn node_t.arrange_overlay(*self, string path, int x, int y, int w, int h):box_t 
             if c.style.fill_width || c.style.stretch {
                 child_w = clamp_dim(cw, c.style.min_width, c.style.max_width)
             }
-            var child_h = clamp_dim(main_base(c, ms.h), c.style.min_height, c.style.max_height)
-            if aspect_on(c) && c.style.width < 0 && c.style.height < 0 {
-                child_h = main_base(c, aspect_height_for(c, child_w, child_h))
+            var child_h = clamp_dim(geometry.basis(c.style.basis, ms.h), c.style.min_height, c.style.max_height)
+            if geometry.intrinsic_aspect(c.style.width, c.style.height, c.style.aspect_w, c.style.aspect_h) {
+                child_h = geometry.basis(c.style.basis, aspect_height_for(c, child_w, child_h))
             }
             var child_x = align_x_dir(child_align(self.style.align, c.style.align_set, c.style.align),
                                       cx, cw, child_w, self.resolved_direction)
@@ -4513,10 +4552,10 @@ fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
         return self.arrange_column(path, x, y, w, h)
     }
-    return (*self).arrange_dispatch_other(path, x, y, w, h)
+    return self.arrange_dispatch_other(path, x, y, w, h)
 }
 
-fn node_t.arrange_dispatch_other(self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_dispatch_other(*self, string path, int x, int y, int w, int h):box_t {
     if self.kind == kind_t.ROW {
         if self.style.wrap {
             return self.arrange_row_wrap(path, x, y, w, h)
@@ -4687,7 +4726,7 @@ fn node_t.arrange(*self, string path, int x, int y, int w, int h):box_t {
         return layout_empty_box()
     }
     g_layout_arrange_depth += 1
-    var arranged = (*self).arrange_body(path, x, y, w, h)
+    var arranged = self.arrange_body(path, x, y, w, h)
     g_layout_arrange_depth -= 1
     if g_layout_depth_exceeded {
         return layout_empty_box()
@@ -4695,7 +4734,7 @@ fn node_t.arrange(*self, string path, int x, int y, int w, int h):box_t {
     return arranged
 }
 
-fn node_t.arrange_body(*self, string path, int x, int y, int w, int h):box_t {
+fn node_t.arrange_node(*self, string path, int x, int y, int w, int h):box_t {
     var key = layout_key_lookup(path)
     var ctx = layout_arrange_context()
     if self.children.len() == 0 {
@@ -4717,13 +4756,13 @@ fn node_t.arrange_body(*self, string path, int x, int y, int w, int h):box_t {
         }
     }
     g_layout_arrange_calls += 1
-    var b = (*self).arrange_impl(path, x, y, w, h)
+    var b = self.arrange_impl(path, x, y, w, h)
     if g_layout_depth_exceeded {
         return b
     }
     b.rtl = self.resolved_direction == direction_t.RTL
     b.text_rtl = self.resolved_text_direction == direction_t.RTL
-    var pad = (*self).padding()
+    var pad = resolved_padding(*self)
     b.padding_left = pad.left
     b.padding_right = pad.right
     b.padding_top = pad.top
@@ -4920,7 +4959,9 @@ fn layout_viewport_result(node_t root, int x, int y, int w, int h,
     layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = result.fp
-    match layout_root_cache_get(fp, 2, x, y, w, h, 0) {
+    var mode = 2
+    if g_layout_relative_rows { mode += 2 }
+    match layout_root_cache_get(fp, mode, x, y, w, h, 0) {
         is box_t cached -> {
             return cached
         }
@@ -4939,7 +4980,7 @@ fn layout_viewport_result(node_t root, int x, int y, int w, int h,
     if g_layout_depth_exceeded {
         return layout_empty_box()
     }
-    layout_root_cache_put(fp, 2, x, y, w, h, 0, b)
+    layout_root_cache_put(fp, mode, x, y, w, h, 0, b)
     return b
 }
 
@@ -4977,7 +5018,9 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
     layout_epoch_begin()
     layout_cache_begin_layout()
     var fp = result.fp
-    match layout_root_cache_get(fp, 3, x, y, avail, viewport_h, scroll_y) {
+    var mode = 3
+    if g_layout_relative_rows { mode += 2 }
+    match layout_root_cache_get(fp, mode, x, y, avail, viewport_h, scroll_y) {
         is box_t cached -> {
             return cached
         }
@@ -4997,8 +5040,19 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
     if g_layout_depth_exceeded {
         return layout_empty_box()
     }
-    layout_root_cache_put(fp, 3, x, y, avail, viewport_h, scroll_y, b)
+    layout_root_cache_put(fp, mode, x, y, avail, viewport_h, scroll_y, b)
     return b
+}
+
+// The native window consumes boxes through the layout, paint and hit-test
+// walkers. Relative row children avoid materializing their positions on scroll.
+pub fn layout_retained(node_t root, int x, int y, int avail, int scroll_y, int viewport_h):box_t {
+    var previous = g_layout_relative_rows
+    g_layout_relative_rows = true
+    g_layout_pass += 1
+    var result = layout_scrolled_in_viewport(root, x, y, avail, scroll_y, viewport_h)
+    g_layout_relative_rows = previous
+    return result
 }
 
 pub fn layout_scrolled_in_viewport_tracked(node_t root, string scope, int generation,
@@ -5443,7 +5497,7 @@ fn node_t.collect_hits_at(self, box_t b, clip_t clip, [int] parent_transform,
     for idx in self.sibling_indices(false) {
         var c = children[idx]
         if idx < b.children.len() {
-            var cb = b.children[idx]
+            var cb = b.child_box(idx)
             var visible = true
             if c.hidden_for_hit() {
                 visible = false
@@ -5535,7 +5589,7 @@ fn node_t.collect_floating_hits_at(self, box_t b, clip_t clip, [int] parent_tran
     }
     for idx in self.sibling_indices(false) {
         if idx < b.children.len() {
-            var cb = b.children[idx]
+            var cb = b.child_box(idx)
             var c = self.children[idx]
             if c.hidden_for_hit() {
                 // Hidden overlays must not expose descendant hit targets.
@@ -5546,7 +5600,7 @@ fn node_t.collect_floating_hits_at(self, box_t b, clip_t clip, [int] parent_tran
     }
     for idx in self.sibling_indices(true) {
         if idx < b.children.len() {
-            var cb = b.children[idx]
+            var cb = b.child_box(idx)
             var c = self.children[idx]
             if !c.hidden_for_hit() {
                 var child_hits = c.collect_hits_at(cb, clip, transform, at_ms, apply_transforms)
@@ -5766,9 +5820,10 @@ fn scroll_extent_in_box(node_t n, box_t b):int {
     var top = b.y + b.padding_top
     var bottom = top
     if n.kind == kind_t.VIRTUAL_LIST {
-        bottom = top + n.value * n.item_height
+        return max_int(0, n.value * max_int(n.item_height, 1))
     } else {
-        for child in b.children {
+        for int i = 0; i < b.children.len(); i += 1 {
+            var child = b.child_box(i)
             var cb = child.y + child.h
             if cb > bottom {
                 bottom = cb
@@ -5786,7 +5841,8 @@ fn scroll_extent_x_in_box(node_t n, box_t b):int {
     if n.kind == kind_t.VIRTUAL_LIST {
         right = left + n.value * n.item_height
     } else {
-        for child in b.children {
+        for int i = 0; i < b.children.len(); i += 1 {
+            var child = b.child_box(i)
             var cb = child.x + child.w
             if cb > right {
                 right = cb
@@ -6446,7 +6502,7 @@ fn box_t.find_box(self, [int] path, int depth):box_t? {
     }
     var idx = path[depth]
     if idx >= 0 && idx < self.children.len() {
-        return self.children[idx].find_box(path, depth + 1)
+        return self.child_box(idx).find_box(path, depth + 1)
     }
     return null
 }
@@ -6471,7 +6527,7 @@ fn node_t.visual_bounds_walk(self, box_t b, [int] parts, int depth,
         return null
     }
     return self.children[idx].visual_bounds_walk(
-        b.children[idx],
+        b.child_box(idx),
         parts,
         depth + 1,
         transform,
@@ -6501,8 +6557,8 @@ fn box_t.dump(self, int depth):string {
         out += '  '
     }
     out += fmt.sprintf('%s @ %d,%d %dx%d\n', self.path, self.x, self.y, self.w, self.h)
-    for c in self.children {
-        out += c.dump(depth + 1)
+    for int i = 0; i < self.children.len(); i += 1 {
+        out += self.child_box(i).dump(depth + 1)
     }
     return out
 }

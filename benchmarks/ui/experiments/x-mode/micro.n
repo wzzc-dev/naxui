@@ -1,0 +1,43 @@
+import libc
+import "ops.n"
+
+fn main() {
+    // All four executables use a .n caller and the same two preallocated buffers.
+    [f32;4096] positions = [0.0; 4096]
+    [f32;4096] deltas = [0.0; 4096]
+    for int i = 0; i < 4096; i += 1 {
+        deltas[i] = (i % 7 - 3) as f32
+    }
+    for int pass = 0; pass < 128; pass += 1 {
+        ops.offset(&positions, &deltas)
+    }
+    for int i = 0; i < 4096; i += 1 {
+        positions[i] = i as f32
+    }
+    var start = libc.uv_hrtime()
+    for int pass = 0; pass < 8192; pass += 1 {
+        ops.offset(&positions, &deltas)
+    }
+    var elapsed = libc.uv_hrtime() - start
+    for int i = 0; i < 4096; i += 1 {
+        if positions[i] != (i + 8192 * (i % 7 - 3)) as f32 {
+            println('FAIL offset', i, positions[i])
+            libc.exit(1)
+        }
+    }
+
+    // Exercise both bounds, disjoint bounds and the negative upper sentinel.
+    for int value = -8; value <= 8; value += 1 {
+        for int lower = -4; lower <= 4; lower += 1 {
+            for int upper = -4; upper <= 4; upper += 1 {
+                var expected = value < lower ? lower : value
+                if upper >= 0 && expected > upper { expected = upper }
+                if ops.clamp_dim(value, lower, upper) != expected {
+                    println('FAIL clamp', value, lower, upper)
+                    libc.exit(1)
+                }
+            }
+        }
+    }
+    println('KERNEL_NS', elapsed)
+}

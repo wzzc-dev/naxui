@@ -1,0 +1,101 @@
+--- a/core/paint.n
++++ b/core/paint.n
+@@ -378,6 +378,19 @@
+         c.rect(gx.track_x + offset_x, gx.track_y + offset_y, gx.track_w, gx.track_h, gx.track_h / 2, track)
+         c.rect(gx.thumb_x + offset_x, gx.thumb_y + offset_y, gx.thumb_w, gx.thumb_h, gx.thumb_h / 2, thumb)
+     }
++}
++
++fn node_t.paint_children_in_source_order(self):bool {
++    bool first = true
++    var previous_z = 0
++    for child in self.children {
++        if child.style.floating || (!first && child.style.z_index < previous_z) {
++            return false
++        }
++        previous_z = child.style.z_index
++        first = false
++    }
++    return true
+ }
+ 
+ fn paint_alpha(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, int offset_x, int offset_y,
+@@ -855,40 +868,54 @@
+     }
+     var hidden = (n.kind == kind_t.MODAL || n.kind == kind_t.TOAST) && !n.open
+     if !hidden {
++        var source_order = n.paint_children_in_source_order()
+         if clipped {
+             c.push_clip(x, y, scroll_clip_w, scroll_clip_h)
+         }
+-        for idx in n.sibling_indices(false) {
+-            if idx < b.children.len() {
+-                var child = n.children[idx]
+-                var child_preview = rating_preview
+-                if n.kind == kind_t.RATING && b.path != rating_hover {
+-                    child_preview = -1
+-                }
+-                paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
+-                            scrollbar_hover, scrollbar_drag, rating_hover,
+-                            child_preview)
++        if source_order {
++            for int idx = 0; idx < n.children.len(); idx += 1 {
++                if idx < b.children.len() {
++                    var child = n.children[idx]
++                    var child_preview = rating_preview
++                    if n.kind == kind_t.RATING && b.path != rating_hover {
++                        child_preview = -1
++                    }
++                    paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
++                                scrollbar_hover, scrollbar_drag, rating_hover,
++                                child_preview)
++                }
++            }
++        } else {
++            for idx in n.sibling_indices(false) {
++                if idx < b.children.len() {
++                    var child = n.children[idx]
++                    var child_preview = rating_preview
++                    if n.kind == kind_t.RATING && b.path != rating_hover {
++                        child_preview = -1
++                    }
++                    paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
++                                scrollbar_hover, scrollbar_drag, rating_hover,
++                                child_preview)
++                }
+             }
+         }
+         if clipped {
+             c.pop_clip()
+-        }
+-        if clipped {
+             paint_scrollbar(n, b, c, alpha, own_x, own_y, scrollbar_hover, scrollbar_drag)
+-        }
+-        if clipped {
+             c.push_clip(x, y, scroll_clip_w, scroll_clip_h)
+         }
+-        for idx in n.sibling_indices(true) {
+-            if idx < b.children.len() {
+-                var child = n.children[idx]
+-                var child_preview = rating_preview
+-                if n.kind == kind_t.RATING && b.path != rating_hover {
+-                    child_preview = -1
+-                }
+-                paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
+-                            scrollbar_hover, scrollbar_drag, rating_hover,
+-                            child_preview)
++        if !source_order {
++            for idx in n.sibling_indices(true) {
++                if idx < b.children.len() {
++                    var child = n.children[idx]
++                    var child_preview = rating_preview
++                    if n.kind == kind_t.RATING && b.path != rating_hover {
++                        child_preview = -1
++                    }
++                    paint_alpha(child, b.children[idx], c, at_ms, alpha, own_x, own_y,
++                                scrollbar_hover, scrollbar_drag, rating_hover,
++                                child_preview)
++                }
+             }
+         }
+         if clipped {

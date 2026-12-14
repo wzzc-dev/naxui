@@ -1,0 +1,2 @@
+c93778543e104b2398e3b29e73290999efa53d713dd50d7d19942d7df9db0c35  batch/native/macos.m
+e4084bb1482055b16da05d6271c3a5628e277a69ffe662d7438ef248eb7eaaf5  metal-rects/native/macos.m

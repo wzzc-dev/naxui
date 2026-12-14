@@ -1361,7 +1361,7 @@ function Test-WatchChanged {
         [DateTime]$Stamp
     )
     $projectFiles = Get-ChildItem -LiteralPath $Project -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Extension -in @('.n', '.toml') }
+        Where-Object { $_.Extension -in @('.n', '.x', '.toml') }
     foreach ($file in $projectFiles) {
         if ($file.LastWriteTimeUtc -gt $Stamp.ToUniversalTime()) {
             return $true
@@ -1373,7 +1373,7 @@ function Test-WatchChanged {
             continue
         }
         $dependencyFiles = Get-ChildItem -LiteralPath $candidate -Recurse -File -ErrorAction SilentlyContinue |
-            Where-Object { $_.Extension -in @('.n', '.c', '.h', '.m') }
+            Where-Object { $_.Extension -in @('.n', '.x', '.c', '.h', '.m', '.inc') }
         foreach ($file in $dependencyFiles) {
             if ($file.LastWriteTimeUtc -gt $Stamp.ToUniversalTime()) {
                 return $true

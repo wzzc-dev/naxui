@@ -1,0 +1,8 @@
+arm64
+ProductName:		macOS
+ProductVersion:		26.5.2
+BuildVersion:		25F84
+machdep.cpu.brand_string: Apple M4
+hw.memsize: 17179869184
+nax weekly.2026.50 - release build 2026-12-08
+495d96164de2a2001d734c5c140ed709e19e038b318509672ae41f8d8fa0f5d8  /Users/weiwenhao/Code/naxui-ui-benchmark/toolchains/weekly.2026.50/nax/bin/nax

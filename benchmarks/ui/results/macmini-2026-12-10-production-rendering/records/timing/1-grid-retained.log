@@ -1,0 +1,9 @@
+2026-12-10 19:31:45.147 production-final[64461:3240027] _NS_4445425547=NO
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=13517 title=Benchmark content=800x600 scale=2
+RENDER backend=metal first-frame=1 decimal-batch=1
+ready
+start
+RETAINED {"cpuNs":130634000,"peakBytes":113935392,"composed":0,"decimal":120,"tiles":0}
+done {"frames":120,"wallUs":1984991,"p50Us":16610,"p99Us":17068,"maxUs":17387}

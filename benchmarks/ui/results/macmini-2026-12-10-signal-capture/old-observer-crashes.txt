@@ -1,0 +1,22 @@
+control-2026-12-10-051353.ips EXC_BAD_ACCESS KERN_INVALID_ADDRESS at 0x0000000000000040
+  __pkg_e4167eee2862adeb.core.enqueue_signal_observer
+  __pkg_e4167eee2862adeb.core.signal_t.publish_signal#348328823
+  __pkg_e4167eee2862adeb.core.signal_t.set#348328823
+  __pkg_e4167eee2862adeb.benchmarks.ui.lambda_48_closure_200
+  __pkg_e4167eee2862adeb.native.lambda_514_closure_212
+  __pkg_e4167eee2862adeb.core.capture_signals#883558790
+  __pkg_e4167eee2862adeb.native.eval_window_view
+  __pkg_e4167eee2862adeb.native.settle_window
+  __pkg_e4167eee2862adeb.native.refresh_window
+  __pkg_e4167eee2862adeb.native.run_open_windows
+control-2026-12-10-051603.ips EXC_BAD_ACCESS KERN_INVALID_ADDRESS at 0x000000c004000000
+  _platform_memmove
+  map_grow
+  rt_map_assign
+  __pkg_e4167eee2862adeb.core.watch_signal_reads
+  __pkg_e4167eee2862adeb.native.eval_window_view
+  __pkg_e4167eee2862adeb.native.settle_window
+  __pkg_e4167eee2862adeb.native.refresh_window
+  __pkg_e4167eee2862adeb.native.run_open_windows
+  __pkg_e4167eee2862adeb.native.run_windows
+  __pkg_e4167eee2862adeb.native.run

@@ -1,0 +1,17 @@
+# naxui, window in background, 5 s windows
+  0.0-  5.0s  cpu=0.4198 ms  (0.084 ms/s)  wkups=794  footprint=36.9 MiB
+  5.0- 10.0s  cpu=0.3862 ms  (0.077 ms/s)  wkups=789  footprint=35.5 MiB
+ 10.0- 15.0s  cpu=0.3645 ms  (0.073 ms/s)  wkups=786  footprint=35.1 MiB
+ 15.0- 20.0s  cpu=0.3614 ms  (0.072 ms/s)  wkups=782  footprint=35.1 MiB
+ 20.0- 25.0s  cpu=0.3707 ms  (0.074 ms/s)  wkups=788  footprint=35.1 MiB
+ 25.0- 30.0s  cpu=0.4118 ms  (0.082 ms/s)  wkups=799  footprint=35.1 MiB
+# mygo, window in background, 5 s windows
+  0.0-  5.0s  cpu=0.0114 ms  (0.002 ms/s)  wkups=5  footprint=30.4 MiB
+  5.0- 10.0s  cpu=0.0131 ms  (0.003 ms/s)  wkups=5  footprint=30.4 MiB
+ 10.0- 15.0s  cpu=0.0275 ms  (0.005 ms/s)  wkups=5  footprint=30.4 MiB
+ 15.0- 20.0s  cpu=0.0175 ms  (0.003 ms/s)  wkups=5  footprint=30.4 MiB
+ 20.0- 25.0s  cpu=0.0113 ms  (0.002 ms/s)  wkups=5  footprint=30.4 MiB
+ 25.0- 30.0s  cpu=0.0132 ms  (0.003 ms/s)  wkups=6  footprint=30.4 MiB
+# wakeups per 10 s
+naxui interrupt_wkups=1564 cpu_ms=0.744
+mygo  interrupt_wkups=10 cpu_ms=0.024

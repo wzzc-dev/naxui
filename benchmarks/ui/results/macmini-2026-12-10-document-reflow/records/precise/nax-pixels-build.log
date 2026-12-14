@@ -1,0 +1,23 @@
+In file included from /var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-document-yv_57etm/pixels.m:2:
+In file included from /Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/document-reflow-poc.m:4:
+In file included from /Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/../naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/../../../native/macos.m:7022:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7022 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+In file included from /var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-document-yv_57etm/pixels.m:2:
+In file included from /Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/document-reflow-poc.m:4:
+In file included from /Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/../naxui-frames.m:3:
+/Users/weiwenhao/Code/naxui-document-poc.73ADyb/benchmarks/ui/experiments/../../../native/macos.m:7060:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 7060 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-document-yv_57etm/nax-pixels: Mach-O 64-bit executable arm64
+NaxUI benchmark binary size 16299600 bytes

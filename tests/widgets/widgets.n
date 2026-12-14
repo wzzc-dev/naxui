@@ -224,6 +224,129 @@ test 'cached virtual list builds entering rows and refreshes cleared rows' {
     testing.assert(built.get() == 25)
 }
 
+fn check_virtual_boxes(ui.box_t actual, ui.box_t expected):void! {
+    testing.assert(actual.path == expected.path)
+    testing.assert(actual.x == expected.x && actual.y == expected.y)
+    testing.assert(actual.w == expected.w && actual.h == expected.h)
+    testing.assert(actual.children.len() == expected.children.len())
+    for int i = 0; i < actual.children.len(); i += 1 {
+        check_virtual_boxes(actual.children[i], expected.children[i])
+    }
+}
+
+test 'cached row layout follows scroll, path, size, descendant edits and font metrics' {
+    var cache = ui.virtual_list_cache()
+    var render = fn(int i):ui.node_t {
+        return ui.row().pad_xy(3, 1).with_children([
+            ui.column().grow(1).with_children([ui.text('first'), ui.text('second')]),
+            ui.text('value'),
+        ])
+    }
+    // The uncached list is an independent reference for every box in the tree.
+    var steps = [0, 4, 32, 40, 1, 900, 900]
+    var width = 160
+    for delta in steps {
+        var row = ui.virtual_list_cached(cache, 60, 20, 100, delta, render)
+        var fresh = ui.virtual_list(60, 20, 100, delta, render)
+        check_virtual_boxes(ui.layout_viewport(row, 11, 7, width, 100),
+                            ui.layout_viewport(fresh, 11, 7, width, 100))
+        if delta == 40 { width = 93 }
+    }
+    var row = ui.virtual_list_cached(cache, 60, 20, 100, 900, render)
+    var fresh = ui.virtual_list(60, 20, 100, 900, render)
+    row.children[0].children[1] = ui.text('a much longer value').pad(2)
+    fresh.children[0].children[1] = ui.text('a much longer value').pad(2)
+    check_virtual_boxes(ui.layout_viewport(row, 23, 15, width, 100),
+                        ui.layout_viewport(fresh, 23, 15, width, 100))
+    ui.set_text_measure(fn(string s, int font, int weight):int { return s.len() * 3 })
+    check_virtual_boxes(ui.layout_viewport(row, 23, 15, width, 100),
+                        ui.layout_viewport(fresh, 23, 15, width, 100))
+    ui.clear_text_measure()
+    row.children[0].children[1] = ui.button('Open')
+    fresh.children[0].children[1] = ui.button('Open')
+    check_virtual_boxes(ui.layout_viewport(row, 23, 15, width, 100),
+                        ui.layout_viewport(fresh, 23, 15, width, 100))
+}
+
+test 'native relative row boxes preserve hit paths and accessibility geometry' {
+    var cache = ui.virtual_list_cache()
+    var render = fn(int i):ui.node_t {
+        return ui.row().pad(2).with_children([
+            ui.column().with_children([
+                ui.text(fmt.sprintf('Item %d', i)).on_click(fn() {}),
+                ui.text('Detail'),
+            ]),
+        ])
+    }
+    for offset in [0, 5, 40, 45, 85, 5] {
+        var retained = ui.overlay([ui.virtual_list_cached(cache, 50, 40, 120, offset, render)])
+        var fresh = ui.overlay([ui.virtual_list(50, 40, 120, offset, render)])
+        var a = ui.layout_retained(retained, 7, 11, 180, 0, 120)
+        var b = ui.layout_viewport(fresh, 7, 11, 180, 120)
+        var expected = ui.hit_test_viewport(fresh, b, 7, 11, 180, 120)
+        var hits = ui.hit_test_viewport(retained, a, 7, 11, 180, 120)
+        testing.assert(hits.len() == expected.len())
+        testing.assert(hits.len() > 1)
+        for int i = 0; i < hits.len(); i += 1 {
+            var hit = hits[i]
+            var want = expected[i]
+            testing.assert(hit.path == want.path)
+            testing.assert(hit.x == want.x && hit.y == want.y)
+            testing.assert(hit.w == want.w && hit.h == want.h)
+        }
+        testing.assert(ui.a11y_json_with_bounds(retained, a) == ui.a11y_json_with_bounds(fresh, b))
+        testing.assert(ui.a11y_json_for_backend(retained, a, '', true) ==
+                       ui.a11y_json_for_backend(fresh, b, '', true))
+    }
+}
+
+test 'mounted virtual scroll matches fresh layout across offsets and cache invalidation' {
+    var cache = ui.composited_list_cache()
+    var label = ui.signal<string>('Item')
+    var render = fn(int i):ui.node_t {
+        return ui.row().pad(2).with_children([ui.text(fmt.sprintf('%s %d', label.get(), i))])
+    }
+    var node = ui.virtual_list_cached(cache, 100, 40, 120, 0, render)
+    var box = ui.layout_retained(node, 0, 0, 180, 0, 120)
+    [int] offsets = [5, 13, 80, 3999, -5, 40]
+    for offset in offsets {
+        cache.scroll_to(offset)
+        var next = ui.take_virtual_scroll_frame(node, box)
+        testing.assert(next.changed)
+        node = next.node
+        box = next.box
+        var expected = ui.virtual_list(100, 40, 120, node.style.scroll_y, render)
+        var fresh = ui.layout_viewport(expected, 0, 0, 180, 120)
+        testing.assert(ui.a11y_json_with_bounds(node, box) == ui.a11y_json_with_bounds(expected, fresh))
+        testing.assert(ui.scroll_limit_at(node, box, '0') == 3880)
+    }
+    label.set('Updated')
+    cache.clear()
+    var next = ui.take_virtual_scroll_frame(node, box)
+    testing.assert(next.changed)
+    testing.assert(next.node.children[0].children[0].text == 'Updated 0')
+}
+
+test 'decimal cells share current values with existing text and click semantics' {
+    var grid = ui.decimal_grid(1, 2, 40, 20, 11, ui.ink(), ui.decimal_palette_t{
+        first_limit: 33300, second_limit: 66600,
+        first: ui.white(), second: ui.line_color(), third: ui.track_color(),
+    })
+    var clicked = -1
+    var action = fn(int index) { clicked = index }
+    var node = ui.decimal_grid_view(grid, action as ui.decimal_click_fn_t)
+    grid.values[0] = 101
+    grid.values[1] = 100000
+    testing.assert(ui.node_text_at(node, '0.0.0') == '1.01')
+    testing.assert(ui.node_text_at(node, '0.0.1') == '999.99')
+    testing.assert(ui.decimal_background(node.children[0].children[1], 0).pack() == ui.track_color().pack())
+    ui.dispatch(node, ui.click('0.0.1', 60, 10))
+    testing.assert(clicked == 1)
+    testing.assert(html.render_root(node).contains('>999.99</div>'))
+    grid.values[1] = 99
+    testing.assert(ui.a11y_tree(node).children[0].children[1].label == '0.99')
+}
+
 test 'virtual list html reserves full scroll height' {
     var root = ui.virtual_list(10000, 30, 240, 300, fn(int index):ui.node_t {
         return ui.text(fmt.sprintf('row %d', index))

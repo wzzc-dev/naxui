@@ -1,0 +1,5 @@
+run 1 exit=1 stdout='length after 1 27' stderr=''
+run 2 exit=1 stdout='length after 1 27' stderr=''
+run 3 exit=1 stdout='length after 1 27' stderr=''
+run 4 exit=1 stdout='length after 1 27' stderr=''
+run 5 exit=1 stdout='length after 1 27' stderr=''

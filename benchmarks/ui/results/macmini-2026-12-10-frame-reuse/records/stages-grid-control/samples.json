@@ -1,0 +1,17 @@
+[
+  {
+    "scene": "grid",
+    "block": 0,
+    "beforeClearMs": 3.616725,
+    "paintMs": 2.809833333333333,
+    "presentMs": 1.3991833333333332,
+    "viewAndScrollMs": 1.7711166666666667,
+    "relayoutMs": 0.9351333333333334,
+    "settleTreeMs": 0.0792,
+    "accessibilityMs": 0.183625,
+    "frameUpdateMs": 0.0,
+    "otherBeforeClearMs": 0.6476500000000001,
+    "presentingThreadIsMain": true,
+    "presentingThreadMs": 7.317346875
+  }
+]

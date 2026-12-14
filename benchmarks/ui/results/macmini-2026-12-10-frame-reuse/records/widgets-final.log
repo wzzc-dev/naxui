@@ -1,0 +1,29 @@
+Test [1/28] tabs switch panels and expose active geometry ... OK
+Test [2/28] tabs web markup has tablist tab and tabpanel ARIA ... OK
+Test [3/28] table layout aligns cells and dispatches row clicks ... OK
+Test [4/28] table emits semantic html with fixed and auto columns ... OK
+Test [5/28] virtual window uses visible range plus overscan ... OK
+Test [6/28] virtual list builds only visible rows and positions by global index ... OK
+Test [7/28] cached virtual list builds entering rows and refreshes cleared rows ... OK
+Test [8/28] cached row layout follows scroll, path, size, descendant edits and font metrics ... OK
+Test [9/28] native relative row boxes preserve hit paths and accessibility geometry ... OK
+Test [10/28] virtual list html reserves full scroll height ... OK
+Test [11/28] radio group keeps one selection, clamps and dispatches callbacks ... OK
+Test [12/28] radio group selection modifier is exclusive and disabled groups fail closed ... OK
+Test [13/28] radio group uses one tab stop and arrows skip disabled items ... OK
+Test [14/28] standalone radio reports checked changes and selection ... OK
+Test [15/28] switch toggles callbacks and disabled switches are not focusable ... OK
+Test [16/28] slider clamps quantizes and computes click and key values ... OK
+Test [17/28] slider hit testing, range events and disabled state are real ... OK
+Test [18/28] select clamps options and dispatches semantic selection ... OK
+Test [19/28] select search filters case-insensitively and maps original indices ... OK
+Test [20/28] multi select normalizes toggles and reports sorted stable indices ... OK
+Test [21/28] tree assigns flat indices depth and visible steps ... OK
+Test [22/28] tree expand collapse selection and toggles reach nested callbacks ... OK
+Test [23/28] tree selection modifier traverses nested children only once ... OK
+Test [24/28] form widgets expose native accessibility roles and states ... OK
+Test [25/28] radio and switch emit semantic web controls ... OK
+Test [26/28] slider and select emit semantic web controls ... OK
+Test [27/28] searchable and multi selects emit combobox listbox semantics ... OK
+Test [28/28] tree emits treeitem group disclosure and ARIA state markup ... OK
+All 28 tests passed.

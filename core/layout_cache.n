@@ -1,0 +1,114 @@
+mod core
+
+type measured_layout_t = struct {
+    int revision = -1
+    int width
+    size_t result
+}
+
+type arranged_layout_t = struct {
+    int revision = -1
+    bool relative_rows
+    clip_t viewport
+    clip_t clip
+    box_t result
+}
+
+// A mount belongs to one native window. Descriptions can be shared between
+// windows while each mount keeps its own observer IDs and layout results.
+pub type retained_node_t = struct {
+    ref<retained_node_t>? parent = null
+    int index
+    [int] observers
+    measured_layout_t measure_recent
+    measured_layout_t measure_previous
+    arranged_layout_t arrange_recent
+}
+
+int g_layout_metrics_revision = 0
+
+type measured_paragraph_t = struct {
+    int pass
+    int revision
+    string text
+    int font
+    int width
+    int weight
+    size_t result
+}
+
+int g_layout_pass = 0
+[measured_paragraph_t;256] g_measured_paragraphs = []
+
+// Ancestors can ask for the same paragraph size as its immediate parent.
+// Share the result within a layout pass, including for unmounted Text nodes.
+fn measure_text_lines(string text, int font, int width, int weight):size_t {
+    var length = text.len()
+    if !g_layout_relative_rows || g_text_wrap is null || length <= 64 || length >= 4096 {
+        return measure_wrapped_text(text, font, width, weight)
+    }
+    var address = text.ref() as u64
+    var index = (((address >> 4) ^ (address >> 12)) % 256) as int
+    var entry = &g_measured_paragraphs[index]
+    var pass = g_layout_pass
+    var revision = g_layout_metrics_revision
+    if entry.pass == pass && entry.revision == revision &&
+       entry.width == width && entry.font == font && entry.weight == weight && entry.text == text {
+        return entry.result
+    }
+    var result = measure_wrapped_text(text, font, width, weight)
+    *entry = measured_paragraph_t{
+        pass: pass, revision: g_layout_metrics_revision,
+        text: text, font: font, width: width, weight: weight, result: result,
+    }
+    return result
+}
+
+pub fn invalidate_retained_layout(node_t node) {
+    if node.retained is ref<retained_node_t> {
+        var state = node.retained as ref<retained_node_t>
+        state.measure_recent.revision = -1
+        state.measure_previous.revision = -1
+        state.arrange_recent = arranged_layout_t{}
+    }
+}
+
+fn measured_for(measured_layout_t entry, int width):bool {
+    return entry.revision == g_layout_metrics_revision && entry.width == width
+}
+
+fn same_layout_clip(clip_t a, clip_t b):bool {
+    return a.active == b.active &&
+        (!a.active || (a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h))
+}
+
+fn node_t.arrange_body(*self, string path, int x, int y, int w, int h):box_t {
+    if self.retained is ref<retained_node_t> {
+        var state = self.retained as ref<retained_node_t>
+        var viewport = clip_t{
+            x: g_layout_viewport_x, y: g_layout_viewport_y,
+            w: g_layout_viewport_w, h: g_layout_viewport_h, active: g_layout_viewport_active,
+        }
+        var clip = clip_t{
+            x: g_layout_clip_x, y: g_layout_clip_y,
+            w: g_layout_clip_w, h: g_layout_clip_h, active: g_layout_clip_active,
+        }
+        var cached = state.arrange_recent
+        if !scrolls_any(*self) && cached.revision == g_layout_metrics_revision &&
+           cached.relative_rows == g_layout_relative_rows &&
+           cached.result.path == path && cached.result.x == x && cached.result.y == y &&
+           cached.result.w == w && cached.result.h == h &&
+           same_layout_clip(cached.viewport, viewport) && same_layout_clip(cached.clip, clip) {
+            return cached.result
+        }
+        var result = self.arrange_node(path, x, y, w, h)
+        if !scrolls_any(*self) {
+            state.arrange_recent = arranged_layout_t{
+                revision: g_layout_metrics_revision, relative_rows: g_layout_relative_rows,
+                viewport: viewport, clip: clip, result: result,
+            }
+        }
+        return result
+    }
+    return self.arrange_node(path, x, y, w, h)
+}

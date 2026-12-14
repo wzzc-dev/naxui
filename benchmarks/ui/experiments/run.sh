@@ -8,6 +8,7 @@ WORK="$(mktemp -d "${TMPDIR:-/tmp}/naxui-ui-experiment.XXXXXX")"
 APP_PID=""
 HISTORICAL_TREE=""
 BASELINE_COMMIT="0514f3d73027e7bf6d0aec0676f0a59d39e3abb2"
+HISTORICAL_RUNNER="3ffc892769d63d7be3aa0b0c8eddc4a771e894c5"
 if [[ -x /opt/homebrew/bin/brew ]]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
 fi
@@ -31,8 +32,11 @@ prepare_historical_tree() {
     HISTORICAL_TREE="$WORK/source"
     git -C "$ROOT" worktree add --detach "$HISTORICAL_TREE" "$BASELINE_COMMIT" >&2
     historical_bench="$HISTORICAL_TREE/benchmarks/ui"
-    mkdir -p "$historical_bench"
-    cp "$BENCH"/*.sh "$BENCH"/*.py "$BENCH/ui.n" "$BENCH/naxui-frames.m" "$historical_bench/"
+    # Restore the runner and compiler bootstrap for the archived four-scene apps.
+    git -C "$ROOT" archive "$HISTORICAL_RUNNER" -- \
+        benchmarks/ui/{run.sh,run-recorded.sh,extend-runner.py,validate-results.py} \
+        benchmarks/ui/{bootstrap-nax-macos.sh,build-naxui-macos.sh,ui.n,naxui-frames.m} |
+        tar -x -C "$HISTORICAL_TREE"
     cp -R "$EXPERIMENTS" "$historical_bench/"
 }
 
@@ -88,34 +92,73 @@ case "${1:-}" in
         xcrun clang -O2 -DNAXUI_TEST_NATIVE_WRAP \
             "$EXPERIMENTS/wrap-probe.c" "$WORK/macos.o" "$WORK/glyph_atlas.o" \
             -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO \
-            -framework Metal -framework QuartzCore -framework ServiceManagement \
+            -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement \
             -framework UserNotifications -o "$WORK/wrap-probe"
-        "$WORK/wrap-probe"
+        "$WORK/wrap-probe" "${@:2}"
         ;;
-    background)
+    background|a11y-reuse|present-reuse|present-poc|grid-gpu-poc|list-scroll-poc)
         xcrun clang -O2 -Wno-deprecated-declarations -fobjc-arc -fblocks \
-            "$EXPERIMENTS/background-check.m" "$ROOT/native/glyph_atlas.c" \
+            "$EXPERIMENTS/$1-check.m" "$ROOT/native/glyph_atlas.c" \
             "$ROOT/native/platform.c" \
             -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO \
-            -framework Metal -framework QuartzCore -framework ServiceManagement \
-            -framework UserNotifications -o "$WORK/background-check"
-        "$WORK/background-check"
+            -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement \
+            -framework UserNotifications -o "$WORK/$1-check"
+        if [[ "$1" == grid-gpu-poc ]]; then
+            variants=(verify reference gpu buffered buffered-no-poll buffered-offscreen
+                      buffered-offscreen buffered-no-poll buffered gpu reference)
+            if [[ $# -gt 1 ]]; then variants=("${@:2}"); fi
+            for variant in "${variants[@]}"; do
+                "$WORK/$1-check" "$EXPERIMENTS/grid-gpu-poc.metal" "$variant"
+            done
+        elif [[ "$1" == list-scroll-poc ]]; then
+            variants=(verify verify-surfaces verify-live reference surfaces surfaces-jumps reference-jumps
+                      reference-jumps surfaces-jumps surfaces reference)
+            if [[ $# -gt 1 ]]; then variants=("${@:2}"); fi
+            for variant in "${variants[@]}"; do
+                "$WORK/$1-check" "$variant"
+            done
+        elif [[ "$1" == present-poc ]]; then
+            for variant in current retained-sync retained-async retained-async retained-sync current; do
+                "$WORK/$1-check" "$variant"
+            done
+        else
+            "$WORK/$1-check"
+        fi
         ;;
-    idle-wake)
+    idle-wake|refresh-granularity)
+        probe="$1"
         toolchains="${NAX_TOOLCHAIN_DIR:-$ROOT/.toolchain}"
-        export NAX_ROOT="${NAX_ROOT:-$toolchains/weekly.2026.50/nax}"
+        export NAX_ROOT="${NAX_ROOT:-$toolchains/weekly.2026.51/nax}"
         export NAX_BIN="${NAX_BIN:-$NAX_ROOT/bin/nax}"
         if [[ ! -x "$NAX_BIN" ]]; then "$BENCH/bootstrap-nax-macos.sh" "$toolchains"; fi
-        NAXUI_MACOS_SMOKE_OUTPUT="$WORK/idle-wake-control" \
-            NAXUI_MACOS_SNAPSHOT_OUTPUT="$WORK/snapshot" \
-            NAXUI_MACOS_PROTOCOLS_OUTPUT="$WORK/protocols" \
-            "$ROOT/scripts/build-native-macos.sh" "$EXPERIMENTS/idle-wake.n" "$WORK/idle-wake"
-        python3 - "$WORK/idle-wake" <<'PY'
+        if [[ "$probe" == "refresh-granularity" ]]; then
+            NAXUI_BUILD_SUPPORT_BINARIES=1 NAXUI_COPY_RUN_BINARIES=0 \
+                NAXUI_MACOS_SMOKE_OUTPUT="$WORK/$probe-smoke" \
+                NAXUI_MACOS_SNAPSHOT_OUTPUT="$WORK/snapshot" \
+                NAXUI_MACOS_PROTOCOLS_OUTPUT="$WORK/protocols" \
+                "$ROOT/scripts/build-native-macos.sh" "$EXPERIMENTS/$probe.n" "$WORK/$probe"
+            export NAXUI_MACOS_CONTROL_FILE="$WORK/controls.txt"
+            touch "$NAXUI_MACOS_CONTROL_FILE"
+            probe="$probe-smoke"
+        else
+            NAXUI_BUILD_SUPPORT_BINARIES=0 \
+                "$ROOT/scripts/build-native-macos.sh" "$EXPERIMENTS/$probe.n" "$WORK/$probe"
+        fi
+        python3 - "$WORK/$probe" <<'PY'
+import os
+from pathlib import Path
 import subprocess
 import sys
 
-subprocess.run([sys.argv[1]], check=True, timeout=15)
+binary = sys.argv[1]
+subprocess.run([binary], check=True, timeout=45)
+if Path(binary).name == "refresh-granularity-smoke":
+    Path(os.environ["NAXUI_MACOS_CONTROL_FILE"]).write_text("")
+    subprocess.run([binary], env=dict(os.environ, NAXUI_PROBE_REACTIVE="1"), check=True, timeout=45)
 PY
+        if [[ "$probe" == refresh-granularity-smoke ]]; then
+            python3 "$EXPERIMENTS/retained-controls.py" "$WORK/$probe" "${NAXUI_STRUCTURE_OUTPUT:-$WORK/structure}"
+        fi
         ;;
     profile)
         scene="${2:?pass a scene: counter, list, grid, or document}"
@@ -138,7 +181,7 @@ PY
         mkdir -p "$output"
         output="$(cd "$output" && pwd)"
         toolchains="${NAX_TOOLCHAIN_DIR:-$ROOT/.toolchain}"
-        export NAX_ROOT="${NAX_ROOT:-$toolchains/weekly.2026.50/nax}"
+        export NAX_ROOT="${NAX_ROOT:-$toolchains/weekly.2026.51/nax}"
         export NAX_BIN="${NAX_BIN:-$NAX_ROOT/bin/nax}"
         if [[ ! -x "$NAX_BIN" ]]; then "$BENCH/bootstrap-nax-macos.sh" "$toolchains"; fi
         "$NAX_BIN" --version | tee "$output/compiler.txt"
@@ -159,7 +202,9 @@ print(f"Passed {sum(map(int, passed))} Nax tests in {len(suites)} suites.")
 PY
         "$EXPERIMENTS/run.sh" wrap-native 2>&1 | tee "$output/wrap-native.log"
         "$EXPERIMENTS/run.sh" background 2>&1 | tee "$output/background.log"
+        "$EXPERIMENTS/run.sh" a11y-reuse 2>&1 | tee "$output/a11y-reuse.log"
         "$EXPERIMENTS/run.sh" idle-wake > "$output/idle-wake.log" 2>&1
+        NAXUI_STRUCTURE_OUTPUT="$output/structure" "$EXPERIMENTS/run.sh" refresh-granularity > "$output/refresh-granularity.log" 2>&1
         for example in native_counter multiwindow tooltip overlays; do
             example_source="$ROOT/examples/$example/$example.n"
             if [[ "$example" == tooltip ]]; then
@@ -190,7 +235,7 @@ PY
         "$WORK/display-check"
         ;;
     *)
-        printf 'Usage: %s {idle|idle-wake|wrap|wrap-native|background|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
+        printf 'Usage: %s {idle|idle-wake|refresh-granularity|wrap|wrap-native|background|a11y-reuse|present-reuse|present-poc|grid-gpu-poc [VARIANT ...]|list-scroll-poc [VARIANT ...]|session|baseline OUTPUT_DIRECTORY [OPTIONS]|background-ab OUTPUT_DIRECTORY|layout-row-ab OUTPUT_DIRECTORY|verify OUTPUT_DIRECTORY|profile SCENE OUTPUT_DIRECTORY}\n' "$0" >&2
         exit 2
         ;;
 esac

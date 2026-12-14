@@ -1,0 +1,634 @@
+[
+  {
+    "block": 0,
+    "count": 1,
+    "variant": "control",
+    "captureMs": 0.0046895
+  },
+  {
+    "block": 0,
+    "count": 1,
+    "variant": "candidate",
+    "captureMs": 0.003576666
+  },
+  {
+    "block": 0,
+    "count": 600,
+    "variant": "control",
+    "captureMs": 2.464175
+  },
+  {
+    "block": 0,
+    "count": 600,
+    "variant": "candidate",
+    "captureMs": 0.0321875
+  },
+  {
+    "block": 0,
+    "count": 10000,
+    "variant": "control",
+    "captureMs": 213.927354
+  },
+  {
+    "block": 0,
+    "count": 10000,
+    "variant": "candidate",
+    "captureMs": 0.251
+  },
+  {
+    "block": 0,
+    "count": 64000,
+    "variant": "control",
+    "captureMs": 8595.087875
+  },
+  {
+    "block": 0,
+    "count": 64000,
+    "variant": "candidate",
+    "captureMs": 1.606458
+  },
+  {
+    "block": 0,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.089108333333333,
+    "wallMs": 16.560458333333333,
+    "p99Ms": 17.76,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 0,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 2.4047333333333336,
+    "wallMs": 16.592958333333332,
+    "p99Ms": 17.089,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 0,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 3,
+    "cpuMs": 8587.662,
+    "wallMs": 8586.215666666667,
+    "p99Ms": 8598.557,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 0,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 3,
+    "cpuMs": 7.142333333333333,
+    "wallMs": 15.637333333333334,
+    "p99Ms": 19.27,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "list",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 5.715575,
+    "wallMs": 16.653808333333334,
+    "p99Ms": 32.071,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "list",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 5.921866666666667,
+    "wallMs": 16.632191666666667,
+    "p99Ms": 32.722,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "grid",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.29945,
+    "wallMs": 17.610191666666665,
+    "p99Ms": 36.232,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "grid",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 8.347633333333333,
+    "wallMs": 17.6008,
+    "p99Ms": 36.806,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "document",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.048391666666667,
+    "wallMs": 16.584141666666667,
+    "p99Ms": 18.646,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 0,
+    "count": 0,
+    "scene": "document",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 8.091741666666667,
+    "wallMs": 16.578316666666666,
+    "p99Ms": 19.277,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 1,
+    "count": 1,
+    "variant": "candidate",
+    "captureMs": 0.000635082
+  },
+  {
+    "block": 1,
+    "count": 1,
+    "variant": "control",
+    "captureMs": 0.001157082
+  },
+  {
+    "block": 1,
+    "count": 600,
+    "variant": "candidate",
+    "captureMs": 0.0170625
+  },
+  {
+    "block": 1,
+    "count": 600,
+    "variant": "control",
+    "captureMs": 1.1366208999999998
+  },
+  {
+    "block": 1,
+    "count": 10000,
+    "variant": "candidate",
+    "captureMs": 0.3139795
+  },
+  {
+    "block": 1,
+    "count": 10000,
+    "variant": "control",
+    "captureMs": 221.4411665
+  },
+  {
+    "block": 1,
+    "count": 64000,
+    "variant": "candidate",
+    "captureMs": 1.674125
+  },
+  {
+    "block": 1,
+    "count": 64000,
+    "variant": "control",
+    "captureMs": 8554.754375
+  },
+  {
+    "block": 1,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 2.4562416666666667,
+    "wallMs": 16.491308333333333,
+    "p99Ms": 17.525,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 1,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.3832,
+    "wallMs": 16.491791666666668,
+    "p99Ms": 18.039,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 1,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 3,
+    "cpuMs": 7.221,
+    "wallMs": 15.358,
+    "p99Ms": 18.33,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 1,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 3,
+    "cpuMs": 8561.675333333333,
+    "wallMs": 8565.221333333335,
+    "p99Ms": 8578.112,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "list",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 5.789841666666667,
+    "wallMs": 16.518183333333333,
+    "p99Ms": 30.249,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "list",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 5.728008333333333,
+    "wallMs": 16.598941666666665,
+    "p99Ms": 31.242,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "grid",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 8.283508333333334,
+    "wallMs": 17.659375,
+    "p99Ms": 36.734,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "grid",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.221275,
+    "wallMs": 17.47479166666667,
+    "p99Ms": 36.011,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "document",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 7.856358333333333,
+    "wallMs": 16.5274,
+    "p99Ms": 21.213,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 1,
+    "count": 0,
+    "scene": "document",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.985,
+    "wallMs": 16.549025,
+    "p99Ms": 19.974,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 2,
+    "count": 1,
+    "variant": "control",
+    "captureMs": 0.00121575
+  },
+  {
+    "block": 2,
+    "count": 1,
+    "variant": "candidate",
+    "captureMs": 0.000635918
+  },
+  {
+    "block": 2,
+    "count": 600,
+    "variant": "control",
+    "captureMs": 1.2070125
+  },
+  {
+    "block": 2,
+    "count": 600,
+    "variant": "candidate",
+    "captureMs": 0.017875
+  },
+  {
+    "block": 2,
+    "count": 10000,
+    "variant": "control",
+    "captureMs": 224.326229
+  },
+  {
+    "block": 2,
+    "count": 10000,
+    "variant": "candidate",
+    "captureMs": 0.2878335
+  },
+  {
+    "block": 2,
+    "count": 64000,
+    "variant": "control",
+    "captureMs": 8547.919041
+  },
+  {
+    "block": 2,
+    "count": 64000,
+    "variant": "candidate",
+    "captureMs": 1.617333
+  },
+  {
+    "block": 2,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.22645,
+    "wallMs": 16.521566666666665,
+    "p99Ms": 18.128,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 2,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 2.3514166666666667,
+    "wallMs": 16.55935,
+    "p99Ms": 17.102,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 2,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 3,
+    "cpuMs": 8563.222,
+    "wallMs": 8562.811666666666,
+    "p99Ms": 8575.011,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 2,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 3,
+    "cpuMs": 6.749333333333333,
+    "wallMs": 15.656,
+    "p99Ms": 19.73,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "list",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 5.696683333333333,
+    "wallMs": 16.626833333333334,
+    "p99Ms": 26.762,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "list",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 5.598525,
+    "wallMs": 16.524825,
+    "p99Ms": 29.789,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "grid",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.4013,
+    "wallMs": 17.593833333333333,
+    "p99Ms": 36.458,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "grid",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 8.345741666666667,
+    "wallMs": 17.53558333333333,
+    "p99Ms": 35.535,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "document",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.958433333333333,
+    "wallMs": 16.544216666666667,
+    "p99Ms": 20.595,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 2,
+    "count": 0,
+    "scene": "document",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 7.960366666666667,
+    "wallMs": 16.581183333333335,
+    "p99Ms": 18.416,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 3,
+    "count": 1,
+    "variant": "candidate",
+    "captureMs": 0.000622
+  },
+  {
+    "block": 3,
+    "count": 1,
+    "variant": "control",
+    "captureMs": 0.001215084
+  },
+  {
+    "block": 3,
+    "count": 600,
+    "variant": "candidate",
+    "captureMs": 0.0184292
+  },
+  {
+    "block": 3,
+    "count": 600,
+    "variant": "control",
+    "captureMs": 1.17525
+  },
+  {
+    "block": 3,
+    "count": 10000,
+    "variant": "candidate",
+    "captureMs": 0.2741455
+  },
+  {
+    "block": 3,
+    "count": 10000,
+    "variant": "control",
+    "captureMs": 211.020125
+  },
+  {
+    "block": 3,
+    "count": 64000,
+    "variant": "candidate",
+    "captureMs": 1.626042
+  },
+  {
+    "block": 3,
+    "count": 64000,
+    "variant": "control",
+    "captureMs": 8546.131417
+  },
+  {
+    "block": 3,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 2.3817083333333335,
+    "wallMs": 16.584566666666667,
+    "p99Ms": 17.12,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 3,
+    "count": 600,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 7.343266666666667,
+    "wallMs": 16.5252,
+    "p99Ms": 17.961,
+    "hash": "577fcc71d7607582"
+  },
+  {
+    "block": 3,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "candidate",
+    "frames": 3,
+    "cpuMs": 8.042666666666667,
+    "wallMs": 15.245,
+    "p99Ms": 17.396,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 3,
+    "count": 64000,
+    "scene": "aggregate",
+    "variant": "control",
+    "frames": 3,
+    "cpuMs": 8557.496666666668,
+    "wallMs": 8556.527333333333,
+    "p99Ms": 8568.614,
+    "hash": "ea34bb0f0a6fecde"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "list",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 5.778383333333333,
+    "wallMs": 16.594616666666663,
+    "p99Ms": 30.449,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "list",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 5.669175,
+    "wallMs": 16.478849999999998,
+    "p99Ms": 31.48,
+    "hash": "bab78c63235b06dc"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "grid",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 8.234708333333334,
+    "wallMs": 17.555175,
+    "p99Ms": 34.853,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "grid",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.428216666666666,
+    "wallMs": 17.729108333333333,
+    "p99Ms": 37.849,
+    "hash": "e0e5826a105cdd34"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "document",
+    "variant": "candidate",
+    "frames": 120,
+    "cpuMs": 7.975841666666667,
+    "wallMs": 16.526066666666665,
+    "p99Ms": 19.514,
+    "hash": "232e31af20462edf"
+  },
+  {
+    "block": 3,
+    "count": 0,
+    "scene": "document",
+    "variant": "control",
+    "frames": 120,
+    "cpuMs": 8.068175,
+    "wallMs": 16.519316666666665,
+    "p99Ms": 21.384,
+    "hash": "232e31af20462edf"
+  }
+]

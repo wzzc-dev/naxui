@@ -1,0 +1,50 @@
+{
+  "samples": [
+    {
+      "variant": "buffered-appkit",
+      "frames": 120,
+      "cpuMsPerFrame": 0.905525,
+      "p99Ms": 21.532208,
+      "wallMsPerFrame": 16.695644,
+      "gpuMsPerFrame": 0.220435
+    },
+    {
+      "variant": "buffered",
+      "frames": 120,
+      "cpuMsPerFrame": 0.997742,
+      "p99Ms": 23.977625,
+      "wallMsPerFrame": 16.715397,
+      "gpuMsPerFrame": 0.209858
+    },
+    {
+      "variant": "buffered",
+      "frames": 120,
+      "cpuMsPerFrame": 0.99755,
+      "p99Ms": 22.973709,
+      "wallMsPerFrame": 16.692854,
+      "gpuMsPerFrame": 0.247625
+    },
+    {
+      "variant": "buffered-appkit",
+      "frames": 120,
+      "cpuMsPerFrame": 0.885908,
+      "p99Ms": 17.2265,
+      "wallMsPerFrame": 16.667411,
+      "gpuMsPerFrame": 0.216108
+    }
+  ],
+  "median": {
+    "buffered-appkit": {
+      "cpuMsPerFrame": 0.8957165,
+      "p99Ms": 19.379354,
+      "wallMsPerFrame": 16.6815275,
+      "gpuMsPerFrame": 0.2182715
+    },
+    "buffered": {
+      "cpuMsPerFrame": 0.997646,
+      "p99Ms": 23.475667,
+      "wallMsPerFrame": 16.7041255,
+      "gpuMsPerFrame": 0.2287415
+    }
+  }
+}

@@ -1,0 +1,77 @@
+== compile Cocoa backend ==
+/Users/weiwenhao/Code/naxui-capture.CM7Ptk/cached/native/macos.m:6896:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 6896 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+/Users/weiwenhao/Code/naxui-capture.CM7Ptk/cached/native/macos.m:6934:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 6934 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+/Users/weiwenhao/Code/naxui-capture.CM7Ptk/cached/native/macos.m:6896:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 6896 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+/Users/weiwenhao/Code/naxui-capture.CM7Ptk/cached/native/macos.m:6934:23: warning: 'setAllowedFileTypes:' is deprecated: first deprecated in macOS 12.0 - Use -allowedContentTypes instead [-Wdeprecated-declarations]
+ 6934 |     if (types) [panel setAllowedFileTypes:types];
+      |                       ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: property 'allowedFileTypes' is declared deprecated here
+  286 | @property (nullable, copy) NSArray<NSString *> *allowedFileTypes API_DEPRECATED("Use -allowedContentTypes instead", macos(10.3,12.0));
+      |                                                 ^
+/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk/System/Library/Frameworks/AppKit.framework/Headers/NSSavePanel.h:286:49: note: 'setAllowedFileTypes:' has been explicitly marked deprecated here
+2 warnings generated.
+== link refresh-granularity ==
+== link refresh-granularity-smoke ==
+== link snapshot ==
+== link protocols ==
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/refresh-granularity:       Mach-O 64-bit executable arm64
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/refresh-granularity-smoke: Mach-O 64-bit executable arm64
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/snapshot:                  Mach-O 64-bit executable arm64
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/protocols:                 Mach-O 64-bit executable arm64
+built refresh-granularity (14253024 bytes)
+built refresh-granularity-smoke (14315392 bytes)
+built snapshot (14086848 bytes)
+built protocols (974512 bytes)
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=8930 title=Refresh probe left content=360x220 scale=2
+[NaxUI] macOS test control file=/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/controls.txt
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=1 window-count=2
+[NaxUI] macOS window id=1 cocoa-window=8932 title=Refresh probe right content=360x220 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=720x440 device=Apple M4 text=glyph-atlas+color-textures glyphs=5 quads=69 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=22
+RENDER backend=metal first-frame=1 frames=1 drawable=720x440 device=Apple M4 text=glyph-atlas+color-textures glyphs=1 quads=19 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=25
+[PASS] Background signal: reading window views=1, unrelated window views=0 layouts=0
+[PASS] Fixed binding: reads=1, sibling reads=0, window views=0 layouts=0
+[PASS] Intrinsic binding: changed text remeasured, sibling measurements=0, root evaluations=0
+SMOKE control=click-window 0 104 39
+SMOKE action=click-window id=0 x=104 y=39
+[PASS] Legacy click: root evaluations=1
+[PASS] Explicit frame request refreshes both windows
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=8945 title=Refresh probe left content=360x220 scale=2
+[NaxUI] macOS test control file=/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T//naxui-ui-experiment.7R1QRq/controls.txt
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=1 window-count=2
+[NaxUI] macOS window id=1 cocoa-window=8947 title=Refresh probe right content=360x220 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=720x440 device=Apple M4 text=glyph-atlas+color-textures glyphs=5 quads=69 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=22
+RENDER backend=metal first-frame=1 frames=1 drawable=720x440 device=Apple M4 text=glyph-atlas+color-textures glyphs=1 quads=19 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=25
+[PASS] Background signal: reading window views=1, unrelated window views=0 layouts=0
+[PASS] Fixed binding: reads=1, sibling reads=0, window views=0 layouts=0
+[PASS] Intrinsic binding: changed text remeasured, sibling measurements=0, root evaluations=0
+SMOKE control=click-window 0 104 39
+SMOKE action=click-window id=0 x=104 y=39
+[PASS] Reactive click: root evaluations=0, layouts=0 (cold measurement cache)
+[PASS] Explicit frame request refreshes both windows
+Paint framebuffer hashes A/B/A = 88c01ce5f986ddc6/4374190059f48dc6/88c01ce5f986ddc6
+Moved textbox path=0.3.1 focused=True value='x'
+Factory calls A/B/C = 1/1/1. Removed B binding evaluations after unmount = 0.
+[PASS] Paint binding toggled framebuffer, conditional child inserted/removed, keyed rows retained focus/caret and disposed removed observers; one root evaluation.

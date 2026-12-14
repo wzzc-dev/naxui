@@ -1,0 +1,56 @@
+
+/var/folders/k7/jnd358qn3jz38qcn2k3frsr00000gn/T/naxui-x-mode-8_s58oer/asm-scalar:	file format mach-o arm64
+
+Disassembly of section __TEXT,__text:
+
+0000000100001210 <_main.clamp_work>:
+100001210: d100c3ff    	sub	sp, sp, #0x30
+100001214: a9027bfd    	stp	x29, x30, [sp, #0x20]
+100001218: 910083fd    	add	x29, sp, #0x20
+10000121c: f9400370    	ldr	x16, [x27]
+100001220: b5000370    	cbnz	x16, 0x10000128c <_main.clamp_work+0x7c>
+100001224: d2800001    	mov	x1, #0x0                ; =0
+100001228: d2800002    	mov	x2, #0x0                ; =0
+10000122c: 14000012    	b	0x100001274 <_main.clamp_work+0x64>
+100001230: d28003e3    	mov	x3, #0x1f               ; =31
+100001234: 8a030043    	and	x3, x2, x3
+100001238: d1001463    	sub	x3, x3, #0x5
+10000123c: d2800004    	mov	x4, #0x0                ; =0
+100001240: d2800205    	mov	x5, #0x10               ; =16
+100001244: f90007e0    	str	x0, [sp, #0x8]
+100001248: aa0303e0    	mov	x0, x3
+10000124c: f9000fe1    	str	x1, [sp, #0x18]
+100001250: aa0403e1    	mov	x1, x4
+100001254: f9000be2    	str	x2, [sp, #0x10]
+100001258: aa0503e2    	mov	x2, x5
+10000125c: 940003d1    	bl	0x1000021a0 <_asm-scalar.ops.clamp_dim>
+100001260: f9400fe1    	ldr	x1, [sp, #0x18]
+100001264: 8b000021    	add	x1, x1, x0
+100001268: f9400be2    	ldr	x2, [sp, #0x10]
+10000126c: 91000442    	add	x2, x2, #0x1
+100001270: f94007e0    	ldr	x0, [sp, #0x8]
+100001274: eb00005f    	cmp	x2, x0
+100001278: 54fffdcb    	b.lt	0x100001230 <_main.clamp_work+0x20>
+10000127c: aa0103e0    	mov	x0, x1
+100001280: a9427bfd    	ldp	x29, x30, [sp, #0x20]
+100001284: 9100c3ff    	add	sp, sp, #0x30
+100001288: d65f03c0    	ret
+10000128c: 940038f9    	bl	0x10000f670 <_assist_preempt_yield>
+100001290: 17ffffe5    	b	0x100001224 <_main.clamp_work+0x14>
+
+00000001000021a0 <_asm-scalar.ops.clamp_dim>:
+1000021a0: d10043ff    	sub	sp, sp, #0x10
+1000021a4: a9007bfd    	stp	x29, x30, [sp]
+1000021a8: 910003fd    	mov	x29, sp
+1000021ac: eb01001f    	cmp	x0, x1
+1000021b0: 5400004a    	b.ge	0x1000021b8 <_asm-scalar.ops.clamp_dim+0x18>
+1000021b4: aa0103e0    	mov	x0, x1
+1000021b8: f100005f    	cmp	x2, #0x0
+1000021bc: 5400008b    	b.lt	0x1000021cc <_asm-scalar.ops.clamp_dim+0x2c>
+1000021c0: eb02001f    	cmp	x0, x2
+1000021c4: 5400004d    	b.le	0x1000021cc <_asm-scalar.ops.clamp_dim+0x2c>
+1000021c8: aa0203e0    	mov	x0, x2
+1000021cc: a9407bfd    	ldp	x29, x30, [sp]
+1000021d0: 910043ff    	add	sp, sp, #0x10
+1000021d4: d65f03c0    	ret
+		...

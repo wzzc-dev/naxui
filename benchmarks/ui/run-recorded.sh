@@ -16,7 +16,8 @@ OUT="$(cd "$OUT" && pwd)"
 session_is_unlocked() {
     grep -Exq 'CGSSessionScreenIsLocked=(0|\(null\))' "$1" &&
         grep -Fxq 'kCGSSessionOnConsoleKey=1' "$1" &&
-        grep -Fxq 'kCGSessionLoginDoneKey=1' "$1"
+        grep -Fxq 'kCGSessionLoginDoneKey=1' "$1" &&
+        grep -Eq '^display .*active=1 online=1 asleep=0 ' "$1"
 }
 
 {
@@ -27,21 +28,46 @@ session_is_unlocked() {
 } > "$OUT/system.txt"
 git -C "$ROOT" diff --binary HEAD -- core desktop native package.toml \
     > "$OUT/implementation.diff"
+# Include newly added implementation files when benchmarking a working tree.
+while IFS= read -r -d '' path; do
+    git -C "$ROOT" diff --no-index --binary /dev/null "$path" >> "$OUT/implementation.diff" ||
+        [[ $? == 1 ]]
+done < <(git -C "$ROOT" ls-files --others --exclude-standard -z -- core desktop native package.toml)
+UNIFIED_SUITE_FILES=(
+    benchmarks/ui/frameworks benchmarks/ui/ui.n benchmarks/ui/naxui-frames.m
+    benchmarks/ui/extend-runner.py benchmarks/ui/run.sh
+    benchmarks/ui/build-naxui-macos.sh benchmarks/ui/run-recorded.sh
+    benchmarks/ui/validate-results.py benchmarks/ui/report.py
+    benchmarks/ui/bootstrap-nax-macos.sh benchmarks/ui/experiments/run.sh
+)
+if [[ -f "$ROOT/benchmarks/ui/grid_values.x" ]]; then
+    UNIFIED_SUITE_FILES+=(benchmarks/ui/grid_values.x)
+fi
+git -C "$ROOT" diff --binary HEAD -- "${UNIFIED_SUITE_FILES[@]}" \
+    > "$OUT/unified-suite.diff"
+while IFS= read -r -d '' path; do
+    case "$path" in
+        */target/*) continue ;;
+    esac
+    git -C "$ROOT" diff --no-index --binary /dev/null "$path" >> "$OUT/unified-suite.diff" ||
+        [[ $? == 1 ]]
+done < <(git -C "$ROOT" ls-files --others --exclude-standard -z -- benchmarks/ui/frameworks)
 
 "$BENCH/experiments/run.sh" session | tee "$OUT/display-before.txt"
 if [[ "$ALLOW_LOCKED" == 0 ]] && ! session_is_unlocked "$OUT/display-before.txt"; then
-    echo 'An unlocked console session is required for the three-framework comparison.' >&2
+    echo 'An unlocked console session is required for the four-framework comparison.' >&2
     exit 2
 fi
 
 result=0
-NAXUI_BENCH_OUTPUT="$OUT/results.json" \
+NAXUI_BENCH_SYSTEM_LOG="$OUT/system.txt" NAXUI_BENCH_OUTPUT="$OUT/results.json" \
     caffeinate -di "$BENCH/run.sh" "$@" 2>&1 | tee "$OUT/run.log" || result=$?
 "$BENCH/experiments/run.sh" session | tee "$OUT/display-after.txt"
 if [[ "$result" != 0 ]]; then exit "$result"; fi
-python3 "$BENCH/validate-results.py" "$OUT/results.json" "$OUT/run.log" \
-    --samples-output "$OUT/samples.json"
+validation=("$OUT/results.json" "$OUT/run.log" --samples-output "$OUT/samples.json")
+if [[ $# == 0 ]]; then validation+=(--unified); fi
+python3 "$BENCH/validate-results.py" "${validation[@]}"
 if [[ "$ALLOW_LOCKED" == 0 ]] && ! session_is_unlocked "$OUT/display-after.txt"; then
-    echo 'The console locked during the run. Keep this result as a diagnostic.' >&2
+    echo 'The console locked during the run. Treat these measurements as diagnostic.' >&2
     exit 2
 fi

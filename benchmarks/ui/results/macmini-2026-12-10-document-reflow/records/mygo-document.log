@@ -1,0 +1,9 @@
+run: building mygo
+2026-12-10 21:22:14.080 mygo[92712:3353692] _NS_4445425547=NO
+2026-12-10 21:22:14.223 mygo[92717:3353721] _NS_4445425547=NO
+run: round 1 mygo document: map[cpuMsPerFrame:2.2128845833333335 fps:59.998890020534624 maxMs:17.8 p50Ms:16.661 p99Ms:17.738 peakMemory:1.30778312e+08]
+2026-12-10 21:22:16.792 mygo[92728:3353790] _NS_4445425547=NO
+run: round 2 mygo document: map[cpuMsPerFrame:2.917619775 fps:59.99496042332444 maxMs:17.844 p50Ms:16.669 p99Ms:17.727 peakMemory:1.29385696e+08]
+2026-12-10 21:22:19.343 mygo[92739:3353858] _NS_4445425547=NO
+run: round 3 mygo document: map[cpuMsPerFrame:2.8957907583333333 fps:60.004440328584316 maxMs:17.751 p50Ms:16.66 p99Ms:17.741 peakMemory:1.30761928e+08]
+run: saved UI benchmark results to /Users/weiwenhao/Code/naxui-document-poc.73ADyb/probe/v4/mygo-document.json

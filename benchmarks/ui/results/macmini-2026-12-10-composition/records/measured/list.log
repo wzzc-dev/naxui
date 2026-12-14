@@ -1,0 +1,64 @@
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12607 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_REFERENCE signature=bab78c63235b06dc
+LIST_PIXELS mode=images sequence=140 jumps=9 matched=1600x1200 rows=100000
+LIST_INPUT offset=8140 wheel=1 clickRow=203 accessibilityRow=203 accessibilityTop=-20 visibleRows=16
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12610 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_ANIMATION slots=120 cpuMsPerSlot=0.010592 elapsedMs=2000.052 prepCpuMs=22.027 prepWallMs=25.797 tiles=6 offsets=168,656,1112
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12621 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles-warm updates=120 metalFrames=0 cpuMsPerUpdate=0.245400 p99Ms=22.716667 wallMsPerUpdate=16.665012 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12632 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=reference-jumps updates=120 metalFrames=120 cpuMsPerUpdate=1.528700 p99Ms=23.505667 wallMsPerUpdate=16.693564 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12643 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=surfaces-jumps updates=120 metalFrames=0 cpuMsPerUpdate=0.581633 p99Ms=29.039000 wallMsPerUpdate=16.806820 tileBuilds=13 tileCpuMs=27.701000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12654 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=surfaces updates=120 metalFrames=0 cpuMsPerUpdate=0.334175 p99Ms=24.233708 wallMsPerUpdate=16.645776 tileBuilds=3 tileCpuMs=8.549000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12666 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=surfaces updates=120 metalFrames=0 cpuMsPerUpdate=0.290942 p99Ms=24.226708 wallMsPerUpdate=16.670545 tileBuilds=3 tileCpuMs=7.587000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12677 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=surfaces-jumps updates=120 metalFrames=0 cpuMsPerUpdate=0.608275 p99Ms=29.571958 wallMsPerUpdate=16.806831 tileBuilds=13 tileCpuMs=29.057000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12688 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=reference-jumps updates=120 metalFrames=120 cpuMsPerUpdate=1.487567 p99Ms=23.733208 wallMsPerUpdate=16.636458 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12699 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_SCROLL_POC variant=tiles-warm updates=120 metalFrames=0 cpuMsPerUpdate=0.237508 p99Ms=23.507333 wallMsPerUpdate=16.667942 tileBuilds=0 tileCpuMs=0.000000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12710 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_ANIMATION slots=120 cpuMsPerSlot=0.009250 elapsedMs=2000.011 prepCpuMs=21.732 prepWallMs=24.782 tiles=6 offsets=168,648,1112
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=12721 title=NaxUI list scrolling POC content=800x600 scale=2
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 device=Apple M4 text=glyph-atlas+color-textures glyphs=0 quads=0 color-glyphs=0 color-quads=0 atlas=1024x1024 atlas-glyphs=0
+LIST_REFERENCE signature=bab78c63235b06dc
+LIST_PIXELS mode=surfaces sequence=140 jumps=9 matched=1600x1200 rows=100000
+LIST_INPUT offset=8140 wheel=1 clickRow=203 accessibilityRow=203 accessibilityTop=-20 visibleRows=16

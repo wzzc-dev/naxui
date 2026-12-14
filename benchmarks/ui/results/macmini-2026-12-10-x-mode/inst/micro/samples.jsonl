@@ -1,0 +1,8 @@
+{"block": 1, "position": 1, "variant": "asm-simd", "elapsedNs": 17970791, "nsPerElement": 0.5355713069438934}
+{"block": 1, "position": 2, "variant": "arm64-inst", "elapsedNs": 18384125, "nsPerElement": 0.5478896200656891}
+{"block": 2, "position": 1, "variant": "arm64-inst", "elapsedNs": 8670417, "nsPerElement": 0.25839856266975403}
+{"block": 2, "position": 2, "variant": "asm-simd", "elapsedNs": 6346625, "nsPerElement": 0.18914416432380676}
+{"block": 3, "position": 1, "variant": "arm64-inst", "elapsedNs": 5228167, "nsPerElement": 0.15581151843070984}
+{"block": 3, "position": 2, "variant": "asm-simd", "elapsedNs": 4818709, "nsPerElement": 0.1436087191104889}
+{"block": 4, "position": 1, "variant": "asm-simd", "elapsedNs": 4407625, "nsPerElement": 0.13135746121406555}
+{"block": 4, "position": 2, "variant": "arm64-inst", "elapsedNs": 4353959, "nsPerElement": 0.1297580897808075}

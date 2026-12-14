@@ -3,6 +3,8 @@ mod ui
 import fmt
 import libc
 import os
+import runtime
+import "grid_values.x"
 import naxui.core as ui
 import naxui.desktop as desktop
 import naxui.native as native
@@ -11,6 +13,11 @@ const LIST_ROWS = 100000
 const LIST_ROW_HEIGHT = 40
 const GRID_ROWS = 30
 const GRID_COLUMNS = 20
+const TREE_FOLDERS = 100
+const TREE_FILES = 100
+const TREE_ROWS = TREE_FOLDERS * (TREE_FILES + 1)
+const SELECT_OPTIONS = 1000
+const TEXT_LINES = 10000
 
 #linkid naxui_bench_configure
 fn naxui_bench_configure(int warmup, int frames)
@@ -23,9 +30,22 @@ fn naxui_bench_has_next_frame():int
 
 type benchmark_state_t = struct {
     string scene
+    [ref<ui.signal_t<int>>] amounts
     bool menu_ready
+    bool batch_grid
+    bool gpu_grid
+    bool tiled_list
+    bool list_jumps
+    bool verify_input
+    int marked_row = -1
+    int width = 800
+    int height = 600
+    ref<ui.virtual_list_cache_t> list_cache = ui.virtual_list_cache()
+    ref<ui.decimal_grid_t>? decimals = null
+    [grid_values.cell_t] values
     ui.node_t grid = ui.column()
     [ui.node_t] paragraphs
+    [string] select_options
 }
 
 fn environment_int(string name, int fallback):int {
@@ -99,7 +119,7 @@ fn install_menu() {
 fn counter_view(ref<ui.signal_t<int>> counter):ui.node_t {
     return ui.column().fill().center().gap(16).bg(ui.white()).with_children([
         ui.spacer(1).grow(1),
-        ui.text(fmt.sprintf('%d', counter.get())).font(56).bold(),
+        ui.text(ui.format_fixed(counter.get(), 0)).font(56).bold(),
         ui.row().gap(8).center().with_children([
             ui.button('−').w(44).on_click(fn() {
                 counter.set(counter.get() - 1)
@@ -118,24 +138,55 @@ fn counter_view(ref<ui.signal_t<int>> counter):ui.node_t {
 fn list_row(int index):ui.node_t {
     return ui.row().pad_xy(12, 0).gap(12).align(ui.align_t.CENTER).with_children([
         ui.column().grow(1).with_children([
-            ui.text(fmt.sprintf('Item %d', index)).font(13),
+            ui.text('Item ' + ui.format_fixed(index, 0)).font(13),
             ui.text(words(index + 1, 6)).font(11).fg(ui.muted()),
         ]),
-        ui.text(fmt.sprintf('%.2f', cell_value(index, 0))).font(13),
+        ui.text(ui.format_float(cell_value(index, 0), 2)).font(13),
     ])
 }
 
-fn list_view(ref<ui.virtual_list_cache_t> cache, int frame):ui.node_t {
+fn list_offset(ref<benchmark_state_t> state, int frame):int {
+    if state.verify_input { return 8100 }
+    if state.list_jumps {
+        var phase = frame / 30
+        if phase == 1 { return 784011 + (frame % 30) * 8 }
+        if phase == 2 { return 2041589 + (frame % 30) * 8 }
+        if phase == 3 { return 3998840 + (frame % 30) * 8 }
+    }
+    return frame * 8
+}
+
+fn mark_list_row(ref<benchmark_state_t> state, int index):fn():void {
+    return fn() {
+        state.marked_row = index
+        state.list_cache.clear()
+        ui.toggle_theme()
+        println(fmt.sprintf('INPUT list row=%d', index))
+    }
+}
+
+fn list_view(ref<benchmark_state_t> state, int frame):ui.node_t {
+    var background = ui.white()
+    if state.scene == 'largefull' && frame % 2 == 1 {
+        background = ui.rgb(0xf3, 0xf4, 0xf6)
+    }
     return ui.virtual_list_cached(
-        cache,
+        state.list_cache,
         LIST_ROWS,
         LIST_ROW_HEIGHT,
-        600,
-        frame * 8,
+        state.height,
+        list_offset(state, frame),
         fn(int index):ui.node_t {
-            return list_row(index)
+            var row = list_row(index)
+            if state.verify_input {
+                if state.marked_row == index {
+                    row.children[0].children[0].text = fmt.sprintf('Updated %d', index)
+                }
+                row = row.on_click(mark_list_row(state, index))
+            }
+            return row
         },
-    ).bg(ui.white()).border(ui.line_color(), 0).radius(0)
+    ).bg(background).border(ui.line_color(), 0).radius(0)
 }
 
 fn grid_cell():ui.node_t {
@@ -168,21 +219,152 @@ fn update_grid(ui.node_t grid, int frame) {
         var cells = row.children
         for int column = 0; column < cells.len(); column += 1 {
             var value = cell_value(index, frame)
-            var cell = cells[column].bg(cell_color(value))
-            cell.text = fmt.sprintf('%.2f', value)
-            cells[column] = cell
+            cells[column].update_background(cell_color(value))
+            cells[column].text = ui.format_float(value, 2)
             index += 1
         }
     }
 }
 
-fn document_view([ui.node_t] paragraphs, int frame):ui.node_t {
+fn update_grid_values(ui.node_t grid, [grid_values.cell_t] values, int frame) {
+    grid_values.fill(values.ref() as ptr<grid_values.cell_t>, values.len(), frame)
+    var colors = [ui.rgb(0xf6, 0xc9, 0xc4), ui.rgb(0xf4, 0xe8, 0xb8), ui.rgb(0xc6, 0xe9, 0xc8)]
+    var index = 0
+    for row in grid.children {
+        var cells = row.children
+        for int column = 0; column < cells.len(); column += 1 {
+            var value = &values[index]
+            cells[column].style.bg = colors[value.bucket as int]
+            cells[column].text = runtime.string_new(&value.text as anyptr)
+            index += 1
+        }
+    }
+}
+
+fn update_grid_cents(ref<benchmark_state_t> state, int frame) {
+    var grid = state.decimals as ref<ui.decimal_grid_t>
+    grid_values.fill_cents(grid.values.ref() as ptr<u32>, grid.values.len(), frame)
+}
+
+fn document_view([ui.node_t] paragraphs, int frame, bool mixed):ui.node_t {
+    var width = document_width(frame)
+    var offset = 0
+    if mixed {
+        width = 290 + frame * 37 % 430
+        offset = frame * 29 % 660
+    }
     var body = ui.column()
-        .w(document_width(frame))
+        .w(width)
         .pad_xy(12, 12)
         .gap(8)
         .with_children(paragraphs)
-    return ui.column().fill().scroll().bg(ui.white()).with_children([body])
+    var view = ui.column().fill().scroll().bg(ui.white()).with_children([body])
+    if mixed { return view.scroll_to(offset) }
+    return view
+}
+
+fn tree_view(ref<benchmark_state_t> state, int frame):ui.node_t {
+    return ui.virtual_list_cached(
+        state.list_cache,
+        TREE_ROWS,
+        24,
+        600,
+        frame * 8,
+        fn(int index):ui.node_t {
+            if index % (TREE_FILES + 1) == 0 {
+                var folder = index / (TREE_FILES + 1)
+                return ui.row().pad_xy(8, 0).align(ui.align_t.CENTER)
+                    .bg(ui.rgb(0xf3, 0xf4, 0xf6))
+                    .with_children([ui.text('▾ folder-' + ui.format_fixed(folder, 0)).font(13)])
+            }
+            var file = (index - 1) % TREE_FILES
+            return ui.row().pad_xy(24, 0).align(ui.align_t.CENTER)
+                .with_children([ui.text('file-' + ui.format_fixed(file, 0) + '.rs').font(13)])
+        },
+    ).bg(ui.white())
+}
+
+fn select_view(ref<benchmark_state_t> state, int frame):ui.node_t {
+    var list = ui.virtual_list_cached(state.list_cache, SELECT_OPTIONS, 28, 576, 0,
+        fn(int index):ui.node_t {
+            return ui.row().pad_xy(8, 0).align(ui.align_t.CENTER).with_children([
+                ui.text(state.select_options[index]).font(13),
+            ])
+        },
+    )
+    var hovered = 1 + frame % 2
+    list.children[3 - hovered].update_background(ui.white())
+    list.children[hovered].update_background(ui.rgb(0xe8, 0xed, 0xf5))
+    return ui.column().fill().with_children([
+        ui.text('1,000 options').font(14).bold().h(24),
+        list,
+    ])
+}
+
+fn typed_text(int frame):string {
+    var text = ''
+    var count = frame % 24
+    for count > 0 {
+        text += '字'
+        count -= 1
+    }
+    return text
+}
+
+fn textarea_view(ref<benchmark_state_t> state, int frame):ui.node_t {
+    var list = ui.virtual_list_cached(state.list_cache, TEXT_LINES, 20, 600, 0,
+        fn(int index):ui.node_t {
+            return ui.text('Line ' + ui.format_fixed(index + 1, 0) + ': ' + words(index + 1, 3)).font(13)
+        },
+    ).bg(ui.white())
+    list.children[4].text = 'Line 5: ' + words(5, 3) + typed_text(frame)
+    return list
+}
+
+fn form_view(string scene, int frame):ui.node_t {
+    var background = ui.white()
+    var first = ui.rgb(0xe8, 0xe8, 0xe8)
+    var second = first
+    var text = ''
+    if scene == 'repaint' && frame % 2 == 1 { background = ui.rgb(0xf3, 0xf4, 0xf6) }
+    if scene == 'hover' {
+        if frame % 2 == 0 { first = ui.rgb(0xc6, 0xe9, 0xc8) } else { second = ui.rgb(0xc6, 0xe9, 0xc8) }
+    }
+    if scene == 'typing' { text = typed_text(frame) }
+    return ui.column().fill().pad(24).gap(14).bg(background).with_children([
+        ui.text('Hello').font(20).bold(),
+        ui.row().gap(8).with_children([
+            ui.row().size(100, 32).center().radius(6).bg(first).with_children([ui.text('First').font(14)]),
+            ui.row().size(100, 32).center().radius(6).bg(second).with_children([ui.text('Second').font(14)]),
+        ]),
+        ui.row().size(420, 32).pad_xy(8, 0).align(ui.align_t.CENTER).bg(ui.rgb(0xe8, 0xed, 0xf5))
+            .with_children([ui.text(text).font(14)]),
+    ])
+}
+
+fn arabic_view(int frame):ui.node_t {
+    var suffix = ' — ' + ui.format_fixed(frame, 0)
+    return ui.column().fill().pad_xy(16, 16).gap(12).with_children([
+        ui.text('النص العربي يتصل حرفًا بحرف، ويُكتب من اليمين إلى اليسار؛ الأرقام مثل 2026 والكلمات مثل CPUI تبقى من اليسار إلى اليمين.' + suffix).font(17),
+        ui.text('שלום עולם, טקסט בעברית עם ניקוד: שָׁלוֹם, ומספרים כמו 123. تُعرض الواجهة على المعالج المركزي.' + suffix).font(17),
+        ui.text('تتغير مساحة النص في كل إطار لقياس التشكيل والالتفاف. العربية، עברית، English, 42 options.' + suffix).font(17),
+    ])
+}
+
+fn cards_view(ref<benchmark_state_t> state, int frame):ui.node_t {
+    return ui.virtual_list_cached(
+        state.list_cache,
+        200,
+        112,
+        state.height,
+        frame * 7,
+        fn(int index):ui.node_t {
+            return ui.column().size(state.width, 112).pad_xy(12, 12).gap(8).radius(8).bg(ui.white()).with_children([
+                ui.text('Card ' + ui.format_fixed(index + 1, 0)).font(16).bold(),
+                ui.text('CPU composition copies existing pixels and draws only newly exposed content.').font(13),
+            ])
+        },
+    ).bg(ui.white())
 }
 
 fn paragraphs():[ui.node_t] {
@@ -195,8 +377,20 @@ fn paragraphs():[ui.node_t] {
     return out
 }
 
+fn mixed_paragraphs():[ui.node_t] {
+    return [
+        ui.text('  AVATAR and To Ty, 42 choices and 17 tabs.   Keep two spaces before the next word.   ').font(28),
+        ui.text(words(2, 70)).font(17).align(ui.align_t.CENTER),
+        ui.text('中文、Emoji 👩‍💻、组合字符 é、日文テキスト和另一段文字。\n窄列也应保持一致。').font(16),
+        ui.text(words(8, 55)).font(19).bold().align(ui.align_t.END),
+        ui.text('office affinity flier offline fluff, offsite and affix; finance finds fine results.').font(23),
+        ui.text('فقرة عربية لاختبار التفاف النص مع كلمات وأرقام مختلفة على الواجهة.').font(17),
+        ui.text(words(22, 70)).font(13),
+        ui.text(words(32, 70)).font(16).bold(),
+    ]
+}
+
 fn make_view(ref<benchmark_state_t> state, ref<ui.signal_t<int>> counter):fn():ui.node_t {
-    var list_cache = ui.virtual_list_cache()
     return fn():ui.node_t {
         if !state.menu_ready {
             install_menu()
@@ -206,18 +400,59 @@ fn make_view(ref<benchmark_state_t> state, ref<ui.signal_t<int>> counter):fn():u
         if state.scene == 'counter' {
             return ui.overlay([counter_view(counter)])
         }
+        if state.scene == 'idlelist' {
+            return ui.overlay([list_view(state, 0)])
+        }
+        var frame = naxui_bench_frame_index()
+        if state.verify_input {
+            if state.scene == 'list' { return ui.overlay([list_view(state, 0)]) }
+            return ui.overlay([state.grid])
+        }
+        if state.gpu_grid {
+            update_grid_cents(state, frame)
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return ui.overlay([state.grid])
+        }
+        if state.scene == 'grid' && state.batch_grid {
+            update_grid_values(state.grid, state.values, frame)
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return ui.overlay([state.grid])
+        }
+        if state.tiled_list {
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return ui.overlay([list_view(state, frame)])
+        }
         if naxui_bench_has_next_frame() != 0 {
             native.request_frame()
         }
-        var frame = naxui_bench_frame_index()
-        if state.scene == 'list' {
-            return ui.overlay([list_view(list_cache, frame)])
+        if state.scene == 'aggregate' {
+            // Change one line item and display the total across all editable amounts.
+            state.amounts[0].set(frame)
+            var total = 0
+            for amount in state.amounts {
+                total += amount.get()
+            }
+            var count = state.amounts.len()
+            if total != count * (count - 1) / 2 + frame { libc.exit(1) }
+            return ui.overlay([ui.text(fmt.sprintf('Total %d', total)).font(24)])
         }
+        if state.scene == 'hover' || state.scene == 'typing' || state.scene == 'repaint' {
+            return ui.overlay([form_view(state.scene, frame)])
+        }
+        if state.scene == 'list' || state.scene == 'largelist' ||
+           state.scene == 'largefull' {
+            return ui.overlay([list_view(state, frame)])
+        }
+        if state.scene == 'tree' { return ui.overlay([tree_view(state, frame)]) }
+        if state.scene == 'select' { return ui.overlay([select_view(state, frame)]) }
+        if state.scene == 'textarea' { return ui.overlay([textarea_view(state, frame)]) }
+        if state.scene == 'arabic' { return ui.overlay([arabic_view(frame)]) }
+        if state.scene == 'cards' || state.scene == 'largecards' { return ui.overlay([cards_view(state, frame)]) }
         if state.scene == 'grid' {
             update_grid(state.grid, frame)
             return ui.overlay([state.grid])
         }
-        return ui.overlay([document_view(state.paragraphs, frame)])
+        return ui.overlay([document_view(state.paragraphs, frame, state.scene == 'document-mixed')])
     }
 }
 
@@ -227,32 +462,119 @@ fn main() {
     if args.len() > 1 {
         scene = args[1]
     }
-    if scene != 'counter' && scene != 'list' && scene != 'grid' && scene != 'document' {
+    if scene != 'counter' && scene != 'idlelist' && scene != 'list' && scene != 'largelist' &&
+       scene != 'largefull' && scene != 'grid' && scene != 'document' &&
+       scene != 'document-mixed' && scene != 'aggregate' && scene != 'tree' &&
+       scene != 'select' && scene != 'textarea' && scene != 'arabic' &&
+       scene != 'cards' && scene != 'largecards' && scene != 'hover' &&
+       scene != 'typing' && scene != 'repaint' {
         println(fmt.sprintf('unknown benchmark scene: %s', scene))
         libc.exit(2)
         return
     }
 
+    ui.set_theme(ui.light_theme())
     var state = new benchmark_state_t()
     state.scene = scene
+    state.verify_input = environment_int('NAXUI_BENCH_VERIFY_INPUT', 2) == 1
+    state.tiled_list = (scene == 'list' || scene == 'largelist' || scene == 'largefull') &&
+        environment_int('NAXUI_BENCH_TILED_LIST', 2) == 1
+    state.list_jumps = (scene == 'list' || scene == 'largelist' || scene == 'largefull') &&
+        environment_int('NAXUI_BENCH_LIST_JUMPS', 2) == 1
+    if state.tiled_list { state.list_cache = ui.composited_list_cache() }
+    if scene == 'aggregate' {
+        var count = environment_int('BENCH_AMOUNTS', 600)
+        state.amounts = vec<ref<ui.signal_t<int>>>.cap_of(count)
+        for int i = 0; i < count; i += 1 {
+            state.amounts.push(ui.signal<int>(i))
+        }
+    }
+    if scene == 'select' {
+        var options = vec<string>.cap_of(SELECT_OPTIONS)
+        for int index = 0; index < SELECT_OPTIONS; index += 1 {
+            options.push('Option ' + ui.format_fixed(index, 0) + ' — ' + words(index + 1, 3))
+        }
+        state.select_options = options
+    }
     if scene == 'document' {
         state.paragraphs = paragraphs()
+    } else if scene == 'document-mixed' {
+        state.paragraphs = mixed_paragraphs()
     } else if scene == 'grid' {
-        state.grid = make_grid()
+        state.gpu_grid = environment_int('NAXUI_BENCH_GPU_GRID', 2) == 1
+        if state.gpu_grid {
+            var decimals = ui.decimal_grid(GRID_ROWS, GRID_COLUMNS, 40, 20, 11,
+                ui.rgb(0x10, 0x10, 0x10), ui.decimal_palette_t{
+                    first_limit: 33300, second_limit: 66600,
+                    first: ui.rgb(0xf6, 0xc9, 0xc4), second: ui.rgb(0xf4, 0xe8, 0xb8),
+                    third: ui.rgb(0xc6, 0xe9, 0xc8),
+                })
+            state.decimals = decimals
+            if state.verify_input {
+                update_grid_cents(state, 0)
+                var click = fn(int index) {
+                    decimals.values[index] = 4321
+                    println(fmt.sprintf('INPUT grid cell=%d cents=4321', index))
+                }
+                state.grid = ui.decimal_grid_view(decimals, click as ui.decimal_click_fn_t).bg(ui.white())
+            } else {
+                state.grid = ui.decimal_grid_view(decimals, null).bg(ui.white())
+            }
+        } else {
+            state.grid = make_grid()
+            state.batch_grid = environment_int('NAXUI_BENCH_BATCH_GRID', 2) == 1
+            if state.batch_grid {
+                state.values = vec<grid_values.cell_t>.new(grid_values.cell_t{}, GRID_COLUMNS * GRID_ROWS)
+            }
+        }
     }
     var counter = ui.signal<int>(0)
 
-    var width = 800
-    var height = 600
+    if scene == 'largelist' || scene == 'largefull' || scene == 'largecards' {
+        state.width = 1600
+        state.height = 900
+    }
+    var width = state.width
+    var height = state.height
     if scene == 'counter' {
         width = 360
         height = 260
+    }
+    if scene == 'counter' || scene == 'idlelist' {
+        naxui_bench_configure(0, 0)
+    } else if state.verify_input {
         naxui_bench_configure(0, 0)
     } else {
         naxui_bench_configure(environment_int('BENCH_WARMUP', 120),
                               environment_int('BENCH_FRAMES', 600))
     }
-    if !native.run('Benchmark', width, height, make_view(state, counter)) {
+    var window = native.window_spec_t{
+        title: 'Benchmark', width: width, height: height,
+        view: make_view(state, counter) as native.window_view_fn_t,
+    }
+    if state.gpu_grid {
+        var update = fn(ui.node_t root):bool {
+            update_grid_cents(state, naxui_bench_frame_index())
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return true
+        }
+        window.update_frame = update as native.window_frame_fn_t
+    } else if state.batch_grid {
+        var update = fn(ui.node_t root):bool {
+            update_grid_values(root.children[0], state.values, naxui_bench_frame_index())
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return true
+        }
+        window.update_frame = update as native.window_frame_fn_t
+    } else if state.tiled_list {
+        var update = fn(ui.node_t root):bool {
+            state.list_cache.scroll_to(list_offset(state, naxui_bench_frame_index()))
+            if naxui_bench_has_next_frame() != 0 { native.request_paint_frame(0) }
+            return true
+        }
+        window.update_frame = update as native.window_frame_fn_t
+    }
+    if !native.run_windows([window]) {
         libc.exit(1)
     }
 }

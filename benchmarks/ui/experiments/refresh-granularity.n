@@ -1,0 +1,249 @@
+import co
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native
+
+type fixture_t = struct {
+    ref<ui.signal_t<int>> counter
+    ref<ui.signal_t<string>> fixed
+    ref<ui.signal_t<string>> intrinsic
+    bool reactive
+    int intrinsic_measures
+    int left_views
+    int right_views
+    int left_layouts
+    int right_layouts
+    int fixed_reads
+    int intrinsic_reads
+    string last_fixed
+    string last_intrinsic
+    bool finished
+}
+
+fn require(bool ok, string description) {
+    if !ok {
+        println('[FAIL] ' + description)
+        libc.fflush(null)
+        libc.exit(1)
+    }
+}
+
+fn wait_for(fn():bool ready, string description) {
+    var attempt = 0
+    for attempt < 100 && !ready() {
+        co.sleep(20)
+        attempt += 1
+    }
+    require(ready(), description)
+}
+
+fn left_view(ref<fixture_t> fixture):native.window_view_fn_t {
+    return fn():ui.node_t {
+        fixture.left_views += 1
+        return ui.column().with_children([
+            ui.button('Update fixed text').size(160, 30).on_click(fn() {
+                fixture.fixed.set('Fixed clicked')
+            }),
+            ui.text('Left layout sentinel'),
+            ui.text(fmt.sprintf('Counter %d', fixture.counter.get())),
+            ui.bind_text(fn():string {
+                fixture.fixed_reads += 1
+                return fixture.fixed.get()
+            }).size(220, 30),
+            ui.bind_text(fn():string {
+                fixture.intrinsic_reads += 1
+                return fixture.intrinsic.get()
+            }),
+        ]).fill()
+    }
+}
+
+fn install_wrap_probe(ref<fixture_t> fixture) {
+    // Route short labels through the wrap hook so the probe observes paint reads.
+    ui.set_single_line_width(fn(string s, int font, int width, int weight):int { return -1 })
+    ui.set_text_wrap(fn(string s, int font, int width, int weight, bool with_text):ui.text_wrap_t {
+        if !with_text {
+            if s.starts_with('Intrinsic ') { fixture.intrinsic_measures += 1 }
+            if s == 'Left layout sentinel' { fixture.left_layouts += 1 }
+            if s == 'Right layout sentinel' { fixture.right_layouts += 1 }
+        } else {
+            if s.starts_with('Fixed ') { fixture.last_fixed = s }
+            if s.starts_with('Intrinsic ') { fixture.last_intrinsic = s }
+        }
+        return ui.text_wrap_t{count: 0, lines: []}
+    })
+}
+
+fn right_view(ref<fixture_t> fixture):native.window_view_fn_t {
+    return fn():ui.node_t {
+        fixture.right_views += 1
+        install_wrap_probe(fixture)
+        return ui.column().with_children([ui.text('Right layout sentinel')]).fill()
+    }
+}
+
+fn publish_counter(ref<fixture_t> fixture) {
+    fixture.counter.set(1)
+}
+
+fn click_fixed_text_button() {
+    var path = libc.getenv('NAXUI_MACOS_CONTROL_FILE'.to_cstr())
+    require(path != null, 'macOS smoke controls are configured')
+    var controls = libc.fopen(path, 'a'.to_cstr())
+    require(controls != null, 'macOS smoke controls are writable')
+    // The first child is 160 by 30 points inside the 24-point root inset.
+    var written = libc.fputs('click-window 0 104 39\n'.to_cstr(), controls)
+    var closed = libc.fclose(controls)
+    require(written >= 0 && closed == 0, 'click reaches the macOS smoke controls')
+}
+
+fn check_refresh(ref<fixture_t> fixture) {
+    wait_for(fn():bool {
+        return fixture.right_layouts > 0 && fixture.last_fixed == 'Fixed initial'
+    }, 'both native windows render')
+    require(native.focus_window(0), 'left window accepts focus')
+    co.sleep(250)
+    var right_views = fixture.right_views
+    var right_layouts = fixture.right_layouts
+    var initial_left_views = fixture.left_views
+    @async(publish_counter(fixture))
+    wait_for(fn():bool { return fixture.left_views > initial_left_views },
+             'background signal refreshes the reading window')
+    require(fixture.left_views == initial_left_views + 1, 'one window view evaluation')
+    require(fixture.right_views == right_views && fixture.right_layouts == right_layouts,
+            'unrelated window performs zero view evaluations and layouts')
+    println('[PASS] Background signal: reading window views=1, unrelated window views=0 layouts=0')
+
+    var left_views = fixture.left_views
+    var left_layouts = fixture.left_layouts
+    var fixed_reads = fixture.fixed_reads
+    var intrinsic_reads = fixture.intrinsic_reads
+    fixture.fixed.set('Fixed intermediate')
+    fixture.fixed.set('Fixed updated')
+    wait_for(fn():bool { return fixture.fixed_reads > fixed_reads },
+             'fixed binding reads the updated signal')
+    wait_for(fn():bool { return fixture.last_fixed == 'Fixed updated' },
+             'fixed binding publishes its rendered text')
+    require(fixture.fixed_reads == fixed_reads + 1, 'multiple writes coalesce into one binding read')
+    require(fixture.intrinsic_reads == intrinsic_reads, 'unrelated binding is reused')
+    require(fixture.left_views == left_views && fixture.left_layouts == left_layouts,
+            'fixed text update performs zero window view evaluations and layouts')
+    println('[PASS] Fixed binding: reads=1, sibling reads=0, window views=0 layouts=0')
+
+    var measures = fixture.intrinsic_measures
+    fixture.intrinsic.set('Intrinsic updated with a longer label')
+    wait_for(fn():bool { return fixture.last_intrinsic == 'Intrinsic updated with a longer label' },
+             'intrinsic binding publishes its rendered text')
+    require(fixture.left_views == left_views && fixture.left_layouts == left_layouts &&
+            fixture.intrinsic_measures > measures,
+            'changed text is measured and sibling layout is reused')
+    require(fixture.right_views == right_views && fixture.right_layouts == right_layouts,
+            'binding updates leave the unrelated window clean')
+    println('[PASS] Intrinsic binding: changed text remeasured, sibling measurements=0, root evaluations=0')
+
+    left_layouts = fixture.left_layouts
+    var click_measures = fixture.intrinsic_measures
+    // Changing the metrics revision makes an accidental root layout observable
+    // even when every node would otherwise have a warm layout cache.
+    install_wrap_probe(fixture)
+    click_fixed_text_button()
+    wait_for(fn():bool { return fixture.last_fixed == 'Fixed clicked' },
+             'native button click publishes the bound text')
+    // Allow the mouse-up and any frame invalidation to run before measuring.
+    co.sleep(250)
+    if fixture.reactive {
+        require(fixture.left_views == left_views && fixture.left_layouts == left_layouts &&
+                fixture.intrinsic_measures == click_measures,
+                'reactive click reuses the view and measured text')
+        println('[PASS] Reactive click: root evaluations=0, layouts=0 (cold measurement cache)')
+    } else {
+        require(fixture.left_views == left_views + 1 && fixture.left_layouts > left_layouts,
+                'legacy native click settles the target window once')
+        println('[PASS] Legacy click: root evaluations=1')
+    }
+    require(native.window_count() == 2 && fixture.right_views == right_views &&
+            fixture.right_layouts == right_layouts, 'native click leaves the second window open and clean')
+
+    left_views = fixture.left_views
+    native.request_frame()
+    wait_for(fn():bool { return fixture.left_views > left_views && fixture.right_views > right_views },
+             'explicit global refresh continues to evaluate both windows')
+    println('[PASS] Explicit frame request refreshes both windows')
+    fixture.finished = true
+    native.quit()
+}
+
+// The driver focuses row A, edits it while moving it, and checks the native
+// accessibility tree and framebuffer after each change.
+fn structure_probe() {
+    var keys = ui.signal<[string]>(['A', 'B'])
+    var content = ui.signal<string>('')
+    var visible = ui.signal<bool>(false)
+    var colored = ui.signal<bool>(false)
+    var tick = ui.signal<int>(0)
+    native.run_reactive('Retained rows', 410, 460, fn():ui.node_t {
+        println('PROBE view')
+        return ui.column().with_children([
+            ui.button('Color').on_click(fn() {
+                println('PROBE color')
+                ui.set_text_wrap(fn(string s, int font, int width, int weight, bool with_text):ui.text_wrap_t {
+                    if !with_text && s == 'Paint sentinel' { println('PROBE measure paint sentinel') }
+                    return ui.text_wrap_t{count: 0, lines: []}
+                })
+                colored.set(!colored.get())
+            }),
+            ui.text('Paint sentinel'),
+            ui.text('Swatch').size(180, 32).bind_bg(fn():ui.color_t {
+                if colored.get() { return ui.rgba(240, 12, 12, 255) }
+                return ui.rgba(12, 12, 240, 255)
+            }),
+            ui.column().bind_each(fn():[string] { return keys.get() }, fn(string key):ui.node_t {
+                println('PROBE factory ' + key)
+                if key == 'A' {
+                    return ui.input_value('Row A', '').bind(fn(ui.node_t node):ui.node_t {
+                        node.text = content.get()
+                        return node
+                    }).on_input(fn(string value) {
+                        println('PROBE edit')
+                        content.set(value)
+                        keys.set(['C', 'A'])
+                        visible.set(true)
+                    })
+                }
+                return ui.bind_text(fn():string {
+                    println('PROBE read ' + key)
+                    return fmt.sprintf('Row %s %d', key, tick.get())
+                })
+            }),
+            ui.column().bind_children(fn():[ui.node_t] {
+                if visible.get() { return [ui.text('Details')] }
+                return []
+            }),
+            ui.button('Remove').on_click(fn() {
+                keys.set(['C'])
+                visible.set(false)
+                tick.set(1)
+            }),
+        ]).fill()
+    })
+}
+
+fn main() {
+    if libc.getenv('NAXUI_PROBE_STRUCTURE'.to_cstr()) != null {
+        structure_probe()
+        return
+    }
+    var fixture = new fixture_t(
+        reactive = libc.getenv('NAXUI_PROBE_REACTIVE'.to_cstr()) != null,
+        counter = ui.signal<int>(0),
+        fixed = ui.signal<string>('Fixed initial'),
+        intrinsic = ui.signal<string>('Intrinsic initial'),
+    )
+    @async(check_refresh(fixture), co.SAME)
+    var opened = native.run_windows([
+        native.window_spec_t{title: 'Refresh probe left', width: 360, height: 220, reactive: fixture.reactive, view: left_view(fixture)},
+        native.window_spec_t{title: 'Refresh probe right', width: 360, height: 220, view: right_view(fixture)},
+    ])
+    require(opened && fixture.finished, 'refresh granularity probe completes')
+}

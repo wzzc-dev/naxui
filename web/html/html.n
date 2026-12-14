@@ -2672,7 +2672,11 @@ fn render(ui.node_t n, string path, ref<style_buffer_t> styles):string {
         return '<div class="nax-table-cell"' + data_attrs(n, path) + a11y_attrs(n) + ' style="' + cell_style + '">' + escape(n.text) + '</div>'
     }
     if n.kind == ui.kind_t.TEXT {
-        return '<div class="nax-text"' + text_data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) + motion_css(n, path, styles) + '">' + escape(n.text) + '</div>'
+        var style = text_css(n)
+        if n.decimal_grid is ref<ui.decimal_grid_t> {
+            style += 'background:' + color_css(ui.decimal_background(n, 0)) + ';'
+        }
+        return '<div class="nax-text"' + text_data_attrs(n, path) + a11y_attrs(n) + ' style="' + style + motion_css(n, path, styles) + '">' + escape(ui.node_plain_text(n)) + '</div>'
     }
     if n.kind == ui.kind_t.RICH_TEXT {
         var rich_out = '<div class="nax-rich-text"' + text_data_attrs(n, path) + a11y_attrs(n) + ' style="' + text_css(n) + motion_css(n, path, styles) + '">'

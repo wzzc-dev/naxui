@@ -1,0 +1,494 @@
+mod core
+
+import co.mutex
+
+#linkid coroutine_get
+fn signal_capture_owner():anyptr
+
+#linkid rt_mutex_lock
+fn lock_signals(ptr<mutex.mutex_t> lock)
+
+#linkid rt_mutex_unlock
+fn unlock_signals(ptr<mutex.mutex_t> lock)
+
+type signal_revision_t = struct {
+    u64 version
+    u64 latest_capture
+    ref<signal_observer_t>? first = null
+    ref<signal_edge_t>? others = null
+}
+
+type signal_edge_t = struct {
+    ref<signal_revision_t> source
+    ref<signal_observer_t> observer
+    ref<signal_edge_t>? previous = null
+    ref<signal_edge_t>? next = null
+}
+
+pub type signal_read_t = struct {
+    ref<signal_revision_t> source
+    u64 version
+}
+
+type signal_capture_t = struct {
+    anyptr owner
+    [signal_read_t] reads
+    u64 id
+}
+
+pub type signal_result_t<T> = struct {
+    T value
+    [signal_read_t] reads
+}
+
+pub type signal_queue_t = struct {
+    [ref<signal_observer_t>] pending
+}
+
+pub type signal_observer_t = struct {
+    ref<signal_queue_t> queue
+    int id
+    [signal_read_t] reads
+    [ref<signal_edge_t>] extra_edges
+    bool queued
+    bool disposed
+}
+
+pub type view_invalidation_fn_t = fn()
+
+u64 g_capture_id = 0
+mutex.mutex_t g_signal_lock = mutex.mutex_t{}
+{anyptr: ref<signal_capture_t>} g_signal_captures = {}
+ref<signal_capture_t>? g_recent_capture = null
+view_invalidation_fn_t? g_view_invalidation = null
+view_invalidation_fn_t? g_signal_invalidation = null
+
+int g_view_invalidation_serial = 0
+
+const VIEW_DIRTY_PATH_CAPACITY = 256
+
+type view_dirty_scope_t = struct {
+    string scope
+    [string] paths
+    bool overflow
+}
+
+type view_dirty_state_t = struct {
+    [view_dirty_scope_t] scopes
+}
+
+ref<view_dirty_state_t>? g_view_dirty_state = null
+
+pub fn set_view_invalidation(fn() callback) {
+    lock_signals(&g_signal_lock)
+    g_view_invalidation = callback as view_invalidation_fn_t
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn set_signal_invalidation(fn() callback) {
+    lock_signals(&g_signal_lock)
+    g_signal_invalidation = callback as view_invalidation_fn_t
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn clear_view_invalidation() {
+    lock_signals(&g_signal_lock)
+    g_view_invalidation = null
+    g_signal_invalidation = null
+    unlock_signals(&g_signal_lock)
+}
+
+// Use this for direct tree edits or external state changes that cannot provide
+// a scoped dirty path. It forces the next scoped layout to take a full
+// fingerprint instead of silently reusing a stale incremental snapshot.
+pub fn invalidate_view_all() {
+    invalidate_view()
+}
+
+// Mark the view state as changed without asking the host for a frame. Native
+// request_frame() uses this when it schedules the frame itself.
+pub fn mark_view_changed() {
+    lock_signals(&g_signal_lock)
+    advance_view_serial()
+    unlock_signals(&g_signal_lock)
+}
+
+fn advance_view_serial() {
+    g_view_invalidation_serial += 1
+    if g_view_invalidation_serial < 0 { g_view_invalidation_serial = 1 }
+}
+
+fn invalidate_view() {
+    lock_signals(&g_signal_lock)
+    advance_view_serial()
+    var callback = g_view_invalidation
+    unlock_signals(&g_signal_lock)
+    if callback is view_invalidation_fn_t {
+        (callback as view_invalidation_fn_t)()
+    }
+}
+
+fn view_dirty_state():ref<view_dirty_state_t> {
+    if g_view_dirty_state is null {
+        var state = new view_dirty_state_t()
+        state.scopes = vec<view_dirty_scope_t>.cap_of(0)
+        g_view_dirty_state = state
+    }
+    return g_view_dirty_state as ref<view_dirty_state_t>
+}
+
+fn record_view_dirty(string scope, string path):bool {
+    if scope.len() == 0 || path.len() == 0 {
+        return false
+    }
+    var state = view_dirty_state()
+    var scopes = state.scopes
+    var i = 0
+    for item in scopes {
+        if item.scope == scope {
+            for existing in item.paths {
+                if existing == path {
+                    return true
+                }
+            }
+            if item.paths.len() >= VIEW_DIRTY_PATH_CAPACITY {
+                item.overflow = true
+                scopes[i] = item
+                state.scopes = scopes
+                return true
+            }
+            var paths = item.paths
+            paths.push(path)
+            item.paths = paths
+            scopes[i] = item
+            state.scopes = scopes
+            return true
+        }
+        i += 1
+    }
+    if scopes.len() >= VIEW_DIRTY_PATH_CAPACITY {
+        return false
+    }
+    var paths = vec<string>.cap_of(1)
+    paths.push(path)
+    scopes.push(view_dirty_scope_t{
+        scope: scope,
+        paths: paths,
+        overflow: false,
+    })
+    state.scopes = scopes
+    return true
+}
+
+pub fn view_invalidation_serial():int {
+    lock_signals(&g_signal_lock)
+    var serial = g_view_invalidation_serial
+    unlock_signals(&g_signal_lock)
+    return serial
+}
+
+pub fn view_dirty_overflowed(string scope):bool {
+    lock_signals(&g_signal_lock)
+    defer unlock_signals(&g_signal_lock)
+    var state = view_dirty_state()
+    for item in state.scopes {
+        if item.scope == scope {
+            return item.overflow
+        }
+    }
+    return false
+}
+
+pub fn view_dirty_pending(string scope):bool {
+    if scope.len() == 0 {
+        return false
+    }
+    lock_signals(&g_signal_lock)
+    defer unlock_signals(&g_signal_lock)
+    var state = view_dirty_state()
+    for item in state.scopes {
+        if item.scope == scope {
+            return item.overflow || item.paths.len() > 0
+        }
+    }
+    return false
+}
+
+pub fn view_dirty_clear() {
+    lock_signals(&g_signal_lock)
+    g_view_dirty_state = null
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn take_view_dirty_paths(string scope):[string] {
+    return take_view_dirty_scope(scope).paths
+}
+
+// Drain the paths and their overflow flag under the same lock. A publisher
+// that overflows the scope during layout must trigger a full fingerprint.
+fn take_view_dirty_scope(string scope):view_dirty_scope_t {
+    lock_signals(&g_signal_lock)
+    defer unlock_signals(&g_signal_lock)
+    var state = view_dirty_state()
+    var out = view_dirty_scope_t{scope: scope, paths: []}
+    var keep = vec<view_dirty_scope_t>.cap_of(state.scopes.len())
+    for item in state.scopes {
+        if item.scope == scope {
+            out = item
+        } else {
+            keep.push(item)
+        }
+    }
+    state.scopes = keep
+    return out
+}
+
+pub fn capture_signals<T>(fn():T read):signal_result_t<T> {
+    var owner = signal_capture_owner()
+    var capture = new signal_capture_t(owner = owner)
+    capture.reads = vec<signal_read_t>.cap_of(0)
+    ref<signal_capture_t>? previous = null
+
+    lock_signals(&g_signal_lock)
+    g_capture_id += 1
+    capture.id = g_capture_id
+    if g_signal_captures.contains(owner) {
+        previous = g_signal_captures[owner]
+    }
+    g_signal_captures[owner] = capture
+    g_recent_capture = capture
+    unlock_signals(&g_signal_lock)
+
+    var value = read()
+
+    lock_signals(&g_signal_lock)
+    if previous is ref<signal_capture_t> {
+        g_signal_captures[owner] = previous as ref<signal_capture_t>
+    } else {
+        g_signal_captures.del(owner)
+    }
+    g_recent_capture = previous
+    unlock_signals(&g_signal_lock)
+    return signal_result_t<T>{value: value, reads: capture.reads}
+}
+
+pub fn signal_reads_changed([signal_read_t] reads):bool {
+    if reads.len() == 0 {
+        return false
+    }
+    lock_signals(&g_signal_lock)
+    for read in reads {
+        if read.version != read.source.version {
+            unlock_signals(&g_signal_lock)
+            return true
+        }
+    }
+    unlock_signals(&g_signal_lock)
+    return false
+}
+
+fn detach_signal_reads(ref<signal_observer_t> observer) {
+    for read in observer.reads {
+        if read.source.first is ref<signal_observer_t> &&
+           (read.source.first as ref<signal_observer_t>) as anyptr == observer as anyptr {
+            read.source.first = null
+        }
+    }
+    for edge in observer.extra_edges {
+        if edge.previous is ref<signal_edge_t> {
+            (edge.previous as ref<signal_edge_t>).next = edge.next
+        } else {
+            ref<signal_revision_t> source = edge.source
+            source.others = edge.next
+        }
+        if edge.next is ref<signal_edge_t> {
+            (edge.next as ref<signal_edge_t>).previous = edge.previous
+        }
+    }
+    if observer.extra_edges.len() > 0 {
+        observer.extra_edges = []
+    }
+}
+
+fn enqueue_signal_observer(ref<signal_observer_t> observer) {
+    if !observer.queued {
+        observer.queued = true
+        observer.queue.pending.push(observer)
+    }
+}
+
+// Replace the edges after evaluation. A concurrent write between a read and
+// installation leaves the observer queued for another pass.
+pub fn watch_signal_reads(ref<signal_observer_t> observer, [signal_read_t] reads) {
+    lock_signals(&g_signal_lock)
+    if !observer.disposed {
+        detach_signal_reads(observer)
+        observer.reads = reads
+        for read in reads {
+            if !(read.source.first is ref<signal_observer_t>) {
+                read.source.first = observer
+            } else {
+                var edge = new signal_edge_t(source = read.source, observer = observer, next = read.source.others)
+                if edge.next is ref<signal_edge_t> {
+                    (edge.next as ref<signal_edge_t>).previous = edge
+                }
+                read.source.others = edge
+                observer.extra_edges.push(edge)
+            }
+            if read.version != read.source.version {
+                enqueue_signal_observer(observer)
+            }
+        }
+    }
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn dispose_signal_observer(ref<signal_observer_t> observer) {
+    lock_signals(&g_signal_lock)
+    detach_signal_reads(observer)
+    observer.reads = []
+    observer.disposed = true
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn take_signal_updates(ref<signal_queue_t> queue):[int] {
+    lock_signals(&g_signal_lock)
+    var ids = vec<int>.cap_of(queue.pending.len())
+    for observer in queue.pending {
+        observer.queued = false
+        if !observer.disposed {
+            ids.push(observer.id)
+        }
+    }
+    queue.pending = []
+    unlock_signals(&g_signal_lock)
+    return ids
+}
+
+pub fn signal_updates_pending(ref<signal_queue_t> queue):bool {
+    lock_signals(&g_signal_lock)
+    var pending = queue.pending.len() > 0
+    unlock_signals(&g_signal_lock)
+    return pending
+}
+
+// Capture the first version read, so a write during evaluation leaves the
+// result dirty for another frame. Captures belong to the reading coroutine.
+fn record_signal_read(ref<signal_revision_t> source) {
+    if g_signal_captures.len() == 0 {
+        return
+    }
+    var owner = signal_capture_owner()
+    var recent = g_recent_capture
+    if recent is ref<signal_capture_t> && (recent as ref<signal_capture_t>).owner == owner {
+        append_signal_read(recent as ref<signal_capture_t>, source)
+        return
+    }
+    if g_signal_captures.contains(owner) {
+        var capture = g_signal_captures[owner]
+        g_recent_capture = capture
+        append_signal_read(capture, source)
+    }
+}
+
+fn append_signal_read(ref<signal_capture_t> capture, ref<signal_revision_t> source) {
+    if source.latest_capture == capture.id { return }
+    if source.latest_capture > capture.id {
+        // A nested or concurrent capture has already touched this source.
+        // Preserve its stamp and consult this capture's own first-read list.
+        for read in capture.reads {
+            if read.source as anyptr == source as anyptr { return }
+        }
+    } else {
+        source.latest_capture = capture.id
+    }
+    capture.reads.push(signal_read_t{source: source, version: source.version})
+}
+
+pub type signal_t<T> = struct {
+    T value
+    vec<fn()> subscribers
+    string dirty_scope
+    string dirty_path
+    ref<signal_revision_t> revision = new signal_revision_t()
+}
+
+pub fn signal<T>(T initial):ref<signal_t<T>> {
+    var s = new signal_t<T>()
+    s.value = initial
+    s.subscribers = vec<fn()>.cap_of(0)
+    return s
+}
+
+// A scoped signal promises changes are confined to this path in layout_scoped.
+pub fn signal_scoped<T>(string scope, string path, T initial):ref<signal_t<T>> {
+    var s = signal<T>(initial)
+    s.dirty_scope = scope
+    s.dirty_path = path
+    return s
+}
+
+pub fn signal_t<T>.get(&self):T {
+    lock_signals(&g_signal_lock)
+    record_signal_read(self.revision)
+    var value = self.value
+    unlock_signals(&g_signal_lock)
+    return value
+}
+
+pub fn signal_t<T>.set(&self, T v) {
+    lock_signals(&g_signal_lock)
+    self.value = v
+    self.publish_signal()
+}
+
+pub fn signal_t<T>.update(&self, fn(T):T f) {
+    lock_signals(&g_signal_lock)
+    var value = self.value
+    unlock_signals(&g_signal_lock)
+    self.set(f(value))
+}
+
+pub fn signal_t<T>.subscribe(&self, fn() f) {
+    lock_signals(&g_signal_lock)
+    var next = vec<fn()>.cap_of(self.subscribers.len() + 1)
+    next.append(self.subscribers)
+    next.push(f)
+    self.subscribers = next
+    unlock_signals(&g_signal_lock)
+}
+
+pub fn signal_t<T>.notify(&self) {
+    lock_signals(&g_signal_lock)
+    self.publish_signal()
+}
+
+// The value and its revision are published under the same lock.
+fn signal_t<T>.publish_signal(&self) {
+    self.revision.version += 1
+    if self.revision.first is ref<signal_observer_t> {
+        enqueue_signal_observer(self.revision.first as ref<signal_observer_t>)
+    }
+    var edge = self.revision.others
+    for edge is ref<signal_edge_t> {
+        var current = edge as ref<signal_edge_t>
+        enqueue_signal_observer(current.observer)
+        edge = current.next
+    }
+    var subscribers = self.subscribers
+    if !record_view_dirty(self.dirty_scope, self.dirty_path) {
+        advance_view_serial()
+    }
+    var callback = g_signal_invalidation
+    // Imperative subscribers can also change state outside signals.
+    if subscribers.len() > 0 || !(callback is view_invalidation_fn_t) {
+        callback = g_view_invalidation
+    }
+    unlock_signals(&g_signal_lock)
+    for f in subscribers {
+        f()
+    }
+    if callback is view_invalidation_fn_t {
+        (callback as view_invalidation_fn_t)()
+    }
+}

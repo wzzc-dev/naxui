@@ -1,0 +1,14 @@
+2026-12-10 21:30:46.518 direct[95155:3364797] _NS_4445425547=NO
+DOCUMENT_PREPARE paragraphs=40 bytes=19816 cpu_ms=16.423000
+[NaxUI] render candidate=metal device=Apple M4
+[NaxUI] macOS Cocoa present-candidates=metal,coregraphics candidate=metal reason=- window-id=0 window-count=1
+[NaxUI] macOS window id=0 cocoa-window=14371 title=Benchmark content=800x600 scale=2
+DOCUMENT_ATLAS glyphs=23 cpu_ms=0.494000
+RENDER backend=metal first-frame=1 frames=1 drawable=1600x1200 text=prepared-document quads=2214
+ready
+start
+RETAINED {"cpuNs":186819000,"peakBytes":100647824,"composed":0,"decimal":0,"tiles":0}
+done {"frames":120,"wallUs":1999241,"p50Us":16461,"p99Us":22938,"maxUs":23500}
+DOCUMENT_WRAP prepared=40 wraps=0 reflows=5320 boundary_checks=386 skipped_lines=0
+DOCUMENT_INTERVALS hits=11140
+DOCUMENT_BOUNDARY margin=0.050000

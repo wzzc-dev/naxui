@@ -1,0 +1,8 @@
+// No UI, no libuv pumping: main blocks in a C sleep, so the only periodic
+// work left in the process is the runtime's sysmon thread.
+import libc
+
+fn main() {
+    libc.usleep(8000000)
+    println('sysmon probe done')
+}
