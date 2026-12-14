@@ -15,7 +15,7 @@ test 'explicit family is quoted and escaped for css and html' {
     testing.assert(out.contains('font-family:"Noto Sans CJK SC";'))
 
     var unsafe = html.render_root(ui.text('x').font_family('A "B" \\ C & D'))
-    testing.assert(unsafe.contains('font-family:"A \\&quot;B\\&quot; \\\\ C &amp; D";'))
+    testing.assert(unsafe.contains('font-family:"A \\22 B\\22  \\5c  C \\26  D";'))
 }
 
 test 'letter spacing serializes exact positive negative and sub-pixel values' {

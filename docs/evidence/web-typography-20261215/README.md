@@ -38,8 +38,8 @@ NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
 ## What the suite locks down
 
 - Empty family and zero tracking emit no declarations.
-- An explicit family is quoted; quotes, backslashes and ampersands survive the
-  CSS string and HTML style attribute.
+- An explicit family is quoted; quotes, backslashes and ampersands use CSS hex
+  escapes, so they survive both inline style and externalized nonce CSS.
 - `2000`, `-1500` and `1` milli-pixels serialize as `2.000px`, `-1.500px` and
   `0.001px`.
 - Rich text, input, textarea, select, button, tabs and badge text surfaces carry
