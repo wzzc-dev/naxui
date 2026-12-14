@@ -369,7 +369,7 @@ test 'web markup emits semantic spans with equivalent styles' {
     testing.assert(out.contains('white-space:pre-wrap'))
     testing.assert(out.contains('font-weight:700'))
     testing.assert(out.contains('&lt;b&gt;'))
-    testing.assert(out.contains('<span style="'))
+    testing.assert(out.contains('<span data-nax-style="'))
     testing.assert(out.contains('font-style:italic'))
     testing.assert(out.contains('font-size:24px'))
     testing.assert(out.contains('color:var(--nax-color-primary)'))

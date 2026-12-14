@@ -120,7 +120,7 @@ assert_security_headers() {
         "frame-ancestors 'none'" \
         "base-uri 'none'" \
         "form-action 'self'" \
-        "style-src-attr 'unsafe-inline'" \
+        "style-src-attr 'none'" \
         "script-src-attr 'none'" \
         "object-src 'none'"; do
         if ! grep -Fq "${fragment}" <<<"${csp}"; then
@@ -163,6 +163,24 @@ assert_fragment_style_nonce() {
     if ! grep -Fq "<style data-naxui-dynamic=\"1\" nonce=\"${nonce}\">" "${body}"; then
         echo "error: ${label} fragment is missing the response style nonce" >&2
         cat "${body}" >&2
+        exit 1
+    fi
+}
+
+assert_externalized_styles() {
+    local file="$1"
+    local label="$2"
+    if grep -Eq '<[[:alnum:]][^>]* style="' "${file}"; then
+        echo "error: ${label} still contains an inline style attribute" >&2
+        grep -Eo '<[[:alnum:]][^>]* style="[^"]*"' "${file}" >&2 || true
+        exit 1
+    fi
+    if ! grep -q 'data-nax-style="' "${file}"; then
+        echo "error: ${label} is missing data-nax-style markers" >&2
+        exit 1
+    fi
+    if ! grep -Eq '\[data-nax-style="[0-9]+"\]' "${file}"; then
+        echo "error: ${label} is missing externalized stylesheet rules" >&2
         exit 1
     fi
 }
@@ -263,6 +281,7 @@ if ! grep -q 'scroll-total 0' <<<"${page}"; then
     echo "error: initial scroll-total marker is missing" >&2
     exit 1
 fi
+assert_externalized_styles "${page_file}" "default GET /"
 for marker in \
     'viewport-fit=cover' \
     '<link rel="manifest" href="/manifest.webmanifest">' \
@@ -390,6 +409,7 @@ if ! grep -q 'scroll-total 40' <<<"${after_scroll}"; then
 fi
 assert_security_headers "${event_headers}" "POST /event" "1"
 assert_fragment_style_nonce "${event_headers}" "${event_body_file}" "POST /event"
+assert_externalized_styles "${event_body_file}" "POST /event"
 after_negative="$(curl -sf -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -X POST \
     -H "Origin: ${origin}" -H "X-CSRF-Token: ${csrf_token}" \
     --data 'path=0.1&event=scroll&value=-10' \
@@ -441,6 +461,7 @@ if [[ "${reset_status}" != "200" ]]; then
 fi
 assert_security_headers "${reset_headers}" "POST /session/reset" "1"
 assert_fragment_style_nonce "${reset_headers}" "${reset_body_file}" "POST /session/reset"
+assert_externalized_styles "${reset_body_file}" "POST /session/reset"
 
 NAXUI_WEB_BIND_ADDR=0.0.0.0 "${BIN}" "${REMOTE_PORT}" >"${TMPDIR_SMOKE}/remote.log" 2>&1 &
 SERVER_PID_REMOTE=$!
