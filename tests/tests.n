@@ -859,6 +859,82 @@ test 'widget layout families cover every kind once' {
     testing.assert(ui.widget_layout_family(ui.kind_t.ACCORDION_ITEM) == ui.widget_layout_t.ACCORDION_ITEM)
 }
 
+test 'widget arrange families cover every container kind once' {
+    testing.assert(ui.widget_arrange_family(ui.kind_t.COLUMN) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.CARD) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.RADIO_GROUP) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ROW) == ui.widget_arrange_t.ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.GRID) == ui.widget_arrange_t.GRID)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABS) == ui.widget_arrange_t.TABS)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABLE) == ui.widget_arrange_t.TABLE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_arrange_t.VIRTUAL_LIST)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TREE) == ui.widget_arrange_t.TREE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.OVERLAY) == ui.widget_arrange_t.OVERLAY)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.LAYER) == ui.widget_arrange_t.LAYER)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.MODAL) == ui.widget_arrange_t.MODAL)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.POPOVER) == ui.widget_arrange_t.POPOVER)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.POPOVER_PANEL) == ui.widget_arrange_t.POPOVER_PANEL)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TOAST) == ui.widget_arrange_t.TOAST)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TOAST_STACK) == ui.widget_arrange_t.TOAST_STACK)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ACCORDION) == ui.widget_arrange_t.ACCORDION)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ACCORDION_ITEM) == ui.widget_arrange_t.ACCORDION)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.SEGMENTED) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.STEPPER) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.RATING) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.BREADCRUMBS) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TEXT) == ui.widget_arrange_t.NONE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.BUTTON) == ui.widget_arrange_t.NONE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABLE_ROW) == ui.widget_arrange_t.NONE)
+}
+
+test 'widget intrinsic families cover every measured leaf kind once' {
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.TEXT) == ui.widget_intrinsic_t.TEXT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RICH_TEXT) == ui.widget_intrinsic_t.RICH_TEXT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RICH_EDITOR) == ui.widget_intrinsic_t.RICH_EDITOR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BUTTON) == ui.widget_intrinsic_t.BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.PRIMARY_BUTTON) == ui.widget_intrinsic_t.BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.INPUT) == ui.widget_intrinsic_t.INPUT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.CHECKBOX) == ui.widget_intrinsic_t.TOGGLE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RADIO) == ui.widget_intrinsic_t.TOGGLE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SWITCH) == ui.widget_intrinsic_t.SWITCH)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SLIDER) == ui.widget_intrinsic_t.SLIDER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SELECT) == ui.widget_intrinsic_t.SELECT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.DIVIDER) == ui.widget_intrinsic_t.DIVIDER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SPACER) == ui.widget_intrinsic_t.SPACER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.PROGRESS) == ui.widget_intrinsic_t.PROGRESS)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.TABLE_CELL) == ui.widget_intrinsic_t.TABLE_CELL)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_intrinsic_t.VIRTUAL_LIST)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.IMAGE) == ui.widget_intrinsic_t.IMAGE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SVG) == ui.widget_intrinsic_t.SVG)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ACCORDION_HEADER) == ui.widget_intrinsic_t.ACCORDION_HEADER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.AVATAR) == ui.widget_intrinsic_t.AVATAR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BADGE) == ui.widget_intrinsic_t.BADGE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BREADCRUMB_ITEM) == ui.widget_intrinsic_t.BREADCRUMB_ITEM)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SEGMENTED_ITEM) == ui.widget_intrinsic_t.SEGMENTED_ITEM)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.STEPPER_BUTTON) == ui.widget_intrinsic_t.STEPPER_BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RATING_STAR) == ui.widget_intrinsic_t.RATING_STAR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SKELETON) == ui.widget_intrinsic_t.SKELETON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ICON) == ui.widget_intrinsic_t.ICON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.COLUMN) == ui.widget_intrinsic_t.NONE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ROW) == ui.widget_intrinsic_t.NONE)
+}
+
+test 'widget families keep paired control geometry identical' {
+    var button_box = ui.layout(ui.button('Save'), 0, 0, 300)
+    var primary_box = ui.layout(ui.primary_button('Save'), 0, 0, 300)
+    testing.assert(button_box.w == primary_box.w)
+    testing.assert(button_box.h == primary_box.h)
+
+    var checkbox_box = ui.layout(ui.checkbox('Done', false), 0, 0, 300)
+    var radio_box = ui.layout(ui.radio('Done', true), 0, 0, 300)
+    testing.assert(checkbox_box.w == radio_box.w)
+    testing.assert(checkbox_box.h == radio_box.h)
+
+    var icon_box = ui.layout(ui.icon('check'), 0, 0, 300)
+    testing.assert(icon_box.w == 16)
+    testing.assert(icon_box.h == 16)
+}
+
 test 'html escapes and wires events' {
     var root = ui.column().with_children([
         ui.text('<NaxUI & "friends">'),

@@ -2565,6 +2565,62 @@ pub type widget_layout_t = enum {
     ACCORDION_ITEM,
 }
 
+// Arrange families are the descriptor-owned routing contract for the final
+// box pass. Layout families own measurement; arrange families stay separate
+// because several kinds share a measure family but need a different box pass
+// (for example OVERLAY and ACCORDION both measure as FLOW_STACK).
+pub type widget_arrange_t = enum {
+    NONE,
+    COLUMN,
+    ROW,
+    GRID,
+    TABS,
+    TABLE,
+    VIRTUAL_LIST,
+    TREE,
+    OVERLAY,
+    LAYER,
+    MODAL,
+    POPOVER,
+    POPOVER_PANEL,
+    TOAST,
+    TOAST_STACK,
+    ACCORDION,
+    COMPACT_ROW,
+}
+
+// Intrinsic families own the inner content measurement used by controls whose
+// size comes from text, media, or a fixed control shell. Keeping this routing
+// semantic removes the per-control kind match from the measure hot path.
+pub type widget_intrinsic_t = enum {
+    NONE,
+    TEXT,
+    RICH_TEXT,
+    RICH_EDITOR,
+    BUTTON,
+    INPUT,
+    TOGGLE,
+    SWITCH,
+    SLIDER,
+    SELECT,
+    DIVIDER,
+    SPACER,
+    PROGRESS,
+    TABLE_CELL,
+    VIRTUAL_LIST,
+    IMAGE,
+    SVG,
+    ACCORDION_HEADER,
+    AVATAR,
+    BADGE,
+    BREADCRUMB_ITEM,
+    SEGMENTED_ITEM,
+    STEPPER_BUTTON,
+    RATING_STAR,
+    SKELETON,
+    ICON,
+}
+
 pub type widget_desc_t = struct {
     bool registered
     widget_control_t control
@@ -2955,6 +3011,139 @@ pub fn widget_layout_family(kind_t kind):widget_layout_t {
         return widget_layout_t.ACCORDION_ITEM
     }
     return widget_layout_t.NONE
+}
+
+pub fn widget_arrange_family(kind_t kind):widget_arrange_t {
+    if kind == kind_t.COLUMN || kind == kind_t.CARD ||
+       kind == kind_t.RADIO_GROUP {
+        return widget_arrange_t.COLUMN
+    }
+    if kind == kind_t.ROW {
+        return widget_arrange_t.ROW
+    }
+    if kind == kind_t.GRID {
+        return widget_arrange_t.GRID
+    }
+    if kind == kind_t.TABS {
+        return widget_arrange_t.TABS
+    }
+    if kind == kind_t.TABLE {
+        return widget_arrange_t.TABLE
+    }
+    if kind == kind_t.VIRTUAL_LIST {
+        return widget_arrange_t.VIRTUAL_LIST
+    }
+    if kind == kind_t.TREE {
+        return widget_arrange_t.TREE
+    }
+    if kind == kind_t.OVERLAY {
+        return widget_arrange_t.OVERLAY
+    }
+    if kind == kind_t.LAYER {
+        return widget_arrange_t.LAYER
+    }
+    if kind == kind_t.MODAL {
+        return widget_arrange_t.MODAL
+    }
+    if kind == kind_t.POPOVER {
+        return widget_arrange_t.POPOVER
+    }
+    if kind == kind_t.POPOVER_PANEL {
+        return widget_arrange_t.POPOVER_PANEL
+    }
+    if kind == kind_t.TOAST {
+        return widget_arrange_t.TOAST
+    }
+    if kind == kind_t.TOAST_STACK {
+        return widget_arrange_t.TOAST_STACK
+    }
+    if kind == kind_t.ACCORDION || kind == kind_t.ACCORDION_ITEM {
+        return widget_arrange_t.ACCORDION
+    }
+    if kind == kind_t.SEGMENTED || kind == kind_t.STEPPER ||
+       kind == kind_t.RATING || kind == kind_t.BREADCRUMBS {
+        return widget_arrange_t.COMPACT_ROW
+    }
+    return widget_arrange_t.NONE
+}
+
+pub fn widget_intrinsic_family(kind_t kind):widget_intrinsic_t {
+    if kind == kind_t.TEXT {
+        return widget_intrinsic_t.TEXT
+    }
+    if kind == kind_t.RICH_TEXT {
+        return widget_intrinsic_t.RICH_TEXT
+    }
+    if kind == kind_t.RICH_EDITOR {
+        return widget_intrinsic_t.RICH_EDITOR
+    }
+    if kind == kind_t.BUTTON || kind == kind_t.PRIMARY_BUTTON {
+        return widget_intrinsic_t.BUTTON
+    }
+    if kind == kind_t.INPUT {
+        return widget_intrinsic_t.INPUT
+    }
+    if kind == kind_t.CHECKBOX || kind == kind_t.RADIO {
+        return widget_intrinsic_t.TOGGLE
+    }
+    if kind == kind_t.SWITCH {
+        return widget_intrinsic_t.SWITCH
+    }
+    if kind == kind_t.SLIDER {
+        return widget_intrinsic_t.SLIDER
+    }
+    if kind == kind_t.SELECT {
+        return widget_intrinsic_t.SELECT
+    }
+    if kind == kind_t.DIVIDER {
+        return widget_intrinsic_t.DIVIDER
+    }
+    if kind == kind_t.SPACER {
+        return widget_intrinsic_t.SPACER
+    }
+    if kind == kind_t.PROGRESS {
+        return widget_intrinsic_t.PROGRESS
+    }
+    if kind == kind_t.TABLE_CELL {
+        return widget_intrinsic_t.TABLE_CELL
+    }
+    if kind == kind_t.VIRTUAL_LIST {
+        return widget_intrinsic_t.VIRTUAL_LIST
+    }
+    if kind == kind_t.IMAGE {
+        return widget_intrinsic_t.IMAGE
+    }
+    if kind == kind_t.SVG {
+        return widget_intrinsic_t.SVG
+    }
+    if kind == kind_t.ACCORDION_HEADER {
+        return widget_intrinsic_t.ACCORDION_HEADER
+    }
+    if kind == kind_t.AVATAR {
+        return widget_intrinsic_t.AVATAR
+    }
+    if kind == kind_t.BADGE {
+        return widget_intrinsic_t.BADGE
+    }
+    if kind == kind_t.BREADCRUMB_ITEM {
+        return widget_intrinsic_t.BREADCRUMB_ITEM
+    }
+    if kind == kind_t.SEGMENTED_ITEM {
+        return widget_intrinsic_t.SEGMENTED_ITEM
+    }
+    if kind == kind_t.STEPPER_BUTTON {
+        return widget_intrinsic_t.STEPPER_BUTTON
+    }
+    if kind == kind_t.RATING_STAR {
+        return widget_intrinsic_t.RATING_STAR
+    }
+    if kind == kind_t.SKELETON {
+        return widget_intrinsic_t.SKELETON
+    }
+    if kind == kind_t.ICON {
+        return widget_intrinsic_t.ICON
+    }
+    return widget_intrinsic_t.NONE
 }
 
 pub type badge_tone_t = enum {
