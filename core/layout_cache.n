@@ -34,6 +34,8 @@ type measured_paragraph_t = struct {
     int font
     int width
     int weight
+    string font_family
+    int letter_spacing
     size_t result
 }
 
@@ -42,10 +44,14 @@ int g_layout_pass = 0
 
 // Ancestors can ask for the same paragraph size as its immediate parent.
 // Share the result within a layout pass, including for unmounted Text nodes.
-fn measure_text_lines(string text, int font, int width, int weight):size_t {
+fn measure_text_lines(string text, int font, int width, int weight,
+                      string font_family, int letter_spacing):size_t {
     var length = text.len()
-    if !g_layout_relative_rows || g_text_wrap is null || length <= 64 || length >= 4096 {
-        return measure_wrapped_text(text, font, width, weight)
+    if !g_layout_relative_rows || g_text_wrap is null || length <= 64 || length >= 4096 ||
+       font_family.len() > 0 || letter_spacing != 0 {
+        return measure_wrapped_text_styled(
+            text, font, width, weight, font_family, letter_spacing,
+        )
     }
     var address = text.ref() as u64
     var index = (((address >> 4) ^ (address >> 12)) % 256) as int
@@ -53,13 +59,18 @@ fn measure_text_lines(string text, int font, int width, int weight):size_t {
     var pass = g_layout_pass
     var revision = g_layout_metrics_revision
     if entry.pass == pass && entry.revision == revision &&
-       entry.width == width && entry.font == font && entry.weight == weight && entry.text == text {
+       entry.width == width && entry.font == font && entry.weight == weight &&
+       entry.font_family == font_family && entry.letter_spacing == letter_spacing &&
+       entry.text == text {
         return entry.result
     }
-    var result = measure_wrapped_text(text, font, width, weight)
+    var result = measure_wrapped_text_styled(
+        text, font, width, weight, font_family, letter_spacing,
+    )
     *entry = measured_paragraph_t{
         pass: pass, revision: g_layout_metrics_revision,
-        text: text, font: font, width: width, weight: weight, result: result,
+        text: text, font: font, width: width, weight: weight,
+        font_family: font_family, letter_spacing: letter_spacing, result: result,
     }
     return result
 }

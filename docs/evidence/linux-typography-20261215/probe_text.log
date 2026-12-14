@@ -1,0 +1,13 @@
+native: color-emoji state=monochrome font="" file=""
+plain_w=294
+mono_w=357
+tracked_w=344
+mono_tracked_w=407
+ascent=26
+descent=7
+cap=21
+cap_offset=5
+plain_tex=1 plain_tex_w=298 plain_tex_h=46 plain_ink=2677
+tracked_tex=1 tracked_tex_w=348 tracked_tex_h=46 tracked_ink=2684
+draw_ok=1 draw_ink=3679
+PROBE PASS

@@ -134,6 +134,10 @@ fn nu_text(int x, int y, libc.cstr text, int size, int bold, int rgb, int alpha)
 #linkid nu_text_styled
 fn nu_text_styled(int x, int y, libc.cstr text, int size, int bold, int italic, int rgb, int alpha):int
 
+#linkid nu_text_styled_ex
+fn nu_text_styled_ex(int x, int y, libc.cstr text, int size, int weight, int italic,
+                     int rgb, int alpha, libc.cstr family, int spacing):int
+
 #linkid nu_flush_text
 fn nu_flush_text()
 
@@ -177,6 +181,10 @@ fn nu_measure_text_metric(libc.cstr text, int size, int bold, int selector):int
 
 #linkid nu_measure_text_styled
 fn nu_measure_text_styled(libc.cstr text, int size, int bold, int italic, int selector):int
+
+#linkid nu_measure_text_ex
+fn nu_measure_text_ex(libc.cstr text, int size, int weight, int italic, int selector,
+                      libc.cstr family, int spacing):int
 
 #linkid nu_push_clip
 fn nu_push_clip(int x, int y, int w, int h)
@@ -880,6 +888,20 @@ fn native_measure_metric(string s, int size, int weight, int selector):int {
     return nu_measure_text_metric(s.to_cstr(), size, weight, selector)
 }
 
+fn native_measure_styled(string s, int size, int weight, string family,
+                         int spacing):int {
+    return nu_measure_text_ex(
+        s.to_cstr(), size, weight, 0, 0, family.to_cstr(), spacing,
+    )
+}
+
+fn native_measure_metric_styled(string s, int size, int weight, int selector,
+                                string family, int spacing):int {
+    return nu_measure_text_ex(
+        s.to_cstr(), size, weight, 0, selector, family.to_cstr(), spacing,
+    )
+}
+
 fn native_measure_rich(string s, int size, bool bold, bool italic, int selector):int {
     var weight = 0
     var slant = 0
@@ -890,6 +912,21 @@ fn native_measure_rich(string s, int size, bool bold, bool italic, int selector)
         slant = 1
     }
     return nu_measure_text_styled(s.to_cstr(), size, weight, slant, selector)
+}
+
+fn native_measure_rich_styled(string s, int size, bool bold, bool italic,
+                              int selector, string family, int spacing):int {
+    var weight = 400
+    var slant = 0
+    if bold {
+        weight = 700
+    }
+    if italic {
+        slant = 1
+    }
+    return nu_measure_text_ex(
+        s.to_cstr(), size, weight, slant, selector, family.to_cstr(), spacing,
+    )
 }
 
 fn native_draw_paragraph(int x, int y, string s, int size, int weight, int width,
@@ -919,8 +956,38 @@ fn native_draw_rich(int x, int y, string s, int size, bool bold, bool italic,
     return nu_text_styled(x, y, s.to_cstr(), size, weight, slant, c.pack(), color_alpha)
 }
 
+fn native_draw_text_styled(int x, int y, string s, int size, int weight,
+                           string family, int spacing, ui.color_t c):int {
+    return nu_text_styled_ex(
+        x, y, s.to_cstr(), size, weight, 0, c.pack(), c.a as int,
+        family.to_cstr(), spacing,
+    )
+}
+
+fn native_draw_rich_styled(int x, int y, string s, int size, bool bold,
+                           bool italic, string family, int spacing,
+                           ui.color_t c, int alpha):int {
+    var weight = 400
+    var slant = 0
+    if bold {
+        weight = 700
+    }
+    if italic {
+        slant = 1
+    }
+    var color_alpha = (c.a as int) * alpha / 255
+    return nu_text_styled_ex(
+        x, y, s.to_cstr(), size, weight, slant, c.pack(), color_alpha,
+        family.to_cstr(), spacing,
+    )
+}
+
 fn native_now_ms():int {
     return (libc.uv_hrtime() / 1000000) as int
+}
+
+fn native_styled_supported():bool {
+    return backend_name().starts_with('linux-')
 }
 
 fn use_native_metrics() {
@@ -932,6 +999,13 @@ fn use_native_metrics() {
     ui.set_text_metrics(native_measure_metric)
     ui.set_rich_text_metrics(native_measure_rich)
     ui.set_rich_text_draw(native_draw_rich)
+    if native_styled_supported() {
+        ui.set_text_measure_styled(native_measure_styled)
+        ui.set_text_metrics_styled(native_measure_metric_styled)
+        ui.set_rich_text_metrics_styled(native_measure_rich_styled)
+        ui.set_text_draw_styled(native_draw_text_styled)
+        ui.set_rich_text_draw_styled(native_draw_rich_styled)
+    }
     ui.set_paint_flush(nu_flush_text)
 }
 

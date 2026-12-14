@@ -13,7 +13,10 @@
 typedef struct _cairo cairo_t;
 typedef struct _cairo_surface cairo_surface_t;
 typedef struct _PangoLayout PangoLayout;
+typedef struct _PangoLayoutLine PangoLayoutLine;
 typedef struct _PangoFontDescription PangoFontDescription;
+typedef struct _PangoAttribute PangoAttribute;
+typedef struct _PangoAttrList PangoAttrList;
 typedef struct _FcConfig FcConfig;
 typedef struct _FcPattern FcPattern;
 typedef struct _FcObjectSet FcObjectSet;
@@ -79,8 +82,15 @@ typedef void (*PFN_pango_font_description_free)(PangoFontDescription *);
 typedef PangoLayout *(*PFN_pango_cairo_create_layout)(cairo_t *);
 typedef void (*PFN_pango_layout_set_text)(PangoLayout *, const char *, int);
 typedef void (*PFN_pango_layout_set_font_description)(PangoLayout *, PangoFontDescription *);
+typedef void (*PFN_pango_layout_set_attributes)(PangoLayout *, PangoAttrList *);
 typedef void (*PFN_pango_layout_get_extents)(PangoLayout *, PangoRectangle *, PangoRectangle *);
+typedef PangoLayoutLine *(*PFN_pango_layout_get_line)(PangoLayout *, int);
+typedef void (*PFN_pango_layout_line_get_extents)(PangoLayoutLine *, PangoRectangle *, PangoRectangle *);
 typedef void (*PFN_pango_cairo_show_layout)(cairo_t *, PangoLayout *);
+typedef PangoAttrList *(*PFN_pango_attr_list_new)(void);
+typedef void (*PFN_pango_attr_list_insert)(PangoAttrList *, PangoAttribute *);
+typedef PangoAttribute *(*PFN_pango_attr_letter_spacing_new)(int);
+typedef void (*PFN_pango_attr_list_unref)(PangoAttrList *);
 typedef void (*PFN_g_object_unref)(void *);
 typedef int (*PFN_FcInit)(void);
 typedef FcPattern *(*PFN_FcPatternCreate)(void);
@@ -106,8 +116,15 @@ static PFN_pango_font_description_free pango_font_description_free;
 static PFN_pango_cairo_create_layout pango_cairo_create_layout;
 static PFN_pango_layout_set_text pango_layout_set_text;
 static PFN_pango_layout_set_font_description pango_layout_set_font_description;
+static PFN_pango_layout_set_attributes pango_layout_set_attributes;
 static PFN_pango_layout_get_extents pango_layout_get_extents;
+static PFN_pango_layout_get_line pango_layout_get_line;
+static PFN_pango_layout_line_get_extents pango_layout_line_get_extents;
 static PFN_pango_cairo_show_layout pango_cairo_show_layout;
+static PFN_pango_attr_list_new pango_attr_list_new;
+static PFN_pango_attr_list_insert pango_attr_list_insert;
+static PFN_pango_attr_letter_spacing_new pango_attr_letter_spacing_new;
+static PFN_pango_attr_list_unref pango_attr_list_unref;
 static PFN_g_object_unref g_object_unref;
 static PFN_FcInit fc_init;
 static PFN_FcPatternCreate fc_pattern_create;
@@ -168,8 +185,18 @@ static int load_pango(void) {
     LOAD(g_pango_lib, pango_layout_set_text, "pango_layout_set_text");
     LOAD(g_pango_lib, pango_layout_set_font_description,
          "pango_layout_set_font_description");
+    LOAD(g_pango_lib, pango_layout_set_attributes,
+         "pango_layout_set_attributes");
     LOAD(g_pango_lib, pango_layout_get_extents, "pango_layout_get_extents");
+    LOAD(g_pango_lib, pango_layout_get_line, "pango_layout_get_line");
+    LOAD(g_pango_lib, pango_layout_line_get_extents,
+         "pango_layout_line_get_extents");
     LOAD(g_pangocairo_lib, pango_cairo_show_layout, "pango_cairo_show_layout");
+    LOAD(g_pango_lib, pango_attr_list_new, "pango_attr_list_new");
+    LOAD(g_pango_lib, pango_attr_list_insert, "pango_attr_list_insert");
+    LOAD(g_pango_lib, pango_attr_letter_spacing_new,
+         "pango_attr_letter_spacing_new");
+    LOAD(g_pango_lib, pango_attr_list_unref, "pango_attr_list_unref");
     LOAD(g_gobject_lib, g_object_unref, "g_object_unref");
 #undef LOAD
     g_pango_ready = 1;
@@ -304,11 +331,13 @@ static int cairo_is_bold(int weight) {
 }
 
 static PangoLayout *make_layout_raw(cairo_t *cr, const char *text, int size,
-                                    int bold, int italic) {
+                                    int bold, int italic, const char *family,
+                                    int spacing_milli) {
     if (!cr || !text || size <= 0) return NULL;
     PangoFontDescription *desc = pango_font_description_new();
     if (!desc) return NULL;
-    pango_font_description_set_family(desc, g_font_family);
+    pango_font_description_set_family(
+        desc, (family && family[0]) ? family : g_font_family);
     pango_font_description_set_absolute_size(desc, size * PANGO_SCALE);
     pango_font_description_set_weight(desc, pango_weight(bold));
     pango_font_description_set_style(desc, italic ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL);
@@ -319,16 +348,29 @@ static PangoLayout *make_layout_raw(cairo_t *cr, const char *text, int size,
     }
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, text, -1);
+    if (spacing_milli != 0) {
+        PangoAttrList *attrs = pango_attr_list_new();
+        if (attrs) {
+            PangoAttribute *attr = pango_attr_letter_spacing_new(
+                spacing_milli * (int) PANGO_SCALE / 1000);
+            if (attr) {
+                pango_attr_list_insert(attrs, attr);
+                pango_layout_set_attributes(layout, attrs);
+            }
+            pango_attr_list_unref(attrs);
+        }
+    }
     pango_font_description_free(desc);
     return layout;
 }
 
 static void layout_extents(PangoLayout *layout, int *width, int *height);
+static int layout_cap_metrics(PangoLayout *layout, int *cap, int *offset);
 
 static int probe_color_emoji(void) {
     const char *text = NUX_COLOR_EMOJI_PROBE;
     if (!ensure_measure_context()) return 0;
-    PangoLayout *layout = make_layout_raw(g_measure_cr, text, 64, 0, 0);
+    PangoLayout *layout = make_layout_raw(g_measure_cr, text, 64, 0, 0, NULL, 0);
     if (!layout) return 0;
     int width = 0;
     int height = 0;
@@ -420,10 +462,10 @@ const char *ntx_color_emoji_font_path(void) {
 }
 
 static PangoLayout *make_layout(cairo_t *cr, const char *text, int size, int bold,
-                                int italic) {
+                                int italic, const char *family, int spacing_milli) {
     if (!cr || !text || size <= 0 || !load_pango()) return NULL;
     (void) ntx_color_emoji_state();
-    return make_layout_raw(cr, text, size, bold, italic);
+    return make_layout_raw(cr, text, size, bold, italic, family, spacing_milli);
 }
 
 static void layout_extents(PangoLayout *layout, int *width, int *height) {
@@ -440,7 +482,14 @@ static int layout_metrics(PangoLayout *layout, int *ascent, int *descent) {
     PangoRectangle ink;
     PangoRectangle logical;
     int scale = (int) PANGO_SCALE;
-    pango_layout_get_extents(layout, &ink, &logical);
+    // Layout extents are anchored at the top of the layout (logical.y == 0);
+    // line extents are anchored on the baseline and carry the ascent.
+    PangoLayoutLine *line = pango_layout_get_line(layout, 0);
+    if (line) {
+        pango_layout_line_get_extents(line, &ink, &logical);
+    } else {
+        pango_layout_get_extents(layout, &ink, &logical);
+    }
     *ascent = (-logical.y + scale - 1) / scale;
     *descent = (logical.height + logical.y + scale - 1) / scale;
     if (*ascent < 0) *ascent = 0;
@@ -449,10 +498,12 @@ static int layout_metrics(PangoLayout *layout, int *ascent, int *descent) {
     return 1;
 }
 
-static int ntx_measure_text_impl(const char *text, int size, int bold, int italic) {
+static int ntx_measure_text_impl_ex(const char *text, int size, int bold, int italic,
+                                    const char *family, int spacing_milli) {
     if (!text || size <= 0) return 0;
     if (load_pango() && ensure_measure_context()) {
-        PangoLayout *layout = make_layout(g_measure_cr, text, size, bold, italic);
+        PangoLayout *layout = make_layout(
+            g_measure_cr, text, size, bold, italic, family, spacing_milli);
         if (layout) {
             int width = 0;
             int height = 0;
@@ -462,14 +513,23 @@ static int ntx_measure_text_impl(const char *text, int size, int bold, int itali
         }
     }
     if (!ensure_measure_context()) return 0;
-    cairo_select_font_face(g_measure_cr, "Noto Sans CJK SC",
+    cairo_select_font_face(g_measure_cr,
+                           (family && family[0]) ? family : "Noto Sans CJK SC",
                            italic ? CAIRO_FONT_SLANT_ITALIC : CAIRO_FONT_SLANT_NORMAL,
                            cairo_is_bold(bold) ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(g_measure_cr, size);
     cairo_text_extents_t extents;
     cairo_text_extents(g_measure_cr, text, &extents);
     if (extents.width <= 0) return 0;
-    return (int) (extents.x_advance + 0.5);
+    int width = (int) (extents.x_advance + 0.5);
+    if (spacing_milli != 0) {
+        width += (int) strlen(text) * spacing_milli / 1000;
+    }
+    return width;
+}
+
+static int ntx_measure_text_impl(const char *text, int size, int bold, int italic) {
+    return ntx_measure_text_impl_ex(text, size, bold, italic, NULL, 0);
 }
 
 int ntx_measure_text(const char *text, int size, int bold) {
@@ -480,13 +540,53 @@ int nu_measure_text(const char *text, int size, int bold) {
     return ntx_measure_text(text, size, bold);
 }
 
+int nu_measure_text_ex(const char *text, int size, int weight, int italic,
+                       int selector, const char *family, int spacing_milli) {
+    if (selector == 0) {
+        return ntx_measure_text_impl_ex(
+            text, size, weight, italic, family, spacing_milli);
+    }
+    if (selector != 1 && selector != 2 && selector != 3 && selector != 4) return -1;
+    if (size <= 0) return -1;
+    if (selector == 3 || selector == 4) {
+        if (load_pango() && ensure_measure_context()) {
+            PangoLayout *probe = make_layout(
+                g_measure_cr, "H", size, weight, italic, family, spacing_milli);
+            if (probe) {
+                int cap = 0;
+                int offset = 0;
+                int ok = layout_cap_metrics(probe, &cap, &offset);
+                g_object_unref(probe);
+                if (!ok) return -1;
+                return selector == 3 ? cap : offset;
+            }
+        }
+        return -1;
+    }
+    if (!text || !text[0]) return -1;
+    if (load_pango() && ensure_measure_context()) {
+        PangoLayout *layout = make_layout(
+            g_measure_cr, text, size, weight, italic, family, spacing_milli);
+        if (layout) {
+            int ascent = 0;
+            int descent = 0;
+            int ok = layout_metrics(layout, &ascent, &descent);
+            g_object_unref(layout);
+            if (!ok) return -1;
+            return selector == 1 ? ascent : descent;
+        }
+    }
+    return -1;
+}
+
 int nu_measure_text_styled(const char *text, int size, int bold, int italic,
                            int selector) {
     if (selector == 0) return ntx_measure_text_impl(text, size, bold, italic);
     if (selector != 1 && selector != 2) return -1;
     if (!text || !text[0] || size <= 0) return -1;
     if (load_pango() && ensure_measure_context()) {
-        PangoLayout *layout = make_layout(g_measure_cr, text, size, bold, italic);
+        PangoLayout *layout = make_layout(
+            g_measure_cr, text, size, bold, italic, NULL, 0);
         if (layout) {
             int ascent = 0;
             int descent = 0;
@@ -525,7 +625,8 @@ int nu_measure_text_metric(const char *text, int size, int bold, int selector) {
     // does not change the font, so any string resolves the same cap box.
     if (selector == 3 || selector == 4) {
         if (load_pango() && ensure_measure_context()) {
-            PangoLayout *probe = make_layout(g_measure_cr, "H", size, bold, 0);
+            PangoLayout *probe =
+                make_layout(g_measure_cr, "H", size, bold, 0, NULL, 0);
             if (probe) {
                 int cap = 0;
                 int offset = 0;
@@ -539,7 +640,8 @@ int nu_measure_text_metric(const char *text, int size, int bold, int selector) {
     }
     if (!text || !text[0]) return -1;
     if (load_pango() && ensure_measure_context()) {
-        PangoLayout *layout = make_layout(g_measure_cr, text, size, bold, 0);
+        PangoLayout *layout =
+            make_layout(g_measure_cr, text, size, bold, 0, NULL, 0);
         if (layout) {
             int ascent = 0;
             int descent = 0;
@@ -554,28 +656,41 @@ int nu_measure_text_metric(const char *text, int size, int bold, int selector) {
     return -1;
 }
 
-static void ntx_draw_text_impl(cairo_t *cr, const char *text, int x, int y,
-                               int size, int bold, int italic, int rgb, int alpha) {
-    if (!cr || !text || size <= 0) return;
+static int ntx_draw_text_impl_ex(cairo_t *cr, const char *text, int x, int y,
+                                 int size, int bold, int italic, int rgb,
+                                 int alpha, const char *family,
+                                 int spacing_milli) {
+    if (!cr || !text || size <= 0) return 0;
     double r = ((rgb >> 16) & 255) / 255.0;
     double g = ((rgb >> 8) & 255) / 255.0;
     double b = (rgb & 255) / 255.0;
     cairo_set_source_rgba(cr, r, g, b, alpha / 255.0);
     if (load_pango()) {
-        PangoLayout *layout = make_layout(cr, text, size, bold, italic);
+        PangoLayout *layout = make_layout(
+            cr, text, size, bold, italic, family, spacing_milli);
         if (layout) {
             cairo_move_to(cr, x, y);
             pango_cairo_show_layout(cr, layout);
             g_object_unref(layout);
-            return;
+            return 1;
         }
     }
-    cairo_select_font_face(cr, "Noto Sans CJK SC",
+    // Cairo's toy text API has no letter-spacing control. Do not silently
+    // render tracked text with a different layout; let the caller fall back.
+    if (spacing_milli != 0) return 0;
+    cairo_select_font_face(cr, (family && family[0]) ? family : "Noto Sans CJK SC",
                            italic ? CAIRO_FONT_SLANT_ITALIC : CAIRO_FONT_SLANT_NORMAL,
                            cairo_is_bold(bold) ? CAIRO_FONT_WEIGHT_BOLD : CAIRO_FONT_WEIGHT_NORMAL);
     cairo_set_font_size(cr, size);
     cairo_move_to(cr, x, y + size * 0.84);
     cairo_show_text(cr, text);
+    return 1;
+}
+
+static void ntx_draw_text_impl(cairo_t *cr, const char *text, int x, int y,
+                               int size, int bold, int italic, int rgb, int alpha) {
+    (void) ntx_draw_text_impl_ex(
+        cr, text, x, y, size, bold, italic, rgb, alpha, NULL, 0);
 }
 
 void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size, int bold,
@@ -588,18 +703,27 @@ void ntx_draw_text_styled(cairo_t *cr, const char *text, int x, int y, int size,
     ntx_draw_text_impl(cr, text, x, y, size, bold, italic, rgb, alpha);
 }
 
+int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int size,
+                            int bold, int italic, int rgb, int alpha,
+                            const char *family, int spacing_milli) {
+    return ntx_draw_text_impl_ex(
+        cr, text, x, y, size, bold, italic, rgb, alpha, family, spacing_milli);
+}
+
 // Render one text run to a premultiplied RGBA image for the GL texture cache.
 // The returned buffer is owned by the caller.
-int ntx_render_text_styled(const char *text, int size, int bold, int italic,
-                           int rgb, int alpha, unsigned char **pixels,
-                           int *out_w, int *out_h) {
+int ntx_render_text_styled_ex(const char *text, int size, int bold, int italic,
+                              int rgb, int alpha, const char *family,
+                              int spacing_milli, unsigned char **pixels,
+                              int *out_w, int *out_h) {
     *pixels = NULL;
     *out_w = 0;
     *out_h = 0;
     if (!text || text[0] == 0 || size <= 0 || alpha <= 0) return 0;
     if (!load_pango() || !ensure_measure_context()) return 0;
 
-    PangoLayout *probe = make_layout(g_measure_cr, text, size, bold, italic);
+    PangoLayout *probe = make_layout(
+        g_measure_cr, text, size, bold, italic, family, spacing_milli);
     if (!probe) return 0;
     int width = 0;
     int height = 0;
@@ -622,7 +746,9 @@ int ntx_render_text_styled(const char *text, int size, int bold, int italic,
     cairo_t *cr = cairo_create(surface);
     cairo_set_source_rgba(cr, 0, 0, 0, 0);
     cairo_paint(cr);
-    ntx_draw_text_impl(cr, text, pad, pad, size, bold, italic, rgb, alpha);
+    (void) ntx_draw_text_impl_ex(
+        cr, text, pad, pad, size, bold, italic, rgb, alpha, family,
+        spacing_milli);
     cairo_destroy(cr);
     cairo_surface_flush(surface);
     unsigned char *src = (unsigned char *) cairo_image_surface_get_data(surface);
@@ -637,6 +763,13 @@ int ntx_render_text_styled(const char *text, int size, int bold, int italic,
     *out_w = ow;
     *out_h = oh;
     return 1;
+}
+
+int ntx_render_text_styled(const char *text, int size, int bold, int italic,
+                           int rgb, int alpha, unsigned char **pixels,
+                           int *out_w, int *out_h) {
+    return ntx_render_text_styled_ex(
+        text, size, bold, italic, rgb, alpha, NULL, 0, pixels, out_w, out_h);
 }
 
 int ntx_render_text(const char *text, int size, int bold, int rgb, int alpha,

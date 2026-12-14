@@ -132,6 +132,10 @@ int ntx_render_text(const char *text, int size, int bold, int rgb, int alpha,
 int ntx_render_text_styled(const char *text, int size, int bold, int italic,
                            int rgb, int alpha, unsigned char **pixels,
                            int *out_w, int *out_h);
+int ntx_render_text_styled_ex(const char *text, int size, int bold, int italic,
+                              int rgb, int alpha, const char *family,
+                              int spacing, unsigned char **pixels,
+                              int *out_w, int *out_h);
 
 #define MAX_SHAPES 8192
 #define MAX_TEXTS 4096
@@ -140,6 +144,7 @@ int ntx_render_text_styled(const char *text, int size, int bold, int italic,
 #define MAX_TEXT_CACHE 256
 #define MAX_IMAGES 128
 #define MAX_IMAGE_CACHE 32
+#define NUX_TEXT_FAMILY_MAX 129
 
 typedef struct {
     const char *name;
@@ -217,6 +222,8 @@ typedef struct {
     int x, y, size, bold, italic, rgb, alpha;
     int clip_x, clip_y, clip_w, clip_h;
     naxui_affine_t transform;
+    char family[NUX_TEXT_FAMILY_MAX];
+    int spacing;
     char *text;
 } text_cmd_t;
 
@@ -239,6 +246,8 @@ typedef struct {
     int italic;
     int rgb;
     int alpha;
+    char family[NUX_TEXT_FAMILY_MAX];
+    int spacing;
     int w;
     int h;
     GLuint texture;
@@ -1105,6 +1114,14 @@ static void evict_image_cache(image_cache_t *entry) {
     memset(entry, 0, sizeof(*entry));
 }
 
+static void copy_text_family(char *dst, size_t capacity, const char *family) {
+    if (!family) family = "";
+    size_t length = strlen(family);
+    if (length >= capacity) length = capacity - 1;
+    memmove(dst, family, length);
+    dst[length] = '\0';
+}
+
 static image_cache_t *find_image_texture(const char *path) {
     for (int i = 0; i < g_image_cache_count; ++i) {
         if (g_image_cache[i].texture && strcmp(g_image_cache[i].path, path) == 0) {
@@ -1170,7 +1187,9 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
         text_cache_t *c = &g_text_cache[i];
         if (c->size == cmd->size && c->bold == cmd->bold &&
             c->italic == cmd->italic && c->rgb == cmd->rgb &&
-            c->alpha == cmd->alpha && c->text && strcmp(c->text, cmd->text) == 0) {
+            c->alpha == cmd->alpha && c->spacing == cmd->spacing &&
+            strcmp(c->family, cmd->family) == 0 &&
+            c->text && strcmp(c->text, cmd->text) == 0) {
             return c;
         }
     }
@@ -1187,8 +1206,9 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
     unsigned char *pixels = NULL;
     int width = 0;
     int height = 0;
-    if (!ntx_render_text_styled(cmd->text, cmd->size, cmd->bold, cmd->italic,
-                                cmd->rgb, cmd->alpha, &pixels, &width, &height)) {
+    if (!ntx_render_text_styled_ex(cmd->text, cmd->size, cmd->bold, cmd->italic,
+                                   cmd->rgb, cmd->alpha, cmd->family,
+                                   cmd->spacing, &pixels, &width, &height)) {
         if (added) g_text_cache_count -= 1;
         return NULL;
     }
@@ -1214,6 +1234,8 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
     entry->italic = cmd->italic;
     entry->rgb = cmd->rgb;
     entry->alpha = cmd->alpha;
+    copy_text_family(entry->family, sizeof(entry->family), cmd->family);
+    entry->spacing = cmd->spacing;
     entry->w = width;
     entry->h = height;
     entry->texture = texture;
@@ -1435,8 +1457,9 @@ void ng_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int w
     }
 }
 
-int ng_text_styled(int x, int y, const char *text, int size, int bold,
-                   int italic, int rgb, int alpha) {
+int ng_text_styled_ex(int x, int y, const char *text, int size, int bold,
+                      int italic, int rgb, int alpha, const char *family,
+                      int spacing) {
     if (!g_active || !text) return 0;
     if (g_text_count >= MAX_TEXTS) {
         ng_note_drop(NAXUI_DROP_TEXTS);
@@ -1455,8 +1478,15 @@ int ng_text_styled(int x, int y, const char *text, int size, int bold,
     t->clip_w = clip.w;
     t->clip_h = clip.h;
     t->transform = current_transform();
+    copy_text_family(t->family, sizeof(t->family), family);
+    t->spacing = spacing;
     t->text = strdup(text);
     return 1;
+}
+
+int ng_text_styled(int x, int y, const char *text, int size, int bold,
+                   int italic, int rgb, int alpha) {
+    return ng_text_styled_ex(x, y, text, size, bold, italic, rgb, alpha, "", 0);
 }
 
 void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha) {

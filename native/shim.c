@@ -68,6 +68,9 @@ void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size, int bo
                    int rgb, int alpha);
 void ntx_draw_text_styled(cairo_t *cr, const char *text, int x, int y, int size,
                           int bold, int italic, int rgb, int alpha);
+int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int size,
+                            int bold, int italic, int rgb, int alpha,
+                            const char *family, int spacing);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -87,6 +90,9 @@ void ng_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width);
 void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha);
 int ng_text_styled(int x, int y, const char *text, int size, int bold, int italic,
                    int rgb, int alpha);
+int ng_text_styled_ex(int x, int y, const char *text, int size, int bold,
+                      int italic, int rgb, int alpha, const char *family,
+                      int spacing);
 void ng_flush_text(void);
 int ng_image(int x, int y, int w, int h, const char *path, int opacity);
 void ng_resize(int w, int h);
@@ -3288,6 +3294,26 @@ int nu_text_styled(int x, int y, const char *text, int size, int bold,
     if (!g_cr || !text || alpha <= 0) return 0;
     ntx_draw_text_styled(g_cr, text, x, y, size, bold, italic, rgb, alpha);
     return 1;
+}
+
+int nu_text_styled_ex(int x, int y, const char *text, int size, int bold,
+                      int italic, int rgb, int alpha, const char *family,
+                      int spacing) {
+    char bounded_family[129];
+    const char *resolved_family = family;
+    if (family) {
+        snprintf(bounded_family, sizeof(bounded_family), "%s", family);
+        resolved_family = bounded_family;
+    } else {
+        resolved_family = "";
+    }
+    if (g_use_gl && !g_is_snapshot) {
+        return ng_text_styled_ex(x, y, text, size, bold, italic, rgb, alpha,
+                                 resolved_family, spacing);
+    }
+    if (!g_cr || !text || alpha <= 0) return 0;
+    return ntx_draw_text_styled_ex(g_cr, text, x, y, size, bold, italic,
+                                   rgb, alpha, resolved_family, spacing);
 }
 
 void nu_flush_text(void) {
