@@ -19,6 +19,7 @@ fi
 
 tests=(
     tests/openui_renderer/openui_renderer.n
+    tests/openui_stream/openui_stream.n
 )
 if [[ $# -gt 0 ]]; then
     tests=("$@")

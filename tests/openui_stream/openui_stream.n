@@ -1,0 +1,82 @@
+mod openui_stream
+
+import fmt
+import testing
+import naxui.openui.stream as stream
+import naxui.openui.lang as lang
+import naxui.openui.render as render
+import naxui.core as ui
+
+fn expect(bool condition, string label):void! {
+    if !condition {
+        println('FAILED: ' + label)
+    }
+    testing.assert(condition)
+}
+
+fn expect_contains(string text, string needle, string label):void! {
+    if !text.contains(needle) {
+        println('FAILED: ' + label + ' (missing "' + needle + '")')
+        println(text)
+    }
+    testing.assert(text.contains(needle))
+}
+
+test 'SSE delta parsing ignores reasoning and reads content' {
+    var content = stream.parse_sse_line(
+        'data: {"choices":[{"delta":{"content":"root = TextContent(\\"hi\\")"}}]}')
+    expect(content.kind == 'content', 'content kind')
+    expect(content.text == 'root = TextContent("hi")', 'content text')
+
+    var reasoning = stream.parse_sse_line(
+        'data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}')
+    expect(reasoning.kind == 'reasoning', 'reasoning ignored as content')
+
+    var done = stream.parse_sse_line('data: [DONE]')
+    expect(done.kind == 'done', '[DONE] termination')
+
+    var malformed = stream.parse_sse_line('data: {oops')
+    expect(malformed.kind == 'error', 'malformed SSE produces an error')
+}
+
+test 'fence extraction and missing root repair' {
+    var fenced = 'Here is the UI:\n```openui\nroot = Card([child])\nchild = TextContent("Hello")\n```\n'
+    var program = stream.prepare_source(fenced)
+    expect_contains(program, 'root = Card([child])', 'fenced program extracted')
+    expect_contains(program, 'child = TextContent', 'all fenced statements extracted')
+
+    var no_root = 'Stack([title, body])\ntitle = TextContent("Hello")\nbody = TextContent("World")\n'
+    var repaired = stream.prepare_source(no_root)
+    expect_contains(repaired, 'root = Stack([title, body])', 'missing root prefix repaired')
+
+    var prose = 'I made this for you:\nroot = TextContent("ok")\n'
+    var plain = stream.prepare_source(prose)
+    expect_contains(plain, 'root = TextContent("ok")', 'plain program retained')
+}
+
+test 'streamed repaired document renders native nodes' {
+    var raw = '```openui\nStack([header, form], "column", 12)\n' +
+        'header = TextContent("Streamed OpenUI")\n' +
+        'form = Form("checkout", [submit], [field])\n' +
+        'submit = Button("Send", @ToAssistant("send"), "primary")\n' +
+        'field = FormControl("Customer", Input("name", "Ada"))\n```\n'
+    var source = stream.prepare_source(raw)
+    var result = render.render_source(source)
+    expect(result.meta.has_root, 'streamed document has root')
+    expect(result.meta.components >= 4, 'native component count')
+    expect_contains(ui.inspect(render.root_node(result)), 'Streamed OpenUI', 'native text rendered')
+    expect_contains(ui.inspect(render.root_node(result)), 'primary-button', 'native button rendered')
+}
+
+test 'request body carries model, prompt and stream flag' {
+    var cfg = stream.config_from_env()
+    cfg.api_key = 'test-key'
+    cfg.model = 'openui-test-model'
+    cfg.system_prompt = 'Return only OpenUI Lang.'
+    cfg.user_prompt = 'Make a form.'
+    var body = stream.request_body(cfg)
+    expect_contains(body, '"model":"openui-test-model"', 'model field')
+    expect_contains(body, '"stream":true', 'stream field')
+    expect_contains(body, 'Return only OpenUI Lang.', 'system prompt')
+    expect_contains(body, 'Make a form.', 'user prompt')
+}

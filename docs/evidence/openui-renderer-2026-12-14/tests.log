@@ -17,3 +17,9 @@ Test [15/17] unsupported @Run reports gracefully ... OK
 Test [16/17] demo fixture parses and renders without diagnostics ... OK
 Test [17/17] arbitrary streaming prefixes never crash ... OK
 All 17 tests passed.
+== tests/openui_stream/openui_stream.n ==
+Test [1/4] SSE delta parsing ignores reasoning and reads content ... OK
+Test [2/4] fence extraction and missing root repair ... OK
+Test [3/4] streamed repaired document renders native nodes ... OK
+Test [4/4] request body carries model, prompt and stream flag ... OK
+All 4 tests passed.

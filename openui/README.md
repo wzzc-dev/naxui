@@ -16,6 +16,11 @@ The renderer reparses the cumulative text on every frame. A chunk can complete
 an earlier expression, a forward reference can resolve later, and a transient
 parse error never destroys the last coherent tree or the form state.
 
+The demo can consume a real OpenAI-compatible chat-completions SSE stream. The
+model is asked for OpenUI Lang; the SSE text is fed to the same parser,
+evaluator, schema registry, and native renderer as the offline fixtures. No
+model output is replayed as a pre-built screen.
+
 ## Public API
 
 ```nax
@@ -57,6 +62,7 @@ Submission write-up and evidence: [`../docs/openui-renderer.md`](../docs/openui-
 | `openui/lang` | Line-oriented parser, expression AST, evaluator, built-ins, forward-reference resolution, diagnostics, partial-stream handling. |
 | `openui/library` | Default component subset registry: required/optional props, expected types, defaults, child kinds, visible fallback metadata. |
 | `openui/render` | Evaluated component tree → native `ui.node_t`. Form values, variables, `@Set`/`@Reset`, button dispatch, event log, streaming status. |
+| `openui/stream` | Dependency-free OpenAI-compatible SSE client: request construction, delta extraction, fence/root repair, cumulative model text. |
 
 The parser has no component-specific branches. Component knowledge lives in
 `openui/library`; native construction lives in `openui/render`.
@@ -121,7 +127,7 @@ retains variables and field values across frames.
 ## Demo
 
 ```bash
-# native window, streams one line every 190 ms
+# native window, streams the offline fixture one line every 190 ms
 ./scripts/openui-demo.sh
 
 # headless evidence: PNG and inspected native tree
@@ -136,29 +142,67 @@ retains variables and field values across frames.
 ```
 
 Prerequisites are the repository's normal native prerequisites (`scripts/bootstrap-nax.sh`,
-then Linux GTK3/CMake or macOS arm64 Xcode/CMake). The demo builds offline against
-checked-in fixtures and never reads API keys.
+then Linux GTK3/CMake or macOS arm64 Xcode/CMake). Without credentials the demo
+builds and runs entirely offline against checked-in fixtures.
+
+### Live model streaming
+
+Set an API key and the demo automatically asks a model for OpenUI Lang, then
+streams the returned text through the native renderer. Pass `--fixture` (or
+`--offline`) to force the fixture path even when a key is present.
+
+```bash
+export OPENUI_API_KEY=...            # or THESYS_API_KEY
+export OPENUI_BASE_URL=https://api.thesys.dev/v1
+export OPENUI_MODEL=gpt-4.1
+./scripts/openui-demo.sh --live
+
+# headless: wait for the full model stream, then render and inspect one tree
+./scripts/openui-demo.sh --live --snapshot /tmp/openui-live.png --dump-tree
+```
+
+Configuration is environment-only: `OPENUI_API_KEY` / `THESYS_API_KEY`,
+`OPENUI_BASE_URL`, `OPENUI_MODEL`, `OPENUI_PROMPT`, `OPENUI_SYSTEM_PROMPT`,
+`OPENUI_MAX_TOKENS`, `OPENUI_TIMEOUT_MS`, `OPENUI_LIVE`, and
+`OPENUI_STREAM_PACE_MS` (an optional per-chunk delay used for recording).
+`OPENUI_BASE_URL` defaults to the Thesys-compatible base and the client appends
+`/chat/completions` unless the value already ends with that path. No key is
+committed, printed, or placed in the document.
+
+The client ignores `reasoning_content` deltas, accepts `[DONE]`, extracts
+fenced OpenUI blocks, tolerates prose, and repairs a model response that starts
+with `Stack(...)` instead of `root = Stack(...)`. That repair changes only the
+missing assignment syntax; the component tree still comes from the model text.
+The official Thesys Gateway path has not been exercised in this worktree
+because no `THESYS_API_KEY` was available; the live path was verified against a
+local OpenAI-compatible gateway (see `docs/openui-renderer.md`).
 
 ## Tests
 
 ```bash
 ./scripts/openui-test.sh
-# or the narrow pinned-toolchain command:
+# or the narrow pinned-toolchain commands:
 NAX_ROOT=$PWD/.toolchain/nax-src \
   .toolchain/nax-src/build/nax test tests/openui_renderer/openui_renderer.n
+NAX_ROOT=$PWD/.toolchain/nax-src \
+  .toolchain/nax-src/build/nax test tests/openui_stream/openui_stream.n
 ```
 
-The suite covers literals/operators, escapes, forward references, duplicate
+The 21 tests cover literals/operators, escapes, forward references, duplicate
 identifiers, member access/pluck, actions, diagnostics, incomplete streams,
 later-chunk completion, render-tree replacement, unknown components, missing
 props, type mismatch, unknown references, form/table/chart rendering, input
 state preservation, `@Set`/`@Reset`, action callbacks, unsupported `@Run`, and
-the checked-in demo fixture.
+the checked-in demo fixture, plus SSE delta extraction, reasoning filtering,
+fence/root repair, and the native render of a repaired streamed document.
 
 ## Limitations
 
-- No Query, Mutation, MCP, tool execution, or assistant round trip. `@Run`
-  is diagnosed as unsupported.
+- Live OpenAI-compatible SSE is implemented and manually verified against a
+  local gateway; the hosted Thesys Gateway was not verified without a key.
+- No assistant round trip after `@ToAssistant`; the action is emitted to the
+  demo callback. Query, Mutation, MCP, and tool execution are not implemented.
+  `@Run` is diagnosed as unsupported.
 - Not the full OpenUI default library. Tabs, accordions, date inputs, and other
   library components are not implemented yet.
 - Form validation rules are parsed and retained but not evaluated.

@@ -1,0 +1,429 @@
+mod stream
+
+// A small, dependency-free OpenUI model stream client.
+//
+// The client speaks the OpenAI-compatible chat-completions SSE shape used by
+// OpenUI Gateway (and by local OpenAI-compatible gateways). It only extracts
+// assistant text deltas; the native renderer remains the only consumer of
+// OpenUI Lang.
+
+import fmt
+import json
+import syscall
+import http.client
+
+pub type config_t = struct {
+    string base_url
+    string api_key
+    string model
+    string system_prompt
+    string user_prompt
+    int max_tokens
+    int timeout_ms
+}
+
+pub type delta_t = struct {
+    string kind
+    string text
+    string error
+}
+
+pub type result_t = struct {
+    bool ok
+    bool done
+    string text
+    string error
+    int content_chunks
+    int reasoning_chunks
+    int bytes
+}
+
+pub type on_text_t = fn(string)
+
+fn env_or(string name, string fallback):string {
+    var value = syscall.get_env(name)
+    if value.len() == 0 {
+        return fallback
+    }
+    return value
+}
+
+fn env_int(string name, int fallback):int {
+    var value = syscall.get_env(name)
+    if value.len() == 0 {
+        return fallback
+    }
+    return value.to_int() catch e {
+        fallback
+    }
+}
+
+pub fn default_system_prompt():string {
+    return 'You generate OpenUI Lang for a native renderer. Return only OpenUI Lang.'
+}
+
+pub fn default_user_prompt():string {
+    return 'Create a polished order review screen for a developer-tools product. ' +
+        'It must exercise a form with Input and Select, a primary Button using @ToAssistant, ' +
+        'a Table with item and price columns, and a small BarChart. ' +
+        'Include small secondary buttons that use @Set($name, "Grace") and @Reset($name, $plan), ' +
+        'and put them in the same Form button row as the primary @ToAssistant button. ' +
+        'Use $name = "Ada" and $plan = "Pro". Keep it under 20 statements and make it look good in a desktop window.'
+}
+
+// This prompt is intentionally generated from the component subset implemented
+// by openui/library. It documents positional order because OpenUI Lang calls
+// are positional; the parser also accepts named arguments as a convenience.
+pub fn component_prompt():string {
+    return '## OpenUI Lang rules\n' +
+        'Return only OpenUI Lang. Do not use markdown fences or prose.\n' +
+        'Each statement is one line: identifier = Expression.\n' +
+        'The entry statement MUST literally be root = Stack(...) and MUST appear first.\n' +
+        'Calls are positional; optional arguments can be omitted from the end. Forward references are allowed.\n' +
+        'Strings use double quotes. Actions start with @. State variables start with $.\n' +
+        '\n' +
+        '## Component signatures (positional order)\n' +
+        'Stack(children: array, direction?: string, gap?: number, align?: string, justify?: string, wrap?: boolean)\n' +
+        'Card(children: array, variant?: string, direction?: string, gap?: number, align?: string, justify?: string, wrap?: boolean)\n' +
+        'TextContent(text: string|number, size?: string)\n' +
+        'Button(label: string, action?: action, variant?: string, type?: string, size?: string)\n' +
+        'Buttons(buttons: array, direction?: string)\n' +
+        'Input(name: string, placeholder?: string, type?: string, rules?: object, value?: scalar)\n' +
+        'Select(name: string, items: array, placeholder?: string, rules?: object, value?: scalar, size?: string)\n' +
+        'Form(name: string, buttons: array, fields: array)\n' +
+        'FormControl(label: string, input: component, hint?: string)\n' +
+        'Table(columns: array)\n' +
+        'Col(label: string, data: array, type?: string)\n' +
+        'Divider(orientation?: string)\n' +
+        'Image(src: string, alt?: string, fit?: string, width?: number, height?: number)\n' +
+        'BarChart(labels: array, series: array, variant?: string, xLabel?: string, yLabel?: string, height?: number)\n' +
+        '\n' +
+        '## Actions\n' +
+        '@Set($name, "Grace"), @Reset($name, $plan), @ToAssistant("review the order"), @OpenUrl("https://example.com")\n' +
+        '\n' +
+        '## Valid pattern\n' +
+        '$name = "Ada"\n' +
+        '$plan = "Pro"\n' +
+        'root = Stack([header, form, summary], "column", 16)\n' +
+        'header = TextContent("Order review", "xl")\n' +
+        'form = Form("checkout", [submit], [name_field, plan_field])\n' +
+        'name_field = FormControl("Customer", Input("name", "Ada", "text", null, $name))\n' +
+        'plan_field = FormControl("Plan", Select("plan", ["Starter", "Pro"], "Choose", null, $plan))\n' +
+        'submit = Button("Send to assistant", @ToAssistant("Review " + $name), "primary")\n' +
+        'summary = Table([Col("Item", ["License"]), Col("Price", [99])])\n' +
+        'Never emit an unreferenced statement. Never put a number where Stack expects a direction. ' +
+        'Prefer Card children for visual grouping and keep the output compact.'
+}
+
+pub fn config_from_env():ref<config_t> {
+    var key = syscall.get_env('OPENUI_API_KEY')
+    if key.len() == 0 {
+        key = syscall.get_env('THESYS_API_KEY')
+    }
+    var system = syscall.get_env('OPENUI_SYSTEM_PROMPT')
+    if system.len() == 0 {
+        system = default_system_prompt() + '\n\n' + component_prompt()
+    }
+    var user = syscall.get_env('OPENUI_PROMPT')
+    if user.len() == 0 {
+        user = default_user_prompt()
+    }
+    return new config_t(
+        base_url = env_or('OPENUI_BASE_URL', 'https://api.thesys.dev/v1'),
+        api_key = key,
+        model = env_or('OPENUI_MODEL', 'gpt-4.1'),
+        system_prompt = system,
+        user_prompt = user,
+        max_tokens = env_int('OPENUI_MAX_TOKENS', 900),
+        timeout_ms = env_int('OPENUI_TIMEOUT_MS', 120000),
+    )
+}
+
+pub fn has_credentials(ref<config_t> cfg):bool {
+    return cfg.api_key.len() > 0
+}
+
+pub fn endpoint(ref<config_t> cfg):string {
+    var base = cfg.base_url
+    if base.ends_with('/chat/completions') {
+        return base
+    }
+    if base.ends_with('/') {
+        base = base.slice(0, base.len() - 1)
+    }
+    return base + '/chat/completions'
+}
+
+fn quote_json(string text):string {
+    return json.serialize(text) catch e {
+        '""'
+    }
+}
+
+pub fn request_body(ref<config_t> cfg):string {
+    var body = '{"model":' + quote_json(cfg.model) +
+        ',"messages":[{"role":"system","content":' + quote_json(cfg.system_prompt) +
+        '},{"role":"user","content":' + quote_json(cfg.user_prompt) +
+        '}],"stream":true,"temperature":0.2'
+    if cfg.max_tokens > 0 {
+        body += ',"max_tokens":' + fmt.sprintf('%d', cfg.max_tokens)
+    }
+    body += '}'
+    return body
+}
+
+// Extract the program from a typical model response. This implements the
+// practical part of the OpenUI fence rule: fenced blocks win when they contain
+// statements; prose outside an openui-js helper block is ignored.
+pub fn extract_program(string raw):string {
+    var lines = raw.split('\n')
+    var blocks = ''
+    var outside = ''
+    var in_fence = false
+    var skip_block = false
+    for line in lines {
+        var trimmed = line.trim([' ', '\t', '\r'])
+        if trimmed.starts_with('```') {
+            if !in_fence {
+                var tag = trimmed.slice(3, trimmed.len()).trim([' ', '\t', '\r'])
+                in_fence = true
+                skip_block = tag == 'openui-js' || tag == 'js'
+            } else {
+                in_fence = false
+                skip_block = false
+            }
+            continue
+        }
+        if in_fence {
+            if !skip_block {
+                blocks += line + '\n'
+            }
+        } else {
+            outside += line + '\n'
+        }
+    }
+    if blocks.len() > 0 {
+        if looks_like_program(blocks) {
+            return blocks
+        }
+        if looks_like_program(outside) {
+            return outside
+        }
+        return blocks
+    }
+    return outside
+}
+
+fn first_code_line(string source):string {
+    for line in source.split('\n') {
+        var trimmed = line.trim([' ', '\t', '\r'])
+        if trimmed.len() == 0 {
+            continue
+        }
+        if trimmed.starts_with('//') || trimmed.starts_with('#') {
+            continue
+        }
+        return trimmed
+    }
+    return ''
+}
+
+pub fn looks_like_program(string source):bool {
+    var first = first_code_line(source)
+    return first.len() > 0 && first.contains('=')
+}
+
+fn is_component_call(string line):bool {
+    if line.len() == 0 {
+        return false
+    }
+    var first = line[0] as int
+    if first < 65 || first > 90 {
+        return false
+    }
+    var paren = line.find('(')
+    var eq = line.find('=')
+    return paren > 0 && (eq < 0 || paren < eq)
+}
+
+// Models occasionally omit the literal `root =` prefix even when asked for it.
+// This is a syntax repair, not a UI substitute: the model's component call is
+// still the document that gets parsed and rendered.
+pub fn ensure_root(string source):string {
+    var lines = source.split('\n')
+    var i = 0
+    for i < lines.len() {
+        var trimmed = lines[i].trim([' ', '\t', '\r'])
+        if trimmed.len() == 0 {
+            i += 1
+            continue
+        }
+        if trimmed.starts_with('//') || trimmed.starts_with('#') {
+            i += 1
+            continue
+        }
+        if trimmed.starts_with('root') {
+            var eq = trimmed.find('=')
+            if eq > 0 && trimmed.slice(0, eq).trim([' ', '\t', '\r']) == 'root' {
+                return source
+            }
+        }
+        if is_component_call(trimmed) && !trimmed.contains('=') {
+            var out = 'root = ' + trimmed
+            var j = i + 1
+            for j < lines.len() {
+                out += '\n' + lines[j]
+                j += 1
+            }
+            return out
+        }
+        return source
+    }
+    return source
+}
+
+pub fn prepare_source(string raw):string {
+    return ensure_root(extract_program(raw))
+}
+
+pub fn parse_sse_line(string line):ref<delta_t> {
+    var trimmed = line.trim([' ', '\t', '\r'])
+    if trimmed.len() == 0 || trimmed.starts_with(':') || !trimmed.starts_with('data:') {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    var payload = trimmed.slice(5, trimmed.len()).trim([' ', '\t', '\r'])
+    if payload.len() == 0 {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    if payload == '[DONE]' {
+        return new delta_t(kind = 'done', text = '', error = '')
+    }
+    var parsed = json.parse(payload) catch e {
+        return new delta_t(kind = 'error', text = '', error = 'malformed SSE JSON')
+    }
+    if !(parsed is {string:any}) {
+        return new delta_t(kind = 'error', text = '', error = 'SSE payload is not an object')
+    }
+    var obj = parsed as {string:any}
+    if obj.contains('error') {
+        var err = obj['error']
+        var message = 'gateway returned an error'
+        if err is string {
+            message = err as string
+        } else if err is {string:any} {
+            var err_obj = err as {string:any}
+            if err_obj.contains('message') && (err_obj['message'] is string) {
+                message = err_obj['message'] as string
+            }
+        }
+        return new delta_t(kind = 'error', text = '', error = message)
+    }
+    if !obj.contains('choices') {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    var choices = obj['choices']
+    if !(choices is [any]) {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    var arr = choices as [any]
+    if arr.len() == 0 {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    if !(arr[0] is {string:any}) {
+        return new delta_t(kind = 'ignore', text = '', error = '')
+    }
+    var choice = arr[0] as {string:any}
+    if choice.contains('delta') {
+        var delta = choice['delta']
+        if delta is {string:any} {
+            var delta_obj = delta as {string:any}
+            if delta_obj.contains('content') && (delta_obj['content'] is string) {
+                var content = delta_obj['content'] as string
+                if content.len() > 0 {
+                    return new delta_t(kind = 'content', text = content, error = '')
+                }
+            }
+            if delta_obj.contains('reasoning_content') &&
+               (delta_obj['reasoning_content'] is string) {
+                var reasoning = delta_obj['reasoning_content'] as string
+                if reasoning.len() > 0 {
+                    return new delta_t(kind = 'reasoning', text = '', error = '')
+                }
+            }
+        }
+    }
+    return new delta_t(kind = 'ignore', text = '', error = '')
+}
+
+pub fn stream_chat(ref<config_t> cfg, on_text_t on_text):ref<result_t> {
+    var out = new result_t(
+        ok = false,
+        done = false,
+        text = '',
+        error = '',
+        content_chunks = 0,
+        reasoning_chunks = 0,
+        bytes = 0,
+    )
+    if !has_credentials(cfg) {
+        out.error = 'missing OPENUI_API_KEY or THESYS_API_KEY'
+        return out
+    }
+    var body = request_body(cfg)
+    var resp = client.new()
+        .post(endpoint(cfg))
+        .header('Authorization', 'Bearer ' + cfg.api_key)
+        .header('Content-Type', 'application/json')
+        .header('Accept', 'text/event-stream')
+        .content(body)
+        .timeout(cfg.timeout_ms)
+        .send() catch e {
+        out.error = 'gateway request failed: ' + fmt.sprintf('%v', e)
+        return out
+    }
+    if resp.status != 200 {
+        var detail = resp.text() catch e {
+            ''
+        }
+        resp.close()
+        if detail.len() > 400 {
+            detail = detail.slice(0, 400)
+        }
+        out.error = fmt.sprintf('gateway HTTP %d: %s', resp.status, detail)
+        return out
+    }
+    var malformed = 0
+    var last_parse_error = ''
+    for true {
+        var line = resp.buf_conn.read_line() catch e {
+            break
+        }
+        var delta = parse_sse_line(line)
+        if delta.kind == 'done' {
+            out.done = true
+            break
+        }
+        if delta.kind == 'content' {
+            out.text += delta.text
+            out.bytes += delta.text.len()
+            out.content_chunks += 1
+            on_text(delta.text)
+        } else if delta.kind == 'reasoning' {
+            out.reasoning_chunks += 1
+        } else if delta.kind == 'error' {
+            malformed += 1
+            last_parse_error = delta.error
+        }
+    }
+    resp.close()
+    if last_parse_error.len() > 0 && out.content_chunks == 0 {
+        out.error = last_parse_error
+    } else if !out.done && out.content_chunks == 0 {
+        out.error = 'model stream ended without content'
+    }
+    out.ok = out.text.len() > 0 && out.error.len() == 0
+    if out.text.len() == 0 && out.error.len() == 0 {
+        out.error = 'model returned no content'
+    }
+    return out
+}
