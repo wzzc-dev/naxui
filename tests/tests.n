@@ -477,6 +477,16 @@ test 'widget descriptors cover wave-three interactive controls' {
     testing.assert(panel.role == 'dialog')
     testing.assert(toast.control == ui.widget_control_t.TOAST)
     testing.assert(toast.role == 'status')
+    testing.assert(ui.widget_action(ui.widget_control_t.BUTTON) == ui.widget_action_t.CLICK)
+    testing.assert(ui.widget_action(ui.widget_control_t.CHECKBOX) == ui.widget_action_t.CHANGE)
+    testing.assert(ui.widget_action(ui.widget_control_t.SWITCH) == ui.widget_action_t.SWITCH)
+    testing.assert(ui.widget_action(ui.widget_control_t.RADIO) == ui.widget_action_t.RADIO)
+    testing.assert(ui.widget_action(ui.widget_control_t.SELECT) == ui.widget_action_t.SELECT)
+    testing.assert(ui.widget_action(ui.widget_control_t.ACCORDION_HEADER) == ui.widget_action_t.ACCORDION)
+    testing.assert(ui.widget_action(ui.widget_control_t.SEGMENTED_ITEM) == ui.widget_action_t.SELECT)
+    testing.assert(ui.widget_action(ui.widget_control_t.STEPPER_BUTTON) == ui.widget_action_t.CLICK)
+    testing.assert(ui.widget_action(ui.widget_control_t.RATING_STAR) == ui.widget_action_t.RANGE)
+    testing.assert(ui.widget_action(ui.widget_control_t.TREE_ITEM) == ui.widget_action_t.NONE)
 
     var root = ui.column().with_children([
         ui.radio('Alpha', true),
@@ -541,6 +551,63 @@ test 'widget descriptors cover wave-three interactive controls' {
     testing.assert(a11y.children[4].role == 'slider')
     testing.assert(a11y.children[5].role == 'textbox')
     testing.assert(a11y.children[5].actionable)
+}
+
+test 'widget actions route taps through the descriptor contract' {
+    var checkbox_value = ui.signal<bool>(false)
+    var switch_value = ui.signal<bool>(false)
+    var radio_changed = ui.signal<bool>(false)
+    var radio_selected = ui.signal<int>(-1)
+    var segment_selected = ui.signal<int>(-1)
+    var rating_value = ui.signal<int>(0)
+    var accordion_index = ui.signal<int>(-1)
+    var accordion_open = ui.signal<bool>(true)
+    var button_clicks = ui.signal<int>(0)
+
+    var root = ui.column().with_children([
+        ui.checkbox('done', false).on_change(fn(bool value) {
+            checkbox_value.set(value)
+        }),
+        ui.switch('notify', false).on_change(fn(bool value) {
+            switch_value.set(value)
+        }),
+        ui.radio('alpha', true).on_change(fn(bool value) {
+            radio_changed.set(value)
+        }).on_select(fn(int value) {
+            radio_selected.set(value)
+        }),
+        ui.segmented(['A', 'B'], 0).on_select(fn(int value) {
+            segment_selected.set(value)
+        }),
+        ui.rating(3, 5).on_range(fn(int value) {
+            rating_value.set(value)
+        }),
+        ui.accordion([ui.accordion_item('One', ui.text('body'))], 0).on_toggle(fn(int index, bool open) {
+            accordion_index.set(index)
+            accordion_open.set(open)
+        }),
+        ui.button('go').on_click(fn() {
+            button_clicks.set(button_clicks.get() + 1)
+        }),
+    ])
+
+    ui.tap(root, '0.0')
+    ui.tap(root, '0.1')
+    ui.tap(root, '0.2')
+    ui.tap(root, '0.3.1')
+    ui.tap(root, '0.4.4')
+    ui.tap(root, '0.5.0.0')
+    ui.tap(root, '0.6')
+
+    testing.assert(checkbox_value.get())
+    testing.assert(switch_value.get())
+    testing.assert(radio_changed.get())
+    testing.assert(radio_selected.get() == 0)
+    testing.assert(segment_selected.get() == 1)
+    testing.assert(rating_value.get() == 5)
+    testing.assert(accordion_index.get() == 0)
+    testing.assert(!accordion_open.get())
+    testing.assert(button_clicks.get() == 1)
 }
 
 test 'html escapes and wires events' {
