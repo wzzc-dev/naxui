@@ -1,0 +1,11 @@
+disabled checkbox fill uses track token: expected=#525252 matched=358 tolerance=0 closest=#525252 distance=0
+disabled checkbox label uses disabled text token: expected=#525252 matched=227 tolerance=2 closest=#525252 distance=0
+disabled input value uses disabled text token: expected=#525252 matched=45 tolerance=2 closest=#525252 distance=0
+disabled icon stroke uses disabled text token: expected=#525252 matched=53 tolerance=2 closest=#525252 distance=0
+disabled filled star 1 uses disabled text token: expected=#525252 matched=85 tolerance=2 closest=#525252 distance=0
+disabled filled star 2 uses disabled text token: expected=#525252 matched=85 tolerance=2 closest=#525252 distance=0
+disabled empty star keeps line token: expected=#2a2d33 matched=17 tolerance=4 closest=#292d33 distance=1
+focus ring absent before keyboard focus: expected=#f1f1f1 matched=0 tolerance=1 closest=#46505f distance=171
+focus ring painted after Tab: expected=#f1f1f1 matched=93 tolerance=1 closest=#f1f1f1 distance=0
+pointer press clears focus ring: expected=#f1f1f1 matched=0 tolerance=1 closest=#4f5967 distance=162
+Tab restores the ring after a pointer press: expected=#f1f1f1 matched=93 tolerance=1 closest=#f1f1f1 distance=0

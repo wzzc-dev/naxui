@@ -6,7 +6,8 @@
 
 ## Identity
 
-- Base: `46af08b982da228557d621eaca36c3262b011028` (`origin/main`)
+- Base: `3baca32b0edc56a76a202710e46a56a2addddf93` (`origin/main`)
+- Validated code head: `637f8bb0d6fd729b77db31d6da5e3f1e9735a650`
 - Toolchain: Nax `weekly.2026.50`
   - commit `f19737caacc3a7aa270a74ae79ff0cd67fe79bce`
   - platform `linux-amd64`
@@ -14,7 +15,7 @@
   - `nax v0.7.4 - release build 2026-12-14`
   - patches from `.nax-pin`: `nax-float-constant-key`, `nax-windows-int64-fold`,
     `nax-windows-rename-replace`
-- Backend log: `native: GTK3 + GtkGLArea window backend (:246)`
+- Backend log: `native: GTK3 + GtkGLArea window backend (:364)`
 - Display: Xvfb `800x600x24`, X11; window `420x360`, scale 1
 
 ## Commands
@@ -41,7 +42,7 @@ probe under `xvfb-run` when `DISPLAY` is unset.
   tests/controls_wave1/controls_wave1.n
 ```
 
-- `tests/tests.n`: 98/98 passed
+- `tests/tests.n`: 110/110 passed
 - `tests/visuals/visuals.n`: 19/19 passed (includes the four new disabled-token
   cases, including disabled select-arrow and tab-underline coverage)
 - `tests/controls_wave1/controls_wave1.n`: 13/13 passed
@@ -73,6 +74,7 @@ and distance for every assertion.
 
 ## Files
 
+- `build.log` — pinned native build output
 - `smoke.log` — full stdout of the build/run, including PASS/FAIL lines
 - `app.out`, `app.err` — probe stdout/stderr
 - `assertions.log` — machine-readable region results

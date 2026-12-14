@@ -1,0 +1,32 @@
+capture=420x360 distinct=1076 bytes=8249 path=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214/idle.png
+disabled checkbox fill uses track token: expected=#525252 matched=358 tolerance=0 closest=#525252 distance=0
+PASS: disabled checkbox fill uses track token
+disabled checkbox label uses disabled text token: expected=#525252 matched=227 tolerance=2 closest=#525252 distance=0
+PASS: disabled checkbox label uses disabled text token
+disabled input value uses disabled text token: expected=#525252 matched=45 tolerance=2 closest=#525252 distance=0
+PASS: disabled input value uses disabled text token
+disabled icon stroke uses disabled text token: expected=#525252 matched=53 tolerance=2 closest=#525252 distance=0
+PASS: disabled icon stroke uses disabled text token
+disabled filled star 1 uses disabled text token: expected=#525252 matched=85 tolerance=2 closest=#525252 distance=0
+PASS: disabled filled star 1 uses disabled text token
+disabled filled star 2 uses disabled text token: expected=#525252 matched=85 tolerance=2 closest=#525252 distance=0
+PASS: disabled filled star 2 uses disabled text token
+disabled empty star keeps line token: expected=#2a2d33 matched=17 tolerance=4 closest=#292d33 distance=1
+PASS: disabled empty star keeps line token
+focus ring absent before keyboard focus: expected=#f1f1f1 matched=0 tolerance=1 closest=#46505f distance=171
+PASS: focus ring absent before keyboard focus
+capture=420x360 distinct=1077 bytes=8358 path=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214/focused.png
+focus ring painted after Tab: expected=#f1f1f1 matched=93 tolerance=1 closest=#f1f1f1 distance=0
+PASS: focus ring painted after Tab
+capture=420x360 distinct=1089 bytes=8239 path=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214/pointer-focus.png
+pointer press clears focus ring: expected=#f1f1f1 matched=0 tolerance=1 closest=#4f5967 distance=162
+PASS: pointer press clears focus ring
+PASS: focus button click callback fired once
+PASS: disabled button ignores hover and keeps its fill
+capture=420x360 distinct=1076 bytes=8249 path=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214/disabled-hover.png
+capture=420x360 distinct=1077 bytes=8358 path=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214/tab-after-pointer.png
+Tab restores the ring after a pointer press: expected=#f1f1f1 matched=93 tolerance=1 closest=#f1f1f1 distance=0
+PASS: Tab restores the ring after a pointer press
+PASS: no GL/X11 runtime errors
+state-parity-linux-smoke PASS
+artifacts=/tmp/naxui-state-parity/docs/evidence/linux-state-parity-20261214
