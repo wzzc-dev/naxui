@@ -1,0 +1,15 @@
+:
+Native typography
+Linux Pango family and letter-spacing contract.
+
+default family
+Typography parity 123
+Dejavu Sans Mono
+
+Typography parity 123
+25 preter spacing
+
+Typography parity 123
+mono + 2.5 px tracking
+
+Typography parity 123

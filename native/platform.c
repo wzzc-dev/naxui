@@ -142,6 +142,39 @@ int nu_wait_idle(int timeout_ms) {
 }
 #endif
 
+#if !defined(__linux__) || defined(NAXUI_PORTABLE)
+// native/native.n is shared by every native target. Linux provides the real
+// Pango-backed styled text ABI in text.c and shim.c; the other targets keep
+// their legacy behavior and only need link-compatible entry points here.
+int nu_measure_text_ex(const char *text, int size, int weight, int italic,
+                       int selector, const char *family, int spacing) {
+    (void)text;
+    (void)size;
+    (void)weight;
+    (void)italic;
+    (void)selector;
+    (void)family;
+    (void)spacing;
+    return -1;
+}
+
+int nu_text_styled_ex(int x, int y, const char *text, int size, int weight,
+                      int italic, int rgb, int alpha, const char *family,
+                      int spacing) {
+    (void)x;
+    (void)y;
+    (void)text;
+    (void)size;
+    (void)weight;
+    (void)italic;
+    (void)rgb;
+    (void)alpha;
+    (void)family;
+    (void)spacing;
+    return 0;
+}
+#endif
+
 #if defined(NAXUI_PORTABLE)
 
 const char *nu_backend_name(void) {

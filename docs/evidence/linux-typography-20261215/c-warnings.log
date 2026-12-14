@@ -1,0 +1,25 @@
+$ gcc -O2 -fPIC -Wall -Wextra -c native/text.c
+$ gcc -O2 -fPIC -Wall -Wextra -c native/gl.c
+$ gcc -O2 -fPIC -Wall -Wextra -c native/shim.c
+native/shim.c: In function ‘gtk_commit_cb’:
+native/shim.c:1336:33: warning: unused parameter ‘context’ [-Wunused-parameter]
+ 1336 | static void gtk_commit_cb(void *context, const char *text, void *data) {
+      |                           ~~~~~~^~~~~~~
+$ gcc -O2 -fPIC -Wall -Wextra -c native/platform.c
+native/platform.c: In function ‘nu_fitting_text_width’:
+native/platform.c:111:39: warning: unused parameter ‘text’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                           ~~~~~~~~~~~~^~~~
+native/platform.c:111:49: warning: unused parameter ‘length’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                             ~~~~^~~~~~
+native/platform.c:111:61: warning: unused parameter ‘size’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                         ~~~~^~~~
+native/platform.c:111:71: warning: unused parameter ‘bold’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                                   ~~~~^~~~
+native/platform.c:111:81: warning: unused parameter ‘width’ [-Wunused-parameter]
+  111 | int nu_fitting_text_width(const char *text, int length, int size, int bold, int width) {
+      |                                                                             ~~~~^~~~~
+C compilation completed; only pre-existing warnings are shown above.

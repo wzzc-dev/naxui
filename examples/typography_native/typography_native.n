@@ -1,0 +1,47 @@
+mod typography_native
+
+import fmt
+import naxui.core as ui
+import naxui.native as native
+
+const SAMPLE = 'Typography parity 123'
+
+fn sample_row(string label, string family, int spacing_milli):ui.node_t {
+    var value = ui.text(SAMPLE).font(26).font_family(family)
+    if spacing_milli != 0 {
+        value = value.letter_spacing_milli(spacing_milli)
+    }
+    return ui.column().gap(4).with_children([
+        ui.text(label).font(12).fg(ui.muted()),
+        value,
+    ])
+}
+
+fn make_view():fn():ui.node_t {
+    return fn():ui.node_t {
+        return ui.column().pad(24).gap(16).fill().with_children([
+            ui.heading('Native typography'),
+            ui.muted_text('Linux Pango family and letter-spacing contract.'),
+            ui.card().with_children([
+                sample_row('default family', '', 0),
+                sample_row('DejaVu Sans Mono', 'DejaVu Sans Mono', 0),
+                sample_row('2.5 px letter spacing', '', 2500),
+                sample_row('mono + 2.5 px tracking', 'DejaVu Sans Mono', 2500),
+            ]),
+        ])
+    }
+}
+
+fn main() {
+    var plain = ui.text(SAMPLE).font(26).h(40)
+    var mono = ui.text(SAMPLE).font(26).font_family('DejaVu Sans Mono').h(40)
+    var tracked = ui.text(SAMPLE).font(26).letter_spacing_milli(2500).h(40)
+    var plain_box = native.layout_tree(plain, 720, 560)
+    var mono_box = native.layout_tree(mono, 720, 560)
+    var tracked_box = native.layout_tree(tracked, 720, 560)
+    println(fmt.sprintf(
+        '[typography] default_w=%d mono_w=%d tracked_w=%d',
+        plain_box.w, mono_box.w, tracked_box.w,
+    ))
+    native.run('NaxUI Typography Native', 720, 560, make_view())
+}
