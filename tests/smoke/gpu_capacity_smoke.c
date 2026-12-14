@@ -46,6 +46,17 @@ int ntx_render_text_styled(const char *text, int size, int bold, int italic,
     return ntx_render_text(text, size, bold, rgb, alpha, pixels, out_w, out_h);
 }
 
+int ntx_render_text_styled_ex(const char *text, int size, int bold,
+                              int italic, int rgb, int alpha,
+                              const char *family, int spacing,
+                              unsigned char **pixels, int *out_w,
+                              int *out_h) {
+    (void) family;
+    (void) spacing;
+    return ntx_render_text_styled(text, size, bold, italic, rgb, alpha, pixels,
+                                  out_w, out_h);
+}
+
 void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size,
                    int bold, int rgb, int alpha) {
     (void) cr;
