@@ -1,0 +1,9 @@
+[state-parity-probe] accent=#f1f1f1
+[state-parity-probe] track=#525252
+[state-parity-probe] text_disabled=#525252
+[state-parity-probe] line=#ffffff
+[state-parity-probe] line_alpha=26
+[state-parity-probe] root_bg=#12151c
+[state-parity-probe] button_bg=#46505f
+[state-parity-probe] ready
+[state-parity-probe] click=1
