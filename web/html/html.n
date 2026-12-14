@@ -999,6 +999,12 @@ fn data_attrs_base(ui.node_t n, string path):string {
     if n.pointer_cancels.len() > 0 {
         out += ' data-pointer-cancel="1"'
     }
+    if n.key_downs.len() > 0 {
+        out += ' data-key-down="1"'
+    }
+    if n.key_ups.len() > 0 {
+        out += ' data-key-up="1"'
+    }
     if n.wheels.len() > 0 {
         out += ' data-wheel="1"'
     }
@@ -4956,6 +4962,52 @@ const n=Number(e.button);
 if(!isFinite(n)||n<0){return fallback===undefined?0:fallback;}
 return Math.round(n);
 }
+function keyCodeFor(e){
+ if(typeof e.keyCode==="number"&&e.keyCode>0){return e.keyCode;}
+ const named={
+ Backspace:8,Tab:9,Enter:13,Escape:27,Space:32,
+ ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,
+ Delete:46,Home:36,End:35,PageUp:33,PageDown:34,
+ Shift:16,Control:17,Alt:18,Meta:91
+ };
+ if(named[e.key]){return named[e.key];}
+ if(e.code&&e.code.indexOf("Key")===0){return e.code.charCodeAt(3);}
+ if(e.code&&e.code.indexOf("Digit")===0){return e.code.charCodeAt(5);}
+ if(e.key&&e.key.length===1){return e.key.toUpperCase().charCodeAt(0);}
+ return 0;
+}
+function keyEventFocusPath(target,path){
+ const active=document.activeElement;
+ const marker=active&&active.closest?active.closest("[data-focus='1']"):null;
+ if(marker){
+ const markerPath=marker.getAttribute("data-path")||"";
+ if(markerPath){return markerPath;}
+ }
+ const activePath=active&&active.closest?
+    active.closest("[data-path]"):null;
+ if(activePath){
+ const focused=activePath.getAttribute("data-path")||"";
+ if(focused){return focused;}
+ }
+ return path;
+}
+function sendKeyEvent(e,down){
+ const selector=down?"[data-key-down]":"[data-key-up]";
+ const el=e.target&&e.target.closest?e.target.closest(selector):null;
+ if(!el){return;}
+ const path=el.getAttribute("data-path")||"";
+ const code=keyCodeFor(e);
+ if(!path||code===0){return;}
+ send(path,down?"keydown":"keyup","",undefined,undefined,{
+ key:code,
+ focus:keyEventFocusPath(el,path),
+ shift:e.shiftKey?"1":"0",
+ ctrl:e.ctrlKey?"1":"0",
+ alt:e.altKey?"1":"0",
+ meta:e.metaKey?"1":"0",
+ repeat:down&&e.repeat?"1":"0"
+ });
+}
 function pointerFields(e,button,x,y){
 return {
 x:eventCoord(x),
@@ -5280,6 +5332,12 @@ richDeleteSelectedContent(editor);
 }
 }
 },true);
+document.addEventListener("keydown",function(e){
+sendKeyEvent(e,true);
+});
+document.addEventListener("keyup",function(e){
+sendKeyEvent(e,false);
+});
 document.addEventListener("beforeinput",function(e){
 const editor=richEditorElementFor(e.target);
 if(!editor||editor.getAttribute("contenteditable")!=="true"){return;}
