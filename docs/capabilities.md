@@ -669,7 +669,7 @@ smoke 会打包并 `lsregister` `.app`，检查 document type/UTI/URL scheme；�
 `duti`，因此没有修改或断言默认 `.naxdoc` handler，实际 blocker 写入 `summary.txt`。
 `NAXUI_MACOS_AQUA_SMOKE=1 ./scripts/test-nax-macos.sh` 的纯 Nax 部分上次 macOS
 实测为 **259/259**；2026-12-14 Linux pinned 全量为
-`tests/tests.n` **99/99**、总计 **368/368**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 48 项（其中叶级路径复用 4 项、scoped dirty-path 12 项、incremental prepare 3 项）、widget descriptor/action routing 4 项、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
+`tests/tests.n` **114/114**、总计 **396/396**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 48 项（其中叶级路径复用 4 项、scoped dirty-path 12 项、incremental prepare 3 项）、widget descriptor/action/family routing 8 项、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
 尚未在 macOS 复跑。overlay 场景还在干净的 `build-macos/smoke/overlays-clean-2`
 输出目录以独立 smoke 完成 full `SUMMARY PASS`，并生成了公开 AX 剪枝、
 dialog/popover state 和 toast live-region 断言。此次没有把完整 Aqua driver
@@ -683,7 +683,7 @@ Windows/Linux 的 CI 只做编译/静态检查，不冒充 GUI 运行时证据�
 ## 工具链与交付
 
 - `scripts/bootstrap-nax.sh` / `bootstrap-nax.ps1` 下载并校验固定 Nax tarball，生成运行时和编译器。
-- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-14 Linux pinned 全量结果分别为 **99/99**、**8/8**、**20/20**、**15/15**、**14/14**、**18/18**、**9/9**、**21/21**、**2/2**、**13/13**、**2/2**、**26/26**、**13/13**、**8/8**、**20/20**、**10/10**、**15/15**、**1/1**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **368/368**）。
+- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-14 Linux pinned 全量结果分别为 **114/114**、**8/8**、**20/20**、**15/15**、**14/14**、**18/18**、**9/9**、**23/23**、**2/2**、**13/13**、**2/2**、**30/30**、**13/13**、**8/8**、**20/20**、**10/10**、**21/21**、**2/2**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（共 **396/396**）。
 - `scripts/package-native.sh` / `package-native.ps1` 生成含 `naxui-native`、README、DESIGN、`package.toml` 和 `BUILD_INFO` 的归档，并写出 SHA-256。
 - macOS 默认 ad-hoc `codesign`；只有提供 Developer ID/公证凭据时才执行真实签名和 `notarytool --wait`。Windows `signtool` 签名带 RFC 3161 时间戳。
 - `scripts/package-macos-app.sh` 生成可运行 `NaxUI.app` 和带 Applications symlink 的 DMG；`scripts/package-linux-packages.sh` 生成 deb/rpm；`scripts/package-windows-installer.ps1` 生成 per-user NSIS 安装器。

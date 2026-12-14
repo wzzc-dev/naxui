@@ -2585,8 +2585,8 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
     var ch = 0
     var font = self.style.font_size
 
-    match self.kind {
-        kind_t.TEXT -> {
+    match widget_intrinsic_family(self.kind) {
+        widget_intrinsic_t.TEXT -> {
             var text_avail = inner_avail
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
@@ -2601,7 +2601,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             }
             ch = line_height(font) * text_size.h
         }
-        kind_t.RICH_TEXT -> {
+        widget_intrinsic_t.RICH_TEXT -> {
             var text_avail = inner_avail
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
@@ -2627,7 +2627,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             }
             ch = natural_h
         }
-        kind_t.RICH_EDITOR -> {
+        widget_intrinsic_t.RICH_EDITOR -> {
             var text_avail = inner_avail
             if self.style.width >= 0 {
                 text_avail = self.style.width - pad_x
@@ -2651,7 +2651,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             }
             ch = natural_h
         }
-        kind_t.BUTTON -> {
+        widget_intrinsic_t.BUTTON -> {
             cw = text_width_weighted(self.text, font, style_weight(self.style)) + self.style.border_width * 2
             if self.icon_name.len() > 0 {
                 // The leading icon is part of the label group, so the box grows
@@ -2660,97 +2660,86 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             }
             ch = line_height(font) + self.style.border_width * 2
         }
-        kind_t.PRIMARY_BUTTON -> {
-            cw = text_width_weighted(self.text, font, style_weight(self.style)) + self.style.border_width * 2
-            if self.icon_name.len() > 0 {
-                cw += icon_slot_width()
-            }
-            ch = line_height(font) + self.style.border_width * 2
-        }
-        kind_t.INPUT -> {
+        widget_intrinsic_t.INPUT -> {
             cw = self.style.width
             if cw < 0 { cw = 220 }
             var rows = self.style.rows
             if rows < 1 { rows = 1 }
             ch = line_height(font) * rows + 2
         }
-        kind_t.CHECKBOX -> {
+        widget_intrinsic_t.TOGGLE -> {
             cw = 20 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(20, line_height(font))
         }
-        kind_t.RADIO -> {
-            cw = 20 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
-            ch = max_int(20, line_height(font))
-        }
-        kind_t.SWITCH -> {
+        widget_intrinsic_t.SWITCH -> {
             cw = 40 + 8 + text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(24, line_height(font))
         }
-        kind_t.SLIDER -> {
+        widget_intrinsic_t.SLIDER -> {
             cw = self.style.width
             if cw < 0 { cw = 260 }
             ch = max_int(24, line_height(font) + 6)
         }
-        kind_t.SELECT -> {
+        widget_intrinsic_t.SELECT -> {
             cw = self.style.width
             if cw < 0 { cw = 220 }
             // The field box height comes from `control_md()` plus the padding
             // the tail adds, so the content branch stays at one line.
             ch = line_height(font)
         }
-        kind_t.DIVIDER -> {
+        widget_intrinsic_t.DIVIDER -> {
             cw = inner_avail
             ch = 1
         }
-        kind_t.SPACER -> {
+        widget_intrinsic_t.SPACER -> {
             cw = 0
             ch = self.style.height
             if ch < 0 { ch = 0 }
         }
-        kind_t.PROGRESS -> {
+        widget_intrinsic_t.PROGRESS -> {
             cw = inner_avail
             ch = self.style.height
             if ch < 1 { ch = 10 }
         }
-        kind_t.TABLE_CELL -> {
+        widget_intrinsic_t.TABLE_CELL -> {
             cw = text_width_weighted(self.text, self.style.font_size, style_weight(self.style))
             ch = line_height(self.style.font_size)
         }
-        kind_t.VIRTUAL_LIST -> {
+        widget_intrinsic_t.VIRTUAL_LIST -> {
             cw = inner_avail
             ch = self.style.height
             if ch < 1 { ch = 320 }
         }
-        kind_t.IMAGE -> {
+        widget_intrinsic_t.IMAGE -> {
             cw = self.style.width
             if cw < 0 { cw = 240 }
             ch = self.style.height
             if ch < 0 { ch = 160 }
         }
-        kind_t.SVG -> {
+        widget_intrinsic_t.SVG -> {
             cw = svg_intrinsic_width(self.svg_doc)
             ch = svg_intrinsic_height(self.svg_doc, cw)
         }
-        kind_t.ACCORDION_HEADER -> {
+        widget_intrinsic_t.ACCORDION_HEADER -> {
             cw = text_width_weighted(self.text, font, style_weight(self.style)) + 36
             ch = max_int(40, line_height(font) + 16)
         }
-        kind_t.AVATAR -> {
+        widget_intrinsic_t.AVATAR -> {
             cw = self.style.width
             ch = self.style.height
         }
-        kind_t.BADGE -> {
+        widget_intrinsic_t.BADGE -> {
             // Content box only: the tail of this function adds `pad_x`/`pad_y`,
             // so folding padding in here too is what made the badge measure
             // text+2*padding and drift wider than the reference pill.
             cw = text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(16, line_height(font))
         }
-        kind_t.BREADCRUMB_ITEM -> {
+        widget_intrinsic_t.BREADCRUMB_ITEM -> {
             cw = text_width_weighted(self.text, font, style_weight(self.style))
             ch = max_int(20, line_height(font) + 4)
         }
-        kind_t.SEGMENTED_ITEM -> {
+        widget_intrinsic_t.SEGMENTED_ITEM -> {
             // Measured at the *bold* width because the selected chip is drawn
             // at 600 weight: sizing the box off the regular weight left the
             // selected label one pixel wider than the chip it sits in.
@@ -2759,15 +2748,15 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
             // the 28px Astryx segment, and the groove adds its own 2px on top.
             ch = line_height(font)
         }
-        kind_t.STEPPER_BUTTON -> {
+        widget_intrinsic_t.STEPPER_BUTTON -> {
             cw = max_int(24, self.style.width)
             ch = max_int(24, self.style.height)
         }
-        kind_t.RATING_STAR -> {
+        widget_intrinsic_t.RATING_STAR -> {
             cw = max_int(20, self.style.width)
             ch = max_int(20, self.style.height)
         }
-        kind_t.SKELETON -> {
+        widget_intrinsic_t.SKELETON -> {
             cw = self.style.width
             if cw < 0 { cw = inner_avail }
             ch = self.style.height
@@ -2781,7 +2770,7 @@ fn node_t.measure_text_content_at(*self, string path, int inner_avail, int pad_x
                 }
             }
         }
-        kind_t.ICON -> {
+        widget_intrinsic_t.ICON -> {
             // The glyph box is square by default and takes its size from the
             // style, so an icon scales without a second measurement pass.
             cw = self.style.width
@@ -4508,48 +4497,59 @@ fn node_t.arrange_toast_stack(*self, string path, int x, int y, int w, int h):bo
 }
 
 fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t {
-    if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
-        return self.arrange_column(path, x, y, w, h)
-    }
-    return self.arrange_dispatch_other(path, x, y, w, h)
-}
-
-fn node_t.arrange_dispatch_other(*self, string path, int x, int y, int w, int h):box_t {
-    if self.kind == kind_t.ROW {
-        if self.style.wrap {
-            return self.arrange_row_wrap(path, x, y, w, h)
-        } else {
+    match widget_arrange_family(self.kind) {
+        widget_arrange_t.COLUMN -> {
+            return self.arrange_column(path, x, y, w, h)
+        }
+        widget_arrange_t.ROW -> {
+            if self.style.wrap {
+                return self.arrange_row_wrap(path, x, y, w, h)
+            }
             return self.arrange_row(path, x, y, w, h)
         }
-    } else if self.kind == kind_t.GRID {
-        return self.arrange_grid(path, x, y, w, h)
-    } else if self.kind == kind_t.TABS {
-        return self.arrange_tabs(path, x, y, w, h)
-    } else if self.kind == kind_t.TABLE {
-        return self.arrange_table(path, x, y, w, h)
-    } else if self.kind == kind_t.VIRTUAL_LIST {
-        return self.arrange_virtual(path, x, y, w, h)
-    } else if self.kind == kind_t.TREE {
-        return self.arrange_tree(path, x, y, w, h)
-    } else if self.kind == kind_t.OVERLAY {
-        return self.arrange_overlay(path, x, y, w, h)
-    } else if self.kind == kind_t.LAYER {
-        return self.arrange_layer(path, x, y, w, h)
-    } else if self.kind == kind_t.MODAL {
-        return self.arrange_modal(path, x, y, w, h)
-    } else if self.kind == kind_t.POPOVER {
-        return self.arrange_popover(path, x, y, w, h)
-    } else if self.kind == kind_t.POPOVER_PANEL {
-        return self.arrange_popover_panel(path, x, y, w, h)
-    } else if self.kind == kind_t.TOAST {
-        return self.arrange_toast(path, x, y, w, h)
-    } else if self.kind == kind_t.TOAST_STACK {
-        return self.arrange_toast_stack(path, x, y, w, h)
-    } else if self.kind == kind_t.ACCORDION || self.kind == kind_t.ACCORDION_ITEM {
-        return self.arrange_accordion(path, x, y, w, h)
-    } else if self.kind == kind_t.SEGMENTED || self.kind == kind_t.STEPPER ||
-              self.kind == kind_t.RATING || self.kind == kind_t.BREADCRUMBS {
-        return self.arrange_compact_row(path, x, y, w, h)
+        widget_arrange_t.GRID -> {
+            return self.arrange_grid(path, x, y, w, h)
+        }
+        widget_arrange_t.TABS -> {
+            return self.arrange_tabs(path, x, y, w, h)
+        }
+        widget_arrange_t.TABLE -> {
+            return self.arrange_table(path, x, y, w, h)
+        }
+        widget_arrange_t.VIRTUAL_LIST -> {
+            return self.arrange_virtual(path, x, y, w, h)
+        }
+        widget_arrange_t.TREE -> {
+            return self.arrange_tree(path, x, y, w, h)
+        }
+        widget_arrange_t.OVERLAY -> {
+            return self.arrange_overlay(path, x, y, w, h)
+        }
+        widget_arrange_t.LAYER -> {
+            return self.arrange_layer(path, x, y, w, h)
+        }
+        widget_arrange_t.MODAL -> {
+            return self.arrange_modal(path, x, y, w, h)
+        }
+        widget_arrange_t.POPOVER -> {
+            return self.arrange_popover(path, x, y, w, h)
+        }
+        widget_arrange_t.POPOVER_PANEL -> {
+            return self.arrange_popover_panel(path, x, y, w, h)
+        }
+        widget_arrange_t.TOAST -> {
+            return self.arrange_toast(path, x, y, w, h)
+        }
+        widget_arrange_t.TOAST_STACK -> {
+            return self.arrange_toast_stack(path, x, y, w, h)
+        }
+        widget_arrange_t.ACCORDION -> {
+            return self.arrange_accordion(path, x, y, w, h)
+        }
+        widget_arrange_t.COMPACT_ROW -> {
+            return self.arrange_compact_row(path, x, y, w, h)
+        }
+        widget_arrange_t.NONE -> { }
     }
     return box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
 }
