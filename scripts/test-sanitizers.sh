@@ -39,6 +39,14 @@ echo "== build image cache lifecycle smoke =="
     "$BUILD_DIR/image_cache_test.o" "$BUILD_DIR/image.o" \
     "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_cache_test"
 
+echo "== build image async lifecycle smoke =="
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/tests/fuzz/image_async_test.c" \
+    -o "$BUILD_DIR/image_async_test.o"
+"$CC" -fsanitize=address,undefined -g \
+    "$BUILD_DIR/image_async_test.o" "$BUILD_DIR/image.o" \
+    "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_async_test"
+
 echo "== build diagnostics smoke =="
 "$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
     "$ROOT/tests/fuzz/diagnostics_smoke.c" "$ROOT/native/diagnostics.c" \
@@ -61,6 +69,8 @@ echo "== run image decode fuzz (${ITERATIONS} iterations) =="
 "$BUILD_DIR/image_decode_fuzz" "$ITERATIONS"
 echo "== run image cache lifecycle smoke =="
 "$BUILD_DIR/image_cache_test"
+echo "== run image async lifecycle smoke =="
+"$BUILD_DIR/image_async_test"
 echo "== run diagnostics smoke =="
 "$BUILD_DIR/diagnostics_smoke"
 echo "== run crash-report smoke =="

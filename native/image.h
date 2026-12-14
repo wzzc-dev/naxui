@@ -2,6 +2,9 @@
 #define NAXUI_IMAGE_H
 
 #include <stddef.h>
+#include <stdint.h>
+
+#define NAXUI_IMAGE_PATH_MAX 512
 
 typedef struct {
     int width;
@@ -31,6 +34,31 @@ typedef struct {
     size_t retired_bytes;
 } naxui_image_cache_stats_t;
 
+typedef struct {
+    uint64_t request_id;
+    char path[NAXUI_IMAGE_PATH_MAX];
+    /* NAXUI_IMAGE_EVENT_READY / FAILED / CANCELLED. */
+    int status;
+} naxui_image_event_t;
+
+enum {
+    NAXUI_IMAGE_EVENT_READY = 1,
+    NAXUI_IMAGE_EVENT_FAILED = 2,
+    NAXUI_IMAGE_EVENT_CANCELLED = 3,
+};
+
+typedef struct {
+    unsigned long queued;
+    unsigned long in_flight;
+    unsigned long ready;
+    unsigned long completed;
+    unsigned long failed;
+    unsigned long cancelled;
+    unsigned long coalesced;
+    unsigned long rejected;
+    int max_jobs;
+} naxui_image_async_stats_t;
+
 // Decodes a PNG/JPEG into tightly packed RGBA. The buffer normally belongs to
 // a bounded process-wide LRU cache; consume it before any further path decode,
 // because a miss may evict and free the least-recently-used entry. Images that
@@ -41,6 +69,44 @@ typedef struct {
 // releases any retain() on cache-owned pixels. Plain cache-owned images are
 // borrowed and must be consumed before the next path decode or clear.
 int naxui_image_decode(const char *path, naxui_image_t *out);
+
+// Requests a bounded background decode. Returns a non-zero request id, or 0
+// when the path is invalid, the queue is full, the path already failed, or the
+// worker could not start. Duplicate queued/running/ready paths reuse the
+// existing request id and increment the coalesced counter instead of decoding
+// twice. priority is a small integer; lower values are serviced first (FIFO
+// within the same priority). Request/poll/cancel/clear are safe to call from
+// the owner/UI thread; the decode itself runs off-thread.
+uint64_t naxui_image_prefetch(const char *path, int priority);
+
+// Removes one completion event without blocking. Ready events keep their
+// pixels pinned until naxui_image_acquire() consumes them. Returns 1 when an
+// event was written, otherwise 0.
+int naxui_image_poll(naxui_image_event_t *out);
+
+// Render-thread acquisition for an asynchronously requested path. Returns 1
+// with a valid image, 0 while loading (the request is coalesced or newly
+// queued), or -1 when the background decode failed. The returned image must
+// be released with naxui_image_release(), exactly like naxui_image_decode().
+int naxui_image_acquire(const char *path, naxui_image_t *out);
+
+// Cancels a queued or completed request. A running decode cannot be
+// interrupted, but its result is discarded and reported as cancelled.
+// Returns 1 when a live request was cancelled, otherwise 0.
+int naxui_image_async_cancel(uint64_t request_id);
+
+// Drops all queued, ready, failed and cancelled bookkeeping. Running decodes
+// are asked to discard their result; this function does not block.
+void naxui_image_async_clear(void);
+
+// Waits until there is no queued/in-flight work or timeout_ms elapses.
+// Returns 1 for idle, 0 for timeout. Intended for diagnostics and tests.
+int naxui_image_async_wait_idle(int timeout_ms);
+
+// Clamps the number of live request slots. The hard cap is 16; zero disables
+// new prefetch requests while still allowing already-finished work to drain.
+void naxui_image_async_set_limits(int max_jobs);
+void naxui_image_async_stats(naxui_image_async_stats_t *out);
 
 // Pins a cache-owned image so later decodes, evictions and cache clears
 // cannot free its pixels. Returns 1 and increments the entry's reference
@@ -59,7 +125,9 @@ void naxui_image_release(naxui_image_t *image);
 void naxui_image_decode_memory_free(naxui_image_t *image);
 
 // Path-cache diagnostics/configuration. All functions are process-wide and
-// single-threaded like the rest of the native renderer. Setting either limit
+// must be called from the render/owner thread. Async decode workers never
+// mutate this cache; completed pixels enter it only when the render thread
+// calls naxui_image_acquire(). Setting either limit
 // to zero disables path caching; max_entries is clamped to the compile-time
 // hard cap (8). Limits are preserved by naxui_image_cache_clear(), which
 // detaches pinned entries as retired so retained pixels stay valid until
