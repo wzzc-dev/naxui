@@ -150,6 +150,110 @@ test 'button hover and disabled state use shared theme tokens' {
     testing.assert(disabled_canvas_node.last_text_color.pack() == ui.text_disabled_color().pack())
 }
 
+test 'disabled checkbox uses disabled surface and label tokens' {
+    ui.reset_theme()
+    var disabled = ui.checkbox('Checked', true).set_disabled(true)
+    var disabled_box = ui.layout(disabled, 0, 0, 200)
+    var disabled_node = new fake_canvas_t()
+    ui.canvas_t disabled_canvas = disabled_node
+    ui.paint_root_viewport_state(disabled, disabled_box, disabled_canvas, 200, 80, 0, 0, 200, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(disabled_node.last_rect_color.pack() == ui.track_color().pack())
+    testing.assert(disabled_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var enabled = ui.checkbox('Checked', true)
+    var enabled_box = ui.layout(enabled, 0, 0, 200)
+    var enabled_node = new fake_canvas_t()
+    ui.canvas_t enabled_canvas = enabled_node
+    ui.paint_root_viewport_state(enabled, enabled_box, enabled_canvas, 200, 80, 0, 0, 200, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(enabled_node.last_rect_color.pack() == ui.accent_color().pack())
+    testing.assert(enabled_node.last_text_color.pack() == ui.ink().pack())
+}
+
+test 'disabled input and icons use the disabled label token' {
+    ui.reset_theme()
+    var input = ui.input_value('Placeholder', 'Value').set_disabled(true)
+    var input_box = ui.layout(input, 0, 0, 300)
+    var input_node = new fake_canvas_t()
+    ui.canvas_t input_canvas = input_node
+    ui.paint_root_viewport_state(input, input_box, input_canvas, 320, 80, 0, 0, 320, 80,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(input_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var icon = ui.icon('check').set_disabled(true)
+    var icon_box = ui.layout(icon, 0, 0, 40)
+    var icon_node = new fake_canvas_t()
+    ui.canvas_t icon_canvas = icon_node
+    ui.paint_root_viewport_state(icon, icon_box, icon_canvas, 60, 60, 0, 0, 60, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(icon_node.last_line_color.pack() == ui.text_disabled_color().pack())
+}
+
+test 'disabled rating stars inherit state and use disabled tokens' {
+    ui.reset_theme()
+    var rating = ui.rating(3, 5).set_disabled(true)
+    for star in rating.children {
+        testing.assert(star.disabled)
+    }
+    var enabled_again = rating.set_disabled(false)
+    for star in enabled_again.children {
+        testing.assert(!star.disabled)
+    }
+
+    var filled = ui.rating(1, 1).set_disabled(true)
+    var filled_box = ui.layout(filled, 0, 0, 60)
+    var filled_node = new fake_canvas_t()
+    ui.canvas_t filled_canvas = filled_node
+    ui.paint_root_viewport_state(filled, filled_box, filled_canvas, 80, 60, 0, 0, 80, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(filled_node.last_text_color.pack() == ui.text_disabled_color().pack())
+
+    var empty = ui.rating(1, 2).set_disabled(true)
+    var empty_box = ui.layout(empty, 0, 0, 80)
+    var empty_node = new fake_canvas_t()
+    ui.canvas_t empty_canvas = empty_node
+    ui.paint_root_viewport_state(empty, empty_box, empty_canvas, 100, 60, 0, 0, 100, 60,
+        ui.scrollbar_paint_state_t{
+            hover_chain: [],
+            hover: '',
+            drag: '',
+            rating_hover: '',
+            rating_preview: -1,
+        })
+    testing.assert(empty_node.last_text_color.pack() == ui.line_color().pack())
+}
+
 test 'runtime theme changes resolved helper colors' {
     var light = ui.light_theme()
     var dark = ui.dark_theme()
