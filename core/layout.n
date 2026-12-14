@@ -2510,10 +2510,6 @@ fn node_t.measure_guarded_at(*self, string path, int avail):size_t {
 }
 
 fn node_t.measure_content_at(*self, string path, int inner_avail, int pad_x, int pad_y):size_t {
-    var descriptor = widget_desc(self.kind)
-    if descriptor.registered {
-        return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y)
-    }
     match self.kind {
         kind_t.TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
         kind_t.RICH_TEXT -> { return (*self).measure_text_content_at(path, inner_avail, pad_x, pad_y) }
@@ -4514,10 +4510,6 @@ fn node_t.arrange_toast_stack(*self, string path, int x, int y, int w, int h):bo
 }
 
 fn node_t.arrange_dispatch(*self, string path, int x, int y, int w, int h):box_t {
-    var descriptor = widget_desc(self.kind)
-    if descriptor.registered {
-        return box_t{path: path, x: x, y: y, w: w, h: h, children: vec<box_t>.cap_of(0)}
-    }
     if self.kind == kind_t.COLUMN || self.kind == kind_t.CARD || self.kind == kind_t.RADIO_GROUP {
         return self.arrange_column(path, x, y, w, h)
     }
@@ -5287,8 +5279,8 @@ fn node_t.is_hit_target(self):bool {
         return false
     }
     var descriptor = widget_desc(self.kind)
-    if descriptor.registered {
-        return descriptor.hit_target
+    if descriptor.registered && descriptor.hit_target {
+        return true
     }
     return self.clicks.len() > 0 || self.changes.len() > 0 || self.scrolls.len() > 0 ||
            self.scroll_x_events.len() > 0 ||
@@ -5426,31 +5418,18 @@ fn node_t.collect_hits_at(self, box_t b, clip_t clip, [int] parent_transform,
                 local_h: hh,
                 transform: transform,
                 clip_quads: self_quads,
-                clickable: self.clicks.len() > 0 || self.changes.len() > 0 || self.selects.len() > 0 ||
-                           self.row_clicks.len() > 0 || self.ranges.len() > 0 || self.toggles.len() > 0 ||
-                           self.kind == kind_t.RADIO || self.kind == kind_t.SWITCH ||
-                           self.kind == kind_t.SLIDER || self.kind == kind_t.SELECT ||
-                           self.kind == kind_t.TREE_ITEM || self.kind == kind_t.ACCORDION_HEADER ||
-                           self.kind == kind_t.SEGMENTED_ITEM || self.kind == kind_t.STEPPER_BUTTON ||
-                           self.kind == kind_t.RATING_STAR || self.kind == kind_t.STEPPER ||
-                           self.kind == kind_t.RATING,
-                editable: descriptor.editable || self.kind == kind_t.RICH_EDITOR,
+                clickable: descriptor.clickable ||
+                           self.clicks.len() > 0 || self.changes.len() > 0 ||
+                           self.selects.len() > 0 || self.row_clicks.len() > 0 ||
+                           self.ranges.len() > 0 || self.toggles.len() > 0,
+                editable: descriptor.editable,
                 scrollable: scroll_active &&
                             (scrolls_any(self) || self.scrolls.len() > 0 ||
                              self.scroll_x_events.len() > 0),
                 focusable: !self.disabled &&
                            (descriptor.focusable ||
-                            self.kind == kind_t.RICH_EDITOR ||
-                            self.kind == kind_t.PROGRESS ||
                             (self.kind == kind_t.RADIO && self.tab_stop) ||
-                            self.kind == kind_t.SWITCH ||
-                            self.kind == kind_t.SLIDER ||
-                            self.kind == kind_t.SELECT ||
-                            self.kind == kind_t.TREE_ITEM ||
-                            self.kind == kind_t.ACCORDION_HEADER ||
                             (self.kind == kind_t.SEGMENTED_ITEM && self.tab_stop) ||
-                            self.kind == kind_t.STEPPER ||
-                            self.kind == kind_t.RATING ||
                             (self.kind == kind_t.BREADCRUMB_ITEM && self.clicks.len() > 0) ||
                             (self.kind == kind_t.TAB && self.checked)),
                 scrollbar: false,

@@ -34,6 +34,41 @@ fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selecto
     return size + selector + extra
 }
 
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+
 test 'signal stores and notifies' {
     var s = ui.signal<int>(1)
     var hits = 0
@@ -359,6 +394,153 @@ test 'widget descriptors cover switch slider select and progress' {
     testing.assert(ui.default_role(ui.slider(70, 0, 100, 5)) == 'slider')
     testing.assert(ui.default_role(ui.select_menu(['Alpha', 'Beta'], 0)) == 'combobox')
     testing.assert(ui.default_role(ui.progress(50)) == 'progressbar')
+}
+
+test 'widget descriptors cover wave-three interactive controls' {
+    var radio = ui.widget_desc(ui.kind_t.RADIO)
+    var radio_group = ui.widget_desc(ui.kind_t.RADIO_GROUP)
+    var tree = ui.widget_desc(ui.kind_t.TREE)
+    var tree_item = ui.widget_desc(ui.kind_t.TREE_ITEM)
+    var editor = ui.widget_desc(ui.kind_t.RICH_EDITOR)
+    var header = ui.widget_desc(ui.kind_t.ACCORDION_HEADER)
+    var segment = ui.widget_desc(ui.kind_t.SEGMENTED_ITEM)
+    var stepper = ui.widget_desc(ui.kind_t.STEPPER)
+    var step_button = ui.widget_desc(ui.kind_t.STEPPER_BUTTON)
+    var rating = ui.widget_desc(ui.kind_t.RATING)
+    var star = ui.widget_desc(ui.kind_t.RATING_STAR)
+    var crumb = ui.widget_desc(ui.kind_t.BREADCRUMB_ITEM)
+    var tab = ui.widget_desc(ui.kind_t.TAB)
+    var modal = ui.widget_desc(ui.kind_t.MODAL)
+    var panel = ui.widget_desc(ui.kind_t.POPOVER_PANEL)
+    var toast = ui.widget_desc(ui.kind_t.TOAST)
+
+    testing.assert(radio.registered)
+    testing.assert(radio.control == ui.widget_control_t.RADIO)
+    testing.assert(radio.role == 'radio')
+    testing.assert(radio.hit_target)
+    testing.assert(radio.clickable)
+    testing.assert(!radio.focusable)
+    testing.assert(!radio.actionable)
+    testing.assert(radio_group.control == ui.widget_control_t.RADIO_GROUP)
+    testing.assert(radio_group.role == 'radiogroup')
+    testing.assert(tree.control == ui.widget_control_t.TREE)
+    testing.assert(tree.role == 'tree')
+    testing.assert(tree_item.control == ui.widget_control_t.TREE_ITEM)
+    testing.assert(tree_item.role == 'treeitem')
+    testing.assert(tree_item.focusable)
+    testing.assert(tree_item.clickable)
+    testing.assert(tree_item.actionable)
+    testing.assert(editor.control == ui.widget_control_t.RICH_EDITOR)
+    testing.assert(editor.role == 'textbox')
+    testing.assert(editor.focusable)
+    testing.assert(editor.editable)
+    testing.assert(editor.actionable)
+    testing.assert(header.control == ui.widget_control_t.ACCORDION_HEADER)
+    testing.assert(header.role == 'button')
+    testing.assert(header.focusable)
+    testing.assert(header.clickable)
+    testing.assert(header.actionable)
+    testing.assert(segment.control == ui.widget_control_t.SEGMENTED_ITEM)
+    testing.assert(segment.role == 'radio')
+    testing.assert(segment.clickable)
+    testing.assert(segment.actionable)
+    testing.assert(stepper.control == ui.widget_control_t.STEPPER)
+    testing.assert(stepper.role == 'spinbutton')
+    testing.assert(stepper.focusable)
+    testing.assert(stepper.clickable)
+    testing.assert(stepper.actionable)
+    testing.assert(step_button.control == ui.widget_control_t.STEPPER_BUTTON)
+    testing.assert(step_button.role == 'button')
+    testing.assert(step_button.clickable)
+    testing.assert(step_button.actionable)
+    testing.assert(rating.control == ui.widget_control_t.RATING)
+    testing.assert(rating.role == 'slider')
+    testing.assert(rating.focusable)
+    testing.assert(rating.clickable)
+    testing.assert(rating.actionable)
+    testing.assert(star.control == ui.widget_control_t.RATING_STAR)
+    testing.assert(star.role == 'presentation')
+    testing.assert(star.clickable)
+    testing.assert(!star.focusable)
+    testing.assert(!star.actionable)
+    testing.assert(crumb.control == ui.widget_control_t.BREADCRUMB_ITEM)
+    testing.assert(crumb.role == 'link')
+    testing.assert(!crumb.hit_target)
+    testing.assert(!crumb.clickable)
+    testing.assert(!crumb.actionable)
+    testing.assert(tab.control == ui.widget_control_t.TAB)
+    testing.assert(tab.role == 'tab')
+    testing.assert(!tab.hit_target)
+    testing.assert(modal.control == ui.widget_control_t.MODAL)
+    testing.assert(modal.role == 'dialog')
+    testing.assert(panel.control == ui.widget_control_t.POPOVER_PANEL)
+    testing.assert(panel.role == 'dialog')
+    testing.assert(toast.control == ui.widget_control_t.TOAST)
+    testing.assert(toast.role == 'status')
+
+    var root = ui.column().with_children([
+        ui.radio('Alpha', true),
+        ui.accordion([ui.accordion_item('One', ui.text('body'))], 0),
+        ui.segmented(['A', 'B'], 0),
+        ui.stepper(5, 0, 10, 1),
+        ui.rating(3, 5),
+        ui.rich_editor(ui.rich_editor_text('hello')),
+    ])
+    var b = ui.layout(root, 0, 0, 520)
+    testing.assert(has_box(b, '0'))
+    testing.assert(has_box(b, '0.1.0.0'))
+    testing.assert(has_box(b, '0.2.0'))
+    testing.assert(has_box(b, '0.3.0'))
+    testing.assert(has_box(b, '0.3.1'))
+    testing.assert(has_box(b, '0.3.2'))
+    testing.assert(has_box(b, '0.4.0'))
+    testing.assert(has_box(b, '0.4.4'))
+    testing.assert(has_box(b, '0.5'))
+
+    var hits = ui.hit_test(root, b)
+    testing.assert(has_hit(hits, '0.0'))
+    testing.assert(has_hit(hits, '0.1.0.0'))
+    testing.assert(has_hit(hits, '0.2.0'))
+    testing.assert(has_hit(hits, '0.2.1'))
+    testing.assert(has_hit(hits, '0.3'))
+    testing.assert(has_hit(hits, '0.3.0'))
+    testing.assert(has_hit(hits, '0.3.2'))
+    testing.assert(has_hit(hits, '0.4'))
+    testing.assert(has_hit(hits, '0.4.0'))
+    testing.assert(has_hit(hits, '0.4.4'))
+    testing.assert(has_hit(hits, '0.5'))
+    testing.assert(!has_hit(hits, '0.1.0.1'))
+    testing.assert(!has_hit(hits, '0.3.1'))
+    testing.assert(hit_clickable(hits, '0.0'))
+    testing.assert(hit_focusable(hits, '0.0'))
+    testing.assert(hit_clickable(hits, '0.1.0.0'))
+    testing.assert(hit_focusable(hits, '0.1.0.0'))
+    testing.assert(hit_clickable(hits, '0.2.0'))
+    testing.assert(hit_focusable(hits, '0.2.0'))
+    testing.assert(hit_clickable(hits, '0.2.1'))
+    testing.assert(!hit_focusable(hits, '0.2.1'))
+    testing.assert(hit_clickable(hits, '0.3'))
+    testing.assert(hit_focusable(hits, '0.3'))
+    testing.assert(hit_clickable(hits, '0.3.0'))
+    testing.assert(!hit_focusable(hits, '0.3.0'))
+    testing.assert(hit_clickable(hits, '0.4'))
+    testing.assert(hit_focusable(hits, '0.4'))
+    testing.assert(hit_clickable(hits, '0.4.4'))
+    testing.assert(!hit_focusable(hits, '0.4.4'))
+    testing.assert(!hit_clickable(hits, '0.5'))
+    testing.assert(hit_focusable(hits, '0.5'))
+    testing.assert(hit_editable(hits, '0.5'))
+
+    var a11y = ui.a11y_tree(root)
+    testing.assert(a11y.children[0].role == 'radio')
+    testing.assert(!a11y.children[0].actionable)
+    testing.assert(a11y.children[2].role == 'radiogroup')
+    testing.assert(a11y.children[2].children[0].actionable)
+    testing.assert(a11y.children[3].role == 'spinbutton')
+    testing.assert(a11y.children[3].actionable)
+    testing.assert(a11y.children[4].role == 'slider')
+    testing.assert(a11y.children[5].role == 'textbox')
+    testing.assert(a11y.children[5].actionable)
 }
 
 test 'html escapes and wires events' {

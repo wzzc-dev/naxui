@@ -2527,6 +2527,22 @@ pub type widget_control_t = enum {
     SLIDER,
     SELECT,
     PROGRESS,
+    RADIO,
+    RADIO_GROUP,
+    TREE,
+    TREE_ITEM,
+    RICH_EDITOR,
+    ACCORDION_HEADER,
+    SEGMENTED_ITEM,
+    STEPPER,
+    STEPPER_BUTTON,
+    RATING,
+    RATING_STAR,
+    BREADCRUMB_ITEM,
+    TAB,
+    MODAL,
+    POPOVER_PANEL,
+    TOAST,
 }
 
 pub type widget_desc_t = struct {
@@ -2536,6 +2552,8 @@ pub type widget_desc_t = struct {
     bool hit_target
     bool focusable
     bool editable
+    bool clickable
+    bool actionable
 }
 
 fn empty_widget_desc():widget_desc_t {
@@ -2546,6 +2564,8 @@ fn empty_widget_desc():widget_desc_t {
         hit_target: false,
         focusable: false,
         editable: false,
+        clickable: false,
+        actionable: false,
     }
 }
 
@@ -2558,6 +2578,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: false,
+            actionable: false,
         }
     }
     if kind == kind_t.INPUT {
@@ -2568,6 +2590,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: true,
+            clickable: false,
+            actionable: true,
         }
     }
     if kind == kind_t.CHECKBOX {
@@ -2578,6 +2602,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: false,
+            actionable: false,
         }
     }
     if kind == kind_t.SWITCH {
@@ -2588,6 +2614,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: true,
+            actionable: false,
         }
     }
     if kind == kind_t.SLIDER {
@@ -2598,6 +2626,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: true,
+            actionable: true,
         }
     }
     if kind == kind_t.SELECT {
@@ -2608,6 +2638,8 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: true,
+            actionable: true,
         }
     }
     if kind == kind_t.PROGRESS {
@@ -2618,6 +2650,200 @@ pub fn widget_desc(kind_t kind):widget_desc_t {
             hit_target: true,
             focusable: true,
             editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.RADIO {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.RADIO,
+            role: 'radio',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: true,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.RADIO_GROUP {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.RADIO_GROUP,
+            role: 'radiogroup',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.TREE {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.TREE,
+            role: 'tree',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.TREE_ITEM {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.TREE_ITEM,
+            role: 'treeitem',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.RICH_EDITOR {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.RICH_EDITOR,
+            role: 'textbox',
+            hit_target: true,
+            focusable: true,
+            editable: true,
+            clickable: false,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.ACCORDION_HEADER {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.ACCORDION_HEADER,
+            role: 'button',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.SEGMENTED_ITEM {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.SEGMENTED_ITEM,
+            role: 'radio',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.STEPPER {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.STEPPER,
+            role: 'spinbutton',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.STEPPER_BUTTON {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.STEPPER_BUTTON,
+            role: 'button',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.RATING {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.RATING,
+            role: 'slider',
+            hit_target: true,
+            focusable: true,
+            editable: false,
+            clickable: true,
+            actionable: true,
+        }
+    }
+    if kind == kind_t.RATING_STAR {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.RATING_STAR,
+            role: 'presentation',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: true,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.BREADCRUMB_ITEM {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.BREADCRUMB_ITEM,
+            role: 'link',
+            hit_target: false,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.TAB {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.TAB,
+            role: 'tab',
+            hit_target: false,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.MODAL {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.MODAL,
+            role: 'dialog',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.POPOVER_PANEL {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.POPOVER_PANEL,
+            role: 'dialog',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
+        }
+    }
+    if kind == kind_t.TOAST {
+        return widget_desc_t{
+            registered: true,
+            control: widget_control_t.TOAST,
+            role: 'status',
+            hit_target: true,
+            focusable: false,
+            editable: false,
+            clickable: false,
+            actionable: false,
         }
     }
     return empty_widget_desc()
@@ -9560,6 +9786,7 @@ fn a11y_expanded_relevant(node_t node):bool {
 }
 
 fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
+    var descriptor = widget_desc(self.kind)
     var current_value = ''
     var current_checked = false
     var current_expanded = false
@@ -9636,7 +9863,13 @@ fn node_t.a11y_build_focused(self, string path, string focus):a11y_node_t {
         multiline: current_multiline,
         selection_start: current_selection_start,
         selection_end: current_selection_end,
-        actionable: self.clicks.len() > 0 || self.changes.len() > 0 || self.inputs.len() > 0 || self.editor_changes.len() > 0 || self.selects.len() > 0 || self.row_clicks.len() > 0 || self.ranges.len() > 0 || self.toggles.len() > 0 || self.dismisses.len() > 0 || self.open_changes.len() > 0 || self.kind == kind_t.INPUT || self.kind == kind_t.RICH_EDITOR || self.kind == kind_t.SLIDER || self.kind == kind_t.SELECT || self.kind == kind_t.TREE_ITEM || self.kind == kind_t.ACCORDION_HEADER || self.kind == kind_t.SEGMENTED_ITEM || self.kind == kind_t.STEPPER || self.kind == kind_t.STEPPER_BUTTON || self.kind == kind_t.RATING || (self.kind == kind_t.BREADCRUMB_ITEM && self.clicks.len() > 0),
+        actionable: descriptor.actionable ||
+                    self.clicks.len() > 0 || self.changes.len() > 0 ||
+                    self.inputs.len() > 0 || self.editor_changes.len() > 0 ||
+                    self.selects.len() > 0 || self.row_clicks.len() > 0 ||
+                    self.ranges.len() > 0 || self.toggles.len() > 0 ||
+                    self.dismisses.len() > 0 || self.open_changes.len() > 0 ||
+                    (self.kind == kind_t.BREADCRUMB_ITEM && self.clicks.len() > 0),
         enabled: !self.disabled,
         children: [],
         explicit_bounds: false,
