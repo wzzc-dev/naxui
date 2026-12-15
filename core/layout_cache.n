@@ -98,6 +98,24 @@ fn invalidate_retained_fingerprint(ref<retained_node_t> state) {
     }
 }
 
+// Animation styles can change a settled motion horizon (pause/resume) without
+// changing the layout tree. Clear motion memoization up the mount chain while
+// keeping layout fingerprints reusable because transforms/opacity do not
+// affect measure or arrange.
+pub fn invalidate_retained_motion(node_t node) {
+    if node.retained is ref<retained_node_t> {
+        var state = node.retained as ref<retained_node_t>
+        for true {
+            state.motion_valid = false
+            if state.parent is ref<retained_node_t> {
+                state = state.parent as ref<retained_node_t>
+            } else {
+                break
+            }
+        }
+    }
+}
+
 pub fn invalidate_retained_layout(node_t node) {
     if node.retained is ref<retained_node_t> {
         var state = node.retained as ref<retained_node_t>

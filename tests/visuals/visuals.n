@@ -559,6 +559,25 @@ test 'motion memo settles retained subtrees and invalidates on view serial' {
     ui.mark_view_changed()
     testing.assert(!ui.animations_active_at(root, 1200))
     testing.assert(ui.motion_memo_misses() > first_misses)
+
+    var layout_box = ui.layout(root, 0, 0, 200)
+    ui.reset_paint_cache()
+    ui.freeze_clock(1100)
+    var early_canvas_impl = new fake_canvas_t()
+    ui.canvas_t early_canvas = early_canvas_impl
+    ui.paint_root(root, layout_box, early_canvas, 200, 100)
+    testing.assert(ui.paint_cache_stats().animated_bypasses == 1)
+    ui.freeze_clock(1300)
+    var settled_canvas_impl = new fake_canvas_t()
+    ui.canvas_t settled_canvas = settled_canvas_impl
+    ui.paint_root(root, layout_box, settled_canvas, 200, 100)
+    var settled_hits = ui.paint_cache_stats().hits
+    var replay_canvas_impl = new fake_canvas_t()
+    ui.canvas_t replay_canvas = replay_canvas_impl
+    ui.paint_root(root, layout_box, replay_canvas, 200, 100)
+    testing.assert(ui.paint_cache_stats().hits > settled_hits)
+    testing.assert(ui.paint_cache_stats().animated_bypasses == 1)
+    ui.clear_clock()
 }
 
 test 'motion memo still reports active animations before the horizon' {
@@ -579,6 +598,39 @@ test 'motion memo still reports active animations before the horizon' {
     ui.set_motion_reduced(true)
     testing.assert(!ui.animations_active_at(root, 1100))
     ui.set_motion_reduced(false)
+}
+
+test 'motion memo invalidates paused animation on resume without a view serial change' {
+    ui.reset_motion_memo()
+    ui.set_motion_reduced(false)
+    var serial = ui.view_invalidation_serial()
+    var paused = ui.animate_at(1000, 0, 255, 200, ui.easing_t.LINEAR).pause(1050)
+    var leaf_state = new ui.retained_node_t()
+    var root_state = new ui.retained_node_t()
+    leaf_state.parent = root_state
+    leaf_state.index = 0
+
+    var paused_leaf = ui.text('paused')
+    paused_leaf.retained = leaf_state
+    paused_leaf = paused_leaf.animate_opacity(paused)
+    var paused_root = ui.column().with_children([paused_leaf])
+    paused_root.retained = root_state
+
+    testing.assert(!ui.animations_active_at(paused_root, 1300))
+    var misses_before_resume = ui.motion_memo_misses()
+    var serial_after_pause = ui.view_invalidation_serial()
+    testing.assert(serial_after_pause == serial)
+
+    var resumed = paused.resume(1200)
+    var resumed_leaf = ui.text('paused')
+    resumed_leaf.retained = leaf_state
+    resumed_leaf = resumed_leaf.animate_opacity(resumed)
+    var resumed_root = ui.column().with_children([resumed_leaf])
+    resumed_root.retained = root_state
+
+    testing.assert(ui.view_invalidation_serial() == serial_after_pause)
+    testing.assert(ui.animations_active_at(resumed_root, 1300))
+    testing.assert(ui.motion_memo_misses() > misses_before_resume)
 }
 
 test 'animation timeline supports delay repeat direction pause resume and cancel' {

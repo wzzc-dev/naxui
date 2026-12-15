@@ -7125,31 +7125,37 @@ pub fn node_t.transition(self, transition_t t):node_t {
 }
 
 pub fn node_t.animate_opacity(self, anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.opacity_anim = a
     return self
 }
 
 pub fn node_t.animate_offset_x(self, anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.offset_x_anim = a
     return self
 }
 
 pub fn node_t.animate_offset_y(self, anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.offset_y_anim = a
     return self
 }
 
 pub fn node_t.animate_bg(self, color_anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.bg_anim = a
     return self
 }
 
 pub fn node_t.animate_fg(self, color_anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.fg_anim = a
     return self
 }
 
 pub fn node_t.animate_border(self, color_anim_t a):node_t {
+    invalidate_retained_motion(self)
     self.style.border_anim = a
     return self
 }
