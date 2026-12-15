@@ -1,0 +1,481 @@
+== tests/tests.n ==
+Test [1/122] integer constant folding preserves the 64-bit range ... OK
+Test [2/122] fixed-point formatting preserves the sign, decimal scale and full int range ... OK
+Test [3/122] float text rounds the original binary64 value once and keeps the sign ... OK
+Test [4/122] signal stores and notifies ... OK
+Test [5/122] signal reads follow the active branch and deduplicate reads ... OK
+Test [6/122] node bindings update values and refresh their dependency sets ... OK
+Test [7/122] reactive bindings support child collections and keyed reorder ... OK
+Test [8/122] signal observers receive coalesced updates and can be disposed ... OK
+Test [9/122] a write during capture leaves the first read stale ... OK
+Test [10/122] overlapping captures retain their own first read ... OK
+Test [11/122] coroutines keep captured and untracked reads separate ... OK
+Test [12/122] shared signals survive overlapping subscriptions and observer replacement ... OK
+Test [13/122] color hex ... OK
+Test [14/122] tree modifiers ... OK
+Test [15/122] dispatch click by path ... OK
+Test [16/122] input and change events ... OK
+Test [17/122] column layout ... OK
+Test [18/122] fill and hit testing ... OK
+Test [19/122] paint through canvas interface ... OK
+Test [20/122] widget descriptors keep controls on one semantic contract ... OK
+Test [21/122] widget descriptors cover switch slider select and progress ... OK
+Test [22/122] widget descriptors cover wave-three interactive controls ... OK
+Test [23/122] widget actions route taps through the descriptor contract ... OK
+Test [24/122] widget layout families cover every kind once ... OK
+Test [25/122] widget arrange families cover every container kind once ... OK
+Test [26/122] widget intrinsic families cover every measured leaf kind once ... OK
+Test [27/122] widget render families cover every kind once ... OK
+Test [28/122] widget families keep paired control geometry identical ... OK
+Test [29/122] html escapes and wires events ... OK
+Test [30/122] html marks key down and key up handlers for focused dispatch ... OK
+Test [31/122] html input and checkbox ... OK
+Test [32/122] tap toggles checkbox and fires buttons ... OK
+Test [33/122] text wrapping ... OK
+Test [34/122] flex grow shares free height ... OK
+Test [35/122] flex shrink respects min width ... OK
+Test [36/122] flex grow respects max width ... OK
+Test [37/122] stretch fills the cross axis ... OK
+Test [38/122] controlled input and text helpers ... OK
+Test [39/122] html checkbox change is on the input ... OK
+Test [40/122] html emits disabled controls, native checkbox semantics, and favicon ... OK
+Test [41/122] html live input restores focus ... OK
+Test [42/122] box lookup for focus ... OK
+Test [43/122] html emits flex constraints ... OK
+Test [44/122] basis sets column main size ... OK
+Test [45/122] basis sets row main size ... OK
+Test [46/122] row text children keep intrinsic height ... OK
+Test [47/122] row wrap starts a second line ... OK
+Test [48/122] grid places cells by column and row ... OK
+Test [49/122] scroll offset shifts column children ... OK
+Test [50/122] scroll hit testing clips outside children ... OK
+Test [51/122] scroll event reaches the container ... OK
+Test [52/122] window viewport scroll shifts the root and clips painting and hit testing ... OK
+Test [53/122] utf8 editing helpers stay on boundaries ... OK
+Test [54/122] caret snapping uses utf8 boundaries ... OK
+Test [55/122] injected text measure carries bold and drives wrapping ... OK
+Test [56/122] text width cache hits repeats and invalidates measurement hooks ... OK
+Test [57/122] metric and rich caches key every selector and invalidate on clear ... OK
+Test [58/122] text cache stays bounded under unique labels ... OK
+Test [59/122] repeated-label cache benchmark avoids backend measurements ... [text-cache-benchmark] measurements=20000 backend_calls=1 hits=19999 misses=1 elapsed_ms=10
+OK
+Test [60/122] layout cache reuses measure and arrange for identical trees ... OK
+Test [61/122] layout cache invalidates a single subtree edit ... OK
+Test [62/122] layout cache invalidates when only line height changes ... OK
+Test [63/122] font family and letter spacing builders keep bounded contracts ... OK
+Test [64/122] styled text hook measures family and tracking independently ... OK
+Test [65/122] live text paint uses the styled draw hook for family and tracking ... OK
+Test [66/122] layout cache invalidates when only font family or tracking changes ... OK
+Test [67/122] layout leaf cache reuses unchanged siblings after an edit ... OK
+Test [68/122] layout leaf cache keys paths instead of content alone ... OK
+Test [69/122] layout leaf cache invalidates on layout revision changes ... OK
+Test [70/122] layout leaf cache skips unchanged siblings in a large single-edit tree ... [layout-leaf-cache-benchmark] leaves=5000 first_arrange_calls=5001 single_edit_arrange_calls=5011 leaf_hits=4991 leaf_misses=5009
+OK
+Test [71/122] tracked layout reuses a scoped fingerprint for an unchanged tree ... OK
+Test [72/122] tracked layout incrementally rehashes only a dirty subtree ... OK
+Test [73/122] tracked layout falls back when a scope generation changes without a dirty path ... OK
+Test [74/122] tracked layout falls back when an unscoped signal invalidates the view ... OK
+Test [75/122] tracked layout handles a structural insert when the parent is dirty ... OK
+Test [76/122] tracked layout falls back on an unmarked structural insert ... OK
+Test [77/122] tracked layout falls back when a dirty path is missing ... OK
+Test [78/122] tracked prepare rebuilds only the dirty leaf and its ancestors ... [prepare-leaf-benchmark] leaves=5000 prepare_nodes=3 incremental_nodes=3 subtree_hits=542 leaf_hits=497 arrange_calls=9
+OK
+Test [79/122] path-keyed measure cache skips unchanged siblings after a leaf edit ... [path-measure-benchmark] leaves=5000 measure_calls=2 measure_hits=9999 measure_size=5003
+OK
+Test [80/122] tracked prepare falls back to a full tree on structural insert and delete ... OK
+Test [81/122] tracked prepare rebuilds inherited direction keys without stale reuse ... OK
+Test [82/122] public scoped wrappers reuse generation-zero fingerprints ... OK
+Test [83/122] invalidate_view_all forces a full walk after a direct unmarked edit ... OK
+Test [84/122] tracked layout does not reuse a scope across context revisions ... OK
+Test [85/122] tracked layout rehashes ancestors in a deep tree ... OK
+Test [86/122] layout depth guard fails closed before stack exhaustion ... OK
+Test [87/122] layout depth guard covers row and grid recursion ... OK
+Test [88/122] scoped layout benchmark rehashes one leaf path instead of the full tree ... [scoped-layout-benchmark] leaves=5000 full_nodes=5001 incremental_nodes=2 full_walks=1 incremental_walks=1 fallbacks=0 dirty_paths=1
+OK
+Test [89/122] layout cache invalidates content, width, theme, font and measure hooks ... OK
+Test [90/122] layout result cache stays bounded under unique roots ... OK
+Test [91/122] layout subtree cache keys inherited direction ... OK
+Test [92/122] layout cache invalidates when a child becomes floating ... OK
+Test [93/122] layout cache invalidates a single child style edit ... OK
+Test [94/122] text cache reset invalidates dependent layout results ... OK
+Test [95/122] repeated 20k-node layout benchmark reuses the cached root ... [layout-cache-benchmark] nodes=20000 first_ms=575 repeat_layouts=20 repeat_ms=643 root_hits=20 root_misses=1 measure_calls=20001 arrange_calls=20001
+OK
+Test [96/122] paint cache replays identical roots without re-recording ... OK
+Test [97/122] paint hash cache reuses one layout epoch across repaints ... OK
+Test [98/122] paint cache invalidates when only line height changes ... OK
+Test [99/122] decimal grid fallback repaints updated values and palette on the same layout ... OK
+Test [100/122] paint cache invalidates text, style and arranged box changes ... OK
+Test [101/122] paint cache invalidates a single subtree edit ... OK
+Test [102/122] signal-driven tree changes invalidate layout and paint caches ... OK
+Test [103/122] paint cache invalidates theme revisions ... OK
+Test [104/122] paint cache keys floating layers and sibling z order ... OK
+Test [105/122] paint cache invalidates viewport clip and transform context ... OK
+Test [106/122] paint cache bypasses trees with active animations ... OK
+Test [107/122] paint cache stays bounded under unique keys ... OK
+Test [108/122] paint cache bounds total retained commands across large roots ... OK
+Test [109/122] paint cache rejects an oversized root but still paints it ... OK
+Test [110/122] paint cache accounts for slot replacement exactly ... OK
+Test [111/122] paint cache reset zeros command accounting ... OK
+Test [112/122] paint cache defers image backend state to replay ... OK
+Test [113/122] repeated 20k-node paint benchmark replays cached commands ... [paint-cache-benchmark] nodes=20000 first_ms=535 repeat_paints=20 repeat_ms=675 hits=20 misses=1 hash_hits=20 hash_misses=1 commands_recorded=20000 commands_replayed=420000
+OK
+Test [114/122] accessibility tree exposes roles and hints ... OK
+Test [115/122] open select popup exposes an accessible menu ... OK
+Test [116/122] html emits advanced layout css ... OK
+Test [117/122] html exposes aria role and description ... OK
+Test [118/122] html restores selection on live input ... OK
+Test [119/122] style lookup and int parsing ... OK
+Test [120/122] multiline input layout and line helpers ... OK
+Test [121/122] multiline input renders textarea in html ... OK
+Test [122/122] paint multiline editing through canvas ... OK
+All 122 tests passed.
+== tests/keyboard/keyboard.n ==
+Test [1/8] key events carry typed key modifiers repeat and path ... OK
+Test [2/8] focused dispatch reaches the focus path for key down and key up ... OK
+Test [3/8] non-focused and mismatched key targets do not fire ... OK
+Test [4/8] explicit key target works when focus is not supplied ... OK
+Test [5/8] callback receives modifier and repeat state ... OK
+Test [6/8] shortcut matching requires exact key and modifiers ... OK
+Test [7/8] disabled nodes ignore key events ... OK
+Test [8/8] native hosts can detect a registered key handler ... OK
+All 8 tests passed.
+== tests/events/events.n ==
+Test [1/20] click capture target bubble order and coordinates ... OK
+Test [2/20] capture stop prevents target local action and bubble ... OK
+Test [3/20] target capture stop runs before the target handler ... OK
+Test [4/20] bubble stop prevents ancestor bubbles after target action ... OK
+Test [5/20] invalid dispatch paths never run ancestor propagation handlers ... OK
+Test [6/20] generic event capture sees key and pointer events ... OK
+Test [7/20] native tap keeps checkbox defaults and runs propagation ... OK
+Test [8/20] stopped native tap does not toggle the target ... OK
+Test [9/20] pointer lifecycle events carry fields and preserve propagation order ... OK
+Test [10/20] wheel event carries deltas and coordinates through capture and target ... OK
+Test [11/20] value pointer capture routes gesture back to the press target ... OK
+Test [12/20] pointer capture fails closed for empty and competing pointers ... OK
+Test [13/20] focus transition dispatches blur then focus against both trees ... OK
+Test [14/20] window focus loss blurs once and preserves explicit focus ... OK
+Test [15/20] window focus loss without explicit focus only latches state ... OK
+Test [16/20] disabled ancestors skip their handlers but keep the child chain ... OK
+Test [17/20] web marks only actual click targets as clickable ... OK
+Test [18/20] native click target skips non-clickable interactive descendants ... OK
+Test [19/20] native click target stays on the deepest clickable node ... OK
+Test [20/20] native hit testing includes pointer and wheel handlers ... OK
+All 20 tests passed.
+== tests/rich_text/rich_text.n ==
+Test [1/18] rich text construction and plain projection are value semantic ... OK
+Test [2/18] run builders carry style, size, token, and literal color ... OK
+Test [3/18] run style inheritance resolves against the paragraph ... OK
+Test [4/18] style boundaries survive wrapping without merging runs ... OK
+Test [5/18] explicit newlines create measured lines including empty lines ... OK
+Test [6/18] pre-wrap whitespace is preserved and measured ... OK
+Test [7/18] mixed sizes derive line height and layout from real metrics ... OK
+Test [8/18] explicit paragraph line height overrides per-run automatic leading ... OK
+Test [9/18] paragraph font size preserves one-point-four line height ... OK
+Test [10/18] paragraph alignment applies to every rich line ... OK
+Test [11/18] rich baseline alignment uses measured ascent ... OK
+Test [12/18] styled draw hook receives exact run styles and paragraph alpha ... OK
+Test [13/18] styled rich metrics keep family tracking and italic ... OK
+Test [14/18] styled rich draw hook receives italic family and tracking ... OK
+Test [15/18] missing styled draw hook falls back explicitly and records italic loss ... OK
+Test [16/18] web markup emits semantic spans with equivalent styles ... OK
+Test [17/18] rich accessibility names and hit-test text use the plain projection ... OK
+Test [18/18] plain ui.text remains a plain text node and Web div ... OK
+All 18 tests passed.
+== tests/markdown/markdown.n ==
+Test [1/14] empty input produces an empty existing-node document ... OK
+Test [2/14] headings use one through six levels and reject malformed hashes ... OK
+Test [3/14] paragraph inline markup is value-semantic and escaped punctuation stays literal ... OK
+Test [4/14] safe links are allowlisted and unsafe links degrade to label text ... OK
+Test [5/14] ordered and unordered lists retain nesting and markers ... OK
+Test [6/14] nested blockquotes recurse through existing columns ... OK
+Test [7/14] fenced code is literal, escaped as text, and unclosed fences fail safely ... OK
+Test [8/14] malformed inline markers remain literal without panic ... OK
+Test [9/14] raw HTML and script payloads become escaped text in Web output ... OK
+Test [10/14] long text is bounded and never drops the plain projection ... OK
+Test [11/14] Web serialization emits semantic tags only inside the Markdown document ... OK
+Test [12/14] deep Markdown inside layout containers does not exhaust the render stack ... OK
+Test [13/14] Markdown never changes the rich editor or plain Text contracts ... OK
+Test [14/14] test fixture summary ... markdown core fixture loaded 1 assertions
+OK
+All 14 tests passed.
+== tests/rich_editor/rich_editor.n ==
+Test [1/19] empty editor is a stable value with legal selection ... OK
+Test [2/19] normalization drops empty runs, merges identical styles, and clamps bytes ... OK
+Test [3/19] insert replaces a reverse selection and inherits the start run style ... OK
+Test [4/19] backspace and delete remove codepoints across style runs ... OK
+Test [5/19] enter inserts a newline and preserves a trailing empty line ... OK
+Test [6/19] style selection splits runs, applies, and merges exact neighbors ... OK
+Test [7/19] color, token, and size toggle canonical style boundaries ... OK
+Test [8/19] caret-only style changes target the current run deterministically ... OK
+Test [9/19] movement uses UTF-8 codepoint boundaries for CJK and emoji ... OK
+Test [10/19] home, end, vertical movement, and selection collapse are directional ... OK
+Test [11/19] select all and cut/paste plain text preserve style boundaries ... OK
+Test [12/19] serialization round-trips canonical runs and selection ... OK
+Test [13/19] serialization round-trips code links and every color token ... OK
+Test [14/19] web editor exposes rte2 code and link metadata to client sync ... OK
+Test [15/19] malformed serialization fails closed and legal ranges are restored ... OK
+Test [16/19] accessibility publishes textbox value multiline and selection ... OK
+Test [17/19] layout maps styled runs, wrapped lines, and carets to byte offsets ... OK
+Test [18/19] explicit line height applies to editor rows and caret placement ... OK
+Test [19/19] editor dispatch is controlled and style events apply to the value ... OK
+All 19 tests passed.
+== tests/alignment/alignment.n ==
+Test [1/13] pad_xy preserves both axes in layout and paint ... OK
+Test [2/13] explicit line height drives multiline measure and paint advance ... OK
+Test [3/13] line height builder rejects negative and zero restores automatic leading ... OK
+Test [4/13] web emits explicit line height in px and keeps the 1.4 default ... OK
+Test [5/13] row center and end alignment agree across native layout and web ... OK
+Test [6/13] explicit child alignment overrides the container default ... OK
+Test [7/13] grid children honor explicit alignment like web align-self and justify-self ... OK
+Test [8/13] text center and end emit matching CSS and native paint offsets ... OK
+Test [9/13] button geometry matches the documented native and web contract ... OK
+Test [10/13] html wires scroll events back to on_scroll ... OK
+Test [11/13] editing overlay uses vertical padding independently from horizontal ... OK
+Test [12/13] explicit line height drives editing overlay rows ... OK
+Test [13/13] fallback bold metrics stay deterministic ... OK
+All 13 tests passed.
+== tests/layout_primitives/layout_primitives.n ==
+Test [1/23] retained layout shares a text measurement and respects changes to the wrap inputs ... OK
+Test [2/23] aspect derives from a known column width and clamps min/max ... OK
+Test [3/23] aspect derives from a known row height and wins on one axis only ... OK
+Test [4/23] aspect works in grid and keeps absolute children out of cells ... OK
+Test [5/23] wrapped lines distribute space independently across absolute children ... OK
+Test [6/23] absolute removes a child from flow and uses the padding-box origin ... OK
+Test [7/23] absolute insets resolve offsets and auto sizes ... OK
+Test [8/23] absolute hit testing respects clipping and child order ... OK
+Test [9/23] z orders sibling paint and hit testing with stable ties and floating last ... OK
+Test [10/23] sticky sticks to the top and clamps at the container end ... OK
+Test [11/23] four-edge sticky pins per axis and supports both axes on one child ... OK
+Test [12/23] sticky edge setters are deterministic and remain direct-child-only ... OK
+Test [13/23] nested scroll exposes deepest-first routing and extents ... OK
+Test [14/23] horizontal and dual-axis geometry reserve the corner and block child hits ... OK
+Test [15/23] horizontal routing and keyboard use the requested axis and chain leftovers ... OK
+Test [16/23] horizontal scroll events expose the x delta through callbacks and state helpers ... OK
+Test [17/23] scrollbar thumb geometry is deterministic ... OK
+Test [18/23] scrollbar geometry drives paint, hit blocking, page, and thumb drag ... OK
+Test [19/23] nested keyboard scroll consumes inner first and passes the remainder ... OK
+Test [20/23] keyboard page, home, end, and non-overflow containers follow the chain ... OK
+Test [21/23] keyboard scroll callbacks receive each container actual delta ... OK
+Test [22/23] baseline alignment uses injected ascent metrics ... OK
+Test [23/23] web css emits aspect, absolute, sticky, and relative parents ... OK
+All 23 tests passed.
+== tests/web_layout_primitives/serializer/serializer.n ==
+Test [1/6] web logical direction keeps semantic html and css ... OK
+Test [2/6] web transform order and explicit transition policy serialize without downgrade ... OK
+Test [3/6] web emits nonce stylesheet rules instead of inline style attributes ... OK
+Test [4/6] registered controls serialize their descriptor semantics ... OK
+Test [5/6] web semantic fallbacks keep structural roles empty and labelled groups semantic ... OK
+Test [6/6] descriptor control identity drives serialized event attributes ... OK
+All 6 tests passed.
+== tests/rtl_transform/rtl_transform.n ==
+Test [1/13] direction inherits nearest explicit ancestor and restores ltr ... OK
+Test [2/13] logical padding, margin, and inset resolve per direction ... OK
+Test [3/13] row, wrap, and grid mirror their logical main axis ... OK
+Test [4/13] text start and end alignment follow text direction ... OK
+Test [5/13] transform keeps layout and maps hit geometry ... OK
+Test [6/13] accessibility bounds use the same transformed geometry as hit testing ... OK
+Test [7/13] transformed scroll clip blocks hits outside its bounds ... OK
+Test [8/13] nested transformed scroll clips intersect their effective bounds ... OK
+Test [9/13] sibling hit clips remain isolated ... OK
+Test [10/13] transition settles exactly at its terminal value ... OK
+Test [11/13] repeated transition starts from the current visual value ... OK
+Test [12/13] reduced motion resolves transitions immediately ... OK
+Test [13/13] web css keeps direction, logical edges, transform order, and motion policy ... OK
+All 13 tests passed.
+== tests/float_constants/float_constants.n ==
+Test [1/2] distinct float literals keep distinct values ... OK
+Test [2/2] scale conversion keeps the intended multiplier and factor ... OK
+All 2 tests passed.
+== tests/widgets/widgets.n ==
+Test [1/30] tabs switch panels and expose active geometry ... OK
+Test [2/30] tabs web markup has tablist tab and tabpanel ARIA ... OK
+Test [3/30] table layout aligns cells and dispatches row clicks ... OK
+Test [4/30] table emits semantic html with fixed and auto columns ... OK
+Test [5/30] virtual window uses visible range plus overscan ... OK
+Test [6/30] virtual list builds only visible rows and positions by global index ... OK
+Test [7/30] cached virtual list builds entering rows and refreshes cleared rows ... OK
+Test [8/30] cached row layout follows scroll, path, size, descendant edits and font metrics ... OK
+Test [9/30] native relative row boxes preserve hit paths and accessibility geometry ... OK
+Test [10/30] mounted virtual scroll matches fresh layout across offsets and cache invalidation ... OK
+Test [11/30] decimal cells share current values with existing text and click semantics ... OK
+Test [12/30] virtual list html reserves full scroll height ... OK
+Test [13/30] radio group keeps one selection, clamps and dispatches callbacks ... OK
+Test [14/30] radio group selection modifier is exclusive and disabled groups fail closed ... OK
+Test [15/30] radio group uses one tab stop and arrows skip disabled items ... OK
+Test [16/30] standalone radio reports checked changes and selection ... OK
+Test [17/30] switch toggles callbacks and disabled switches are not focusable ... OK
+Test [18/30] slider clamps quantizes and computes click and key values ... OK
+Test [19/30] slider hit testing, range events and disabled state are real ... OK
+Test [20/30] select clamps options and dispatches semantic selection ... OK
+Test [21/30] select search filters case-insensitively and maps original indices ... OK
+Test [22/30] multi select normalizes toggles and reports sorted stable indices ... OK
+Test [23/30] tree assigns flat indices depth and visible steps ... OK
+Test [24/30] tree expand collapse selection and toggles reach nested callbacks ... OK
+Test [25/30] tree selection modifier traverses nested children only once ... OK
+Test [26/30] form widgets expose native accessibility roles and states ... OK
+Test [27/30] radio and switch emit semantic web controls ... OK
+Test [28/30] slider and select emit semantic web controls ... OK
+Test [29/30] searchable and multi selects emit combobox listbox semantics ... OK
+Test [30/30] tree emits treeitem group disclosure and ARIA state markup ... OK
+All 30 tests passed.
+== tests/controls_wave1/controls_wave1.n ==
+Test [1/13] accordion clamps, expands one item and only lays out the open body ... OK
+Test [2/13] accordion web markup uses real buttons expanded state and regions ... OK
+Test [3/13] avatar initials badge tones and counts stay visual only ... OK
+Test [4/13] breadcrumbs distinguish current item and fit narrow widths ... OK
+Test [5/13] segmented is exclusive skips disabled and exposes one tab stop ... OK
+Test [6/13] stepper clamps boundaries and exposes spinbutton values ... OK
+Test [7/13] rating clamps keys and reports slider semantics ... OK
+Test [8/13] skeleton reduced motion and variants are semantic-free ... OK
+Test [9/13] disabled wave 1 controls really block focus and callbacks ... OK
+Test [10/13] icon grid drives glyph boxes and the leading icon slot ... OK
+Test [11/13] a leading icon widens the button box by exactly one slot ... OK
+Test [12/13] button group joins segments with a line token seam ... OK
+Test [13/13] split button pairs its action with a popover caret ... OK
+All 13 tests passed.
+== tests/web_widgets/controls_wave1/controls_wave1.n ==
+Test [1/9] accordion emits button region expanded state and hidden body ... OK
+Test [2/9] avatar badge breadcrumb and skeleton expose accessible markup ... OK
+Test [3/9] segmented stepper rating and reduced motion form semantics are present ... OK
+Test [4/9] control state helpers clamp and disabled state stays real ... OK
+Test [5/9] icons export the shared 24 unit grid as aria hidden svg ... OK
+Test [6/9] icon buttons and leading icons share the flex gap slot ... OK
+Test [7/9] button group exposes a group role over its segments ... OK
+Test [8/9] theme css declares motion and disabled tokens in css units ... OK
+Test [9/9] render families preserve control and flow markup ... OK
+All 9 tests passed.
+== tests/overlays/overlays.n ==
+Test [1/20] overlay primitives layout above content and hidden entries do not hit ... OK
+Test [2/20] overlay accessibility prunes closed entries and publishes open state ... OK
+Test [3/20] modal focus scope wraps and excludes the underlay ... OK
+Test [4/20] top overlay dismissal walks the last open layer ... OK
+Test [5/20] popover anchors to its trigger and only open panels hit-test ... OK
+Test [6/20] popover flips above near the bottom edge ... OK
+Test [7/20] popover honors an explicit top placement and can disable flip ... OK
+Test [8/20] popover clamps horizontally at both viewport edges ... OK
+Test [9/20] popover keeps every corner inside the viewport safe area ... OK
+Test [10/20] popover follows a trigger inside a scrolling container ... OK
+Test [11/20] scrolled root keeps the viewport for popover collision ... OK
+Test [12/20] fully clipped trigger does not leave a dangling popover panel ... OK
+Test [13/20] toast expiry uses a deterministic clock and default timeout ... OK
+Test [14/20] toast actions and dismissal dispatch through semantic callbacks ... OK
+Test [15/20] overlay paint orders floating layers last and paints the modal backdrop ... OK
+Test [16/20] paint keeps popover surfaces opaque and modal scrim full-viewport ... OK
+Test [17/20] toast stack enforces default cap and once-only oldest dismissal ... OK
+Test [18/20] toast queue keeps overflow hidden without dismissing it ... OK
+Test [19/20] toast hover pause resumes from remaining time and dismisses once ... OK
+Test [20/20] web overlay markup exposes dialog popup status and stack semantics ... OK
+All 20 tests passed.
+== tests/tooltip/tooltip.n ==
+Test [1/10] pointer events carry hit paths and hover transitions are once per edge ... OK
+Test [2/10] disabled nodes suppress hover callbacks but can expose an explicit tooltip ... OK
+Test [3/10] scroll clipping hides fully clipped hover targets ... OK
+Test [4/10] overlay z-order and floating hits choose the topmost tooltip target ... OK
+Test [5/10] hidden modals and toasts do not expose hover or tooltip targets ... OK
+Test [6/10] closed floating popovers stay out of hover and open panels own the tooltip chain ... OK
+Test [7/10] tooltip delay is deterministic and follows the shared clock ... OK
+Test [8/10] tooltip placement flips above and clamps to the viewport ... OK
+Test [9/10] keyboard focus can arm the same deterministic tooltip path ... OK
+Test [10/10] web markup exposes semantic tooltip and client lifecycle hooks ... OK
+All 10 tests passed.
+== tests/visuals/visuals.n ==
+Test [1/21] default theme uses astryx dark tokens ... OK
+Test [2/21] button hover and disabled state use shared theme tokens ... OK
+Test [3/21] hover and pressed washes cover descriptor-clickable controls ... OK
+Test [4/21] pressed state invalidates the paint cache and skips disabled controls ... OK
+Test [5/21] disabled checkbox uses disabled surface and label tokens ... OK
+Test [6/21] disabled input and icons use the disabled label token ... OK
+Test [7/21] disabled rating stars inherit state and use disabled tokens ... OK
+Test [8/21] disabled select arrows and tabs use disabled label and track tokens ... OK
+Test [9/21] runtime theme changes resolved helper colors ... OK
+Test [10/21] token styles resolve against the active theme at draw time ... OK
+Test [11/21] numeric animation interpolates and eases deterministically ... OK
+Test [12/21] custom clock hook supplies deterministic animation time ... OK
+Test [13/21] fixed clock drives opacity and offset during native paint ... OK
+Test [14/21] animation activity ends at the deterministic boundary ... OK
+Test [15/21] animation timeline supports delay repeat direction pause resume and cancel ... OK
+Test [16/21] reduced motion settles explicit animation tracks without scheduling frames ... OK
+Test [17/21] image layout and missing-image fallback use the canvas contract ... OK
+Test [18/21] html theme tokens switch and text backgrounds paint ... OK
+Test [19/21] html emits keyframes and a served image path ... OK
+Test [20/21] html serializes animation delay repeat direction and pause state ... OK
+Test [21/21] icons stroke the shared grid and a button reserves its slot ... OK
+All 21 tests passed.
+== tests/typography/typography.n ==
+Test [1/6] default web typography adds no family or tracking declarations ... OK
+Test [2/6] explicit family is quoted and escaped for css and html ... OK
+Test [3/6] letter spacing serializes exact positive negative and sub-pixel values ... OK
+Test [4/6] rich text carries node family and tracking on the container ... OK
+Test [5/6] form controls carry node family and tracking ... OK
+Test [6/6] node-owned composite text surfaces carry family and tracking ... OK
+All 6 tests passed.
+== tests/accessibility_labels/accessibility_labels.n ==
+Test [1/2] accessibility input label stays separate from its value ... OK
+Test [2/2] streamed bounds preserve filtered indices, escaping and popover state ... OK
+All 2 tests passed.
+== tests/desktop/desktop.n ==
+Test [1/4] accelerator parsing supports primary and function keys ... OK
+Test [2/4] menu model serializes a nested tree and dispatches callbacks ... OK
+Test [3/4] unsupported menu returns an explicit blocker ... OK
+Test [4/4] hotkey registrations track active lifetime ... OK
+All 4 tests passed.
+== tests/multiwindow/multiwindow.n ==
+Test [1/7] two window states stay independent ... OK
+Test [2/7] event routing sends keys to key window and pointer to hit window ... OK
+Test [3/7] closing one window keeps the other and closes the app on last close ... OK
+Test [4/7] closing a background window does not steal key focus ... OK
+Test [5/7] focus switching skips closed windows and wraps ... OK
+Test [6/7] native.run compatibility keeps the id-zero single-window lifecycle ... OK
+Test [7/7] scroll modal overlay and selection state are per window ... OK
+All 7 tests passed.
+== tests/desktop_shell/desktop_shell.n ==
+Test [1/7] deep links require the naxui scheme and normalize cold-start arguments ... OK
+Test [2/7] deep-link queue is bounded and take consumes only the first URL ... OK
+Test [3/7] deep-link events dispatch callbacks and retain links without a callback ... OK
+Test [4/7] recent documents are ordered deduplicated and bounded ... OK
+Test [5/7] tray tags map to native actions and Nax callbacks ... OK
+Test [6/7] tray menu callbacks survive menu bar replacement ... OK
+Test [7/7] start-at-login transitions are idempotent and fail closed ... OK
+All 7 tests passed.
+== tests/desktop_lifecycle/desktop_lifecycle.n ==
+Test [1/14] naxdoc JSON round-trips UTF-8 and newlines ... OK
+Test [2/14] naxdoc decoding rejects bad versions, wrong types, and invalid bytes ... OK
+Test [3/14] document lifecycle tracks dirty state and save plans ... OK
+Test [4/14] document open failure does not replace an existing document ... OK
+Test [5/14] close and quit decisions protect dirty documents ... OK
+Test [6/14] document paths and titles are validated and derived ... OK
+Test [7/14] atomic write plans keep the old document on failure ... OK
+Test [8/14] single-instance handoff encodes bounded typed requests ... OK
+Test [9/14] single-instance handoff has explicit timeout and length failures ... OK
+Test [10/14] relaunch plans preserve document arguments and wait for the old PID ... OK
+Test [11/14] documents registry isolates windows and tracks dirty documents ... OK
+Test [12/14] filesystem documents round-trip UTF-8 through real save and open ... OK
+Test [13/14] failed open and failed save-as preserve the live document and bytes ... OK
+Test [14/14] save-as updates the native recent backend only after accepting a file ... OK
+All 14 tests passed.
+== tests/svg/svg.n ==
+Test [1/17] shape subset and canonical paths ... OK
+Test [2/17] group style inheritance and uniform transforms ... OK
+Test [3/17] paint and opacity reach the shape record ... OK
+Test [4/17] viewBox and aspect fit use uniform meet centering ... OK
+Test [5/17] html emits real inline svg with equivalent clipping ... OK
+Test [6/17] paint sends one clipped canonical stream ... OK
+Test [7/17] unavailable backends fail closed with an explicit placeholder ... OK
+Test [8/17] invalid documents render an explicit placeholder ... OK
+Test [9/17] active and external content is rejected ... OK
+Test [10/17] unsupported geometry and attributes are explicit ignored warnings ... OK
+Test [11/17] transform subset rejects rotate and nonuniform scale ... OK
+Test [12/17] path subset is absolute M L C Q Z only ... OK
+Test [13/17] malformed input fails closed ... OK
+Test [14/17] path and polygon command bounds are enforced ... OK
+Test [15/17] nesting and attribute bounds are enforced ... OK
+Test [16/17] source size bound is enforced before parsing ... OK
+Test [17/17] embedded file loader uses the same bounded path ... OK
+All 17 tests passed.
+== tests/fuzz/fuzz.n ==
+Test [1/5] malformed and truncated SVG input is bounded and fail-closed ... OK
+Test [2/5] deep and byte-level SVG mutations do not escape the parser budget ... OK
+Test [3/5] malformed Markdown is bounded and HTML-escaped ... OK
+Test [4/5] rich editor deserializer rejects malformed fields without losing bounds ... OK
+Test [5/5] HTML serializer escapes every untrusted text and attribute value ... OK
+All 5 tests passed.

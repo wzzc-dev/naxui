@@ -132,6 +132,8 @@ pub type layout_cache_stats_t = struct {
     int fingerprint_full_nodes
     int fingerprint_incremental_nodes
     int prepare_nodes
+    int retained_fingerprint_hits
+    int retained_fingerprint_misses
 }
 
 // Two independent modular hashes make a collision between different subtrees
@@ -314,6 +316,8 @@ int g_layout_fingerprint_fallbacks = 0
 int g_layout_fingerprint_full_nodes = 0
 int g_layout_fingerprint_incremental_nodes = 0
 int g_layout_prepare_nodes = 0
+int g_layout_retained_fingerprint_hits = 0
+int g_layout_retained_fingerprint_misses = 0
 
 fn layout_empty_box():box_t {
     return box_t{
@@ -467,6 +471,8 @@ pub fn reset_layout_cache() {
     g_layout_fingerprint_full_nodes = 0
     g_layout_fingerprint_incremental_nodes = 0
     g_layout_prepare_nodes = 0
+    g_layout_retained_fingerprint_hits = 0
+    g_layout_retained_fingerprint_misses = 0
     view_dirty_clear()
 }
 
@@ -501,6 +507,8 @@ pub fn layout_cache_stats():layout_cache_stats_t {
             fingerprint_full_nodes: g_layout_fingerprint_full_nodes,
             fingerprint_incremental_nodes: g_layout_fingerprint_incremental_nodes,
             prepare_nodes: g_layout_prepare_nodes,
+            retained_fingerprint_hits: g_layout_retained_fingerprint_hits,
+            retained_fingerprint_misses: g_layout_retained_fingerprint_misses,
         }
     }
     var cache = g_layout_cache as ref<layout_cache_t>
@@ -533,6 +541,8 @@ pub fn layout_cache_stats():layout_cache_stats_t {
         fingerprint_full_nodes: g_layout_fingerprint_full_nodes,
         fingerprint_incremental_nodes: g_layout_fingerprint_incremental_nodes,
         prepare_nodes: g_layout_prepare_nodes,
+        retained_fingerprint_hits: g_layout_retained_fingerprint_hits,
+        retained_fingerprint_misses: g_layout_retained_fingerprint_misses,
     }
 }
 
@@ -5026,15 +5036,52 @@ fn layout_scrolled_in_viewport_result(node_t root, int x, int y, int avail,
     return b
 }
 
+fn layout_retained_fingerprint(node_t root):layout_fingerprint_result_t {
+    var empty = vec<string>.cap_of(0)
+    if root.retained is ref<retained_node_t> {
+        var state = root.retained as ref<retained_node_t>
+        if state.fingerprint_valid &&
+           state.fingerprint_serial == view_invalidation_serial() &&
+           state.fingerprint_context_revision == g_layout_context_revision &&
+           state.fingerprint_metrics_revision == g_layout_metrics_revision {
+            g_layout_retained_fingerprint_hits += 1
+            return layout_fingerprint_result_t{
+                fp: layout_hash_t{a: state.fingerprint_fp_a, b: state.fingerprint_fp_b},
+                incremental: false,
+                dirty_paths: empty,
+            }
+        }
+    }
+    g_layout_retained_fingerprint_misses += 1
+    var fp = layout_subtree_hash(root)
+    if root.retained is ref<retained_node_t> {
+        var state = root.retained as ref<retained_node_t>
+        state.fingerprint_valid = true
+        state.fingerprint_serial = view_invalidation_serial()
+        state.fingerprint_context_revision = g_layout_context_revision
+        state.fingerprint_metrics_revision = g_layout_metrics_revision
+        state.fingerprint_fp_a = fp.a
+        state.fingerprint_fp_b = fp.b
+    }
+    return layout_fingerprint_result_t{
+        fp: fp,
+        incremental: false,
+        dirty_paths: empty,
+    }
+}
+
 // The native window consumes boxes through the layout, paint and hit-test
 // walkers. Relative row children avoid materializing their positions on scroll.
 pub fn layout_retained(node_t root, int x, int y, int avail, int scroll_y, int viewport_h):box_t {
     var previous = g_layout_relative_rows
     g_layout_relative_rows = true
     g_layout_pass += 1
-    var result = layout_scrolled_in_viewport(root, x, y, avail, scroll_y, viewport_h)
+    var result = layout_retained_fingerprint(root)
+    var box = layout_scrolled_in_viewport_result(
+        root, x, y, avail, scroll_y, viewport_h, result, '',
+    )
     g_layout_relative_rows = previous
-    return result
+    return box
 }
 
 pub fn layout_scrolled_in_viewport_tracked(node_t root, string scope, int generation,

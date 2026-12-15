@@ -32,26 +32,84 @@ naxui_target_fresh() {
     [[ -z "${newer}" ]]
 }
 
+# naxui_kill_tree <pid> <signal>
+#
+# Terminate a suite and every process it spawned. `nax test` compiles and runs
+# the suite as children, so signalling only the shell wrapper can leave the
+# compiler or the test binary writing into the captured pipe forever.
+naxui_kill_tree() {
+    local pid="$1" signal="$2" child
+    if command -v pgrep >/dev/null 2>&1; then
+        for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+            naxui_kill_tree "$child" "$signal"
+        done
+    fi
+    kill -s "$signal" "$pid" 2>/dev/null || true
+}
+
 # naxui_run_nax_test_suite <path>
 #
 # The pinned compiler exits 0 even when a test assertion fails, so checking the
 # process status alone lets a red suite pass CI. Capture the combined output,
 # fail on both the process status and Nax's failure markers, and leave the log
 # on disk when a suite fails so CI diagnostics still retain the exact lines.
+#
+# A suite that stops producing output must not consume the whole CI job timeout
+# with no attribution. The watchdog defaults to ten minutes per suite
+# (NAXUI_TEST_SUITE_TIMEOUT_SECONDS, 0 disables it), reports the suite path and
+# kills the complete process tree.
 naxui_run_nax_test_suite() {
     if [[ $# -ne 1 ]]; then
         echo "error: naxui_run_nax_test_suite requires one test path" >&2
         return 2
     fi
     local path="$1"
-    local output status
+    local output status marker pid watchdog
+    local timeout_seconds="${NAXUI_TEST_SUITE_TIMEOUT_SECONDS:-600}"
+    case "$timeout_seconds" in
+        ''|*[!0-9]*)
+            echo "error: NAXUI_TEST_SUITE_TIMEOUT_SECONDS must be a non-negative integer" >&2
+            return 2
+            ;;
+    esac
     output="$(mktemp "${TMPDIR:-/tmp}/naxui-nax-test.XXXXXX")"
+    marker="$(mktemp "${TMPDIR:-/tmp}/naxui-nax-test-timed-out.XXXXXX")"
 
     echo "== $path =="
     set +e
-    NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1 | tee "$output"
-    status=${PIPESTATUS[0]}
+    (
+        set -o pipefail
+        NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1 | tee "$output"
+    ) &
+    pid=$!
+    watchdog=""
+    if [[ "$timeout_seconds" -gt 0 ]]; then
+        (
+            sleep "$timeout_seconds"
+            if kill -0 "$pid" 2>/dev/null; then
+                echo "timeout" > "$marker"
+                naxui_kill_tree "$pid" TERM
+                sleep 15
+                naxui_kill_tree "$pid" KILL
+            fi
+        ) &
+        watchdog=$!
+    fi
+    wait "$pid"
+    status=$?
+    if [[ -n "$watchdog" ]]; then
+        naxui_kill_tree "$watchdog" TERM
+        wait "$watchdog" 2>/dev/null
+    fi
     set -e
+
+    if [[ -s "$marker" ]]; then
+        rm -f "$marker"
+        echo "error: nax test exceeded ${timeout_seconds}s for ${path}; suite process tree killed" >&2
+        echo "       captured output: ${output}" >&2
+        return 1
+    fi
+    rm -f "$marker"
 
     if [[ "$status" -ne 0 ]]; then
         echo "error: nax test exited ${status} for ${path}" >&2

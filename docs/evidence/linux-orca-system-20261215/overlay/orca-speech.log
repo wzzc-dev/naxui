@@ -1,0 +1,66 @@
+18:37:48.558533 - SPEECH OUTPUT: 'Screen reader on.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:00.229680 - SPEECH OUTPUT: 'NaxUI Overlays frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:02.916541 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:02.919754 - SPEECH OUTPUT: 'layer · pinned One value-semantic tree drives the native window and Web HTML with modal, popover, layer, and toast semantics. state modal=closed popover=closed toast=closed started=0 clock=4049279138 toast-action=0 saved=0 canceled=0 duplicate=0 scroll=0 edge=closed queue=closed burst=0 burst-dismiss=0 burst-b-remaining=-1 Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover. The panel follows its trigger and is included in topmost hit testing only while open. A wide panel starts below the trigger, then flips above and clamps inside the viewport safe area.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:06.917958 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:10.631999 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.636157 - SPEECH OUTPUT: 'One value-semantic tree drives the native window and Web HTML with modal, popover, layer, and toast semantics. state modal=closed popover=closed toast=closed started=0 clock=4049279138 toast-action=0 saved=0 canceled=0 duplicate=0 scroll=0 edge=closed queue=closed burst=0 burst-dismiss=0 burst-b-remaining=-1 Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover. The panel follows its trigger and is included in topmost hit testing only while open. A wide panel starts below the trigger, then flips above and clamps inside the viewport safe area.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.642727 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.646321 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.650266 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.653650 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.658023 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:10.661233 - SPEECH OUTPUT: 'Open dialog push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:14.001730 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:16.978104 - SPEECH OUTPUT: 'Show toast push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:19.960903 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:22.891072 - SPEECH OUTPUT: 'Burst 4 toasts push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:25.903995 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:28.876622 - SPEECH OUTPUT: 'Toggle queue push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:31.570230 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:35.588332 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:35.592379 - SPEECH OUTPUT: 'The panel follows its trigger and is included in topmost hit testing only while open.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:35.596409 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:35.599974 - SPEECH OUTPUT: 'Popover trigger panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:35.603734 - SPEECH OUTPUT: 'Open menu push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:38.620593 - SPEECH OUTPUT: 'return' {'established': False}
+18:38:40.595783 - SPEECH OUTPUT: 'expanded' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:45.530861 - SPEECH OUTPUT: 'Popover dialog' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:45.534353 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:45.537799 - SPEECH OUTPUT: 'Duplicate item push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:45.761234 - SPEECH OUTPUT: 'escape' {'established': False}
+18:38:46.657234 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:50.642863 - SPEECH OUTPUT: 'tab' {'established': False}
+18:38:55.749734 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:55.753839 - SPEECH OUTPUT: 'A wide panel starts below the trigger, then flips above and clamps inside the viewport safe area.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:55.757717 - SPEECH OUTPUT: 'Popover trigger panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:55.761301 - SPEECH OUTPUT: 'Edge menu push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:38:56.029481 - SPEECH OUTPUT: 'tab' {'established': False}
+18:39:00.284952 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.288884 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.292867 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.296591 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.301193 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.304627 - SPEECH OUTPUT: 'Open dialog push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:00.617804 - SPEECH OUTPUT: 'return' {'established': False}
+18:39:05.235205 - SPEECH OUTPUT: 'tab' {'established': False}
+18:39:13.642496 - SPEECH OUTPUT: 'Overlay lab dialog dialog Focus moves into the dialog, Tab wraps inside it, and closing restores focus to the opener. saved 0 · canceled 0' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.646834 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.650422 - SPEECH OUTPUT: 'Focus moves into the dialog, Tab wraps inside it, and closing restores focus to the opener. saved 0 · canceled 0' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.655472 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.659453 - SPEECH OUTPUT: 'Focus moves into the dialog, Tab wraps inside it, and closing restores focus to the opener. saved 0 · canceled 0' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.664355 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.668322 - SPEECH OUTPUT: 'Cancel dialog push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:13.854648 - SPEECH OUTPUT: 'escape' {'established': False}
+18:39:20.189664 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.194191 - SPEECH OUTPUT: 'One value-semantic tree drives the native window and Web HTML with modal, popover, layer, and toast semantics. state modal=closed popover=closed toast=closed started=0 clock=4049355981 toast-action=0 saved=0 canceled=0 duplicate=0 scroll=0 edge=closed queue=closed burst=0 burst-dismiss=0 burst-b-remaining=-1 Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover. The panel follows its trigger and is included in topmost hit testing only while open. A wide panel starts below the trigger, then flips above and clamps inside the viewport safe area.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.200999 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.205052 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.210176 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.213975 - SPEECH OUTPUT: 'Escape dismisses the top overlay; a modal backdrop or an outside click dismisses the popover.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.217997 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:20.221672 - SPEECH OUTPUT: 'Open dialog push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:23.454021 - SPEECH OUTPUT: 'tab' {'established': False}
+18:39:26.471986 - SPEECH OUTPUT: 'Show toast push button.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:39:29.381676 - SPEECH OUTPUT: 'return' {'established': False}
+18:39:34.754348 - SPEECH OUTPUT: 'Draft saved' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}

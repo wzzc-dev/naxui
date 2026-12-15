@@ -1,0 +1,21 @@
+Test [1/20] overlay primitives layout above content and hidden entries do not hit ... OK
+Test [2/20] overlay accessibility prunes closed entries and publishes open state ... OK
+Test [3/20] modal focus scope wraps and excludes the underlay ... OK
+Test [4/20] top overlay dismissal walks the last open layer ... OK
+Test [5/20] popover anchors to its trigger and only open panels hit-test ... OK
+Test [6/20] popover flips above near the bottom edge ... OK
+Test [7/20] popover honors an explicit top placement and can disable flip ... OK
+Test [8/20] popover clamps horizontally at both viewport edges ... OK
+Test [9/20] popover keeps every corner inside the viewport safe area ... OK
+Test [10/20] popover follows a trigger inside a scrolling container ... OK
+Test [11/20] scrolled root keeps the viewport for popover collision ... OK
+Test [12/20] fully clipped trigger does not leave a dangling popover panel ... OK
+Test [13/20] toast expiry uses a deterministic clock and default timeout ... OK
+Test [14/20] toast actions and dismissal dispatch through semantic callbacks ... OK
+Test [15/20] overlay paint orders floating layers last and paints the modal backdrop ... OK
+Test [16/20] paint keeps popover surfaces opaque and modal scrim full-viewport ... OK
+Test [17/20] toast stack enforces default cap and once-only oldest dismissal ... OK
+Test [18/20] toast queue keeps overflow hidden without dismissing it ... OK
+Test [19/20] toast hover pause resumes from remaining time and dismisses once ... OK
+Test [20/20] web overlay markup exposes dialog popup status and stack semantics ... OK
+All 20 tests passed.

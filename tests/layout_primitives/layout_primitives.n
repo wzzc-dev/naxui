@@ -113,6 +113,32 @@ test 'retained layout shares a text measurement and respects changes to the wrap
     })
     var changed = ui.layout_retained(repeated, 0, 0, 300, 0, 250)
     testing.assert(changed.children[0].children[0].h == ui.line_height(13) * 2)
+
+    ui.reset_layout_cache()
+    var memo_leaf = ui.text('memo leaf').w(80).h(20)
+    var memo_root = ui.column().w(180).with_children([memo_leaf])
+    var memo_root_state = new ui.retained_node_t()
+    memo_root.retained = memo_root_state
+    memo_root.children[0].retained = new ui.retained_node_t(
+        parent = memo_root_state,
+        index = 0,
+    )
+    var first_memo = ui.layout_retained(memo_root, 0, 0, 300, 0, 250)
+    var first_memo_stats = ui.layout_cache_stats()
+    testing.assert(first_memo_stats.retained_fingerprint_misses == 1)
+    testing.assert(first_memo_stats.retained_fingerprint_hits == 0)
+    var second_memo = ui.layout_retained(memo_root, 0, 0, 300, 4, 250)
+    var second_memo_stats = ui.layout_cache_stats()
+    testing.assert(second_memo_stats.retained_fingerprint_hits == 1)
+    testing.assert(second_memo_stats.retained_fingerprint_misses == 1)
+    testing.assert(second_memo.w == first_memo.w)
+
+    memo_root.children[0].text = 'memo leaf changed'
+    ui.invalidate_retained_layout(memo_root.children[0])
+    var third_memo = ui.layout_retained(memo_root, 0, 0, 300, 0, 250)
+    var third_memo_stats = ui.layout_cache_stats()
+    testing.assert(third_memo_stats.retained_fingerprint_misses == 2)
+    testing.assert(third_memo.children[0].w > 0)
 }
 
 test 'aspect derives from a known column width and clamps min/max' {

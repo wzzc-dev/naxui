@@ -1,0 +1,14 @@
+base=b2482db923cfd381cdd52553085fc46eae9c504a
+source_commit=a90de397acfdbb65d349558c2932f6e9ec78e1c1
+host=Linux ubunutu2404 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+nax_pin:
+tag=weekly.2026.50
+commit=f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+platform=linux-amd64
+tarball=https://codeload.github.com/naxlang/nax/tar.gz/refs/tags/weekly.2026.50
+sha256=ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568
+patches=scripts/patches/nax-float-constant-key.patch+scripts/patches/nax-windows-int64-fold.patch+scripts/patches/nax-windows-rename-replace.patch
+nax_version:
+nax v0.7.4 - release build 2026-12-14
+nax_binary_sha256=6f7ec2c4410e6e1a756ff941fb9e1dde39c0260ad7bd2dc16787e7653b4dc433
+native_counter_sha256=9067d82231e5b5a640909faffc8d4ccfd7f1880c457950c53f485fecaf546f33

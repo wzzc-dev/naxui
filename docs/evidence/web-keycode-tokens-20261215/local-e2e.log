@@ -1,0 +1,21 @@
+
+Running 12 tests using 1 worker
+
+(node:1530271) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [chromium] › tests/web/e2e/event-model.spec.js:77:1 › markers, pointer lifecycle, wheel, focus and blur reach core (2.2s)
+  ✓   2 [chromium] › tests/web/e2e/event-model.spec.js:221:1 › window blur sends a best-effort cancel to the tracked press target (1.0s)
+  ✓   3 [chromium] › tests/web/e2e/event-model.spec.js:251:1 › pointerup falls back to press A when released over B (961ms)
+  ✓   4 [chromium] › tests/web/e2e/event-model.spec.js:313:1 › pointermove is captured until pointerup even over another target (1.7s)
+  ✓   5 [chromium] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (1.2s)
+  ✓   6 [chromium] › tests/web/e2e/event-model.spec.js:444:1 › navigation, edit and shortcut keys use native event tokens (2.7s)
+(node:1530524) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 [firefox] › tests/web/e2e/event-model.spec.js:77:1 › markers, pointer lifecycle, wheel, focus and blur reach core (4.1s)
+  ✓   8 [firefox] › tests/web/e2e/event-model.spec.js:221:1 › window blur sends a best-effort cancel to the tracked press target (1.4s)
+  ✓   9 [firefox] › tests/web/e2e/event-model.spec.js:251:1 › pointerup falls back to press A when released over B (1.5s)
+  ✓  10 [firefox] › tests/web/e2e/event-model.spec.js:313:1 › pointermove is captured until pointerup even over another target (2.2s)
+  ✓  11 [firefox] › tests/web/e2e/event-model.spec.js:407:1 › generic keydown and keyup reach core with repeat and modifiers (1.7s)
+  ✓  12 [firefox] › tests/web/e2e/event-model.spec.js:444:1 › navigation, edit and shortcut keys use native event tokens (3.7s)
+
+  12 passed (27.4s)

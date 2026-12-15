@@ -1,0 +1,4 @@
+atspi-action: app='overlay-app' frame='NaxUI Overlays' role='push button' name='Dismiss' actions=['click']
+atspi-action: invoked=1
+atspi-action: removed=1
+atspi-action: PASS

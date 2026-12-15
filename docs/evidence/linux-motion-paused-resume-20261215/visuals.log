@@ -1,0 +1,26 @@
+== tests/visuals/visuals.n ==
+Test [1/24] default theme uses astryx dark tokens ... OK
+Test [2/24] button hover and disabled state use shared theme tokens ... OK
+Test [3/24] hover and pressed washes cover descriptor-clickable controls ... OK
+Test [4/24] pressed state invalidates the paint cache and skips disabled controls ... OK
+Test [5/24] disabled checkbox uses disabled surface and label tokens ... OK
+Test [6/24] disabled input and icons use the disabled label token ... OK
+Test [7/24] disabled rating stars inherit state and use disabled tokens ... OK
+Test [8/24] disabled select arrows and tabs use disabled label and track tokens ... OK
+Test [9/24] runtime theme changes resolved helper colors ... OK
+Test [10/24] token styles resolve against the active theme at draw time ... OK
+Test [11/24] numeric animation interpolates and eases deterministically ... OK
+Test [12/24] custom clock hook supplies deterministic animation time ... OK
+Test [13/24] fixed clock drives opacity and offset during native paint ... OK
+Test [14/24] animation activity ends at the deterministic boundary ... OK
+Test [15/24] motion memo settles retained subtrees and invalidates on view serial ... OK
+Test [16/24] motion memo still reports active animations before the horizon ... OK
+Test [17/24] motion memo invalidates paused animation on resume without a view serial change ... OK
+Test [18/24] animation timeline supports delay repeat direction pause resume and cancel ... OK
+Test [19/24] reduced motion settles explicit animation tracks without scheduling frames ... OK
+Test [20/24] image layout and missing-image fallback use the canvas contract ... OK
+Test [21/24] html theme tokens switch and text backgrounds paint ... OK
+Test [22/24] html emits keyframes and a served image path ... OK
+Test [23/24] html serializes animation delay repeat direction and pause state ... OK
+Test [24/24] icons stroke the shared grid and a button reserves its slot ... OK
+All 24 tests passed.

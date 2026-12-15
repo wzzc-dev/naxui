@@ -64,6 +64,9 @@ jobs:
         run: ./scripts/ci/linux-test-shard.sh --check
 
       - name: Nax test suites (shard ${{ matrix.shard }})
+        timeout-minutes: 30
+        env:
+          NAXUI_TEST_SUITE_TIMEOUT_SECONDS: "600"
         run: |
           mapfile -t suites < <(./scripts/ci/linux-test-shard.sh "${{ matrix.shard }}")
           if [[ ${#suites[@]} -lt 8 || ${#suites[@]} -gt 9 ]]; then
@@ -113,6 +116,10 @@ jobs:
 
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh
+
+      - name: Nax suite timeout guard
+        timeout-minutes: 2
+        run: ./tests/cli/nax_test_timeout_smoke.sh
 
       - name: Developer CLI smoke (Xvfb full)
         timeout-minutes: 20
