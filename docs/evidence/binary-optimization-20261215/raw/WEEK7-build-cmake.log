@@ -1,0 +1,495 @@
+-- The C compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+set CMAKE_SYSTEM_NAME=linux
+set CMAKE_SYSTEM_PROCESSOR=amd64
+add compile def __LINUX, D_GNU_SOURCE, 
+add compile def __AMD64
+nax version: v0.7.4
+cmake workdir: /tmp/nax-src-week7.tXL1n9/build
+build time: 2026-12-16
+-- Go compiler not found, skipping npkg build
+-- Cargo compiler not found, skipping nls build
+-- The ASM compiler identification is GNU
+-- Found assembler: /usr/bin/cc
+LIBC_STATIC: /tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libc.a
+[test cases]make temp dir /tmp/nax-src-week7.tXL1n9/build/tests/tmp success
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_01_hello.c
+[test cases] register test 20221025_01_hello success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_01_hello.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_02_sum.c
+[test cases] register test 20221025_02_sum success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_02_sum.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_03_call.c
+[test cases] register test 20221025_03_call success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_03_call.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_04_if.c
+[test cases] register test 20221025_04_if success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_04_if.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_05_for_cond.c
+[test cases] register test 20221025_05_for_cond success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_05_for_cond.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_06_closure.c
+[test cases] register test 20221025_06_closure success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_06_closure.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_07_list.c
+[test cases] register test 20221025_07_list success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_07_list.n, testar_file=20221025_07_list.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_08_struct.c
+[test cases] register test 20221025_08_struct success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_08_struct.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_09_map.c
+[test cases] register test 20221025_09_map success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_09_map.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_10_set.c
+[test cases] register test 20221025_10_set success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_10_set.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221025_12_else_if.c
+[test cases] register test 20221025_12_else_if success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221025_12_else_if.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20221113_01_rest.c
+[test cases] register test 20221113_01_rest success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20221113_01_rest.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230420_01_for_tradition.c
+[test cases] register test 20230420_01_for_tradition success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230420_01_for_tradition.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230421_00_for_iterator.c
+[test cases] register test 20230421_00_for_iterator success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230421_00_for_iterator.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230422_00_tuple.c
+[test cases] register test 20230422_00_tuple success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230422_00_tuple.n, testar_file=20230422_00_tuple.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230422_01_throw.c
+[test cases] register test 20230422_01_throw success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230422_01_throw.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230422_02_catch.c
+[test cases] register test 20230422_02_catch success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230422_02_catch.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230423_00_advance_struct.c
+[test cases] register test 20230423_00_advance_struct success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230423_00_advance_struct, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230423_00_advance_struct.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230423_01_closure.c
+[test cases] register test 20230423_01_closure success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230423_01_closure.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230423_02_closure.c
+[test cases] register test 20230423_02_closure success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230423_02_closure.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230426_00_integer.c
+[test cases] register test 20230426_00_integer success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230426_00_integer.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230426_01_float.c
+[test cases] register test 20230426_01_float success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230426_01_float.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230427_00_number_casting.c
+[test cases] register test 20230427_00_number_casting success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230427_00_number_casting.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230427_01_unary_neg.c
+[test cases] register test 20230427_01_unary_neg success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230427_01_unary_neg.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230428_00_unary_not.c
+[test cases] register test 20230428_00_unary_not success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230428_00_unary_not.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230428_01_binary_integer.c
+[test cases] register test 20230428_01_binary_integer success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230428_01_binary_integer.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230428_02_binary_float.c
+[test cases] register test 20230428_02_binary_float success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230428_02_binary_float.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230428_03_logical.c
+[test cases] register test 20230428_03_logical success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230428_03_logical.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230429_00_bit_operator.c
+[test cases] register test 20230429_00_bit_operator success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230429_00_bit_operator.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230430_00_multi_operator.c
+[test cases] register test 20230430_00_multi_operator success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230430_00_multi_operator.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230430_01_fib.c
+[test cases] register test 20230430_01_fib success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230430_01_fib.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230430_03_sort.c
+[test cases] register test 20230430_03_sort success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230430_03_sort.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230430_04_module.c
+[test cases] register test 20230430_04_module success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230430_04_module, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230430_04_module.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230430_05_ssa.c
+[test cases] register test 20230430_05_ssa success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230430_05_ssa.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230501_00_gc.c
+[test cases] register test 20230501_00_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230501_00_gc, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230501_00_gc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230502_00_gc_large.c
+[test cases] register test 20230502_00_gc_large success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230502_00_gc_large.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230502_01_gc_auto.c
+[test cases] register test 20230502_01_gc_auto success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230502_01_gc_auto.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230503_00_gc_closure.c
+[test cases] register test 20230503_00_gc_closure success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230503_00_gc_closure.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230503_01_set_fn.c
+[test cases] register test 20230503_01_set_fn success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230503_01_set_fn.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230505_01_for_rest.c
+[test cases] register test 20230505_01_for_rest success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230505_01_for_rest.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230506_00_tuple_destr.c
+[test cases] register test 20230506_00_tuple_destr success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230506_00_tuple_destr.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230506_01_throw.c
+[test cases] register test 20230506_01_throw success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230506_01_throw.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230506_02_user.c
+[test cases] register test 20230506_02_user success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230506_02_user, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230506_02_user.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230614_00_union.c
+[test cases] register test 20230614_00_union success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230614_00_union.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230615_01_type_param.c
+[test cases] register test 20230615_01_type_param success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230615_01_type_param, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230615_01_type_param.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230619_00_for.c
+[test cases] register test 20230619_00_for success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230619_00_for.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230619_01_try.c
+[test cases] register test 20230619_01_try success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230619_01_try.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230720_00_package.c
+[test cases] register test 20230720_00_package success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230720_00_package, entry_file=package.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230720_00_package.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230725_00_syscall.c
+[test cases] register test 20230725_00_syscall success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230725_00_syscall, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230725_00_syscall.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230727_00_string.c
+[test cases] register test 20230727_00_string success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230727_00_string.n, testar_file=20230727_00_string.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230727_01_syscall.c
+[test cases] register test 20230727_01_syscall success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230727_01_syscall, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230727_01_syscall.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230728_00_fork_exec.c
+[test cases] register test 20230728_00_fork_exec success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230728_00_fork_exec.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230728_01_stat.c
+[test cases] register test 20230728_01_stat success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230728_01_stat, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230728_01_stat.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230728_02_syscall.c
+[test cases] register test 20230728_02_syscall success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230728_02_syscall, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230728_02_syscall.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230729_00_syscall.c
+[test cases] register test 20230729_00_syscall success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230729_00_syscall.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230729_01_syscall.c
+[test cases] register test 20230729_01_syscall success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230729_01_syscall, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230729_01_syscall.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230730_00_net.c
+[test cases] register test 20230730_00_net success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230730_00_net.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230807_00_args.c
+[test cases] register test 20230807_00_args success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230807_00_args.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230808_00_import_all.c
+[test cases] register test 20230808_00_import_all success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230808_00_import_all, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230808_00_import_all.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230809_00_fn_spread.c
+[test cases] register test 20230809_00_fn_spread success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230809_00_fn_spread.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230809_01_sprintf.c
+[test cases] register test 20230809_01_sprintf success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230809_01_sprintf.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230810_00_time.c
+[test cases] register test 20230810_00_time success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230810_00_time.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230811_00_template.c
+[test cases] register test 20230811_00_template success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230811_00_template, entry_file=package.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230811_00_template.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230824_00_struct_ptr.c
+[test cases] register test 20230824_00_struct_ptr success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230824_00_struct_ptr, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230824_00_struct_ptr.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230825_00_array.c
+[test cases] register test 20230825_00_array success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230825_00_array.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230829_00_string_list.c
+[test cases] register test 20230829_00_string_list success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230829_00_string_list.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230831_00_std.c
+[test cases] register test 20230831_00_std success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230831_00_std, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230831_00_std.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230901_00_strings.c
+[test cases] register test 20230901_00_strings success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230901_00_strings.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230904_00_logic_or.c
+[test cases] register test 20230904_00_logic_or success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230904_00_logic_or.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230908_00_std.c
+[test cases] register test 20230908_00_std success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230908_00_std, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230908_00_std.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230910_00_list_slice.c
+[test cases] register test 20230910_00_list_slice success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230910_00_list_slice.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230913_00_env_struct.c
+[test cases] register test 20230913_00_env_struct success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230913_00_env_struct.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230914_00_global_checking.c
+[test cases] register test 20230914_00_global_checking success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230914_00_global_checking, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20230914_00_global_checking.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20230922_00_for.c
+[test cases] register test 20230922_00_for success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20230922_00_for.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20231219_00_coroutine.c
+[test cases] register test 20231219_00_coroutine success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20231219_00_coroutine.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240315_00_macro_call.c
+[test cases] register test 20240315_00_macro_call success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240315_00_macro_call.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240316_00_coroutine_arg.c
+[test cases] register test 20240316_00_coroutine_arg success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240316_00_coroutine_arg.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240316_01_free_closure.c
+[test cases] register test 20240316_01_free_closure success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240316_01_free_closure.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240316_02_unary_ia.c
+[test cases] register test 20240316_02_unary_ia success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240316_02_unary_ia.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240318_00_coroutine_error.c
+[test cases] register test 20240318_00_coroutine_error success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240318_00_coroutine_error.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240319_00_base_dec.c
+[test cases] register test 20240319_00_base_dec success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240319_00_base_dec.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240321_00_error_label.c
+[test cases] register test 20240321_00_error_label success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240321_00_error_label.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240321_01_coroutine_power.c
+[test cases] register test 20240321_01_coroutine_power success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240321_01_coroutine_power, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240321_01_coroutine_power.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240327_00_nullable.c
+[test cases] register test 20240327_00_nullable success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240327_00_nullable.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240327_01_linkid.c
+[test cases] register test 20240327_01_linkid success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240327_01_linkid, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240327_01_linkid.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240329_00_struct_ptr.c
+[test cases] register test 20240329_00_struct_ptr success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240329_00_struct_ptr, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240329_00_struct_ptr.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240508_00_mutex.c
+[test cases] register test 20240508_00_mutex success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240508_00_mutex.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240519_00_struct_nest_call.c
+[test cases] register test 20240519_00_struct_nest_call success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240519_00_struct_nest_call, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240519_00_struct_nest_call.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240808_00_escape_analysis.c
+[test cases] register test 20240808_00_escape_analysis success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240808_00_escape_analysis, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240808_00_escape_analysis.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240822_00_chan.c
+[test cases] register test 20240822_00_chan success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240822_00_chan.n, testar_file=20240822_00_chan.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240823_00_chan_buf.c
+[test cases] register test 20240823_00_chan_buf success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240823_00_chan_buf.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240828_00_match.c
+[test cases] register test 20240828_00_match success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20240828_00_match.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20240908_00_struct_default.c
+[test cases] register test 20240908_00_struct_default success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240908_00_struct_default, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20240908_00_struct_default.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20241214_00_panic.c
+[test cases] register test 20241214_00_panic success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20241214_00_panic.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20241220_00_http.c
+[test cases] register test 20241220_00_http success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20241220_00_http.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20241228_00_match_assert.c
+[test cases] register test 20241228_00_match_assert success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20241228_00_match_assert.n, testar_file=20241228_00_match_assert.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20241230_00_signal.c
+[test cases] register test 20241230_00_signal success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20241230_00_signal.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250104_00_select.c
+[test cases] register test 20250104_00_select success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250104_00_select.n, testar_file=20250104_00_select.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250227_00_global_large.c
+[test cases] register test 20250227_00_global_large success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250227_00_global_large.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250227_issue_44.c
+[test cases] register test 20250227_issue_44 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250227_issue_44.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250228_00_literal_infer.c
+[test cases] register test 20250228_00_literal_infer success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250228_00_literal_infer.n, testar_file=20250228_00_literal_infer.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250228_issue_36.c
+[test cases] register test 20250228_issue_36 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250228_issue_36.n, testar_file=20250228_issue_36.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250307_00_fs.c
+[test cases] register test 20250307_00_fs success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250307_00_fs, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250307_00_fs.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250308_00_type.c
+[test cases] register test 20250308_00_type success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250308_00_type.n, testar_file=20250308_00_type.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250311_00_interface.c
+[test cases] register test 20250311_00_interface success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250311_00_interface.n, testar_file=20250311_00_interface.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250315_00_error_interface.c
+[test cases] register test 20250315_00_error_interface success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250315_00_error_interface.n, testar_file=20250315_00_error_interface.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250317_00_stdio.c
+[test cases] register test 20250317_00_stdio success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250317_00_stdio.n, testar_file=20250317_00_stdio.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250318_00_process.c
+[test cases] register test 20250318_00_process success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250318_00_process.n, testar_file=20250318_00_process.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250324_00_llama.c
+[test cases] register test 20250324_00_llama success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250324_00_llama, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250324_00_llama.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250325_00_buf_reader.c
+[test cases] register test 20250325_00_buf_reader success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250325_00_buf_reader.n, testar_file=20250325_00_buf_reader.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250325_01_buf_writer.c
+[test cases] register test 20250325_01_buf_writer success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250325_01_buf_writer.n, testar_file=20250325_01_buf_writer.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250326_00_generics_constraints.c
+[test cases] register test 20250326_00_generics_constraints success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250326_00_generics_constraints.n, testar_file=20250326_00_generics_constraints.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250327_00_mem.c
+[test cases] register test 20250327_00_mem success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250327_00_mem.n, testar_file=20250327_00_mem.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250329_00_temp_test.c
+[test cases] register test 20250329_00_temp_test success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250329_00_temp_test.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250329_00_unsafe.c
+[test cases] register test 20250329_00_unsafe success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250329_00_unsafe.n, testar_file=20250329_00_unsafe.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250329_01_redeclared.c
+[test cases] register test 20250329_01_redeclared success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250329_01_redeclared.n, testar_file=20250329_01_redeclared.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250330_00_number.c
+[test cases] register test 20250330_00_number success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250330_00_number.n, testar_file=20250330_00_number.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250330_01_fmt_sscanf.c
+[test cases] register test 20250330_01_fmt_sscanf success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250330_01_fmt_sscanf.n, testar_file=20250330_01_fmt_sscanf.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250330_02_sort.c
+[test cases] register test 20250330_02_sort success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250330_02_sort.n, testar_file=20250330_02_sort.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250401_00_reg_alloc.c
+[test cases] register test 20250401_00_reg_alloc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250401_00_reg_alloc.n, testar_file=20250401_00_reg_alloc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250402_00_test_error.c
+[test cases] register test 20250402_00_test_error success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250402_00_test_error.n, testar_file=20250402_00_test_error.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250404_00_tetris.c
+[test cases] register test 20250404_00_tetris success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250404_00_tetris, entry_file=tetris.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250404_00_tetris.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250405_00_array.c
+[test cases] register test 20250405_00_array success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250405_00_array.n, testar_file=20250405_00_array.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250405_02_compress.c
+[test cases] register test 20250405_02_compress success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250405_02_compress, entry_file=compress.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250405_02_compress.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250412_00_coroutine_gc.c
+[test cases] register test 20250412_00_coroutine_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250412_00_coroutine_gc.n, testar_file=20250412_00_coroutine_gc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250419_00_test_error.c
+[test cases] register test 20250419_00_test_error success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250419_00_test_error.n, testar_file=20250419_00_test_error.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250424_00_parker.c
+[test cases] register test 20250424_00_parker success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250424_00_parker, entry_file=parker.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250424_00_parker.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250528_00_abi.c
+[test cases] register test 20250528_00_abi success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250528_00_abi.n, testar_file=20250528_00_abi.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250601_issue_101.c
+[test cases] register test 20250601_issue_101 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250601_issue_101.n, testar_file=20250601_issue_101.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250602_issue_107.c
+[test cases] register test 20250602_issue_107 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250602_issue_107.n, testar_file=20250602_issue_107.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250603_00_const.c
+[test cases] register test 20250603_00_const success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250603_00_const.n, testar_file=20250603_00_const.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250603_00_max_u64_value.c
+[test cases] register test 20250603_00_max_u64_value success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250603_00_max_u64_value.n, testar_file=20250603_00_max_u64_value.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250604_issue_114.c
+[test cases] register test 20250604_issue_114 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250604_issue_114.n, testar_file=20250604_issue_114.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250604_issue_116.c
+[test cases] register test 20250604_issue_116 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250604_issue_116.n, testar_file=20250604_issue_116.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250611_00_libc_stdlib.c
+[test cases] register test 20250611_00_libc_stdlib success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250611_00_libc_stdlib.n, testar_file=20250611_00_libc_stdlib.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250613_00_libc_stdio.c
+[test cases] register test 20250613_00_libc_stdio success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250613_00_libc_stdio.n, testar_file=20250613_00_libc_stdio.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250614_00_libc_string.c
+[test cases] register test 20250614_00_libc_string success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250614_00_libc_string.n, testar_file=20250614_00_libc_string.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250615_00_libc_math.c
+[test cases] register test 20250615_00_libc_math success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250615_00_libc_math.n, testar_file=20250615_00_libc_math.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250616_00_libc_time.c
+[test cases] register test 20250616_00_libc_time success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250616_00_libc_time.n, testar_file=20250616_00_libc_time.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250616_01_libc_unistd.c
+[test cases] register test 20250616_01_libc_unistd success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250616_01_libc_unistd.n, testar_file=20250616_01_libc_unistd.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250616_02_libc_fcntl.c
+[test cases] register test 20250616_02_libc_fcntl success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250616_02_libc_fcntl.n, testar_file=20250616_02_libc_fcntl.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250617_00_reflect.c
+[test cases] register test 20250617_00_reflect success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250617_00_reflect.n, testar_file=20250617_00_reflect.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250623_00_for_in.c
+[test cases] register test 20250623_00_for_in success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250623_00_for_in.n, testar_file=20250623_00_for_in.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250623_01_json.c
+[test cases] register test 20250623_01_json success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250623_01_json.n, testar_file=20250623_01_json.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250623_02_json.c
+[test cases] register test 20250623_02_json success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250623_02_json.n, testar_file=20250623_02_json.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250628_issue_133.c
+[test cases] register test 20250628_issue_133 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250628_issue_133.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250628_issue_134.c
+[test cases] register test 20250628_issue_134 success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250628_issue_134.n, testar_file=20250628_issue_134.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250630_00_json_escape.c
+[test cases] register test 20250630_00_json_escape success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250630_00_json_escape.n, testar_file=20250630_00_json_escape.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250716_00_tcp.c
+[test cases] register test 20250716_00_tcp success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250716_00_tcp.n, testar_file=20250716_00_tcp.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250723_00_udp.c
+[test cases] register test 20250723_00_udp success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250723_00_udp.n, testar_file=20250723_00_udp.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250802_00_tls.c
+[test cases] register test 20250802_00_tls success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250802_00_tls.n, testar_file=20250802_00_tls.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250802_01_test_error.c
+[test cases] register test 20250802_01_test_error success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250802_01_test_error.n, testar_file=20250802_01_test_error.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250802_02_http.c
+[test cases] register test 20250802_02_http success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250802_02_http.n, testar_file=20250802_02_http.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250810_00_crypto.c
+[test cases] register test 20250810_00_crypto success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250810_00_crypto.n, testar_file=20250810_00_crypto.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250815_00_casting.c
+[test cases] register test 20250815_00_casting success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250815_00_casting.n, testar_file=20250815_00_casting.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250819_00_vec_slice.c
+[test cases] register test 20250819_00_vec_slice success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250819_00_vec_slice.n, testar_file=20250819_00_vec_slice.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250824_00_match_ret.c
+[test cases] register test 20250824_00_match_ret success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250824_00_match_ret.n, testar_file=20250824_00_match_ret.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250826_00_json_nullable.c
+[test cases] register test 20250826_00_json_nullable success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250826_00_json_nullable.n, testar_file=20250826_00_json_nullable.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250826_01_temp_test.c
+[test cases] register test 20250826_01_temp_test success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250826_01_temp_test, entry_file=temp.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20250826_01_temp_test.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250827_00_recycle_type.c
+[test cases] register test 20250827_00_recycle_type success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250827_00_recycle_type.n, testar_file=20250827_00_recycle_type.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250831_00_sla.c
+[test cases] register test 20250831_00_sla success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250831_00_sla.n, testar_file=20250831_00_sla.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250904_00_any_literal.c
+[test cases] register test 20250904_00_any_literal success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250904_00_any_literal.n, testar_file=20250904_00_any_literal.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250906_00_gc_failed.c
+[test cases] register test 20250906_00_gc_failed success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250906_00_gc_failed.n, testar_file=20250906_00_gc_failed.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20250923_00_test_error.c
+[test cases] register test 20250923_00_test_error success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20250923_00_test_error.n, testar_file=20250923_00_test_error.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20251225_00_cmp.c
+[test cases] register test 20251225_00_cmp success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20251225_00_cmp.n, testar_file=20251225_00_cmp.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260102_00_tank.c
+[test cases] register test 20260102_00_tank success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260102_00_tank, entry_file=tank.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260102_00_tank.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260103_00_selective_imports.c
+[test cases] register test 20260103_00_selective_imports success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260103_00_selective_imports, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260103_00_selective_imports.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260103_01_selective_imports_modules.c
+[test cases] register test 20260103_01_selective_imports_modules success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260103_01_selective_imports_modules, entry_file=testpkg.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260103_01_selective_imports_modules.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260103_02_import_space_validation.c
+[test cases] register test 20260103_02_import_space_validation success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260103_02_import_space_validation.n, testar_file=20260103_02_import_space_validation.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260118_00_mix_stack.c
+[test cases] register test 20260118_00_mix_stack success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260118_00_mix_stack, entry_file=mix_stack.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260118_00_mix_stack.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260125_00_toylang.c
+[test cases] register test 20260125_00_toylang success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260125_00_toylang, entry_file=toylang.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260125_00_toylang.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260127_00_enum.c
+[test cases] register test 20260127_00_enum success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260127_00_enum.n, testar_file=20260127_00_enum.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260201_00_tagged_union.c
+[test cases] register test 20260201_00_tagged_union success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260201_00_tagged_union.n, testar_file=20260201_00_tagged_union.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260204_00_test.c
+[test cases] register test 20260204_00_test success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260204_00_test.n, testar_file=20260204_00_test.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260207_00_ternary.c
+[test cases] register test 20260207_00_ternary success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260207_00_ternary.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260223_00_generics_method.c
+[test cases] register test 20260223_00_generics_method success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260223_00_generics_method.n, testar_file=20260223_00_generics_method.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260224_00_global_eval.c
+[test cases] register test 20260224_00_global_eval success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260224_00_global_eval.n, testar_file=20260224_00_global_eval.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260301_00_defer.c
+[test cases] register test 20260301_00_defer success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260301_00_defer.n, testar_file=20260301_00_defer.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260726_00_module_layout.c
+[test cases] register test 20260726_00_module_layout success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260726_00_module_layout, entry_file=modtest.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260726_00_module_layout.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260726_01_module_errors.c
+[test cases] register test 20260726_01_module_errors success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260726_01_module_errors.n, testar_file=20260726_01_module_errors.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260726_02_module_no_package.c
+[test cases] register test 20260726_02_module_no_package success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260726_02_module_no_package.n, testar_file=20260726_02_module_no_package.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260726_03_build_target.c
+[test cases] register test 20260726_03_build_target success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260726_03_build_target, entry_file=buildtarget.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260726_03_build_target.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260729_00_json_stream.c
+[test cases] register test 20260729_00_json_stream success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260729_00_json_stream.n, testar_file=20260729_00_json_stream.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260730_00_http_timeout.c
+[test cases] register test 20260730_00_http_timeout success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260730_00_http_timeout.n, testar_file=20260730_00_http_timeout.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260730_01_chan_close.c
+[test cases] register test 20260730_01_chan_close success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260730_01_chan_close.n, testar_file=20260730_01_chan_close.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260804_00_tcp_accept_close.c
+[test cases] register test 20260804_00_tcp_accept_close success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260804_00_tcp_accept_close.n, testar_file=20260804_00_tcp_accept_close.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260804_01_interface_gc_repro.c
+[test cases] register test 20260804_01_interface_gc_repro success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260804_01_interface_gc_repro.n, testar_file=20260804_01_interface_gc_repro.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260806_00_tcp_read_timeout.c
+[test cases] register test 20260806_00_tcp_read_timeout success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260806_00_tcp_read_timeout.n, testar_file=20260806_00_tcp_read_timeout.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260806_01_sse_client.c
+[test cases] register test 20260806_01_sse_client success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260806_01_sse_client.n, testar_file=20260806_01_sse_client.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260807_00_pub_acl.c
+[test cases] register test 20260807_00_pub_acl success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260807_00_pub_acl, entry_file=main.n, testar_file=/tmp/nax-src-week7.tXL1n9/tests/features/cases/20260807_00_pub_acl.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260807_01_label_pub.c
+[test cases] register test 20260807_01_label_pub success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260807_01_label_pub.n, testar_file=20260807_01_label_pub.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260809_00_string_split.c
+[test cases] register test 20260809_00_string_split success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260809_00_string_split.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260809_01_deref_receiver.c
+[test cases] register test 20260809_01_deref_receiver success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260809_01_deref_receiver.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260809_02_global_alignment.c
+[test cases] register test 20260809_02_global_alignment success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260809_02_global_alignment.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260809_03_path_join.c
+[test cases] register test 20260809_03_path_join success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260809_03_path_join.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260809_04_map_delete.c
+[test cases] register test 20260809_04_map_delete success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260809_04_map_delete.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260811_00_tls_handshake_timeout.c
+[test cases] register test 20260811_00_tls_handshake_timeout success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260811_00_tls_handshake_timeout.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260812_00_const_string_pool.c
+[test cases] register test 20260812_00_const_string_pool success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260812_00_const_string_pool.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260813_00_http_request_write_all.c
+[test cases] register test 20260813_00_http_request_write_all success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260813_00_http_request_write_all.n, testar_file=20260813_00_http_request_write_all.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260816_00_process_stdin.c
+[test cases] register test 20260816_00_process_stdin success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260816_00_process_stdin.n, testar_file=20260816_00_process_stdin.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260821_00_map_any_assert_assign.c
+[test cases] register test 20260821_00_map_any_assert_assign success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260821_00_map_any_assert_assign.n, testar_file=20260821_00_map_any_assert_assign.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260823_00_nil_string_find.c
+[test cases] register test 20260823_00_nil_string_find success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260823_00_nil_string_find.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260823_01_string_concat_gc.c
+[test cases] register test 20260823_01_string_concat_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260823_01_string_concat_gc.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260824_00_large_fixed_array.c
+[test cases] register test 20260824_00_large_fixed_array success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260824_00_large_fixed_array.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260824_01_darwin_heap_footprint.c
+[test cases] register test 20260824_01_darwin_heap_footprint success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260824_01_darwin_heap_footprint.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260824_02_gc_metadata_boundaries.c
+[test cases] register test 20260824_02_gc_metadata_boundaries success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260824_02_gc_metadata_boundaries.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260824_03_gc_pointer_slot_reuse.c
+[test cases] register test 20260824_03_gc_pointer_slot_reuse success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260824_03_gc_pointer_slot_reuse.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260824_04_gc_worker_cleanup.c
+[test cases] register test 20260824_04_gc_worker_cleanup success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260824_04_gc_worker_cleanup.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260825_00_gc_large_accounting.c
+[test cases] register test 20260825_00_gc_large_accounting success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260825_00_gc_large_accounting.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260825_01_string_slice_copy.c
+[test cases] register test 20260825_01_string_slice_copy success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260825_01_string_slice_copy.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260825_02_string_optimizations.c
+[test cases] register test 20260825_02_string_optimizations success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260825_02_string_optimizations.n, testar_file=
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260826_00_processor_local_safepoint.c
+[test cases] register test 20260826_00_processor_local_safepoint success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260826_00_processor_local_safepoint.n, testar_file=20260826_00_processor_local_safepoint.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260827_00_json_map_any_gc.c
+[test cases] register test 20260827_00_json_map_any_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260827_00_json_map_any_gc.n, testar_file=20260827_00_json_map_any_gc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260829_00_chan_gc.c
+[test cases] register test 20260829_00_chan_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260829_00_chan_gc.n, testar_file=20260829_00_chan_gc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260830_00_tls_close_pending_read.c
+[test cases] register test 20260830_00_tls_close_pending_read success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260830_00_tls_close_pending_read.n, testar_file=20260830_00_tls_close_pending_read.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20260902_01_signal_channel_gc.c
+[test cases] register test 20260902_01_signal_channel_gc success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20260902_01_signal_channel_gc.n, testar_file=20260902_01_signal_channel_gc.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261017_00_gc_write_barrier.c
+[test cases] register test 20261017_00_gc_write_barrier success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261017_00_gc_write_barrier.n, testar_file=20261017_00_gc_write_barrier.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261023_00_vec_copy.c
+[test cases] register test 20261023_00_vec_copy success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261023_00_vec_copy.n, testar_file=20261023_00_vec_copy.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261024_00_pointer_stores.c
+[test cases] register test 20261024_00_pointer_stores success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261024_00_pointer_stores.n, testar_file=20261024_00_pointer_stores.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261128_00_global_access_order.c
+[test cases] register test 20261128_00_global_access_order success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261128_00_global_access_order.n, testar_file=20261128_00_global_access_order.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261201_00_macro.c
+[test cases] register test 20261201_00_macro success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261201_00_macro.n, testar_file=20261201_00_macro.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/features/20261206_00_alu_immediate.c
+[test cases] register test 20261206_00_alu_immediate success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/features/cases, entry_file=20261206_00_alu_immediate.n, testar_file=20261206_00_alu_immediate.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20260822_00_x_mode.c
+[test cases] register test 20260822_00_x_mode success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20260822_00_x_mode.x, testar_file=20260822_00_x_mode.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20260822_01_x_syntax.c
+[test cases] register test 20260822_01_x_syntax success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases/20260822_01_x_syntax, entry_file=main.x, testar_file=/tmp/nax-src-week7.tXL1n9/tests/x/cases/20260822_01_x_syntax.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20260823_00_allocator.c
+[test cases] register test 20260823_00_allocator success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20260823_00_allocator.x, testar_file=20260823_00_allocator.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20260823_01_diagnostics.c
+[test cases] register test 20260823_01_diagnostics success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20260823_01_diagnostics.x, testar_file=20260823_01_diagnostics.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261011_00_errset.c
+[test cases] register test 20261011_00_errset success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261011_00_errset.x, testar_file=20261011_00_errset.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261012_00_errable.c
+[test cases] register test 20261012_00_errable success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261012_00_errable.x, testar_file=20261012_00_errable.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261123_00_go.c
+[test cases] register test 20261123_00_go success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261123_00_go.x, testar_file=20261123_00_go.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261203_00_asm.c
+[test cases] register test 20261203_00_asm success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261203_00_asm.x, testar_file=20261203_00_asm.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261203_01_asm_register.c
+[test cases] register test 20261203_01_asm_register success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261203_01_asm_register.x, testar_file=20261203_01_asm_register.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261203_02_asm_macro.c
+[test cases] register test 20261203_02_asm_macro success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261203_02_asm_macro.x, testar_file=20261203_02_asm_macro.testar
+[test cases] find test source /tmp/nax-src-week7.tXL1n9/tests/x/20261203_03_asm_simd.c
+[test cases] register test 20261203_03_asm_simd success, work_dir=/tmp/nax-src-week7.tXL1n9/tests/x/cases, entry_file=20261203_03_asm_simd.x, testar_file=20261203_03_asm_simd.testar
+set CMAKE_SYSTEM_PROCESSOR=amd64
+add compile def __LINUX, D_GNU_SOURCE, 
+add compile def __AMD64
+add compile def RUNTIME
+runtime os: linux arch: amd64
+runtime register success
+-- wille generators: TGZ
+-- Configuring done (0.4s)
+-- Generating done (0.5s)
+-- Build files have been written to: /tmp/nax-src-week7.tXL1n9/build

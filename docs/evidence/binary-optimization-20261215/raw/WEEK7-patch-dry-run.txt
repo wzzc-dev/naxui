@@ -1,0 +1,9 @@
+checking file src/binary/arch/amd64.h
+checking file src/binary/linker.h
+checking file src/build/build.c
+checking file src/lir.c
+checking file src/lir.h
+checking file src/symbol/symbol.h
+checking file src/types.h
+checking file utils/custom_links.c
+checking file utils/custom_links.h

@@ -1,0 +1,35 @@
+NaxUI Week 7 archive counts
+
+Week 6 event-probe compiler objects (no liveness; 45 objects):
+  module global OBJECT symbols 1230 / 63348 B
+  runtime/compiler metadata OBJECT symbols 9 / 61 B
+  total global data symbols 1239 / 63409 B
+  closure function symbols 1206 / 9438857 B (symbol st_size sum)
+  interface vtables 4 / 360 B; plain-data globals 1235 / 63049 B
+  function-valued non-vtable globals 0
+  closure relocations 41 in 4 globals: flex.vtable_34=2,
+    core.vtable_180619=13, core.vtable_194348=13, native.vtable_9827=13
+
+Week 7 combo archive (all six switches; 45 objects):
+  Nax .text.* sections 1208 / 9440180 B (section sizes)
+  module globals 450 / 52493 B in 450 .data.global.* sections
+  .rela.data.global.* sections 4 / 1080 B (13+13+13+2 entries)
+  metadata symbols 9 / 61 B retained
+  rt_symdef_count 446; rt_rtype_count 2034 unchanged
+
+Week 7 all-globals control archive (global sections without global liveness):
+  Nax .text.* sections 1207 / 9439097 B
+  module globals 1230 / 63348 B in 1230 .data.global.* sections
+  .rela.data.global.* sections 4 / 1080 B
+
+Week 7 fixed-point counts:
+  event-probe: closures live=1208 dead=1183 total=2391;
+               globals live=450 dead=780 total=1230 dead_bytes=10855
+  native:      closures live=1257 dead=1147 total=2404;
+               globals live=469 dead=769 total=1238 dead_bytes=10548
+  desktop:     closures live=1293 dead=1115 total=2408;
+               globals live=597 dead=707 total=1304 dead_bytes=10025
+
+Closures reachable only through globals with no live closure reference:
+  0 closures / 0 closure text bytes. All 4 interface vtables are referenced
+  by live code, so global pruning releases no closure text on event-probe.

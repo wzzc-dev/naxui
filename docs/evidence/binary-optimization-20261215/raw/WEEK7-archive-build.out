@@ -1,0 +1,2 @@
+1797375478086 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1656: [nax.fndef_liveness] live=1208 dead=1183 total=2391
+1797375478173 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1659: [nax.global_liveness] live=450 dead=780 total=1230 dead_bytes=10855

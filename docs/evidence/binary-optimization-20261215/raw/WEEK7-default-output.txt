@@ -1,0 +1,38 @@
+NaxUI Week 7 default-output preservation
+
+Canonical compiler:
+  /home/chuang/Code/NaxUI/.toolchain/nax-src/build/nax
+Patched compiler:
+  /tmp/nax-src-week7.tXL1n9/build/nax
+All experimental switches unset; standard native archive; canonical runtime root.
+
+Sizes:
+  /tmp/nax-week7/default-canonical/event-probe 19908472 B
+  /tmp/nax-week7/default-patched/event-probe 19908472 B
+
+Raw sha256:
+14331152c11be72115aee2052faed653bbc70e9b5b944350e62bfe11665a04a1  /tmp/nax-week7/default-canonical/event-probe
+119d177ff3e16641e6965d25f0a3a8375401c3c5587db77b189f3a96294db20c  /tmp/nax-week7/default-patched/event-probe
+
+Build logs (identical):
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
+  build logs identical
+
+Normalized sha256 with embedded /tmp/nax-build.XXXXXX paths canonicalized:
+693107d1889f2cf0276d88c3ac75982f3119b8d7d695ebe2602755ac7154b3f9  /tmp/nax-week7/default-canonical/event-probe
+693107d1889f2cf0276d88c3ac75982f3119b8d7d695ebe2602755ac7154b3f9  /tmp/nax-week7/default-patched/event-probe
+
+Section table diff (readelf -SW, names+types+sizes):
+  lines=0
+
+Week 7 combined binary rt counts:
+  2552: 0000000000e06b40 14272 OBJECT  GLOBAL DEFAULT   23 rt_symdef_data
+  2681: 0000000000d7fc80     8 OBJECT  GLOBAL DEFAULT   23 rt_caller_count
+  2882: 0000000000d7fc98     8 OBJECT  GLOBAL DEFAULT   23 rt_errset_count
+  2967: 0000000000d7fc70     8 OBJECT  GLOBAL DEFAULT   23 rt_rtype_count
+  3553: 0000000000d7fc88     8 OBJECT  GLOBAL DEFAULT   23 rt_symdef_count
+  3668: 0000000000da7850 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_caller_data
+  4470: 0000000000d7fcb0 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_rtype_data
+  5068: 0000000000df3d40 77312 OBJECT  GLOBAL DEFAULT   23 rt_fndef_data
+  5183: 0000000000d7fc78     8 OBJECT  GLOBAL DEFAULT   23 rt_fndef_count

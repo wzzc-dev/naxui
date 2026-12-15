@@ -1,0 +1,132 @@
+[  0%] Building C object CMakeFiles/nax.dir/src/debug/debug_lir.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/build/build.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/ld/ld_coff.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/error.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/ld/ld.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/debug/debug_asm.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/ld/ld_coff_reader.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/ld/ld_coff_input.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_coff_writer.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_archive.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_cie.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_debug.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_dynamic.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_eh_frame.c.o
+/tmp/nax-src-week7.tXL1n9/src/ld/ld_coff_writer.c: In function ‘ld_coff_write_pe’:
+/tmp/nax-src-week7.tXL1n9/src/ld/ld_coff_writer.c:1484:50: warning: ‘%u’ directive output may be truncated writing between 1 and 10 bytes into a region of size 8 [-Wformat-truncation=]
+ 1484 |             snprintf(encoded, sizeof(encoded), "/%u", section_name_offsets[i]);
+      |                                                  ^~
+/tmp/nax-src-week7.tXL1n9/src/ld/ld_coff_writer.c:1484:48: note: directive argument in the range [1, 4294967295]
+ 1484 |             snprintf(encoded, sizeof(encoded), "/%u", section_name_offsets[i]);
+      |                                                ^~~~~
+In file included from /usr/include/stdio.h:980,
+                 from /tmp/nax-src-week7.tXL1n9/src/ld/ld_coff_writer.c:7:
+In function ‘snprintf’,
+    inlined from ‘ld_coff_write_pe’ at /tmp/nax-src-week7.tXL1n9/src/ld/ld_coff_writer.c:1484:13:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:54:10: note: ‘__builtin___snprintf_chk’ output between 3 and 12 bytes into a destination of size 9
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_ifunc.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_input.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_merge.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_property.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_rel.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_reloc.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_relro.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_riscv_relax.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_riscv_uleb.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_script.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_symtab.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_thunk.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/ld/ld_elf_zlib.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_input.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho_dylib_paths.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho_eh_frame.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho_platform.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho_synthetic.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_macho_symbols.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_tapi.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/ld/ld_unwind.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/ld/sha256.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/linear.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lir.c.o
+/tmp/nax-src-week7.tXL1n9/src/ld/ld_macho.c: In function ‘ld_write_segment_command’:
+/tmp/nax-src-week7.tXL1n9/src/ld/ld_macho.c:3223:59: warning: ‘__builtin_snprintf’ output may be truncated before the last format character [-Wformat-truncation=]
+ 3223 |     snprintf(command.segname, sizeof(command.segname), "%s", pagezero ? "__PAGEZERO" : segment->name);
+      |                                                           ^
+In file included from /usr/include/stdio.h:980,
+                 from /tmp/nax-src-week7.tXL1n9/src/ld/ld_macho.c:8:
+In function ‘snprintf’,
+    inlined from ‘ld_write_segment_command’ at /tmp/nax-src-week7.tXL1n9/src/ld/ld_macho.c:3223:5:
+/usr/include/x86_64-linux-gnu/bits/stdio2.h:54:10: note: ‘__builtin_snprintf’ output between 1 and 17 bytes into a destination of size 16
+   54 |   return __builtin___snprintf_chk (__s, __n, __USE_FORTIFY_LEVEL - 1,
+      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   55 |                                    __glibc_objsize (__s), __fmt,
+      |                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   56 |                                    __va_arg_pack ());
+      |                                    ~~~~~~~~~~~~~~~~~
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/amd64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/amd64_abi.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/arm64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/arm64_abi.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/riscv64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/lower/riscv64_abi.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/macro/expand.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/module.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/module_index.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/native/amd64.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/native/arm64.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/native/riscv64.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/package.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/peephole/amd64.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/peephole/arm64.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/register/allocate.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/register/arch/amd64.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/register/arch/arm64.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/register/arch/riscv64.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/register/interval.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/register/linearscan.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/register/register.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/schedule.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/semantic/analyzer.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/semantic/generics.c.o
+[ 50%] Building C object CMakeFiles/nax.dir/src/semantic/global_eval.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/semantic/infer.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/semantic/interface.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/simd.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/ssa.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/symbol/symbol.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/syntax/parser.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/src/syntax/scanner.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/utils/autobuf.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/utils/ct_list.c.o
+[ 58%] Building C object CMakeFiles/nax.dir/utils/custom_links.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/error.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/exec.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/helper.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/linked.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/log.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/mutex.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/picohttpparser.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/sc_map.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/slice.c.o
+[ 66%] Building C object CMakeFiles/nax.dir/utils/stack.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/table.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/toml.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/type.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/api.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/dumper.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/emitter.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/loader.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/parser.c.o
+[ 75%] Building C object CMakeFiles/nax.dir/utils/yaml/reader.c.o
+[ 83%] Building C object CMakeFiles/nax.dir/utils/yaml/scanner.c.o
+[ 83%] Building C object CMakeFiles/nax.dir/utils/yaml/writer.c.o
+[ 83%] Linking C executable nax
+[100%] Built target nax
