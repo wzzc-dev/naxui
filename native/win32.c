@@ -7237,6 +7237,7 @@ int nu_image(int x, int y, int width, int height, const char *path,
     if (!dib || !dib->bits || width <= 0 || height <= 0 || opacity <= 0) {
         return 0;
     }
+    nu_image_wakeup_install();
     status = naxui_image_acquire(path, &decoded);
     if (status == 0 && g_snapshot) {
         (void) naxui_image_async_wait_idle(5000);

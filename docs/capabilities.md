@@ -384,6 +384,8 @@ var root = ui.card()
     ])
 ```
 
+- **异步图片重试与 GPU 边界**：失败请求默认最多自动重试 3 次，首次退避 250 ms 并按指数增长、上限 4 s；`naxui_image_async_set_retry_policy()` 可调整预算，`naxui_image_async_retry()` 可在资产恢复后立即重试。`naxui_image_async_set_wakeup(NULL, NULL)` 在非回调线程等待所有在飞回调返回，从回调线程调用则立即解绑以避免自锁。GPU/Cairo 离屏路径仍由 `gpu/shim.c` 的 `nu_gpu_image()` 与 `draw_cairo_image()` 同步调用 `naxui_image_decode()`，不属于上述异步接线。
+
 ## 后端与载体
 
 - `naxui.native`：Linux GTK3 + `GtkGLArea`、Windows Win32 + D3D11/DXGI（GDI/DIB 回退，文本优先 DirectWrite/D2D color-glyph）、macOS Cocoa + Metal present（CoreText R8 glyph atlas 普通文本 + 独立 RGBA color-glyph texture path；CoreGraphics 非文字图元与回退）。

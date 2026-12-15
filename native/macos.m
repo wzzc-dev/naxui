@@ -9531,6 +9531,7 @@ int nu_image(int x, int y, int width, int height, const char *path,
     int status = 0;
     if (!surface || !surface->ctx || width <= 0 || height <= 0 || opacity <= 0)
         return 0;
+    nu_image_wakeup_install();
     image = nui_load_image(path, &status);
     if (status == 0) {
         nu_rect(x, y, width, height, 0x555555, opacity, 0);

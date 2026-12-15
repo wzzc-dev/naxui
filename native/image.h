@@ -63,11 +63,18 @@ typedef struct {
 // pollable (READY, FAILED, or CANCELLED). Running decodes notify on the worker
 // thread; cancelling a queued or ready request notifies on the cancelling
 // thread. The callback must only signal the UI thread or post a wake event,
-// never touch images or the cache. Passing NULL removes a previous callback
-// and waits for any in-flight callback to return, so user can be freed after
-// this function returns. Do not call this function from a callback. Returns 1
-// when the hook was installed or removed, or 0 when worker startup fails.
-// user is not owned.
+// never touch images or the cache. Registering first clears the previous hook
+// under the queue lock, so no new callback starts after the swap.
+//
+// Passing NULL from a non-callback thread waits for every in-flight callback
+// to return; user may be freed after this function returns. Calling this from
+// a callback thread (including set_wakeup(NULL, NULL)) unregisters immediately
+// without waiting for the current callback, which avoids a self-deadlock;
+// user must stay valid until that callback returns. To free a callback user,
+// unregister from a non-callback thread. Installing a new hook from a
+// non-callback thread also waits for callbacks from the old registration.
+// Returns 1 when the hook was installed or removed, or 0 when worker startup
+// fails. user is not owned.
 typedef void (*naxui_image_async_wakeup_fn)(void *user);
 int naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user);
 
@@ -83,16 +90,29 @@ int naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user);
 int naxui_image_decode(const char *path, naxui_image_t *out);
 
 // Requests a bounded background decode. Returns a non-zero request id, or 0
-// when the path is invalid, the queue is full, the path already failed, or the
-// worker could not start. Duplicate queued/running/ready paths reuse the
-// existing request id and increment the coalesced counter instead of decoding
-// twice. priority is a small integer; lower values are serviced first (FIFO
-// within the same priority). When every slot is occupied, the oldest
-// completed request (ready, failed or cancelled) is reclaimed for the new
-// request; later acquisition of a reclaimed path starts a fresh decode.
+// when the path is invalid, the queue is full, the worker could not start, or
+// a failed path has exhausted its retry budget or is waiting for backoff.
+// Duplicate queued/running/ready paths reuse the existing request id and
+// increment the coalesced counter instead of decoding twice. A FAILED path
+// with retry budget available is re-queued under the same request id once its
+// backoff has elapsed; the default policy allows three retries after the
+// initial attempt with 250 ms exponential backoff, capped at 4 s. Use
+// naxui_image_async_set_retry_policy() to tune that and
+// naxui_image_async_retry() to retry immediately after fixing an asset.
+// priority is a small integer; lower values are serviced first (FIFO within
+// the same priority). When every slot is occupied, the oldest completed
+// request (ready, failed or cancelled) is reclaimed for the new request;
+// later acquisition of a reclaimed path starts a fresh decode.
 // Request/poll/cancel/clear are safe to call from the owner/UI thread; the
 // decode itself runs off-thread.
 uint64_t naxui_image_prefetch(const char *path, int priority);
+
+// Immediately clears a FAILED/CANCELLED record for path and queues a fresh
+// decode, resetting its automatic retry budget. A live queued/running/ready
+// request is coalesced and returned unchanged. Returns a request id or 0 on
+// invalid input, queue exhaustion, or worker-start failure. This is the
+// escape hatch for a retry-exhausted path after its asset becomes readable.
+uint64_t naxui_image_async_retry(const char *path, int priority);
 
 // Removes one completion event without blocking. Ready events keep their
 // pixels pinned until naxui_image_acquire() consumes them. Returns 1 when an
@@ -100,9 +120,11 @@ uint64_t naxui_image_prefetch(const char *path, int priority);
 int naxui_image_poll(naxui_image_event_t *out);
 
 // Render-thread acquisition for an asynchronously requested path. Returns 1
-// with a valid image, 0 while loading (the request is coalesced or newly
-// queued), or -1 when the background decode failed. The returned image must
-// be released with naxui_image_release(), exactly like naxui_image_decode().
+// with a valid image, 0 while loading (the request is coalesced, newly queued,
+// or a failed request was re-queued for a bounded retry), or -1 when the
+// background decode failed and no retry is currently due (including after the
+// retry budget is exhausted). The returned image must be released with
+// naxui_image_release(), exactly like naxui_image_decode().
 int naxui_image_acquire(const char *path, naxui_image_t *out);
 
 // Cancels a queued or completed request. A running decode cannot be
@@ -121,6 +143,13 @@ int naxui_image_async_wait_idle(int timeout_ms);
 // Clamps the number of live request slots. The hard cap is 16; zero disables
 // new prefetch requests while still allowing already-finished work to drain.
 void naxui_image_async_set_limits(int max_jobs);
+// Sets the bounded automatic retry policy used after a decode failure.
+// max_retries is the number of additional attempts (default 3, clamped to
+// [0, 32]); base_delay_ms is the first backoff and doubles per attempt up to
+// 4 s (default 250 ms, clamped to [0, 60000]). The policy applies to failures
+// observed after this call. naxui_image_async_retry() ignores backoff and
+// resets the budget.
+void naxui_image_async_set_retry_policy(int max_retries, int base_delay_ms);
 void naxui_image_async_stats(naxui_image_async_stats_t *out);
 
 // Pins a cache-owned image so later decodes, evictions and cache clears
@@ -150,5 +179,10 @@ void naxui_image_decode_memory_free(naxui_image_t *image);
 void naxui_image_cache_set_limits(int max_entries, size_t max_bytes);
 void naxui_image_cache_clear(void);
 void naxui_image_cache_stats(naxui_image_cache_stats_t *out);
+
+#ifdef NAXUI_IMAGE_TEST_HOOKS
+int naxui_image_async_test_worker_creations(void);
+void naxui_image_async_test_fail_next_init(int count);
+#endif
 
 #endif

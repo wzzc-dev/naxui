@@ -67,6 +67,8 @@ static void nu_image_completed(void *user) {
 void nu_image_wakeup_install(void) {
     if (atomic_load_explicit(&nu_image_wakeup_installed,
                              memory_order_acquire)) return;
+    /* Do not latch before registration succeeds: worker startup is retryable,
+     * and image draw calls invoke this again before each prefetch/acquire. */
     if (!naxui_image_async_set_wakeup(nu_image_completed, NULL)) return;
     atomic_store_explicit(&nu_image_wakeup_installed, 1,
                           memory_order_release);

@@ -3328,6 +3328,7 @@ void nu_flush_text(void) {
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
     naxui_image_t decoded;
     int status;
+    nu_image_wakeup_install();
     if (g_use_gl && !g_is_snapshot) {
         return ng_image(x, y, w, h, path, opacity);
     }

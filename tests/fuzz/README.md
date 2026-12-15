@@ -4,7 +4,8 @@
 ASan/UBSan and runs deterministic truncations, bit flips, crafted headers and
 20,000 pseudo-random byte streams. It also exercises the synchronous image
 cache, the bounded asynchronous prefetch/poll/cancel lifecycle, the diagnostics
-smoke test and the Win32 transform-arithmetic smoke under sanitizers. The job
+smoke test, a concurrent first-use worker-init test, a platform-hook retry
+test, and the Win32 transform-arithmetic smoke under sanitizers. The job
 needs only a C compiler and does not require the pinned Nax toolchain, X11 or a
 display.
 

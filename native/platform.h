@@ -12,10 +12,12 @@ extern "C" {
 const char *nu_backend_name(void);
 int nu_backend_runtime_verified(void);
 
-// Installs the process-wide async-image completion hook exactly once. The hook
-// advances nu_image_version() and, on macOS, posts a paint wake; Linux/Windows
-// observe the revision from their non-blocking native loop instead. Callers use
-// the version to repaint loaded images without invalidating layout.
+// Installs the process-wide async-image completion hook exactly once after
+// worker startup succeeds. The hook advances nu_image_version() and, on macOS,
+// posts a paint wake; Linux/Windows observe the revision from their
+// non-blocking native loop instead. The latch is set only after successful
+// registration, so image draw paths call this again before prefetch/acquire
+// and retry a failed worker-start registration.
 void nu_image_wakeup_install(void);
 uint64_t nu_image_version(void);
 

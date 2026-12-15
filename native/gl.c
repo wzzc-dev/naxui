@@ -1516,6 +1516,7 @@ void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int al
 int ng_image(int x, int y, int w, int h, const char *path, int opacity) {
     naxui_image_t decoded;
     int status;
+    nu_image_wakeup_install();
     if (!g_active || !path || w <= 0 || h <= 0 || opacity <= 0) {
         return 0;
     }
