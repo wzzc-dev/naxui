@@ -5044,17 +5044,31 @@ if(!isFinite(n)||n<0){return fallback===undefined?0:fallback;}
 return Math.round(n);
 }
 function keyCodeFor(e){
- if(typeof e.keyCode==="number"&&e.keyCode>0){return e.keyCode;}
  const named={
  Backspace:8,Tab:9,Enter:13,Escape:27,Space:32,
- ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40,
- Delete:46,Home:36,End:35,PageUp:33,PageDown:34,
- Shift:16,Control:17,Alt:18,Meta:91
+ ArrowLeft:1001,ArrowRight:1002,Home:1003,End:1004,
+ ArrowUp:1005,ArrowDown:1006,Delete:1007,
+ PageUp:1008,PageDown:1009
  };
  if(named[e.key]){return named[e.key];}
+ if(e.key&&e.key.indexOf("F")===0){
+ const f=Number(e.key.slice(1));
+ if(isFinite(f)&&f>=1&&f<=20){return 1099+Math.round(f);}
+ }
+ if((e.ctrlKey||e.metaKey)&&e.key){
+ const shortcut=e.key.toLowerCase();
+ if(shortcut==="a"){return 1010;}
+ if(shortcut==="c"){return 1020;}
+ if(shortcut==="x"){return 1021;}
+ if(shortcut==="v"){return 1022;}
+ }
+ if(e.key==="Shift"||e.key==="Control"||e.key==="Alt"||e.key==="Meta"){
+ return 0;
+ }
  if(e.code&&e.code.indexOf("Key")===0){return e.code.charCodeAt(3);}
  if(e.code&&e.code.indexOf("Digit")===0){return e.code.charCodeAt(5);}
  if(e.key&&e.key.length===1){return e.key.toUpperCase().charCodeAt(0);}
+ if(typeof e.keyCode==="number"&&e.keyCode>0){return e.keyCode;}
  return 0;
 }
 function keyEventFocusPath(target,path){

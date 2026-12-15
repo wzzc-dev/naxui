@@ -440,3 +440,47 @@ test("generic keydown and keyup reach core with repeat and modifiers", async ({
     "key down=2 up=2 last=up code=75 mods=1100 repeat=0 seen=1 path=0.",
   );
 });
+
+test("navigation, edit and shortcut keys use native event tokens", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const target = page.getByRole("button", { name: "Key target" });
+  const state = page.locator('[data-key="key-state"]');
+
+  await target.focus();
+  const cases = [
+    ["ArrowLeft", 1001],
+    ["ArrowRight", 1002],
+    ["Home", 1003],
+    ["End", 1004],
+    ["ArrowUp", 1005],
+    ["ArrowDown", 1006],
+    ["Delete", 1007],
+    ["PageUp", 1008],
+    ["PageDown", 1009],
+    ["F1", 1100],
+  ];
+  let down = 0;
+  let up = 0;
+  for (const [key, code] of cases) {
+    await page.keyboard.press(key);
+    down += 1;
+    up += 1;
+    await expect(state).toContainText(
+      `key down=${down} up=${up} last=up code=${code} mods=0000`,
+    );
+  }
+
+  await page.keyboard.press("Control+a");
+  down += 1;
+  up += 1;
+  await expect(state).toContainText(
+    `key down=${down} up=${up} last=up code=1010 mods=0100`,
+  );
+
+  await page.keyboard.press("Shift");
+  await expect(state).toContainText(
+    `key down=${down} up=${up} last=up code=1010`,
+  );
+});
