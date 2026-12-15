@@ -18,6 +18,61 @@ permissions:
 # the freshness guards in scripts/build-native-macos.sh, so the Cocoa objects and
 # the shared snapshot/protocol drivers are compiled once per job and reused.
 jobs:
+  macos-binary-size:
+    name: binary size
+    # Keep the size measurement independent of the long native-apps build so
+    # it cannot lose its gate to that job's timeout. Both labels are arm64.
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      NAX_BUILD_JOBS: 2
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+
+      - name: Verify Apple Silicon macOS runner
+        run: |
+          test "$(uname -s)" = "Darwin"
+          test "$(uname -m)" = "arm64"
+          xcode-select -p
+          xcrun clang --version
+
+      - name: Install CMake, libuv, and OpenSSL 3
+        run: brew install cmake libuv openssl@3
+
+      - name: Bootstrap pinned Nax
+        run: ./scripts/bootstrap-nax.sh
+
+      - name: Measure native counter with and without dedup
+        env:
+          NAXUI_FORCE_REBUILD: "1"
+        run: |
+          mkdir -p build-macos/binary-size
+          NAXUI_BUILD_SUPPORT_BINARIES=0 NAXUI_BUILD_SHARED_BINARIES=0 \
+            NAXUI_COPY_RUN_BINARIES=0 \
+            ./scripts/build-native-macos.sh examples/native_counter/native_counter.n \
+              build-macos/binary-size/native_counter
+          NAX_STRTABLE_DEDUP=0 NAXUI_BUILD_SUPPORT_BINARIES=0 \
+            NAXUI_BUILD_SHARED_BINARIES=0 NAXUI_COPY_RUN_BINARIES=0 \
+            ./scripts/build-native-macos.sh examples/native_counter/native_counter.n \
+              build-macos/binary-size/native_counter-nodedup
+          ./scripts/ci/check-binary-size.sh macos
+
+      - name: Upload binary-size evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-binary-size-evidence
+          path: test-results/binary-size/
+          if-no-files-found: warn
+          retention-days: 14
+
   macos-tests-a:
     name: tests and updater
     runs-on: macos-latest
@@ -423,61 +478,6 @@ jobs:
             | grep -F "RENDER backend=metal first-frame=1"
           echo "CI covers build, deterministic IME/accessibility/Metal probes, headless rendering, and artifact identity."
           echo "On-screen Metal, screenshot, and input evidence is local-only and documented in docs/macos-bringup.md."
-
-  macos-binary-size:
-    name: binary size
-    # Keep the size measurement independent of the long native-apps build so
-    # it cannot lose its gate to that job's timeout. Both labels are arm64.
-    runs-on: macos-15
-    timeout-minutes: 40
-    env:
-      NAX_BUILD_JOBS: 2
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Cache pinned Nax toolchain
-        uses: actions/cache@v4
-        with:
-          path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
-
-      - name: Verify Apple Silicon macOS runner
-        run: |
-          test "$(uname -s)" = "Darwin"
-          test "$(uname -m)" = "arm64"
-          xcode-select -p
-          xcrun clang --version
-
-      - name: Install CMake, libuv, and OpenSSL 3
-        run: brew install cmake libuv openssl@3
-
-      - name: Bootstrap pinned Nax
-        run: ./scripts/bootstrap-nax.sh
-
-      - name: Measure native counter with and without dedup
-        env:
-          NAXUI_FORCE_REBUILD: "1"
-        run: |
-          mkdir -p build-macos/binary-size
-          NAXUI_BUILD_SUPPORT_BINARIES=0 NAXUI_BUILD_SHARED_BINARIES=0 \
-            NAXUI_COPY_RUN_BINARIES=0 \
-            ./scripts/build-native-macos.sh examples/native_counter/native_counter.n \
-              build-macos/binary-size/native_counter
-          NAX_STRTABLE_DEDUP=0 NAXUI_BUILD_SUPPORT_BINARIES=0 \
-            NAXUI_BUILD_SHARED_BINARIES=0 NAXUI_COPY_RUN_BINARIES=0 \
-            ./scripts/build-native-macos.sh examples/native_counter/native_counter.n \
-              build-macos/binary-size/native_counter-nodedup
-          ./scripts/ci/check-binary-size.sh macos
-
-      - name: Upload binary-size evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-binary-size-evidence
-          path: test-results/binary-size/
-          if-no-files-found: warn
-          retention-days: 14
 
   macos-native-extras:
     name: native examples
