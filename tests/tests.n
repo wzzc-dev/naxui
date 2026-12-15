@@ -1017,6 +1017,23 @@ test 'html escapes and wires events' {
     testing.assert(full.contains('fetch("/event"'))
 }
 
+test 'html marks key down and key up handlers for focused dispatch' {
+    var with_keys = html.render_root(ui.button('key').on_key_down(fn(ui.key_ev_t k) {
+    }).on_key_up(fn(ui.key_ev_t k) {
+    }))
+    testing.assert(with_keys.contains('data-key-down="1"'))
+    testing.assert(with_keys.contains('data-key-up="1"'))
+
+    var down_only = html.render_root(ui.button('down').on_key_down(fn(ui.key_ev_t k) {
+    }))
+    testing.assert(down_only.contains('data-key-down="1"'))
+    testing.assert(!down_only.contains('data-key-up="1"'))
+
+    var plain = html.render_root(ui.button('plain'))
+    testing.assert(!plain.contains('data-key-down'))
+    testing.assert(!plain.contains('data-key-up'))
+}
+
 test 'html input and checkbox' {
     var root = ui.column().with_children([
         ui.input('type a name').on_input(fn(string s) {}),

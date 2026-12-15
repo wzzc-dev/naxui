@@ -403,3 +403,40 @@ test("pointermove is captured until pointerup even over another target", async (
   expect(hoverMove.get("x")).toBe(String(pressX));
   expect(hoverMove.get("y")).toBe(String(pressY));
 });
+
+test("generic keydown and keyup reach core with repeat and modifiers", async ({
+  page,
+}) => {
+  await openFixture(page);
+  const target = page.getByRole("button", { name: "Key target" });
+  const state = page.locator('[data-key="key-state"]');
+
+  await target.focus();
+  await page.keyboard.press("K");
+  await expect(state).toContainText(
+    "key down=1 up=1 last=up code=75 mods=0000 repeat=0 seen=0 path=0.",
+  );
+
+  await target.evaluate((el) => {
+    const common = {
+      bubbles: true,
+      composed: true,
+      key: "K",
+      code: "KeyK",
+      shiftKey: true,
+      ctrlKey: true,
+    };
+    el.dispatchEvent(new KeyboardEvent("keydown", {
+      ...common,
+      repeat: true,
+    }));
+    el.dispatchEvent(new KeyboardEvent("keyup", {
+      ...common,
+      repeat: false,
+    }));
+  });
+
+  await expect(state).toContainText(
+    "key down=2 up=2 last=up code=75 mods=1100 repeat=0 seen=1 path=0.",
+  );
+});

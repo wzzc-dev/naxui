@@ -172,6 +172,29 @@ fn dispatch_form_event(ui.node_t root, string body, string kind, string path, st
             form_value(body, 'alt') == '1',
             form_value(body, 'meta') == '1',
         ))
+    } else if kind == 'keydown' {
+        var focus = form_value(body, 'focus')
+        var key = form_int(body, 'key')
+        ui.dispatch_focused(root, focus, ui.key_down(
+            path,
+            key,
+            form_value(body, 'shift') == '1',
+            form_value(body, 'ctrl') == '1',
+            form_value(body, 'alt') == '1',
+            form_value(body, 'meta') == '1',
+            form_value(body, 'repeat') == '1',
+        ))
+    } else if kind == 'keyup' {
+        var focus_up = form_value(body, 'focus')
+        var key_up = form_int(body, 'key')
+        ui.dispatch_focused(root, focus_up, ui.key_up(
+            path,
+            key_up,
+            form_value(body, 'shift') == '1',
+            form_value(body, 'ctrl') == '1',
+            form_value(body, 'alt') == '1',
+            form_value(body, 'meta') == '1',
+        ))
     } else if kind == 'pointerup' {
         ui.dispatch(root, ui.pointer_up(
             path,

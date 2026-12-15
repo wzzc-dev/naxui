@@ -38,8 +38,43 @@ fn make_session():fn():ui.node_t {
     var wheel_y = ui.signal<int>(0)
     var focus_count = ui.signal<int>(0)
     var blur_count = ui.signal<int>(0)
+    var key_down_count = ui.signal<int>(0)
+    var key_up_count = ui.signal<int>(0)
+    var key_kind = ui.signal<string>('none')
+    var key_code = ui.signal<int>(0)
+    var key_shift = ui.signal<int>(0)
+    var key_ctrl = ui.signal<int>(0)
+    var key_alt = ui.signal<int>(0)
+    var key_meta = ui.signal<int>(0)
+    var key_repeat = ui.signal<int>(0)
+    var key_repeat_seen = ui.signal<int>(0)
+    var key_path = ui.signal<string>('')
     var click_ancestor_count = ui.signal<int>(0)
     var click_child_count = ui.signal<int>(0)
+
+    var record_key = fn(string kind, ui.key_ev_t k) {
+        key_kind.set(kind)
+        key_code.set(k.key)
+        key_shift.set(0)
+        if k.shift { key_shift.set(1) }
+        key_ctrl.set(0)
+        if k.ctrl { key_ctrl.set(1) }
+        key_alt.set(0)
+        if k.alt { key_alt.set(1) }
+        key_meta.set(0)
+        if k.meta { key_meta.set(1) }
+        key_repeat.set(0)
+        if k.repeat {
+            key_repeat.set(1)
+            key_repeat_seen.set(key_repeat_seen.get() + 1)
+        }
+        key_path.set(k.path)
+        if kind == 'down' {
+            key_down_count.set(key_down_count.get() + 1)
+        } else {
+            key_up_count.set(key_up_count.get() + 1)
+        }
+    }
 
     var record_pointer = fn(string kind, ui.pointer_lifecycle_ev_t p) {
         pointer_kind.set(kind)
@@ -132,6 +167,20 @@ fn make_session():fn():ui.node_t {
                 ui.text(fmt.sprintf('focus F=%d B=%d', focus_count.get(), blur_count.get()))
                     .named('focus-state'),
                 ui.text(fmt.sprintf(
+                    'key down=%d up=%d last=%s code=%d mods=%d%d%d%d repeat=%d seen=%d path=%s',
+                    key_down_count.get(),
+                    key_up_count.get(),
+                    key_kind.get(),
+                    key_code.get(),
+                    key_shift.get(),
+                    key_ctrl.get(),
+                    key_alt.get(),
+                    key_meta.get(),
+                    key_repeat.get(),
+                    key_repeat_seen.get(),
+                    key_path.get(),
+                )).named('key-state'),
+                ui.text(fmt.sprintf(
                     'click ancestor=%d child=%d',
                     click_ancestor_count.get(),
                     click_child_count.get(),
@@ -188,6 +237,14 @@ fn make_session():fn():ui.node_t {
                     .named('blur-target')
                     .on_blur(fn() {
                         blur_count.set(blur_count.get() + 1)
+                    }),
+                ui.primary_button('Key target')
+                    .named('key-target')
+                    .on_key_down(fn(ui.key_ev_t k) {
+                        record_key('down', k)
+                    })
+                    .on_key_up(fn(ui.key_ev_t k) {
+                        record_key('up', k)
                     }),
                 ui.card().named('normal-card').with_children([
                     ui.text('Normal: ancestor capture, target click, ancestor bubble').bold(),
