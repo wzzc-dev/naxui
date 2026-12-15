@@ -1,0 +1,24 @@
+Test [1/23] retained layout shares a text measurement and respects changes to the wrap inputs ... OK
+Test [2/23] aspect derives from a known column width and clamps min/max ... OK
+Test [3/23] aspect derives from a known row height and wins on one axis only ... OK
+Test [4/23] aspect works in grid and keeps absolute children out of cells ... OK
+Test [5/23] wrapped lines distribute space independently across absolute children ... OK
+Test [6/23] absolute removes a child from flow and uses the padding-box origin ... OK
+Test [7/23] absolute insets resolve offsets and auto sizes ... OK
+Test [8/23] absolute hit testing respects clipping and child order ... OK
+Test [9/23] z orders sibling paint and hit testing with stable ties and floating last ... OK
+Test [10/23] sticky sticks to the top and clamps at the container end ... OK
+Test [11/23] four-edge sticky pins per axis and supports both axes on one child ... OK
+Test [12/23] sticky edge setters are deterministic and remain direct-child-only ... OK
+Test [13/23] nested scroll exposes deepest-first routing and extents ... OK
+Test [14/23] horizontal and dual-axis geometry reserve the corner and block child hits ... OK
+Test [15/23] horizontal routing and keyboard use the requested axis and chain leftovers ... OK
+Test [16/23] horizontal scroll events expose the x delta through callbacks and state helpers ... OK
+Test [17/23] scrollbar thumb geometry is deterministic ... OK
+Test [18/23] scrollbar geometry drives paint, hit blocking, page, and thumb drag ... OK
+Test [19/23] nested keyboard scroll consumes inner first and passes the remainder ... OK
+Test [20/23] keyboard page, home, end, and non-overflow containers follow the chain ... OK
+Test [21/23] keyboard scroll callbacks receive each container actual delta ... OK
+Test [22/23] baseline alignment uses injected ascent metrics ... OK
+Test [23/23] web css emits aspect, absolute, sticky, and relative parents ... OK
+All 23 tests passed.
