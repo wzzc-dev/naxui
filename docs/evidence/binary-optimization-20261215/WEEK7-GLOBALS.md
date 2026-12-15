@@ -44,7 +44,8 @@ and applies cleanly to the pinned canonical source.
   switch-unset canonical and patched binaries are the same size and the same
   normalized sha256.
 - macOS and other non-Linux targets were not measured. No final <=9.5 MiB
-  result is claimed. PR #153, #154, and #157 were not merged.
+  result is claimed. This work is draft PR #158; PR #153, #154, and #157 were
+  not merged.
 
 ## 2. Starting point and switches
 
@@ -304,6 +305,16 @@ per-global sections but without global liveness. It is 3,136 B larger than
 Week 6; the section overhead is not a pruning win. It is included to separate
 the linker mechanism from the liveness decision.
 
+Both the Week 6 baseline and the Week 7 combo links used a rebuilt
+`libruntime.a` from their `/tmp` compiler copies. Those two archives are
+byte-identical (sha256
+`fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e`,
+2,604,296 B), so the Week 6 -> Week 7 deltas above are not confounded by a
+runtime rebuild. The canonical prebuilt archive differs (2,445,164 B, sha256
+`1aaa7543de785406181e8bf73f9c1b6d0efef3f5af041b6b2a6beef6a501102c`), but it
+was not used in either compared link. See
+`raw/WEEK7-runtime-identity.txt`.
+
 ### 6.3 Linker GC behavior
 
 The combined link reports 171 removed sections. All 171 are native/C shim,
@@ -495,8 +506,10 @@ byte-identical across paths.
 | Smoke summary | `docs/evidence/binary-optimization-20261215/raw/WEEK7-smoke-summary.txt` |
 | Default-output preservation | `docs/evidence/binary-optimization-20261215/raw/WEEK7-default-output.txt` |
 | Remaining gap accounting | `docs/evidence/binary-optimization-20261215/raw/WEEK7-remaining-gap.txt` |
+| Runtime archive identity check | `docs/evidence/binary-optimization-20261215/raw/WEEK7-runtime-identity.txt` |
 
 The branch is `wzzc-dev/naxui-global-sections`, created from `32e1a6c`. The
-evidence is committed on that branch and a draft PR is opened against `main`.
+evidence is committed on that branch and draft PR #158
+(https://github.com/wzzc-dev/naxui/pull/158) is open against `main`.
 PR #153, #154, and #157 are not merged.
 

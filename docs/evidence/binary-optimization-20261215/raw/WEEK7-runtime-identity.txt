@@ -1,0 +1,30 @@
+# Runtime archive identity check (2026-12-16)
+#
+# Purpose: confirm that the Week 6 -> Week 7 event-probe deltas are not
+# confounded by a rebuilt libruntime.a in the /tmp compiler copies.
+#
+# Compared links:
+#   Week 6 baseline: /tmp/nax-src-week6.WU97r4 (same /tmp tree as Week 6 report)
+#   Week 7 combo:    /tmp/nax-src-week7.tXL1n9
+
+sha256sum /home/chuang/Code/NaxUI/.toolchain/nax-src/lib/linux_amd64/libruntime.a \
+          /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a \
+          /tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libruntime.a
+
+1aaa7543de785406181e8bf73f9c1b6d0efef3f5af041b6b2a6beef6a501102c  /home/chuang/Code/NaxUI/.toolchain/nax-src/lib/linux_amd64/libruntime.a
+fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e  /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a
+fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e  /tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libruntime.a
+
+stat -c '%n %s' /home/chuang/Code/NaxUI/.toolchain/nax-src/lib/linux_amd64/libruntime.a \
+                /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a \
+                /tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libruntime.a
+
+/home/chuang/Code/NaxUI/.toolchain/nax-src/lib/linux_amd64/libruntime.a 2445164
+/tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a 2604296
+/tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libruntime.a 2604296
+
+# Result: the two /tmp archives used by the compared links are byte-identical,
+# so the Week 6 -> Week 7 deltas are attributable to the compiler passes and
+# not to a runtime rebuild. The canonical archive differs in size/hash because
+# it is a different prebuilt artifact; it is not the archive used in either
+# compared link.
