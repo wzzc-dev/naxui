@@ -4,6 +4,7 @@ import fmt
 import co
 import libc
 import os
+import runtime
 import naxui.core as ui
 import naxui.desktop as desktop
 import naxui.native.model as window_model
@@ -340,6 +341,27 @@ fn nu_metal_available():int
 #linkid nu_reduce_motion
 fn nu_reduce_motion():int
 
+#linkid nu_gl_cache_active
+fn nu_gl_cache_active():int
+
+#linkid nu_gl_text_cache_count
+fn nu_gl_text_cache_count():int
+
+#linkid nu_gl_text_cache_capacity
+fn nu_gl_text_cache_capacity():int
+
+#linkid nu_gl_image_cache_count
+fn nu_gl_image_cache_count():int
+
+#linkid nu_gl_image_cache_capacity
+fn nu_gl_image_cache_capacity():int
+
+#linkid nu_gl_cache_slot_bytes
+fn nu_gl_cache_slot_bytes():int
+
+#linkid nu_gl_vertex_capacity_bytes
+fn nu_gl_vertex_capacity_bytes():int
+
 // Nax interface implementation: core.paint() drives these calls, so all
 // drawing logic stays in Nax and the shim only knows primitives.
 type surface_t:ui.canvas_t = struct {}
@@ -386,6 +408,126 @@ pub fn color_emoji_font_path():string {
 
 pub fn metal_available():bool {
     return nu_metal_available() == 1
+}
+
+// Opt-in startup memory attribution. This stays out of the default output and
+// keeps the public Nax API unchanged: native.run, native.snapshot and
+// native.snapshot_main call these private helpers only when the environment
+// variable is exactly "1".
+bool g_memory_trace_active = false
+bool g_memory_trace_snapshot_view = false
+bool g_memory_trace_snapshot_layout = false
+bool g_memory_trace_snapshot_paint = false
+bool g_memory_trace_window_view = false
+bool g_memory_trace_window_layout = false
+bool g_memory_trace_window_paint = false
+bool g_memory_trace_idle = false
+int g_memory_trace_started_ms = 0
+int g_memory_trace_painted_ms = 0
+
+fn memory_trace_begin(string mode) {
+    if g_memory_trace_active {
+        return
+    }
+    var value = libc.getenv('NAXUI_MEMORY_TRACE'.to_cstr())
+    if value == null || value.to_string() != '1' {
+        return
+    }
+    g_memory_trace_active = true
+    g_memory_trace_started_ms = native_now_ms()
+    memory_trace_stage('main-start', mode)
+}
+
+fn memory_trace_stage(string stage, string mode) {
+    if !g_memory_trace_active {
+        return
+    }
+    var layout = ui.layout_cache_stats()
+    var paint = ui.paint_cache_stats()
+    var text = ui.text_cache_stats()
+    println(fmt.sprintf(
+        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d',
+        stage,
+        mode,
+        native_now_ms() - g_memory_trace_started_ms,
+        runtime.malloc_bytes() as int,
+        layout.root_size,
+        layout.root_capacity,
+        layout.measure_size,
+        layout.measure_capacity,
+        layout.subtree_size,
+        layout.subtree_capacity,
+        layout.leaf_size,
+        layout.leaf_capacity,
+        paint.size,
+        paint.capacity,
+        paint.cached_commands,
+        paint.command_budget,
+        text.size,
+        text.capacity,
+        nu_gl_cache_active(),
+        nu_gl_text_cache_count(),
+        nu_gl_text_cache_capacity(),
+        nu_gl_image_cache_count(),
+        nu_gl_image_cache_capacity(),
+        nu_gl_cache_slot_bytes(),
+        nu_gl_vertex_capacity_bytes(),
+    ))
+}
+
+fn memory_trace_after_snapshot_view() {
+    if g_memory_trace_active && !g_memory_trace_snapshot_view {
+        g_memory_trace_snapshot_view = true
+        memory_trace_stage('after-view-build', 'snapshot')
+    }
+}
+
+fn memory_trace_after_snapshot_layout() {
+    if g_memory_trace_active && !g_memory_trace_snapshot_layout {
+        g_memory_trace_snapshot_layout = true
+        memory_trace_stage('after-first-layout', 'snapshot')
+    }
+}
+
+fn memory_trace_after_snapshot_paint() {
+    if g_memory_trace_active && !g_memory_trace_snapshot_paint {
+        g_memory_trace_snapshot_paint = true
+        memory_trace_stage('after-first-paint', 'snapshot')
+    }
+}
+
+fn memory_trace_after_window_view() {
+    if g_memory_trace_active && !g_memory_trace_window_view {
+        g_memory_trace_window_view = true
+        memory_trace_stage('after-view-build', 'window')
+    }
+}
+
+fn memory_trace_after_window_layout() {
+    if g_memory_trace_active && !g_memory_trace_window_layout {
+        g_memory_trace_window_layout = true
+        memory_trace_stage('after-first-layout', 'window')
+    }
+}
+
+fn memory_trace_after_window_paint() {
+    if g_memory_trace_active && !g_memory_trace_window_paint {
+        g_memory_trace_window_paint = true
+        g_memory_trace_painted_ms = native_now_ms()
+        memory_trace_stage('after-first-paint', 'window')
+    }
+}
+
+fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
+    if !g_memory_trace_active || g_memory_trace_idle ||
+       !g_memory_trace_window_paint || animation_pending || scheduled_work {
+        return
+    }
+    if now - g_memory_trace_painted_ms < 2000 {
+        return
+    }
+    g_memory_trace_idle = true
+    memory_trace_stage('after-2s-idle', 'window')
 }
 
 fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
@@ -1286,6 +1428,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
 
 fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret, int scroll_y) {
     var box = layout_root_scrolled(node, w, h, scroll_y)
+    memory_trace_after_snapshot_layout()
     var layout_epoch = ui.layout_epoch()
     draw_state_ui(node, box, w, h, focus, anchor, caret, '',
                   select_ui_state_t{cursor: 0, query: ''}, '',
@@ -1300,6 +1443,7 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                   layout_epoch,
                   [],
                   true)
+    memory_trace_after_snapshot_paint()
 }
 
 fn draw_plain(ui.node_t node, int w, int h, string focus) {
@@ -1476,6 +1620,8 @@ fn print_snapshot_diagnostics(ui.node_t node, int w, int h) {
 }
 
 pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
+    memory_trace_begin('snapshot')
+    memory_trace_after_snapshot_view()
     if nu_snapshot_begin(w, h) == 0 {
         return false
     }
@@ -1559,6 +1705,11 @@ pub fn snapshot_request(int default_width, int default_height):snapshot_request_
 // reporting success, because the CLI treats a missing PNG as a failure.
 pub fn snapshot_main(fn():ui.node_t view, int default_width, int default_height):bool {
     var request = snapshot_request(default_width, default_height)
+    if request.requested {
+        memory_trace_begin('snapshot')
+    } else {
+        memory_trace_begin('window')
+    }
     if !request.requested {
         return false
     }
@@ -2644,12 +2795,18 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     w.focus_tip = ui.tooltip_session()
     nu_select_window(id)
     w.root = eval_window_view(w)
+    if id == 0 {
+        memory_trace_after_window_view()
+    }
     w.check_toasts = ui.has_toasts(w.root)
     w.accessibility_dirty = true
     w.target_root = w.root
     w.target_epoch_ms = w.view_epoch_ms
     w.target_revision = w.view_revision
     w.box = layout_window_root(w)
+    if id == 0 {
+        memory_trace_after_window_layout()
+    }
     w.decimal_grid = window_decimal_grid(w.root, w.box, width, height)
     w.layout_epoch = ui.layout_epoch()
     w.state.active_modal = ui.open_modal_path(w.root)
@@ -2665,6 +2822,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
 }
 
 pub fn run_windows([window_spec_t] specs):bool {
+    memory_trace_begin('window')
     if specs.len() == 0 {
         println('[NaxUI] run_windows requires at least one window')
         return false
@@ -3136,11 +3294,15 @@ fn run_open_windows([window_spec_t] specs):bool {
                     w.painted_epoch = w.layout_epoch
                 }
                 nu_present()
+                if w.state.id == 0 {
+                    memory_trace_after_window_paint()
+                }
                 w.state.dirty = false
             }
             w.state.was_animating = animating
             animation_pending = animation_pending || animating
         }
+        memory_trace_tick(now, animation_pending, scheduled_work)
         var ev = nu_poll()
         if ev == 0 {
             var paint_pending = nu_paint_frames_pending() != 0

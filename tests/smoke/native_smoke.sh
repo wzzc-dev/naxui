@@ -23,6 +23,29 @@ if ! command -v xvfb-run >/dev/null 2>&1; then
     exit 2
 fi
 
+check_memory_trace() {
+    local default_log="$TMPDIR_SMOKE/memory-trace-default.log"
+    local trace_log="$TMPDIR_SMOKE/memory-trace-on.log"
+
+    NAXUI_NATIVE=cairo "$BIN" --snapshot "$TMPDIR_SMOKE/memory-default.png" \
+        >"$default_log" 2>&1
+    if grep -q '^\[memory\]' "$default_log"; then
+        echo "error: memory trace emitted without NAXUI_MEMORY_TRACE=1" >&2
+        exit 1
+    fi
+
+    NAXUI_NATIVE=cairo NAXUI_MEMORY_TRACE=1 "$BIN" \
+        --snapshot "$TMPDIR_SMOKE/memory-trace.png" >"$trace_log" 2>&1
+    for stage in main-start after-view-build after-first-layout after-first-paint; do
+        if ! grep -q "^\[memory\] stage=$stage " "$trace_log"; then
+            echo "error: missing memory trace stage: $stage" >&2
+            exit 1
+        fi
+    done
+}
+
+check_memory_trace
+
 gcc -O2 -Wall -Wextra -o "${TMPDIR_SMOKE}/x11_ctl" \
     "${ROOT}/tests/smoke/x11_ctl.c" -lX11
 
