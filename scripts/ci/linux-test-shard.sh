@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEST_NAX="$ROOT/scripts/test-nax.sh"
 
-# Each shard owns eight of the 24 suites in scripts/test-nax.sh. The suites are
+# The 25 suites in scripts/test-nax.sh are split 8/9/8. The suites are
 # distributed by approximate CI cost so the slowest shard stays close to a
 # third of the serial run.
 SHARD_A=(
@@ -26,6 +26,7 @@ SHARD_B=(
     tests/tooltip/tooltip.n
     tests/desktop_lifecycle/desktop_lifecycle.n
     tests/fuzz/fuzz.n
+    tests/typography/typography.n
 )
 SHARD_C=(
     tests/rich_editor/rich_editor.n
@@ -43,7 +44,7 @@ usage() {
 usage: linux-test-shard.sh {a|b|c|--check}
 
 Print the Nax suite paths owned by one Linux CI shard, or verify that the three
-shards are a disjoint, complete eight-suite partition of scripts/test-nax.sh.
+    shards are a disjoint, complete 8/9/8 partition of scripts/test-nax.sh.
 EOF
     exit 2
 }
@@ -70,20 +71,24 @@ default_suites() {
 }
 
 check_partition() {
-    local shard suite duplicates status=0
+    local shard suite duplicates expected status=0
     local -a defaults suites all_suites
 
     mapfile -t defaults < <(default_suites)
-    if [[ "${#defaults[@]}" -ne 24 ]]; then
-        echo "error: expected 24 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
+    if [[ "${#defaults[@]}" -ne 25 ]]; then
+        echo "error: expected 25 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
         status=1
     fi
 
     all_suites=()
     for shard in a b c; do
+        case "$shard" in
+            b) expected=9 ;;
+            *) expected=8 ;;
+        esac
         mapfile -t suites < <(shard_suites "$shard")
-        if [[ "${#suites[@]}" -ne 8 ]]; then
-            echo "error: shard $shard has ${#suites[@]} suites; expected 8" >&2
+        if [[ "${#suites[@]}" -ne "$expected" ]]; then
+            echo "error: shard $shard has ${#suites[@]} suites; expected $expected" >&2
             status=1
         fi
         all_suites+=("${suites[@]}")
@@ -112,7 +117,7 @@ check_partition() {
     if [[ "$status" -ne 0 ]]; then
         return 1
     fi
-    echo "linux-test-shard: OK: 24 suites, 8 per shard, disjoint and complete"
+    echo "linux-test-shard: OK: 25 suites, 8/9/8, disjoint and complete"
 }
 
 if [[ $# -ne 1 ]]; then

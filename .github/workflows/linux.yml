@@ -23,9 +23,9 @@ permissions:
 # target they build themselves. The four example builds have their own two jobs
 # so the native job stays off the critical path.
 #
-# Every Nax suite links the whole core, so the 24-suite serial run exceeds the
-# job budget. linux-tests therefore has three matrix shards of eight suites
-# each; scripts/ci/linux-test-shard.sh owns the partition and validates it.
+# Every Nax suite links the whole core, so the 25-suite serial run exceeds the
+# job budget. linux-tests therefore has three matrix shards split 8/9/8;
+# scripts/ci/linux-test-shard.sh owns the partition and validates it.
 jobs:
   linux-tests:
     name: test suites and updater (shard ${{ matrix.shard }})
@@ -66,8 +66,10 @@ jobs:
       - name: Nax test suites (shard ${{ matrix.shard }})
         run: |
           mapfile -t suites < <(./scripts/ci/linux-test-shard.sh "${{ matrix.shard }}")
-          if [[ ${#suites[@]} -ne 8 ]]; then
-            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 8" >&2
+          expected=8
+          if [[ "${{ matrix.shard }}" == "b" ]]; then expected=9; fi
+          if [[ ${#suites[@]} -ne $expected ]]; then
+            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected $expected" >&2
             exit 1
           fi
           ./scripts/test-nax.sh "${suites[@]}"
