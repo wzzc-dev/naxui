@@ -75,8 +75,11 @@ int naxui_image_decode(const char *path, naxui_image_t *out);
 // worker could not start. Duplicate queued/running/ready paths reuse the
 // existing request id and increment the coalesced counter instead of decoding
 // twice. priority is a small integer; lower values are serviced first (FIFO
-// within the same priority). Request/poll/cancel/clear are safe to call from
-// the owner/UI thread; the decode itself runs off-thread.
+// within the same priority). When every slot is occupied, the oldest
+// completed request (ready, failed or cancelled) is reclaimed for the new
+// request; later acquisition of a reclaimed path starts a fresh decode.
+// Request/poll/cancel/clear are safe to call from the owner/UI thread; the
+// decode itself runs off-thread.
 uint64_t naxui_image_prefetch(const char *path, int priority);
 
 // Removes one completion event without blocking. Ready events keep their

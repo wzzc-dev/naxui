@@ -238,11 +238,15 @@ static int image_job_used_locked(void) {
     return used;
 }
 
-static image_job_t *image_job_reclaim_failed_locked(void) {
+static image_job_t *image_job_reclaim_completed_locked(void) {
     image_job_t *oldest = NULL;
     for (int i = 0; i < NAXUI_IMAGE_ASYNC_JOBS; ++i) {
         image_job_t *job = &g_jobs[i];
-        if (job->state != IMAGE_JOB_FAILED) continue;
+        if (job->state != IMAGE_JOB_READY &&
+            job->state != IMAGE_JOB_CANCELLED &&
+            job->state != IMAGE_JOB_FAILED) {
+            continue;
+        }
         if (!oldest || job->sequence < oldest->sequence) oldest = job;
     }
     if (oldest) image_job_clear_locked(oldest);
@@ -566,7 +570,7 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
         }
     }
     if (g_job_limit <= 0 || image_job_used_locked() >= g_job_limit) {
-        if (g_job_limit > 0) image_job_reclaim_failed_locked();
+        if (g_job_limit > 0) image_job_reclaim_completed_locked();
         if (g_job_limit <= 0 || image_job_used_locked() >= g_job_limit) {
             g_jobs_rejected += 1;
             image_job_unlock();

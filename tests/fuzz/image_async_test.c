@@ -446,6 +446,25 @@ int main(void) {
         expect_int("failed acquire", naxui_image_acquire(path_bad, &image), -1);
     }
 
+    // A completed request must not occupy the bounded request table forever.
+    // Reclaim the oldest completed slot when a new path needs space.
+    naxui_image_async_set_limits(2);
+    id = naxui_image_prefetch(path_a, 1);
+    expect_int("saturation first prefetch", id != 0, 1);
+    duplicate = naxui_image_prefetch(path_b, 1);
+    expect_int("saturation second prefetch", duplicate != 0, 1);
+    wait_idle();
+    naxui_image_async_stats(&stats);
+    expect_int("saturation two ready", stats.ready, 2);
+    drain_events();
+    id = naxui_image_prefetch(path_large, 1);
+    expect_int("saturation reclaims completed slot", id != 0, 1);
+    naxui_image_async_cancel(id);
+    naxui_image_async_set_limits(16);
+    naxui_image_async_clear();
+    drain_events();
+    wait_idle();
+
     // Clear drops queued/ready bookkeeping and leaves the queue reusable.
     id = naxui_image_prefetch(path_a, 1);
     expect_int("clear prefetch id", id != 0, 1);
