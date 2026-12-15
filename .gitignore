@@ -64,6 +64,7 @@ __pycache__/
 !/docs/evidence/linux-overlay-ax/**/*.log
 !/docs/evidence/linux-select-popup-*/**/*.log
 !/docs/evidence/linux-transform/**/*.log
+!/docs/evidence/linux-motion-*/**/*.log
 !/docs/evidence/production-readiness-*/**/*.log
 !/docs/evidence/web-event-propagation-*/**/*.log
 !/docs/evidence/windows-dpi-*/**/*.log
