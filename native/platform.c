@@ -65,11 +65,11 @@ static void nu_image_completed(void *user) {
 }
 
 void nu_image_wakeup_install(void) {
-    if (atomic_exchange_explicit(&nu_image_wakeup_installed, 1,
-                                 memory_order_acq_rel)) {
-        return;
-    }
-    naxui_image_async_set_wakeup(nu_image_completed, NULL);
+    if (atomic_load_explicit(&nu_image_wakeup_installed,
+                             memory_order_acquire)) return;
+    if (!naxui_image_async_set_wakeup(nu_image_completed, NULL)) return;
+    atomic_store_explicit(&nu_image_wakeup_installed, 1,
+                          memory_order_release);
 }
 #else
 void nu_image_wakeup_install(void) {}

@@ -113,6 +113,7 @@ static int g_worker_started;
 static int g_worker_stop;
 static naxui_image_async_wakeup_fn g_wakeup_fn;
 static void *g_wakeup_user;
+static int g_wakeup_active;
 
 #if defined(_WIN32)
 static DWORD WINAPI image_async_worker(LPVOID argument);
@@ -173,6 +174,17 @@ static int image_job_wait_locked(int timeout_ms) {
         return 0;
     }
 #endif
+}
+
+static void image_job_notify_locked(naxui_image_async_wakeup_fn wakeup,
+                                    void *wakeup_user) {
+    if (!wakeup) return;
+    g_wakeup_active += 1;
+    image_job_unlock();
+    wakeup(wakeup_user);
+    image_job_lock();
+    g_wakeup_active -= 1;
+    image_job_signal();
 }
 
 static int image_byte_size(int width, int height, size_t *out) {
@@ -376,11 +388,7 @@ static void *image_async_worker(void *argument) {
         image_job_signal();
         wakeup = g_wakeup_fn;
         wakeup_user = g_wakeup_user;
-        if (wake && wakeup) {
-            image_job_unlock();
-            wakeup(wakeup_user);
-            image_job_lock();
-        }
+        if (wake) image_job_notify_locked(wakeup, wakeup_user);
     }
     image_job_unlock();
 #if defined(_WIN32)
@@ -615,12 +623,18 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     return id;
 }
 
-void naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user) {
-    if (!image_async_ensure()) return;
+int naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user) {
+    if (!image_async_ensure()) return 0;
     image_job_lock();
+    g_wakeup_fn = NULL;
+    g_wakeup_user = NULL;
+    while (g_wakeup_active > 0) {
+        if (!image_job_wait_locked(-1)) break;
+    }
     g_wakeup_fn = fn;
     g_wakeup_user = user;
     image_job_unlock();
+    return 1;
 }
 
 int naxui_image_poll(naxui_image_event_t *out) {
@@ -730,8 +744,8 @@ int naxui_image_async_cancel(uint64_t request_id) {
         image_job_signal();
         wakeup = g_wakeup_fn;
         wakeup_user = g_wakeup_user;
+        image_job_notify_locked(wakeup, wakeup_user);
         image_job_unlock();
-        if (wakeup) wakeup(wakeup_user);
         return 1;
     }
     if (job->state == IMAGE_JOB_RUNNING) {

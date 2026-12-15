@@ -23,6 +23,8 @@ static char g_paths[8][TEST_PATH_CAP];
 static int g_path_count;
 static _Atomic int g_wakeups;
 static _Atomic uintptr_t g_wakeup_user;
+static _Atomic int g_slow_entered;
+static _Atomic int g_slow_exited;
 
 static void expect_int(const char *name, int got, int want) {
     if (got != want) {
@@ -52,8 +54,24 @@ static void test_wakeup(void *user) {
     atomic_fetch_add_explicit(&g_wakeups, 1, memory_order_release);
 }
 
+static void test_slow_wakeup(void *user) {
+    atomic_store_explicit(&g_slow_entered, 1, memory_order_release);
+    sleep_ms(150);
+    *(int *) user += 1;
+    atomic_store_explicit(&g_slow_exited, 1, memory_order_release);
+}
+
 static int wakeup_count(void) {
     return atomic_load_explicit(&g_wakeups, memory_order_acquire);
+}
+
+static int wait_slow_entered(void) {
+    for (int i = 0; i < 10000; ++i) {
+        if (atomic_load_explicit(&g_slow_entered,
+                                 memory_order_acquire)) return 1;
+        sleep_ms(1);
+    }
+    return 0;
 }
 
 static void wait_wakeups(int want) {
@@ -553,20 +571,51 @@ int main(void) {
 
         id = naxui_image_prefetch(path_b, 1);
         expect_int("callback cancelled id", id != 0, 1);
-        expect_int("callback cancel request",
-                   naxui_image_async_cancel(id), 1);
         wait_idle();
         wait_wakeups(3);
+        expect_int("callback cancel request",
+                   naxui_image_async_cancel(id), 1);
+        wait_wakeups(4);
         sleep_ms(50);
-        expect_wakeups("callback cancelled exactly once", 3);
+        expect_wakeups("callback cancelled exactly once", 4);
         expect_wakeup_user("callback cancelled user", sentinel);
 
-        naxui_image_async_set_wakeup(NULL, NULL);
+        expect_int("unregister callback",
+                   naxui_image_async_set_wakeup(NULL, NULL), 1);
         id = naxui_image_prefetch(path_b, 1);
         expect_int("callback NULL prefetch id", id != 0, 1);
         wait_idle();
         sleep_ms(100);
-        expect_wakeups("callback NULL removes", 3);
+        expect_wakeups("callback NULL removes", 4);
+    }
+
+    // Unregister must wait for an in-flight callback before the caller frees
+    // its user pointer. The callback intentionally dereferences user after a
+    // delay so ASan catches the old use-after-free race.
+    {
+        int *slow_user = (int *) calloc(1, sizeof(*slow_user));
+        uint64_t slow_id;
+        expect_int("slow callback user allocated", slow_user != NULL, 1);
+        atomic_store_explicit(&g_slow_entered, 0, memory_order_relaxed);
+        atomic_store_explicit(&g_slow_exited, 0, memory_order_relaxed);
+        expect_int("register slow callback",
+                   naxui_image_async_set_wakeup(test_slow_wakeup,
+                                                slow_user), 1);
+        naxui_image_async_clear();
+        drain_events();
+        wait_idle();
+        slow_id = naxui_image_prefetch(path_a, 1);
+        expect_int("slow callback prefetch", slow_id != 0, 1);
+        expect_int("slow callback entered", wait_slow_entered(), 1);
+        expect_int("unregister waits for callback",
+                   naxui_image_async_set_wakeup(NULL, NULL), 1);
+        expect_int("slow callback exited before unregister returned",
+                   atomic_load_explicit(&g_slow_exited,
+                                        memory_order_acquire), 1);
+        expect_int("slow callback used user once", *slow_user, 1);
+        free(slow_user);
+        wait_idle();
+        drain_events();
     }
 
     naxui_image_async_clear();
