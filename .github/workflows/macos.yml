@@ -164,7 +164,10 @@ jobs:
 
   macos-native-apps:
     name: native apps
-    runs-on: macos-latest
+    # The size gate pins the older GA arm64 image because macos-latest now
+    # targets macOS 26 and can spend longer than a job window waiting for an
+    # arm64 runner. Both labels are arm64; the job verifies that at runtime.
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       NAX_BUILD_JOBS: 2
@@ -210,6 +213,8 @@ jobs:
               build-macos/multiwindow
 
       - name: Binary-size dedup gate
+        env:
+          NAXUI_FORCE_REBUILD: "1"
         run: |
           mkdir -p build-macos/binary-size
           NAXUI_BUILD_SUPPORT_BINARIES=0 NAXUI_BUILD_SHARED_BINARIES=0 \
