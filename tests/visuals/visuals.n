@@ -528,6 +528,59 @@ test 'animation activity ends at the deterministic boundary' {
     ui.clear_clock()
 }
 
+test 'motion memo settles retained subtrees and invalidates on view serial' {
+    ui.reset_motion_memo()
+    var leaf = ui.text('settled')
+        .animate_opacity(ui.animate_at(1000, 0, 255, 200, ui.easing_t.LINEAR))
+    var root = ui.column().w(200).with_children([
+        ui.column().with_children([leaf]),
+    ])
+    var root_state = new ui.retained_node_t()
+    var branch_state = new ui.retained_node_t(parent = root_state, index = 0)
+    root.retained = root_state
+    root.children[0].retained = branch_state
+    root.children[0].children[0].retained = new ui.retained_node_t(
+        parent = branch_state,
+        index = 0,
+    )
+
+    testing.assert(ui.animations_active_at(root, 1100))
+    var first_misses = ui.motion_memo_misses()
+    var first_hits = ui.motion_memo_hits()
+    testing.assert(first_misses == 3)
+
+    testing.assert(!ui.animations_active_at(root, 1200))
+    testing.assert(ui.motion_memo_hits() > first_hits)
+    testing.assert(ui.motion_memo_misses() == first_misses)
+    testing.assert(!ui.animations_active_at(root, 1500))
+    testing.assert(ui.motion_memo_hits() > first_hits + 1)
+    testing.assert(ui.motion_memo_misses() == first_misses)
+
+    ui.mark_view_changed()
+    testing.assert(!ui.animations_active_at(root, 1200))
+    testing.assert(ui.motion_memo_misses() > first_misses)
+}
+
+test 'motion memo still reports active animations before the horizon' {
+    ui.reset_motion_memo()
+    var leaf = ui.text('running')
+        .animate_opacity(ui.animate_at(1000, 0, 255, 500, ui.easing_t.LINEAR))
+    var root = ui.column().with_children([leaf])
+    var root_state = new ui.retained_node_t()
+    root.retained = root_state
+    root.children[0].retained = new ui.retained_node_t(parent = root_state, index = 0)
+
+    testing.assert(ui.animations_active_at(root, 1100))
+    testing.assert(ui.animations_active_at(root, 1200))
+    testing.assert(ui.animations_active_at(root, 1499))
+    testing.assert(!ui.animations_active_at(root, 1500))
+    testing.assert(ui.motion_memo_hits() > 0)
+
+    ui.set_motion_reduced(true)
+    testing.assert(!ui.animations_active_at(root, 1100))
+    ui.set_motion_reduced(false)
+}
+
 test 'animation timeline supports delay repeat direction pause resume and cancel' {
     var delayed = ui.animate_at(1000, 0, 100, 200, ui.easing_t.LINEAR).delayed(300)
     testing.assert(delayed.value_at(1299) == 0)
