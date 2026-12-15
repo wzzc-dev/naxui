@@ -7,6 +7,7 @@
 
 #include "image.h"
 
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +21,8 @@ static int g_failures;
 static char g_dir[TEST_PATH_CAP] = "/tmp/naxui-image-async-XXXXXX";
 static char g_paths[8][TEST_PATH_CAP];
 static int g_path_count;
+static _Atomic int g_wakeups;
+static _Atomic uintptr_t g_wakeup_user;
 
 static void expect_int(const char *name, int got, int want) {
     if (got != want) {
@@ -32,6 +35,44 @@ static void expect_u64(const char *name, uint64_t got, uint64_t want) {
     if (got != want) {
         fprintf(stderr, "FAIL %s: got %llu want %llu\n", name,
                 (unsigned long long) got, (unsigned long long) want);
+        g_failures += 1;
+    }
+}
+
+static void sleep_ms(int ms) {
+    struct timespec pause;
+    pause.tv_sec = ms / 1000;
+    pause.tv_nsec = (long) (ms % 1000) * 1000000L;
+    nanosleep(&pause, NULL);
+}
+
+static void test_wakeup(void *user) {
+    atomic_store_explicit(&g_wakeup_user, (uintptr_t) user,
+                          memory_order_relaxed);
+    atomic_fetch_add_explicit(&g_wakeups, 1, memory_order_release);
+}
+
+static int wakeup_count(void) {
+    return atomic_load_explicit(&g_wakeups, memory_order_acquire);
+}
+
+static void wait_wakeups(int want) {
+    for (int i = 0; i < 10000; ++i) {
+        if (wakeup_count() >= want) return;
+        sleep_ms(1);
+    }
+}
+
+static void expect_wakeups(const char *name, int want) {
+    expect_int(name, wakeup_count(), want);
+}
+
+static void expect_wakeup_user(const char *name, void *want) {
+    uintptr_t got = atomic_load_explicit(&g_wakeup_user,
+                                         memory_order_acquire);
+    if (got != (uintptr_t) want) {
+        fprintf(stderr, "FAIL %s: got user %p want %p\n", name,
+                (void *) got, want);
         g_failures += 1;
     }
 }
@@ -477,6 +518,56 @@ int main(void) {
     expect_int("prefetch after clear", id != 0, 1);
     wait_idle();
     drain_events();
+
+    // Completion wakeups: one callback per pollable request, delivered on the
+    // worker thread with the registered user pointer. NULL unregisters it.
+    {
+        void *sentinel = (void *) (uintptr_t) 0x5a11c0deU;
+        atomic_store_explicit(&g_wakeups, 0, memory_order_relaxed);
+        atomic_store_explicit(&g_wakeup_user, 0, memory_order_relaxed);
+        naxui_image_async_set_wakeup(test_wakeup, sentinel);
+
+        id = naxui_image_prefetch(path_a, 1);
+        expect_int("callback ready id", id != 0, 1);
+        duplicate = naxui_image_prefetch(path_a, 1);
+        expect_u64("callback ready duplicate", duplicate, id);
+        wait_idle();
+        wait_wakeups(1);
+        sleep_ms(50);
+        expect_wakeups("callback ready exactly once", 1);
+        expect_wakeup_user("callback ready user", sentinel);
+        naxui_image_async_clear();
+        wait_idle();
+        drain_events();
+
+        id = naxui_image_prefetch(path_bad, 1);
+        expect_int("callback failed id", id != 0, 1);
+        wait_idle();
+        wait_wakeups(2);
+        sleep_ms(50);
+        expect_wakeups("callback failed exactly once", 2);
+        expect_wakeup_user("callback failed user", sentinel);
+        naxui_image_async_clear();
+        wait_idle();
+        drain_events();
+
+        id = naxui_image_prefetch(path_b, 1);
+        expect_int("callback cancelled id", id != 0, 1);
+        expect_int("callback cancel request",
+                   naxui_image_async_cancel(id), 1);
+        wait_idle();
+        wait_wakeups(3);
+        sleep_ms(50);
+        expect_wakeups("callback cancelled exactly once", 3);
+        expect_wakeup_user("callback cancelled user", sentinel);
+
+        naxui_image_async_set_wakeup(NULL, NULL);
+        id = naxui_image_prefetch(path_b, 1);
+        expect_int("callback NULL prefetch id", id != 0, 1);
+        wait_idle();
+        sleep_ms(100);
+        expect_wakeups("callback NULL removes", 3);
+    }
 
     naxui_image_async_clear();
     naxui_image_cache_clear();

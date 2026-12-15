@@ -10,6 +10,10 @@
 #include <stdatomic.h>
 #include <stdint.h>
 
+#if !defined(NAXUI_PORTABLE)
+#include "image.h"
+#endif
+
 void nu_rect(int x, int y, int width, int height, int rgb, int alpha, int radius);
 void nu_stroke(int x, int y, int width, int height, int rgb, int alpha,
                int radius, int border);
@@ -42,10 +46,38 @@ void nu_replay_paint(const nu_paint_command_t *commands, int64_t count,
 static _Atomic uint64_t nu_view_revision;
 static _Atomic uint64_t nu_full_view_revision;
 static _Atomic uint32_t nu_paint_frames;
+static _Atomic uint64_t nu_image_revision;
+#if !defined(NAXUI_PORTABLE)
+static _Atomic int nu_image_wakeup_installed;
+#endif
 void nu_post_wake(void);
 #if defined(__APPLE__) && !defined(NAXUI_PORTABLE)
 void nu_post_paint_wake(void);
 #endif
+
+#if !defined(NAXUI_PORTABLE)
+static void nu_image_completed(void *user) {
+    (void) user;
+    atomic_fetch_add_explicit(&nu_image_revision, 1, memory_order_release);
+#if defined(__APPLE__)
+    nu_post_paint_wake();
+#endif
+}
+
+void nu_image_wakeup_install(void) {
+    if (atomic_exchange_explicit(&nu_image_wakeup_installed, 1,
+                                 memory_order_acq_rel)) {
+        return;
+    }
+    naxui_image_async_set_wakeup(nu_image_completed, NULL);
+}
+#else
+void nu_image_wakeup_install(void) {}
+#endif
+
+uint64_t nu_image_version(void) {
+    return atomic_load_explicit(&nu_image_revision, memory_order_acquire);
+}
 
 void nu_wake_views(void) {
     atomic_fetch_add_explicit(&nu_view_revision, 1, memory_order_release);

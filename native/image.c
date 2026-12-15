@@ -111,6 +111,8 @@ static image_thread_t g_worker_thread;
 static int g_job_async_init;
 static int g_worker_started;
 static int g_worker_stop;
+static naxui_image_async_wakeup_fn g_wakeup_fn;
+static void *g_wakeup_user;
 
 #if defined(_WIN32)
 static DWORD WINAPI image_async_worker(LPVOID argument);
@@ -331,6 +333,9 @@ static void *image_async_worker(void *argument) {
         image_job_t *job;
         naxui_image_t decoded;
         int ok;
+        int wake = 0;
+        naxui_image_async_wakeup_fn wakeup;
+        void *wakeup_user;
         if (g_worker_stop) break;
         job = image_job_next_queued_locked();
         if (!job) {
@@ -356,16 +361,26 @@ static void *image_async_worker(void *argument) {
                 image_job_clear_locked(job);
             } else {
                 image_job_mark_cancelled_locked(job);
+                wake = 1;
             }
         } else if (ok) {
             job->result = decoded;
             job->state = IMAGE_JOB_READY;
             g_jobs_completed += 1;
+            wake = 1;
         } else {
             job->state = IMAGE_JOB_FAILED;
             g_jobs_failed += 1;
+            wake = 1;
         }
         image_job_signal();
+        wakeup = g_wakeup_fn;
+        wakeup_user = g_wakeup_user;
+        if (wake && wakeup) {
+            image_job_unlock();
+            wakeup(wakeup_user);
+            image_job_lock();
+        }
     }
     image_job_unlock();
 #if defined(_WIN32)
@@ -600,6 +615,14 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     return id;
 }
 
+void naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user) {
+    if (!image_async_ensure()) return;
+    image_job_lock();
+    g_wakeup_fn = fn;
+    g_wakeup_user = user;
+    image_job_unlock();
+}
+
 int naxui_image_poll(naxui_image_event_t *out) {
     image_job_t *event = NULL;
     int status = 0;
@@ -690,6 +713,8 @@ int naxui_image_acquire(const char *path, naxui_image_t *out) {
 
 int naxui_image_async_cancel(uint64_t request_id) {
     image_job_t *job;
+    naxui_image_async_wakeup_fn wakeup = NULL;
+    void *wakeup_user = NULL;
     if (!image_async_ensure()) return 0;
     image_job_lock();
     job = image_job_find_id_locked(request_id);
@@ -703,7 +728,10 @@ int naxui_image_async_cancel(uint64_t request_id) {
         image_job_mark_cancelled_locked(job);
         g_jobs_cancelled += 1;
         image_job_signal();
+        wakeup = g_wakeup_fn;
+        wakeup_user = g_wakeup_user;
         image_job_unlock();
+        if (wakeup) wakeup(wakeup_user);
         return 1;
     }
     if (job->state == IMAGE_JOB_RUNNING) {

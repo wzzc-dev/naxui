@@ -7,8 +7,17 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
+
 const char *nu_backend_name(void);
 int nu_backend_runtime_verified(void);
+
+// Installs the process-wide async-image completion hook exactly once. The hook
+// advances nu_image_version() and, on macOS, posts a paint wake; Linux/Windows
+// observe the revision from their non-blocking native loop instead. Callers use
+// the version to repaint loaded images without invalidating layout.
+void nu_image_wakeup_install(void);
+uint64_t nu_image_version(void);
 
 // Color emoji capability selected by the native text stack. The state is one
 // of "color", "fallback", "monochrome", or "unavailable". `font` is the

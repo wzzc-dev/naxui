@@ -53,6 +53,7 @@
 #include <unistd.h>
 
 #include "glyph_atlas.h"
+#include "image.h"
 #include "platform.h"
 
 #define NU_EVENT_MAX_TEXT 1024
@@ -8545,6 +8546,7 @@ int nu_window_open(int id, int width, int height, const char *title) {
     if (width < 1) width = 480;
     if (height < 1) height = 620;
     nui_prepare_app();
+    nu_image_wakeup_install();
     if (g_windows[id] && g_windows[id].used) nui_window_teardown(id);
 
     content_rect = NSMakeRect(0, 0, width, height);
@@ -9431,24 +9433,83 @@ void nu_flush_text(void) {
     g_text_frame_software = 1;
 }
 
-static CGImageRef nui_load_image(const char *path) {
-    CFURLRef url;
-    CGImageSourceRef source;
+static void nui_release_image_bytes(void *info, const void *data, size_t size) {
+    (void) info;
+    (void) size;
+    free((void *) data);
+}
+
+static CGImageRef nui_image_from_rgba(const naxui_image_t *decoded) {
+    size_t count;
+    size_t bytes;
+    unsigned char *pixels;
+    CGDataProviderRef provider;
+    CGColorSpaceRef space;
     CGImageRef image;
+    if (!decoded || !decoded->rgba || decoded->width <= 0 ||
+        decoded->height <= 0) {
+        return NULL;
+    }
+    count = (size_t) decoded->width * (size_t) decoded->height;
+    if (count == 0 || count > SIZE_MAX / 4U) return NULL;
+    bytes = count * 4U;
+    pixels = (unsigned char *) malloc(bytes);
+    if (!pixels) return NULL;
+    for (size_t i = 0; i < count; ++i) {
+        unsigned int a = decoded->rgba[i * 4 + 3];
+        pixels[i * 4 + 0] =
+            (unsigned char) ((unsigned int) decoded->rgba[i * 4 + 0] * a / 255U);
+        pixels[i * 4 + 1] =
+            (unsigned char) ((unsigned int) decoded->rgba[i * 4 + 1] * a / 255U);
+        pixels[i * 4 + 2] =
+            (unsigned char) ((unsigned int) decoded->rgba[i * 4 + 2] * a / 255U);
+        pixels[i * 4 + 3] = (unsigned char) a;
+    }
+    provider = CGDataProviderCreateWithData(NULL, pixels, bytes,
+                                            nui_release_image_bytes);
+    if (!provider) {
+        free(pixels);
+        return NULL;
+    }
+    space = CGColorSpaceCreateDeviceRGB();
+    if (!space) {
+        CGDataProviderRelease(provider);
+        return NULL;
+    }
+    image = CGImageCreate((size_t) decoded->width, (size_t) decoded->height,
+                          8, 32, (size_t) decoded->width * 4U, space,
+                          kCGImageAlphaPremultipliedLast |
+                              kCGBitmapByteOrder32Big,
+                          provider, NULL, false, kCGRenderingIntentDefault);
+    CGColorSpaceRelease(space);
+    CGDataProviderRelease(provider);
+    return image;
+}
+
+static CGImageRef nui_load_image(const char *path, int *status_out) {
+    CGImageRef image;
+    naxui_image_t decoded;
+    int status;
     int slot;
+    if (status_out) *status_out = -1;
     if (!path || !path[0] || strlen(path) >= NU_IMAGE_PATH) return NULL;
     for (int i = 0; i < g_image_count; ++i) {
-        if (strcmp(g_image_paths[i], path) == 0) return g_images[i];
+        if (strcmp(g_image_paths[i], path) == 0) {
+            if (status_out) *status_out = 1;
+            return g_images[i];
+        }
     }
-    url = CFURLCreateFromFileSystemRepresentation(
-        kCFAllocatorDefault, (const UInt8 *) path, (CFIndex) strlen(path),
-        false);
-    if (!url) return NULL;
-    source = CGImageSourceCreateWithURL(url, NULL);
-    CFRelease(url);
-    if (!source) return NULL;
-    image = CGImageSourceCreateImageAtIndex(source, 0, NULL);
-    CFRelease(source);
+    status = naxui_image_acquire(path, &decoded);
+    if (status == 0 && g_snapshot) {
+        (void) naxui_image_async_wait_idle(5000);
+        status = naxui_image_acquire(path, &decoded);
+    }
+    if (status <= 0) {
+        if (status_out) *status_out = status;
+        return NULL;
+    }
+    image = nui_image_from_rgba(&decoded);
+    naxui_image_release(&decoded);
     if (!image) return NULL;
     if (g_image_count < NU_IMAGE_CACHE) {
         slot = g_image_count++;
@@ -9459,6 +9520,7 @@ static CGImageRef nui_load_image(const char *path) {
     }
     snprintf(g_image_paths[slot], sizeof(g_image_paths[slot]), "%s", path);
     g_images[slot] = image;
+    if (status_out) *status_out = 1;
     return image;
 }
 
@@ -9466,9 +9528,14 @@ int nu_image(int x, int y, int width, int height, const char *path,
              int opacity) {
     nu_surface_t *surface = nui_active_surface();
     CGImageRef image;
+    int status = 0;
     if (!surface || !surface->ctx || width <= 0 || height <= 0 || opacity <= 0)
         return 0;
-    image = nui_load_image(path);
+    image = nui_load_image(path, &status);
+    if (status == 0) {
+        nu_rect(x, y, width, height, 0x555555, opacity, 0);
+        return 1;
+    }
     if (!image) return 0;
     nui_begin_raster_draw(surface);
     nui_clip_begin(surface->ctx);

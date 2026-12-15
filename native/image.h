@@ -59,6 +59,15 @@ typedef struct {
     int max_jobs;
 } naxui_image_async_stats_t;
 
+// Optional completion notification, called once after a request becomes
+// pollable (READY, FAILED, or CANCELLED). Running decodes notify on the worker
+// thread; cancelling a queued or ready request notifies on the cancelling
+// thread. The callback must only signal the UI thread or post a wake event,
+// never touch images or the cache. Passing NULL removes a previous callback.
+// user is not owned.
+typedef void (*naxui_image_async_wakeup_fn)(void *user);
+void naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user);
+
 // Decodes a PNG/JPEG into tightly packed RGBA. The buffer normally belongs to
 // a bounded process-wide LRU cache; consume it before any further path decode,
 // because a miss may evict and free the least-recently-used entry. Images that
