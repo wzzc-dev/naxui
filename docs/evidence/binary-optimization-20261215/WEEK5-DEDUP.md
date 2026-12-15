@@ -1,6 +1,7 @@
 # NaxUI Week 5: productionized Nax string-table dedup
 
-Measured on Linux x86_64 on 2026-12-16. The worktree is
+Measured on Linux x86_64 and a macOS x86_64 runner cross-targeting arm64 on
+2026-12-16. The worktree is
 `/home/chuang/orca/workspaces/NaxUI/strtable-dedup`, based on
 `f652886` (`docs(evidence): measure compiler per-closure sections and GC blocker`).
 The canonical compiler checkout at
@@ -35,8 +36,10 @@ of appending another copy.
 - The Linux stripped artifact is still 4,965,056 B above the 11.5 MiB
   (12,058,624 B) target. That Linux delta is informational only; the gate is
   defined on the macOS arm64 artifact and is not substituted with Linux.
-- macOS arm64 size measurement status is recorded in section 6. No macOS
-  number is claimed until a CI or local arm64 runner produces the artifact.
+- macOS arm64 `native_counter` was measured through the same patched compiler:
+  compatibility 27,062,544 B, dedup 23,479,424 B, a 3,583,120 B (-13.24%)
+  reduction. The dedup artifact is 22.392 MiB, so the 11.5 MiB target is not
+  met; the measured gap is 11,420,800 B (10.892 MiB).
 
 ## 2. Patch and realloc safety
 
@@ -101,7 +104,7 @@ The `.toolchain` cache keys in all three workflows are now `v5` and include
 `scripts/patches/nax-strtable-dedup.patch` in `hashFiles(...)`:
 
 - `.github/workflows/linux.yml` (`linux-tests`, `linux-native`)
-- `.github/workflows/macos.yml` (`macos-native-apps`)
+- `.github/workflows/macos.yml` (`macos-binary-size`, `macos-native-apps`)
 - `.github/workflows/windows.yml` (all three `.toolchain` caches)
 
 ## 4. Linux measurements
@@ -291,28 +294,53 @@ CI placement: `.github/workflows/linux.yml`, job `linux-native`, steps
 
 ### 6.2 macOS gate
 
-`.github/workflows/macos.yml`, job `macos-native-apps`, step
-`Binary-size dedup gate`, builds `examples/native_counter/native_counter.n`
-twice on arm64: default dedup and `NAX_STRTABLE_DEDUP=0`. It runs
-`scripts/ci/check-binary-size.sh macos`, prints the Mach-O bytes, MiB value,
-and exact gap to 12,058,624 B, then writes
-`test-results/binary-size/macos.json` and uploads the
-`macos-binary-size-evidence` artifact.
+`.github/workflows/macos.yml`, job `macos-binary-size`, step
+`Measure native counter with and without dedup`, runs on `macos-15-intel`.
+`scripts/ci/build-macos-arm64-size.sh` cross-compiles the Cocoa support
+objects with `xcrun clang -arch arm64`, then invokes Nax with
+`--target darwin_arm64` twice: default dedup and `NAX_STRTABLE_DEDUP=0`.
+It verifies both outputs are `Mach-O 64-bit executable arm64`, then
+`scripts/ci/check-binary-size.sh macos` prints the bytes, MiB value, and exact
+gap to 12,058,624 B, writes `test-results/binary-size/macos.json`, and the
+following step uploads the `macos-binary-size-evidence` artifact.
 
 The absolute 11.5 MiB gate is enforced only when the recorded baseline has
 `target_met: true`; otherwise the job fails closed on any ratchet regression
-and prints the gap without claiming the target. A baseline of `bytes: 0`
-refuses to pass, so an unmeasured macOS artifact cannot be encoded as success.
+and prints the gap without claiming the target. The baseline now records
+`bytes: 23,479,424` and `target_met: false`, so a regression over the recorded
+artifact fails while the unmet absolute target is reported explicitly.
 
 ### 6.3 macOS measurement
 
-**Pending CI measurement on the macOS arm64 runner.** This environment is
-Linux x86_64 and has no local macOS runner, so no macOS size or absolute
-11.5 MiB claim is made here. The draft PR run of `macos-native-apps` is the
-required source for `native_counter` before/after bytes. If that artifact is
-unavailable, the missing input is specifically an arm64 Mach-O
-`native_counter` pair built with the patched bootstrap compiler; the Linux
-17,023,680 B stripped event-probe is not a substitute.
+The measurement used a temporary push-triggered workflow on a
+`macos-15-intel` hosted runner (run `49672593391`, job `153000600598`) because
+the arm64 hosted job was not acquired: GitHub reported
+“The job was not acquired by Runner of type hosted even after multiple
+attempts” and warned that macOS arm64 runners had capacity constraints. The
+patched bootstrap compiler was built on the Intel host, while every Cocoa
+object and the Nax output targeted arm64; `file` confirmed both binaries were
+`Mach-O 64-bit executable arm64`.
+
+| Artifact | Compat (`NAX_STRTABLE_DEDUP=0`) | Dedup (default) | Delta |
+|---|---:|---:|---:|
+| `native_counter`, arm64 | 27,062,544 B (25.809 MiB) | 23,479,424 B (22.392 MiB) | -3,583,120 B (-3.417 MiB, -13.24%) |
+
+The cross-built dedup size, 23,479,424 B, exactly matched the native arm64 CI
+build of `build-macos/native_counter` in run `49670037626`, job
+`152991401327`. That equality validates the cross-host measurement for size
+comparison even though the compiler binary itself ran on x86_64.
+
+The absolute target was not met:
+
+| Metric | Value |
+|---|---:|
+| macOS arm64 `native_counter`, dedup | 23,479,424 B / 22.392 MiB |
+| 11.5 MiB target | 12,058,624 B |
+| Measured gap | 11,420,800 B / 10.892 MiB |
+| `target_met` | false |
+
+No 11.5 MiB pass is claimed. The gate records the measured bytes and fails
+closed on any regression above the recorded baseline.
 
 Linux versus the macOS target, for bookkeeping only:
 
@@ -328,21 +356,23 @@ Linux versus the macOS target, for bookkeeping only:
 |---|---|---|---|---|
 | Linux | `linux.yml` / `linux-native` | `String-table dedup realloc test` | - | test failure |
 | Linux | `linux.yml` / `linux-native` | `Binary-size dedup gate` | `linux-binary-size-evidence` | duplicate/zero checks plus ratchet |
-| macOS | `macos.yml` / `macos-native-apps` | `Binary-size dedup gate` | `macos-binary-size-evidence` | dedup-must-shrink plus ratchet; absolute target only when measured and met |
+| macOS | `macos.yml` / `macos-binary-size` | `Measure native counter with and without dedup` | `macos-binary-size-evidence` | arm64 identity, dedup-must-shrink, size ratchet; absolute target only when recorded as met |
 | Windows | `windows.yml` | bootstrap | - | patch and v5 cache key |
 
-The Linux and Windows workflows rebuild the patched compiler on a cache miss.
+The Linux, macOS, and Windows workflows rebuild the patched compiler on a cache
+miss.
 The cache key includes the patch bytes, and the bootstrap pin file includes
 `PATCH_SIGNATURE`, so a restored `.toolchain` from the four-patch compiler is
 not accepted.
 
 ## 8. Remaining unmeasured work
 
-- macOS arm64 `native_counter` size before/after and the exact absolute gap to
-  11.5 MiB. This is the gate number; Linux is not substituted.
 - Optional macOS `event-probe` before/after. The gate script accepts an
   `event_probe`/`event_probe-nodedup` pair if CI or a local arm64 runner
   builds one; it is not required for the native_counter ratchet.
+- Reducing the measured macOS arm64 `native_counter` by 11,420,800 B to meet
+  the 11.5 MiB absolute target. The current gate reports that gap but cannot
+  enforce a target the artifact does not meet.
 - Windows bootstrap execution. The PowerShell repair was reviewed but not
   run because `pwsh` is unavailable; the Linux bootstrap path, which shares
   the same patch file and signature, was executed.
