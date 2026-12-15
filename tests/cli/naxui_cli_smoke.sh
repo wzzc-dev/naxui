@@ -18,6 +18,12 @@ CHECKS=0
 FAILURES=0
 RUN_ID="$(date '+%Y%m%d-%H%M%S')-$$"
 EVIDENCE="$ROOT/test-results/cli/$RUN_ID"
+COMMAND_TIMEOUT="${NAXUI_CLI_SMOKE_COMMAND_TIMEOUT:-480}"
+
+if [[ ! "$COMMAND_TIMEOUT" =~ ^[0-9]+$ ]] || [[ "$COMMAND_TIMEOUT" -lt 1 ]]; then
+    printf 'error: NAXUI_CLI_SMOKE_COMMAND_TIMEOUT must be a positive integer\n' >&2
+    exit 2
+fi
 
 usage() {
     cat <<'EOF'
@@ -60,7 +66,15 @@ run() {
     shift
     local logfile="$EVIDENCE/$name.log"
     printf '\n$ %s\n' "$*" >>"$EVIDENCE/commands.log"
-    "$@" >"$logfile" 2>&1
+    if command -v timeout >/dev/null 2>&1; then
+        timeout --signal=TERM --kill-after=10 "$COMMAND_TIMEOUT" "$@" \
+            >"$logfile" 2>&1
+    elif command -v gtimeout >/dev/null 2>&1; then
+        gtimeout --signal=TERM --kill-after=10 "$COMMAND_TIMEOUT" "$@" \
+            >"$logfile" 2>&1
+    else
+        "$@" >"$logfile" 2>&1
+    fi
     local rc=$?
     printf '%-34s exit=%s\n' "$name" "$rc" >>"$EVIDENCE/summary.txt"
     printf '%-34s exit=%s\n' "$name" "$rc"
@@ -82,7 +96,9 @@ assert_nonzero() {
     local label="$1"
     local rc="$2"
     CHECKS=$((CHECKS + 1))
-    if [[ "$rc" -ne 0 ]]; then
+    if [[ "$rc" -eq 124 ]]; then
+        record_fail "$label timed out after ${COMMAND_TIMEOUT}s"
+    elif [[ "$rc" -ne 0 ]]; then
         record_check "$label failed closed (exit $rc)"
     else
         record_fail "$label unexpectedly exited 0"
@@ -120,18 +136,6 @@ assert_contains() {
         record_check "$label contains: $needle"
     else
         record_fail "$label does not contain: $needle"
-    fi
-}
-
-assert_matches() {
-    local label="$1"
-    local path="$2"
-    local pattern="$3"
-    CHECKS=$((CHECKS + 1))
-    if [[ -f "$path" ]] && grep -Eq -- "$pattern" "$path"; then
-        record_check "$label matches: $pattern"
-    else
-        record_fail "$label does not match: $pattern"
     fi
 }
 
@@ -182,13 +186,24 @@ run_fail() {
     return "$rc"
 }
 
-cleanup() {
-    if [[ -n "$WATCH_PID" ]]; then
-        kill -TERM "$WATCH_PID" 2>/dev/null || true
-        kill -KILL "$WATCH_PID" 2>/dev/null || true
-        wait "$WATCH_PID" 2>/dev/null || true
-        WATCH_PID=""
+stop_watch() {
+    [[ -n "${WATCH_PID:-}" ]] || return 0
+    local pid="$WATCH_PID"
+    local attempt=0
+    kill -TERM "$pid" 2>/dev/null || true
+    while [[ "$attempt" -lt 40 ]] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.25
+        attempt=$((attempt + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL "$pid" 2>/dev/null || true
     fi
+    wait "$pid" 2>/dev/null || true
+    WATCH_PID=""
+}
+
+cleanup() {
+    stop_watch
     if [[ -n "$XVFB_PID" ]]; then
         kill -TERM "$XVFB_PID" 2>/dev/null || true
         wait "$XVFB_PID" 2>/dev/null || true
@@ -560,10 +575,13 @@ if [[ "$MODE" == "full" ]]; then
     assert_contains "build failure names source file" \
         "$EVIDENCE/build-bad-source.log" "main.n"
 
+    # The full core suite is covered by the dedicated linux-tests job. Keep
+    # this CLI contract on a small checkout suite so slow runners do not
+    # recompile and rerun the entire 100+ test core tree inside the CLI smoke.
     run_ok checkout-one-suite "$CLI" test --project "$ROOT" \
-        --filter "tests/tests.n"
-    assert_matches "checkout suite passes" "$EVIDENCE/checkout-one-suite.log" \
-        'All [0-9]+ tests passed\.'
+        --filter "tests/float_constants/float_constants.n"
+    assert_contains "checkout suite passes" "$EVIDENCE/checkout-one-suite.log" \
+        "All 2 tests passed."
 
     if [[ -n "$XVFB_PID" || "$OS" == "Darwin" || -n "${DISPLAY:-}" ]]; then
         watch_project="$WORK/projects/counter"
@@ -622,9 +640,7 @@ if [[ "$MODE" == "full" ]]; then
             record_fail "watch did not restart with a new child pid"
         fi
 
-        kill -TERM "$WATCH_PID" 2>/dev/null || true
-        wait "$WATCH_PID" 2>/dev/null || true
-        WATCH_PID=""
+        stop_watch
         sleep 1
         orphan=0
         if [[ -n "$second_app_pid" ]] && kill -0 "$second_app_pid" 2>/dev/null; then
