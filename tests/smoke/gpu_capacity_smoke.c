@@ -7,6 +7,8 @@
 
 typedef struct _cairo cairo_t;
 
+void nu_image_wakeup_install(void) {}
+
 void ng_test_begin_queue(int w, int h);
 void ng_test_reset_queue(void);
 void ng_test_end_queue(void);
