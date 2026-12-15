@@ -1,0 +1,11 @@
+
+Running 2 tests using 1 worker
+
+(node:1395080) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 [chromium] › tests/web/e2e/typography.spec.js:19:1 › font family and letter spacing reach computed browser styles (908ms)
+(node:1395226) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  2 [firefox] › tests/web/e2e/typography.spec.js:19:1 › font family and letter spacing reach computed browser styles (2.2s)
+
+  2 passed (5.8s)

@@ -28,6 +28,7 @@ NAX_TESTS=(
     tests/overlays/overlays.n
     tests/tooltip/tooltip.n
     tests/visuals/visuals.n
+    tests/typography/typography.n
     tests/accessibility_labels/accessibility_labels.n
     tests/desktop/desktop.n
     tests/multiwindow/multiwindow.n
