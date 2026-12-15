@@ -9,6 +9,7 @@ fn make_view(ref<ui.signal_t<string>> label, int rows):fn():ui.node_t {
         var children = vec<ui.node_t>.cap_of(rows + 2)
         children.push(ui.primary_button('Mutate scoped label').on_click(fn() {
             label.set(fmt.sprintf('scoped-%d', ui.now_ms()))
+            println('[layout-scope-probe] mutation=click')
         }))
         children.push(ui.text(label.get()).h(20))
         var i = 0
