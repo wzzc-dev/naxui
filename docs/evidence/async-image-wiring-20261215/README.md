@@ -2,18 +2,20 @@
 
 Date: 2026-12-15
 
-Code head under test:
+Code head under test (after rebasing onto `main` at `52e7266`):
 
 ```text
-5e31055
-fix(native): dispatch image wake to the macOS main queue
+eacb83c
+fix(native): harden async image concurrency and retries
 ```
 
-This head includes the base API fix
-`d851572 fix(native): reclaim completed async image request slots` and the
-wiring-only fixes above. They close the reviewed READY-slot saturation and
-callback-unregister races, and hand off the macOS completion wake to the main
-queue instead of calling AppKit from the image worker.
+This head includes the wiring commit, the main-queue wake fix, the
+callback-quiescence fix, serialized worker initialization, bounded retry
+policy, and the native-platform hook-latch fix. It closes the reviewed
+READY-slot saturation and callback-unregister races, and hands off the macOS
+completion wake to the main queue instead of calling AppKit from the image
+worker. The final rebase base is `52e7266`; the evidence below was rerun on the
+rebased code, not copied from the earlier base.
 
 Toolchain:
 

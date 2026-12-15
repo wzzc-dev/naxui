@@ -1,4 +1,4 @@
-head=6c4edc3893fb645dc105b03c50ae551c316f258b
+head=eacb83cfb6d161017edd31efa2ca68ee208bdcfb
 command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src ./scripts/test-nax.sh tests/visuals/visuals.n
 exit=0
 == tests/visuals/visuals.n ==
