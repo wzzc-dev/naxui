@@ -1,0 +1,82 @@
+# nax build --archive layout for examples/event_probe/event_probe.n
+archive: /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a
+size: 20582944 bytes
+sha256: b26c65274d77dafa1c4083d18b5cadc4b944cf20f9e17c1327af534997a4057b
+members: 45
+
+member                                                    .text  .text.* sections
+std.builtin.builtin.n.o                                  000000         0
+std.builtin.builtin.x.o                                  000000         0
+std.builtin.chan.n.o                                     000000         0
+std.builtin.constraints.n.o                              000000         0
+std.builtin.coroutine.n.o                                000000         0
+std.builtin.coroutine.x.o                                000000         0
+std.builtin.error.n.o                                    000000         0
+std.builtin.map.n.o                                      0002a4         0
+std.builtin.set.n.o                                      00006e         0
+std.builtin.string.n.o                                   000000         0
+std.builtin.string.x.o                                   00008f         0
+std.builtin.vec.n.o                                      001f99         0
+std.builtin.vec.x.o                                      005c08         0
+__pkg_b4eec3b2563a8061.examples.event_probe.n.o          0271bc         0
+__pkg_3a35b655e34ade50.n.o                               000000         0
+__pkg_3a35b655e34ade50.utils.n.o                         000000         0
+__pkg_61d08ab666ba724e.n.o                               000000         0
+__pkg_351ca40c5d6d25c2.n.o                               000000         0
+__pkg_dcde81155a1c01ac.n.o                               0033eb         0
+__pkg_f58b3a32d88104ef.types.n.o                         000000         0
+__pkg_efecb0df2ca3057b.n.o                               00086b         0
+__pkg_085930f11f477e79.n.o                               0042ce         0
+__pkg_b4eec3b2563a8061.core.n.o                          837130         0
+__pkg_b4eec3b2563a8061.native.n.o                        33dd06         0
+__pkg_351ca40c5d6d25c2.cross.n.o                         000000         0
+__pkg_8e3b46b23a9a2cb3.n.o                               000b80         0
+__pkg_d456a8be9865b078.n.o                               000447         0
+__pkg_085930f11f477e79.utils.n.o                         007a64         0
+__pkg_b4eec3b2563a8061.core.kernels.ascii.n.o            0000c8         0
+__pkg_b4eec3b2563a8061.core.kernels.flex.n.o             000d36         0
+__pkg_b4eec3b2563a8061.core.kernels.geometry.n.o         000081         0
+__pkg_b4eec3b2563a8061.core.number.n.o                   0021ba         0
+__pkg_3a35b655e34ade50.mutex.n.o                         000000         0
+__pkg_3a249a55e33c3b89.n.o                               00043b         0
+__pkg_3a42aa55e3555448.n.o                               00142c         0
+__pkg_b4eec3b2563a8061.desktop.n.o                       004fde         0
+__pkg_b4eec3b2563a8061.native.model.n.o                  0009a8         0
+__pkg_3a57b655e367c4b6.n.o                               00011a         0
+__pkg_f58b3a32d88104ef.n.o                               000103         0
+__pkg_3a35b655e34ade50.types.n.o                         000000         0
+__pkg_f9f8ff708f09918d.n.o                               00176c         0
+__pkg_351ca40c5d6d25c2.dirent.n.o                        000000         0
+__pkg_b4eec3b2563a8061.desktop.model.n.o                 010503         0
+__pkg_3a35b655e34ade50.cross.n.o                         000000         0
+custom_links.n.o                                         000000         0
+
+total_members: 45
+members_with_exactly_one_dot_text: 45
+total_dot_text: 12388661
+total_dot_text_star: 0
+
+selected members (decimal):
+core.n.o                 8614192
+native.n.o               3398918
+event_probe.n.o           160188
+desktop.n.o                20446
+desktop.model.n.o          66819
+
+# Non-whole-archive link failure (undefined references by symbol)
+     10 rt_symdef_count
+      4 rt_errset_offset
+      4 rt_caller_count
+      3 rt_rtype_count
+      3 rt_fndef_count
+      3 main_is_fn
+      2 main.main
+      1 rt_symdef_data
+      1 rt_strtable_data
+      1 rt_rtype_data
+      1 rt_fndef_data
+      1 rt_errset_count
+      1 rt_data
+      1 rt_caller_data
+
+# Whole-archive + GC result: 120 removals, 0 from libmain.a; stripped output byte-identical to G (see ab-results.txt)

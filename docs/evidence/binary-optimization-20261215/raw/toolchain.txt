@@ -1,0 +1,22 @@
+# Measurement environment
+date: 2026-12-16 +0800
+host: Linux 6.8.0-147-generic x86_64
+distro: Ubuntu 24.04.3 LTS
+arch: x86_64
+gcc: gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+ld: GNU ld (GNU Binutils for Ubuntu) 2.42
+strip: GNU strip (GNU Binutils for Ubuntu) 2.42
+readelf: GNU readelf (GNU Binutils for Ubuntu) 2.42
+python: Python 3.12.3
+nax_build_version: nax v0.7.4 - release build 2026-12-14
+nax_pin_tag: weekly.2026.50
+nax_pin_commit: f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+nax_pin_tarball_sha256: ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568
+nax_tarball_actual_sha256: ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568
+
+# Toolchain source checkout caveat
+nax_source_dir: /home/chuang/Code/NaxUI/.toolchain/nax-src
+nax_head: f18def3b4d9cb7adf05b59f79bee5351b657feb3
+nax_tracked_files: 0
+nax_status_lines: 9
+provenance_detail: .nax-pin records the pin; the local tarball hash matches it. The toolchain source tree is embedded in a dirty parent checkout at f18def3, and this blobless clone has no tracked files under .toolchain/nax-src, so source lineage cannot be independently proven from git metadata.
