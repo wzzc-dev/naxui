@@ -1,0 +1,9 @@
+build_rc=0
+run_rc=0
+== link visuals_async ==
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
+--- run ---
+native: color-emoji state=monochrome font="" file=""
+[NaxUI] wrote /tmp/naxui-wiring-visuals.png at 1350ms
+/tmp/naxui-wiring-visuals.png: PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
