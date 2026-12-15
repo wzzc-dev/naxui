@@ -310,7 +310,9 @@ static int image_async_ensure(void) {
 #endif
     g_job_async_init = 1;
     g_worker_started = 1;
+#if defined(_WIN32)
     atexit(image_async_shutdown);
+#endif
     return 1;
 }
 
@@ -369,6 +371,9 @@ static void *image_async_worker(void *argument) {
 #endif
 }
 
+#if !defined(_WIN32)
+__attribute__((destructor))
+#endif
 static void image_async_shutdown(void) {
     if (!g_job_async_init) return;
     image_job_lock();
