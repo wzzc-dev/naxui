@@ -2,17 +2,18 @@
 
 Date: 2026-12-15
 
-Head under test:
+Code head under test:
 
 ```text
-6c4edc3893fb645dc105b03c50ae551c316f258b
-fix(native): synchronize async image wakeup teardown
+5e31055
+fix(native): dispatch image wake to the macOS main queue
 ```
 
 This head includes the base API fix
 `d851572 fix(native): reclaim completed async image request slots` and the
-wiring-only fix above. The latter closes the reviewed READY-slot saturation
-and callback-unregister races before any runtime claim is recorded.
+wiring-only fixes above. They close the reviewed READY-slot saturation and
+callback-unregister races, and hand off the macOS completion wake to the main
+queue instead of calling AppKit from the image worker.
 
 Toolchain:
 
@@ -41,6 +42,9 @@ run exit status: 0
 PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
 SHA-256 c47b41f2fb3a20f2fe3983430e410c9f6aac2257c47a30a6dd70728bf5d58a50
 ```
+
+The same snapshot was rerun after the main-queue wake fix with identical
+output and SHA-256; the exact run log is in `postfix-rerun.txt`.
 
 `visuals-async.png` is the exact snapshot produced by the command above.
 
