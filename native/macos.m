@@ -9976,7 +9976,15 @@ void nu_post_wake(void) {
 }
 
 void nu_post_paint_wake(void) {
-    if (![NSThread isMainThread] || g_waiting_for_event) nu_post_wake();
+    if (![NSThread isMainThread]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @autoreleasepool {
+                nu_post_wake();
+            }
+        });
+        return;
+    }
+    if (g_waiting_for_event) nu_post_wake();
 }
 
 int nu_wait_idle(int timeout_ms) {
