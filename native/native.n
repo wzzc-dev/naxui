@@ -223,6 +223,9 @@ fn nu_invalidate_view()
 #linkid nu_view_version
 fn nu_view_version():u64
 
+#linkid nu_image_version
+fn nu_image_version():u64
+
 #linkid nu_full_view_version
 fn nu_full_view_version():u64
 
@@ -2924,6 +2927,7 @@ fn run_open_windows([window_spec_t] specs):bool {
         installed_clock = true
     }
     var version = nu_view_version()
+    var image_version = nu_image_version()
     var windows = vec<ref<run_window_t>>.cap_of(specs.len())
     var i = 0
     for spec in specs {
@@ -2956,6 +2960,9 @@ fn run_open_windows([window_spec_t] specs):bool {
         var frame_started = native_now_ms()
         var now = ui.now_ms()
         var next_version = nu_view_version()
+        var next_image_version = nu_image_version()
+        var images_changed = next_image_version != image_version
+        image_version = next_image_version
         var paint_frames = nu_take_paint_frames()
         var next_full_version = nu_full_view_version()
         var signal_changed = next_version != version
@@ -2965,6 +2972,9 @@ fn run_open_windows([window_spec_t] specs):bool {
         for w in windows {
             if !w.state.open {
                 continue
+            }
+            if images_changed {
+                w.state.dirty = true
             }
             var toast_changed = false
             if w.check_toasts {
@@ -3144,7 +3154,10 @@ fn run_open_windows([window_spec_t] specs):bool {
                 var waited = nu_wait_idle(idle_timeout)
                 for waited == 2 {
                     co.sleep(1)
+                    // Linux/Windows have no cross-thread UI wake; a timeout
+                    // wait must still notice completed images.
                     if nu_view_version() != version || nu_paint_frames_pending() != 0 ||
+                       nu_image_version() != image_version ||
                        nu_window_count() != windows.len() ||
                        (nu_reduce_motion() == 1) != ui.motion_reduced() {
                         break

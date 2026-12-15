@@ -2164,6 +2164,7 @@ void nu_request_paste(void) {
 
 int nu_open(int w, int h, const char *title) {
     setlocale(LC_CTYPE, "");
+    nu_image_wakeup_install();
     g_linux_backend = NAXUI_LINUX_BACKEND_NONE;
     g_width = w;
     g_height = h;
@@ -3325,6 +3326,9 @@ void nu_flush_text(void) {
 }
 
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
+    naxui_image_t decoded;
+    int status;
+    nu_image_wakeup_install();
     if (g_use_gl && !g_is_snapshot) {
         return ng_image(x, y, w, h, path, opacity);
     }
@@ -3332,10 +3336,18 @@ int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
         NAXUI_LOG_DEBUG("image", "invalid image draw request");
         return 0;
     }
-    naxui_image_t decoded;
-    if (!naxui_image_decode(path, &decoded)) {
-        NAXUI_LOG_WARN("image", "could not decode image: %s", path);
+    status = naxui_image_acquire(path, &decoded);
+    if (status == 0 && g_is_snapshot) {
+        (void) naxui_image_async_wait_idle(5000);
+        status = naxui_image_acquire(path, &decoded);
+    }
+    if (status < 0) {
+        NAXUI_LOG_WARN("image", "could not load image: %s", path);
         return 0;
+    }
+    if (status == 0) {
+        nu_rect(x, y, w, h, 0x555555, opacity, 0);
+        return 1;
     }
     size_t count = (size_t) decoded.width * (size_t) decoded.height;
     if (count == 0 || count > 268435456U) {

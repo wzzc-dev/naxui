@@ -1,0 +1,26 @@
+head=eacb83cfb6d161017edd31efa2ca68ee208bdcfb
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src ./scripts/test-nax.sh tests/visuals/visuals.n
+exit=0
+== tests/visuals/visuals.n ==
+Test [1/21] default theme uses astryx dark tokens ... OK
+Test [2/21] button hover and disabled state use shared theme tokens ... OK
+Test [3/21] hover and pressed washes cover descriptor-clickable controls ... OK
+Test [4/21] pressed state invalidates the paint cache and skips disabled controls ... OK
+Test [5/21] disabled checkbox uses disabled surface and label tokens ... OK
+Test [6/21] disabled input and icons use the disabled label token ... OK
+Test [7/21] disabled rating stars inherit state and use disabled tokens ... OK
+Test [8/21] disabled select arrows and tabs use disabled label and track tokens ... OK
+Test [9/21] runtime theme changes resolved helper colors ... OK
+Test [10/21] token styles resolve against the active theme at draw time ... OK
+Test [11/21] numeric animation interpolates and eases deterministically ... OK
+Test [12/21] custom clock hook supplies deterministic animation time ... OK
+Test [13/21] fixed clock drives opacity and offset during native paint ... OK
+Test [14/21] animation activity ends at the deterministic boundary ... OK
+Test [15/21] animation timeline supports delay repeat direction pause resume and cancel ... OK
+Test [16/21] reduced motion settles explicit animation tracks without scheduling frames ... OK
+Test [17/21] image layout and missing-image fallback use the canvas contract ... OK
+Test [18/21] html theme tokens switch and text backgrounds paint ... OK
+Test [19/21] html emits keyframes and a served image path ... OK
+Test [20/21] html serializes animation delay repeat direction and pause state ... OK
+Test [21/21] icons stroke the shared grid and a button reserves its slot ... OK
+All 21 tests passed.

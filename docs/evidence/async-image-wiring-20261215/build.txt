@@ -1,0 +1,10 @@
+head=eacb83cfb6d161017edd31efa2ca68ee208bdcfb
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh examples/visuals/visuals.n build-linux/visuals_async
+exit=0
+compiled shim.o
+compiled gl.o
+compiled image.o
+compiled text.o
+compiled platform.o
+compiled diagnostics.o
+link warning=acosw.S.o missing .note.GNU-stack section (pre-existing)

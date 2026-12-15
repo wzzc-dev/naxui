@@ -6660,6 +6660,7 @@ int nu_window_open(int id, int width, int height, const char *title) {
     if (width < 1) width = 480;
     if (height < 1) height = 620;
 
+    nu_image_wakeup_install();
     hook_env = getenv("NAXUI_TEST_HOOKS");
     g_test_hooks = hook_env && strcmp(hook_env, "1") == 0;
     nui_load_dpi_api();
@@ -7232,10 +7233,21 @@ int nu_image(int x, int y, int width, int height, const char *path,
     naxui_image_t decoded;
     naxui_affine_t transform;
     RECT bounds;
+    int status;
     if (!dib || !dib->bits || width <= 0 || height <= 0 || opacity <= 0) {
         return 0;
     }
-    if (!naxui_image_decode(path, &decoded)) return 0;
+    nu_image_wakeup_install();
+    status = naxui_image_acquire(path, &decoded);
+    if (status == 0 && g_snapshot) {
+        (void) naxui_image_async_wait_idle(5000);
+        status = naxui_image_acquire(path, &decoded);
+    }
+    if (status < 0) return 0;
+    if (status == 0) {
+        nu_rect(x, y, width, height, 0x555555, opacity, 0);
+        return 1;
+    }
     transform = current_transform();
     if (!naxui_affine_is_identity(transform)) {
         bounds = transformed_local_aabb(x, y, width, height, transform);

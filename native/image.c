@@ -10,6 +10,7 @@
 #include <time.h>
 #endif
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +32,9 @@
 #define NAXUI_IMAGE_CACHE_BYTES ((size_t) 64U * 1024U * 1024U)
 #define NAXUI_IMAGE_PATH NAXUI_IMAGE_PATH_MAX
 #define NAXUI_IMAGE_ASYNC_JOBS 16
+#define NAXUI_IMAGE_ASYNC_RETRIES 3
+#define NAXUI_IMAGE_ASYNC_RETRY_BASE_MS 250
+#define NAXUI_IMAGE_ASYNC_RETRY_MAX_MS 4000
 
 typedef struct naxui_image_cache_entry_t {
     char path[NAXUI_IMAGE_PATH];
@@ -74,6 +78,8 @@ typedef struct {
     uint64_t id;
     unsigned long sequence;
     int priority;
+    int attempts;
+    uint64_t retry_after_ms;
     int notified;
     int cancel;
     int suppress;
@@ -91,26 +97,48 @@ static unsigned long g_jobs_completed;
 static unsigned long g_jobs_failed;
 static unsigned long g_jobs_cancelled;
 static unsigned long g_jobs_coalesced;
-static unsigned long g_jobs_rejected;
+static _Atomic unsigned long g_jobs_rejected;
+static int g_retry_limit = NAXUI_IMAGE_ASYNC_RETRIES;
+static int g_retry_base_ms = NAXUI_IMAGE_ASYNC_RETRY_BASE_MS;
 
 #if defined(_WIN32)
 typedef CRITICAL_SECTION image_mutex_t;
 typedef CONDITION_VARIABLE image_cond_t;
 typedef HANDLE image_thread_t;
+typedef DWORD image_thread_id_t;
 static image_mutex_t g_job_lock;
 static image_cond_t g_job_cond;
 static image_thread_t g_worker_thread;
+static SRWLOCK g_init_lock = SRWLOCK_INIT;
 #else
 typedef pthread_mutex_t image_mutex_t;
 typedef pthread_cond_t image_cond_t;
 typedef pthread_t image_thread_t;
+typedef pthread_t image_thread_id_t;
 static image_mutex_t g_job_lock;
 static image_cond_t g_job_cond;
 static image_thread_t g_worker_thread;
+static pthread_mutex_t g_init_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
-static int g_job_async_init;
+static _Atomic int g_job_async_init;
+static _Atomic int g_job_shutdown;
 static int g_worker_started;
 static int g_worker_stop;
+static naxui_image_async_wakeup_fn g_wakeup_fn;
+static void *g_wakeup_user;
+static int g_wakeup_active;
+
+typedef struct image_callback_frame_t {
+    image_thread_id_t thread;
+    struct image_callback_frame_t *next;
+} image_callback_frame_t;
+
+static image_callback_frame_t *g_callback_frames;
+
+#ifdef NAXUI_IMAGE_TEST_HOOKS
+static _Atomic int g_test_worker_creations;
+static _Atomic int g_test_fail_init_remaining;
+#endif
 
 #if defined(_WIN32)
 static DWORD WINAPI image_async_worker(LPVOID argument);
@@ -132,6 +160,71 @@ static void image_job_unlock(void) {
 #else
     pthread_mutex_unlock(&g_job_lock);
 #endif
+}
+
+static void image_init_lock(void) {
+#if defined(_WIN32)
+    AcquireSRWLockExclusive(&g_init_lock);
+#else
+    pthread_mutex_lock(&g_init_lock);
+#endif
+}
+
+static void image_init_unlock(void) {
+#if defined(_WIN32)
+    ReleaseSRWLockExclusive(&g_init_lock);
+#else
+    pthread_mutex_unlock(&g_init_lock);
+#endif
+}
+
+static uint64_t image_now_ms(void) {
+#if defined(_WIN32)
+    return (uint64_t) GetTickCount64();
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t) now.tv_sec * 1000U +
+           (uint64_t) now.tv_nsec / 1000000U;
+#endif
+}
+
+static image_thread_id_t image_current_thread_id(void) {
+#if defined(_WIN32)
+    return GetCurrentThreadId();
+#else
+    return pthread_self();
+#endif
+}
+
+static int image_thread_ids_equal(image_thread_id_t left,
+                                  image_thread_id_t right) {
+#if defined(_WIN32)
+    return left == right;
+#else
+    return pthread_equal(left, right) != 0;
+#endif
+}
+
+static void image_callback_frame_push_locked(image_callback_frame_t *frame) {
+    frame->thread = image_current_thread_id();
+    frame->next = g_callback_frames;
+    g_callback_frames = frame;
+}
+
+static void image_callback_frame_remove_locked(image_callback_frame_t *frame) {
+    image_callback_frame_t **link = &g_callback_frames;
+    while (*link && *link != frame) link = &(*link)->next;
+    if (*link) *link = frame->next;
+}
+
+static int image_thread_is_callback_locked(void) {
+    image_thread_id_t current = image_current_thread_id();
+    for (image_callback_frame_t *frame = g_callback_frames; frame;
+         frame = frame->next) {
+        if (image_thread_ids_equal(frame->thread, current)) return 1;
+    }
+    return 0;
 }
 
 static void image_job_signal(void) {
@@ -171,6 +264,20 @@ static int image_job_wait_locked(int timeout_ms) {
         return 0;
     }
 #endif
+}
+
+static void image_job_notify_locked(naxui_image_async_wakeup_fn wakeup,
+                                    void *wakeup_user) {
+    image_callback_frame_t frame;
+    if (!wakeup) return;
+    g_wakeup_active += 1;
+    image_callback_frame_push_locked(&frame);
+    image_job_unlock();
+    wakeup(wakeup_user);
+    image_job_lock();
+    image_callback_frame_remove_locked(&frame);
+    g_wakeup_active -= 1;
+    image_job_signal();
 }
 
 static int image_byte_size(int width, int height, size_t *out) {
@@ -253,6 +360,35 @@ static image_job_t *image_job_reclaim_completed_locked(void) {
     return oldest;
 }
 
+static uint64_t image_job_retry_delay_ms(int attempts) {
+    uint64_t delay;
+    int shift = attempts - 1;
+    if (shift < 0) shift = 0;
+    if (shift > 5) shift = 5;
+    delay = (uint64_t) g_retry_base_ms << shift;
+    if (delay > NAXUI_IMAGE_ASYNC_RETRY_MAX_MS)
+        delay = NAXUI_IMAGE_ASYNC_RETRY_MAX_MS;
+    return delay;
+}
+
+static int image_job_retry_failed_locked(image_job_t *job, uint64_t now_ms) {
+    if (!job || job->state != IMAGE_JOB_FAILED ||
+        job->attempts > g_retry_limit ||
+        now_ms < job->retry_after_ms) {
+        return 0;
+    }
+    job->state = IMAGE_JOB_QUEUED;
+    job->attempts += 1;
+    job->retry_after_ms = 0;
+    job->notified = 0;
+    job->cancel = 0;
+    job->suppress = 0;
+    job->sequence = ++g_job_sequence;
+    g_jobs_queued += 1;
+    image_job_signal();
+    return 1;
+}
+
 static image_job_t *image_job_next_queued_locked(void) {
     image_job_t *best = NULL;
     for (int i = 0; i < NAXUI_IMAGE_ASYNC_JOBS; ++i) {
@@ -290,8 +426,8 @@ static int image_decode_owned(const char *path, naxui_image_t *out) {
 
 static void image_async_shutdown(void);
 
-static int image_async_ensure(void) {
-    if (g_job_async_init) return 1;
+static int image_async_init_locked(void) {
+    int ok = 0;
 #if defined(_WIN32)
     InitializeCriticalSection(&g_job_lock);
     InitializeConditionVariable(&g_job_cond);
@@ -312,12 +448,43 @@ static int image_async_ensure(void) {
         return 0;
     }
 #endif
-    g_job_async_init = 1;
+    ok = 1;
+#ifdef NAXUI_IMAGE_TEST_HOOKS
+    atomic_fetch_add_explicit(&g_test_worker_creations, 1,
+                              memory_order_relaxed);
+#endif
     g_worker_started = 1;
 #if defined(_WIN32)
     atexit(image_async_shutdown);
 #endif
-    return 1;
+    return ok;
+}
+
+static int image_async_ensure(void) {
+    if (atomic_load_explicit(&g_job_async_init, memory_order_acquire)) return 1;
+    image_init_lock();
+    if (atomic_load_explicit(&g_job_shutdown, memory_order_acquire) ||
+        atomic_load_explicit(&g_job_async_init, memory_order_acquire)) {
+        int ready = atomic_load_explicit(&g_job_async_init,
+                                         memory_order_relaxed);
+        image_init_unlock();
+        return ready;
+    }
+#ifdef NAXUI_IMAGE_TEST_HOOKS
+    if (atomic_load_explicit(&g_test_fail_init_remaining,
+                             memory_order_relaxed) > 0) {
+        atomic_fetch_sub_explicit(&g_test_fail_init_remaining, 1,
+                                  memory_order_relaxed);
+        image_init_unlock();
+        return 0;
+    }
+#endif
+    {
+        int ok = image_async_init_locked();
+        atomic_store_explicit(&g_job_async_init, ok, memory_order_release);
+        image_init_unlock();
+        return ok;
+    }
 }
 
 #if defined(_WIN32)
@@ -331,6 +498,9 @@ static void *image_async_worker(void *argument) {
         image_job_t *job;
         naxui_image_t decoded;
         int ok;
+        int wake = 0;
+        naxui_image_async_wakeup_fn wakeup;
+        void *wakeup_user;
         if (g_worker_stop) break;
         job = image_job_next_queued_locked();
         if (!job) {
@@ -356,16 +526,24 @@ static void *image_async_worker(void *argument) {
                 image_job_clear_locked(job);
             } else {
                 image_job_mark_cancelled_locked(job);
+                wake = 1;
             }
         } else if (ok) {
             job->result = decoded;
             job->state = IMAGE_JOB_READY;
             g_jobs_completed += 1;
+            wake = 1;
         } else {
             job->state = IMAGE_JOB_FAILED;
             g_jobs_failed += 1;
+            job->retry_after_ms =
+                image_now_ms() + image_job_retry_delay_ms(job->attempts);
+            wake = 1;
         }
         image_job_signal();
+        wakeup = g_wakeup_fn;
+        wakeup_user = g_wakeup_user;
+        if (wake) image_job_notify_locked(wakeup, wakeup_user);
     }
     image_job_unlock();
 #if defined(_WIN32)
@@ -379,7 +557,13 @@ static void *image_async_worker(void *argument) {
 __attribute__((destructor))
 #endif
 static void image_async_shutdown(void) {
-    if (!g_job_async_init) return;
+    int initialized;
+    image_init_lock();
+    atomic_store_explicit(&g_job_shutdown, 1, memory_order_release);
+    initialized = atomic_load_explicit(&g_job_async_init,
+                                       memory_order_acquire);
+    image_init_unlock();
+    if (!initialized) return;
     image_job_lock();
     g_worker_stop = 1;
     image_job_signal();
@@ -405,7 +589,7 @@ static void image_async_shutdown(void) {
     pthread_cond_destroy(&g_job_cond);
     pthread_mutex_destroy(&g_job_lock);
 #endif
-    g_job_async_init = 0;
+    atomic_store_explicit(&g_job_async_init, 0, memory_order_release);
 }
 
 static void image_cache_unlink(naxui_image_cache_entry_t *entry) {
@@ -550,7 +734,7 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     uint64_t id;
     if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return 0;
     if (!image_async_ensure()) {
-        g_jobs_rejected += 1;
+        atomic_fetch_add_explicit(&g_jobs_rejected, 1, memory_order_relaxed);
         return 0;
     }
     image_job_lock();
@@ -560,8 +744,13 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
             image_job_clear_locked(job);
             job = NULL;
         } else if (job->state == IMAGE_JOB_FAILED) {
+            if (!image_job_retry_failed_locked(job, image_now_ms())) {
+                image_job_unlock();
+                return 0;
+            }
+            id = job->id;
             image_job_unlock();
-            return 0;
+            return id;
         } else {
             g_jobs_coalesced += 1;
             id = job->id;
@@ -572,14 +761,15 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     if (g_job_limit <= 0 || image_job_used_locked() >= g_job_limit) {
         if (g_job_limit > 0) image_job_reclaim_completed_locked();
         if (g_job_limit <= 0 || image_job_used_locked() >= g_job_limit) {
-            g_jobs_rejected += 1;
+            atomic_fetch_add_explicit(&g_jobs_rejected, 1,
+                                      memory_order_relaxed);
             image_job_unlock();
             return 0;
         }
     }
     job = image_job_empty_locked();
     if (!job) {
-        g_jobs_rejected += 1;
+        atomic_fetch_add_explicit(&g_jobs_rejected, 1, memory_order_relaxed);
         image_job_unlock();
         return 0;
     }
@@ -590,6 +780,8 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     job->id = id;
     job->sequence = ++g_job_sequence;
     job->priority = priority;
+    job->attempts = 1;
+    job->retry_after_ms = 0;
     job->notified = 0;
     job->cancel = 0;
     job->suppress = 0;
@@ -598,6 +790,55 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     image_job_signal();
     image_job_unlock();
     return id;
+}
+
+uint64_t naxui_image_async_retry(const char *path, int priority) {
+    image_job_t *job;
+    if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return 0;
+    if (!image_async_ensure()) {
+        atomic_fetch_add_explicit(&g_jobs_rejected, 1, memory_order_relaxed);
+        return 0;
+    }
+    image_job_lock();
+    job = image_job_find_path_locked(path);
+    if (job && job->state != IMAGE_JOB_FAILED &&
+        job->state != IMAGE_JOB_CANCELLED) {
+        g_jobs_coalesced += 1;
+        uint64_t id = job->id;
+        image_job_unlock();
+        return id;
+    }
+    if (job) image_job_clear_locked(job);
+    image_job_unlock();
+    return naxui_image_prefetch(path, priority);
+}
+
+void naxui_image_async_set_retry_policy(int max_retries, int base_delay_ms) {
+    if (max_retries < 0) max_retries = 0;
+    if (max_retries > 32) max_retries = 32;
+    if (base_delay_ms < 0) base_delay_ms = 0;
+    if (base_delay_ms > 60000) base_delay_ms = 60000;
+    if (!image_async_ensure()) return;
+    image_job_lock();
+    g_retry_limit = max_retries;
+    g_retry_base_ms = base_delay_ms;
+    image_job_unlock();
+}
+
+int naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user) {
+    if (!image_async_ensure()) return 0;
+    image_job_lock();
+    g_wakeup_fn = NULL;
+    g_wakeup_user = NULL;
+    if (!image_thread_is_callback_locked()) {
+        while (g_wakeup_active > 0) {
+            if (!image_job_wait_locked(-1)) break;
+        }
+    }
+    g_wakeup_fn = fn;
+    g_wakeup_user = user;
+    image_job_unlock();
+    return 1;
 }
 
 int naxui_image_poll(naxui_image_event_t *out) {
@@ -665,6 +906,10 @@ int naxui_image_acquire(const char *path, naxui_image_t *out) {
             }
             if (job->state == IMAGE_JOB_FAILED &&
                 strcmp(job->path, path) == 0) {
+                if (image_job_retry_failed_locked(job, image_now_ms())) {
+                    image_job_unlock();
+                    return 0;
+                }
                 image_job_unlock();
                 return -1;
             }
@@ -690,6 +935,8 @@ int naxui_image_acquire(const char *path, naxui_image_t *out) {
 
 int naxui_image_async_cancel(uint64_t request_id) {
     image_job_t *job;
+    naxui_image_async_wakeup_fn wakeup = NULL;
+    void *wakeup_user = NULL;
     if (!image_async_ensure()) return 0;
     image_job_lock();
     job = image_job_find_id_locked(request_id);
@@ -703,6 +950,9 @@ int naxui_image_async_cancel(uint64_t request_id) {
         image_job_mark_cancelled_locked(job);
         g_jobs_cancelled += 1;
         image_job_signal();
+        wakeup = g_wakeup_fn;
+        wakeup_user = g_wakeup_user;
+        image_job_notify_locked(wakeup, wakeup_user);
         image_job_unlock();
         return 1;
     }
@@ -783,10 +1033,24 @@ void naxui_image_async_stats(naxui_image_async_stats_t *out) {
     out->failed = g_jobs_failed;
     out->cancelled = g_jobs_cancelled;
     out->coalesced = g_jobs_coalesced;
-    out->rejected = g_jobs_rejected;
+    out->rejected = atomic_load_explicit(&g_jobs_rejected,
+                                         memory_order_relaxed);
     out->max_jobs = g_job_limit;
     image_job_unlock();
 }
+
+#ifdef NAXUI_IMAGE_TEST_HOOKS
+int naxui_image_async_test_worker_creations(void) {
+    return atomic_load_explicit(&g_test_worker_creations,
+                                memory_order_relaxed);
+}
+
+void naxui_image_async_test_fail_next_init(int count) {
+    if (count < 0) count = 0;
+    atomic_store_explicit(&g_test_fail_init_remaining, count,
+                          memory_order_relaxed);
+}
+#endif
 
 int naxui_image_decode(const char *path, naxui_image_t *out) {
     int width = 0;

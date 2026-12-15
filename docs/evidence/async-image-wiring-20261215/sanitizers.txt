@@ -1,0 +1,30 @@
+head=eacb83cfb6d161017edd31efa2ca68ee208bdcfb
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src ./scripts/test-sanitizers.sh
+exit=0
+== build image decode fuzz harness ==
+== build image cache lifecycle smoke ==
+== build image async lifecycle smoke ==
+== build concurrent image worker-init smoke ==
+== build platform image-hook latch smoke ==
+== build diagnostics smoke ==
+== build transform arithmetic smoke ==
+== run image decode fuzz (20000 iterations) ==
+image-decode-fuzz: iterations=20000 decoded=245
+== run image cache lifecycle smoke ==
+image-cache-smoke: all checks passed
+== run image async lifecycle smoke ==
+image-async-smoke: all checks passed
+== run concurrent image worker-init smoke ==
+image-async-init: all checks passed
+== run platform image-hook latch smoke ==
+platform-hook: all checks passed
+== run diagnostics smoke ==
+[naxui][2026-12-15T16:07:20][debug][diag] initialized level=debug crash=on crash_log=-
+[naxui][2026-12-15T16:07:20][info][smoke] structured logging works
+[naxui][2026-12-15T16:07:20][debug][smoke] value=42
+diagnostics-smoke: ok
+== run crash-report smoke ==
+crash-report-smoke: signal status=139
+== run transform arithmetic smoke ==
+win32-transform-smoke: all checks passed
+sanitizer checks passed

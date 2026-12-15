@@ -7,8 +7,19 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
+
 const char *nu_backend_name(void);
 int nu_backend_runtime_verified(void);
+
+// Installs the process-wide async-image completion hook exactly once after
+// worker startup succeeds. The hook advances nu_image_version() and, on macOS,
+// posts a paint wake; Linux/Windows observe the revision from their
+// non-blocking native loop instead. The latch is set only after successful
+// registration, so image draw paths call this again before prefetch/acquire
+// and retry a failed worker-start registration.
+void nu_image_wakeup_install(void);
+uint64_t nu_image_version(void);
 
 // Color emoji capability selected by the native text stack. The state is one
 // of "color", "fallback", "monochrome", or "unavailable". `font` is the

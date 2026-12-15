@@ -367,6 +367,7 @@ typedef struct {
     image_cache_t image_cache[MAX_IMAGE_CACHE];
     int image_cache_count;
     int image_cache_next;
+    GLuint image_placeholder;
 
     float *vertices;
     int vertex_capacity;
@@ -416,6 +417,7 @@ static int g_current = 0;
 #define g_image_cache (g_windows[g_current].image_cache)
 #define g_image_cache_count (g_windows[g_current].image_cache_count)
 #define g_image_cache_next (g_windows[g_current].image_cache_next)
+#define g_image_placeholder (g_windows[g_current].image_placeholder)
 #define g_vertices (g_windows[g_current].vertices)
 #define g_vertex_capacity (g_windows[g_current].vertex_capacity)
 
@@ -1122,6 +1124,23 @@ static void copy_text_family(char *dst, size_t capacity, const char *family) {
     dst[length] = '\0';
 }
 
+static GLuint image_placeholder_texture(void) {
+    static const unsigned char pixel[4] = {0x55, 0x55, 0x55, 0xff};
+    GLuint texture = 0;
+    if (g_image_placeholder) return g_image_placeholder;
+    gl_gen_textures(1, &texture);
+    if (!texture) return 0;
+    gl_bind_texture(GL_TEXTURE_2D, texture);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA,
+                    GL_UNSIGNED_BYTE, pixel);
+    g_image_placeholder = texture;
+    return texture;
+}
+
 static image_cache_t *find_image_texture(const char *path) {
     for (int i = 0; i < g_image_cache_count; ++i) {
         if (g_image_cache[i].texture && strcmp(g_image_cache[i].path, path) == 0) {
@@ -1129,7 +1148,7 @@ static image_cache_t *find_image_texture(const char *path) {
         }
     }
     naxui_image_t decoded;
-    if (!naxui_image_decode(path, &decoded)) return NULL;
+    if (naxui_image_acquire(path, &decoded) != 1) return NULL;
     int slot = 0;
     int added = 0;
     if (g_image_cache_count < MAX_IMAGE_CACHE) {
@@ -1302,7 +1321,8 @@ static void draw_image_overlay(void) {
         image_cmd_t *img = &g_images[i];
         if (!img->path || img->clip_w <= 0 || img->clip_h <= 0) continue;
         image_cache_t *cached = find_image_texture(img->path);
-        if (!cached) continue;
+        GLuint texture = cached ? cached->texture : image_placeholder_texture();
+        if (!texture) continue;
         double x0 = img->x;
         double y0 = img->y;
         double x1 = x0 + img->w;
@@ -1318,7 +1338,7 @@ static void draw_image_overlay(void) {
         gl_uniform1f(g_text_opacity, img->opacity / 255.0f);
         gl_scissor(img->clip_x, g_height - (img->clip_y + img->clip_h),
                    img->clip_w, img->clip_h);
-        gl_bind_texture(GL_TEXTURE_2D, cached->texture);
+        gl_bind_texture(GL_TEXTURE_2D, texture);
         gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
         gl_draw_arrays(GL_TRIANGLES, 0, 6);
     }
@@ -1495,6 +1515,8 @@ void ng_text(int x, int y, const char *text, int size, int bold, int rgb, int al
 
 int ng_image(int x, int y, int w, int h, const char *path, int opacity) {
     naxui_image_t decoded;
+    int status;
+    nu_image_wakeup_install();
     if (!g_active || !path || w <= 0 || h <= 0 || opacity <= 0) {
         return 0;
     }
@@ -1502,7 +1524,8 @@ int ng_image(int x, int y, int w, int h, const char *path, int opacity) {
         ng_note_drop(NAXUI_DROP_IMAGES);
         return 0;
     }
-    if (!naxui_image_decode(path, &decoded)) return 0;
+    status = naxui_image_acquire(path, &decoded);
+    if (status < 0) return 0;
     rect_t clip = current_clip();
     image_cmd_t *img = &g_images[g_image_count++];
     img->x = x;
@@ -1670,6 +1693,10 @@ void ng_close(void) {
     }
     g_image_cache_count = 0;
     g_image_cache_next = 0;
+    if (g_image_placeholder && gl_delete_textures) {
+        gl_delete_textures(1, &g_image_placeholder);
+    }
+    g_image_placeholder = 0;
     if (g_solid_program && gl_delete_program) gl_delete_program(g_solid_program);
     if (g_text_program && gl_delete_program) gl_delete_program(g_text_program);
     g_solid_vbo = 0;

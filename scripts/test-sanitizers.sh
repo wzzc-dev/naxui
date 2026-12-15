@@ -15,10 +15,11 @@ CFLAGS=(
     -fno-omit-frame-pointer
     -fsanitize=address,undefined
     -fno-sanitize-recover=all
+    -pthread
     -Wall
     -Wextra
 )
-LINK_FLAGS=(-fsanitize=address,undefined -lm)
+LINK_FLAGS=(-fsanitize=address,undefined -lm -pthread)
 
 echo "== build image decode fuzz harness =="
 "$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
@@ -47,6 +48,28 @@ echo "== build image async lifecycle smoke =="
     "$BUILD_DIR/image_async_test.o" "$BUILD_DIR/image.o" \
     "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_async_test"
 
+echo "== build concurrent image worker-init smoke =="
+"$CC" "${CFLAGS[@]}" -Werror -DNAXUI_IMAGE_TEST_HOOKS -I"$ROOT/native" \
+    -c "$ROOT/tests/fuzz/image_async_init_test.c" \
+    -o "$BUILD_DIR/image_async_init_test.o"
+"$CC" "${CFLAGS[@]}" -w -DNAXUI_IMAGE_TEST_HOOKS -I"$ROOT/native" \
+    -c "$ROOT/native/image.c" \
+    -o "$BUILD_DIR/image_init_hooks.o"
+"$CC" -fsanitize=address,undefined -g \
+    "$BUILD_DIR/image_async_init_test.o" "$BUILD_DIR/image_init_hooks.o" \
+    "${LINK_FLAGS[@]}" -o "$BUILD_DIR/image_async_init_test"
+
+echo "== build platform image-hook latch smoke =="
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/tests/fuzz/platform_hook_test.c" \
+    -o "$BUILD_DIR/platform_hook_test.o"
+"$CC" "${CFLAGS[@]}" -w -ffunction-sections -fdata-sections \
+    -I"$ROOT/native" -c "$ROOT/native/platform.c" \
+    -o "$BUILD_DIR/platform_hook.o"
+"$CC" -fsanitize=address,undefined -g \
+    "$BUILD_DIR/platform_hook_test.o" "$BUILD_DIR/platform_hook.o" \
+    "${LINK_FLAGS[@]}" -Wl,--gc-sections -o "$BUILD_DIR/platform_hook_test"
+
 echo "== build diagnostics smoke =="
 "$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
     "$ROOT/tests/fuzz/diagnostics_smoke.c" "$ROOT/native/diagnostics.c" \
@@ -71,6 +94,10 @@ echo "== run image cache lifecycle smoke =="
 "$BUILD_DIR/image_cache_test"
 echo "== run image async lifecycle smoke =="
 "$BUILD_DIR/image_async_test"
+echo "== run concurrent image worker-init smoke =="
+"$BUILD_DIR/image_async_init_test"
+echo "== run platform image-hook latch smoke =="
+"$BUILD_DIR/platform_hook_test"
 echo "== run diagnostics smoke =="
 "$BUILD_DIR/diagnostics_smoke"
 echo "== run crash-report smoke =="
