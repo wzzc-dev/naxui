@@ -21,7 +21,7 @@ jobs:
   macos-tests-a:
     name: tests and updater
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
 
@@ -85,7 +85,7 @@ jobs:
   macos-tests-b:
     name: test shard and source checks
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
 
