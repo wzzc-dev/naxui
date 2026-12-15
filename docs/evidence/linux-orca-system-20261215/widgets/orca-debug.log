@@ -1,0 +1,1430 @@
+18:40:05.940242 - INFO: Preparing to launch.
+18:40:05.952064 - SCRIPT MANAGER: Initializing
+18:40:05.952120 - SCRIPT MANAGER: Initialized
+18:40:05.966018 - SETTINGS MANAGER: Initializing
+18:40:05.968849 - SETTINGS MANAGER: Initialized
+18:40:06.004933 - BRAILLE: About to import brlapi.
+18:40:06.008596 - BRAILLE: brlapi imported <module 'brlapi' from '/usr/lib/python3/dist-packages/brlapi.cpython-312-x86_64-linux-gnu.so'>
+18:40:06.008638 - BRAILLE: About to import louis.
+18:40:06.009718 - BRAILLE: liblouis imported <module 'louis' from '/usr/lib/python3/dist-packages/louis/__init__.py'>
+18:40:06.009755 - BRAILLE: tables location: /usr/share/liblouis/tables
+18:40:06.014902 - BRAILLE: User locale is C
+18:40:06.014977 - BRAILLE: Default locale is C
+18:40:06.014989 - BRAILLE: Locale cannot be determined. Falling back on 'en-us'
+18:40:06.015451 - BRAILLE: 5 candidate tables for locale found: en-us-comp8-ext.utb, en-us-g2.ctb, en-us-comp6.ctb, en-us-g1.ctb, en-us-comp8.ctb
+18:40:06.015482 - BRAILLE: Default contraction table is: /usr/share/liblouis/tables/en-us-g1.ctb
+18:40:06.019397 - EVENT MANAGER: Initializing
+18:40:06.019873 - Event manager initialized
+18:40:06.021193 - MOUSE REVIEW: Refreshing handlers.
+18:40:06.021220 - MOUSE REVIEW: Handlers set up.
+18:40:06.204025 - INFO: About to activate settings manager.
+18:40:06.204100 - SETTINGS MANAGER: Activating
+18:40:06.204450 - SETTINGS MANAGER: Attempt to load orca-customizations from /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/widgets/home/.local/share/orca/orca (...) failed. File not found.
+18:40:06.205371 - SETTINGS MANAGER: Activated
+18:40:06.205421 - SETTINGS MANAGER: Current profile is None
+18:40:06.205440 - SETTINGS MANAGER: Current profile is now default
+18:40:06.205458 - SETTINGS MANAGER: Setting profile to: default
+18:40:06.205500 - SETTINGS MANAGER: Loading settings for default profile
+18:40:06.205944 - SETTINGS MANAGER: Settings for default profile loaded
+18:40:06.205963 - SETTINGS MANAGER: Merging settings.
+18:40:06.205980 - SETTINGS MANAGER: Settings merged.
+18:40:06.205988 - SETTINGS MANAGER: Setting runtime settings.
+18:40:06.206421 - SETTINGS MANAGER: Attempt to load orca-customizations from /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/widgets/home/.local/share/orca/orca (...) succeeded.
+18:40:06.206494 - SETTINGS MANAGER: Runtime settings set.
+18:40:06.273916 - INFO: About to launch Orca.
+18:40:06.274157 - ORCA: Launching version 46.1 AT-SPI2 version: 2.52.0 Session: tty 
+18:40:06.274408 - ORCA: Enabling accessibility (if needed).
+18:40:06.274432 - SETTINGS MANAGER: Checking if accessibility is enabled.
+18:40:06.276235 - SETTINGS MANAGER: Accessibility enabled: True
+18:40:06.276271 - ORCA: Initializing.
+18:40:06.276285 - ORCA: Initializing
+18:40:06.276327 - ORCA: Loading User Settings
+18:40:06.278671 - SPEECH: Shutting down
+18:40:06.278701 - BRAILLE: Attempting braille shutdown.
+18:40:06.278712 - BRAILLE: Braille was not running.
+18:40:06.278727 - SCRIPT MANAGER: Deactivating
+18:40:06.278742 - SCRIPT MANAGER: Deactivated
+18:40:06.283997 - ACTION PRESENTER: Refreshing handlers.
+18:40:06.284032 - ACTION PRESENTER: Handlers set up.
+18:40:06.290481 - WHERE AM I PRESENTER: Refreshing handlers.
+18:40:06.290670 - FLAT REVIEW PRESENTER: Handlers set up.
+18:40:06.292794 - LEARN MODE PRESENTER: Refreshing handlers.
+18:40:06.292821 - LEARN MODE PRESENTER: Handlers set up.
+18:40:06.293350 - NOTIFICATION PRESENTER: Refreshing handlers.
+18:40:06.293380 - NOTIFICATION PRESENTER: Handlers set up.
+18:40:06.293712 - OBJECT NAVIGATOR: Refreshing handlers.
+18:40:06.293748 - OBJECT NAVIGATOR: Handlers set up.
+18:40:06.300868 - SLEEP MODE MANAGER: Refreshing handlers.
+18:40:06.300893 - SLEEP MODE MANAGER: Handlers set up.
+18:40:06.301305 - SPEECH AND VERBOSITY MANAGER: Refreshing handlers.
+18:40:06.301343 - SPEECH AND VERBOSITY MANAGER: Handlers set up.
+18:40:06.315343 - SYSTEM INFORMATION PRESENTER: Refreshing handlers.
+18:40:06.315382 - SYSTEM INFORMATION PRESENTER: Handlers set up.
+18:40:06.317267 - TABLE NAVIGATOR: Refreshing handlers.
+18:40:06.317427 - TABLE NAVIGATOR: Handlers set up. Suspended: False
+18:40:06.320007 - WHERE AM I PRESENTER: Refreshing handlers.
+18:40:06.320040 - WHERE AM I PRESENTER: Handlers set up.
+18:40:06.320411 - STRUCTURAL NAVIGATION: Refreshing handlers.
+18:40:06.320491 - BOOKMARKS: Refreshing handlers.
+18:40:06.320516 - BOOKMARKS: Handlers set up.
+18:40:06.320618 - DEFAULT: Getting braille bindings.
+18:40:06.320645 - DEFAULT: Finished getting braille bindings.
+18:40:06.333162 - SCRIPT: default (module=orca.scripts.default) initialized
+18:40:06.333208 - ORCA: About to enable speech
+18:40:06.333218 - SPEECH: Initializing
+18:40:06.337231 - SPEECH: Using speech server factory: speechdispatcherfactory
+18:40:06.337257 - SPEECH: Initialized
+18:40:06.337270 - ORCA: About to enable braille
+18:40:06.337303 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:06.337330 - BRAILLE: WINDOWPATH= None
+18:40:06.337347 - BRAILLE: XDG_VTNR= None
+18:40:06.337353 - BRAILLE: Attempting connection with BrlAPI.
+18:40:06.337602 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:06.337737 - ORCA MODIFIER MANAGER: Refreshing Orca modifiers: Loading user settings.
+18:40:06.337750 - ORCA MODIFIER MANAGER: Attempting to restore original xmodmap: Loading user settings.
+18:40:06.337756 - ORCA MODIFIER MANAGER: No stored xmodmap found
+18:40:06.343730 - ORCA MODIFIER MANAGER: Creating Orca xmodmap
+18:40:06.343770 - EVENT MANAGER: Activating
+18:40:06.355724 - EVENT MANAGER: Activated
+18:40:06.355764 - SCRIPT MANAGER: Activating
+18:40:06.355813 - SCRIPT MANAGER: Getting script for None None sanity check: False
+18:40:06.355878 - SCRIPT MANAGER: Script is app script default (module=orca.scripts.default)
+18:40:06.355910 - EVENT MANAGER: Registering listeners for: default (module=orca.scripts.default)
+18:40:06.355922 - EVENT MANAGER: registering listener for: focus:
+18:40:06.356216 - EVENT MANAGER: registering listener for: document:reload
+18:40:06.356500 - EVENT MANAGER: registering listener for: document:attributes-changed
+18:40:06.356717 - EVENT MANAGER: registering listener for: document:load-complete
+18:40:06.356922 - EVENT MANAGER: registering listener for: document:load-stopped
+18:40:06.357146 - EVENT MANAGER: registering listener for: document:page-changed
+18:40:06.357364 - EVENT MANAGER: registering listener for: mouse:button
+18:40:06.357566 - EVENT MANAGER: registering listener for: object:announcement
+18:40:06.357775 - EVENT MANAGER: registering listener for: object:attributes-changed
+18:40:06.357963 - EVENT MANAGER: registering listener for: object:property-change:accessible-name
+18:40:06.358241 - EVENT MANAGER: registering listener for: object:property-change:accessible-description
+18:40:06.358567 - EVENT MANAGER: registering listener for: object:text-caret-moved
+18:40:06.358797 - EVENT MANAGER: registering listener for: object:text-changed:delete
+18:40:06.359059 - EVENT MANAGER: registering listener for: object:text-changed:insert
+18:40:06.359350 - EVENT MANAGER: registering listener for: object:active-descendant-changed
+18:40:06.359569 - EVENT MANAGER: registering listener for: object:children-changed:add
+18:40:06.359841 - EVENT MANAGER: registering listener for: object:children-changed:remove
+18:40:06.360104 - EVENT MANAGER: registering listener for: object:state-changed:active
+18:40:06.360374 - EVENT MANAGER: registering listener for: object:state-changed:busy
+18:40:06.360685 - EVENT MANAGER: registering listener for: object:state-changed:focused
+18:40:06.360941 - EVENT MANAGER: registering listener for: object:state-changed:showing
+18:40:06.361217 - EVENT MANAGER: registering listener for: object:state-changed:checked
+18:40:06.361476 - EVENT MANAGER: registering listener for: object:state-changed:pressed
+18:40:06.361722 - EVENT MANAGER: registering listener for: object:state-changed:indeterminate
+18:40:06.361984 - EVENT MANAGER: registering listener for: object:state-changed:expanded
+18:40:06.362243 - EVENT MANAGER: registering listener for: object:state-changed:selected
+18:40:06.362546 - EVENT MANAGER: registering listener for: object:state-changed:sensitive
+18:40:06.362855 - EVENT MANAGER: registering listener for: object:text-attributes-changed
+18:40:06.363050 - EVENT MANAGER: registering listener for: object:text-selection-changed
+18:40:06.363264 - EVENT MANAGER: registering listener for: object:selection-changed
+18:40:06.363470 - EVENT MANAGER: registering listener for: object:property-change:accessible-value
+18:40:06.363728 - EVENT MANAGER: registering listener for: object:value-changed
+18:40:06.363953 - EVENT MANAGER: registering listener for: object:column-reordered
+18:40:06.364163 - EVENT MANAGER: registering listener for: object:row-reordered
+18:40:06.364396 - EVENT MANAGER: registering listener for: window:activate
+18:40:06.364621 - EVENT MANAGER: registering listener for: window:deactivate
+18:40:06.364863 - EVENT MANAGER: registering listener for: window:create
+18:40:06.365061 - EVENT MANAGER: registering listener for: window:destroy
+18:40:06.365793 - SCRIPT MANAGER: Setting active script to default (module=orca.scripts.default) reason: activate
+18:40:06.365832 - DEFAULT: Activating script for None
+18:40:06.365850 - BRAILLE: Checking braille setting.
+18:40:06.365864 - BRAILLE: Setting up key ranges.
+18:40:06.365888 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:06.365916 - BRAILLE: WINDOWPATH= None
+18:40:06.365933 - BRAILLE: XDG_VTNR= None
+18:40:06.365940 - BRAILLE: Attempting connection with BrlAPI.
+18:40:06.366171 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:06.366190 - BRAILLE: Not setting up key ranges: BrlAPI not running.
+18:40:06.366203 - SPEECH: Checking speech setting.
+18:40:06.366211 - SPEECH: Initializing
+18:40:06.366218 - SPEECH: Already initialized
+18:40:06.367753 - DEFAULT: Setting up key bindings
+18:40:06.367807 - DEFAULT: Getting keybindings for default (module=orca.scripts.default) script_manager.setActiveScript > default.activate > default.addKeyGrabs > default.getKeyBindings
+18:40:06.378986 - SLEEP MODE MANAGER: Refreshing bindings.
+18:40:06.379018 - SLEEP MODE MANAGER: Bindings set up.
+18:40:06.379030 - NOTIFICATION PRESENTER: Refreshing bindings.
+18:40:06.379109 - NOTIFICATION PRESENTER: Bindings set up.
+18:40:06.379123 - FLAT REVIEW PRESENTER: Refreshing bindings.
+18:40:06.379186 - FLAT REVIEW PRESENTER: Desktop bindings set up.
+18:40:06.379255 - FLAT REVIEW PRESENTER: Laptop bindings set up.
+18:40:06.379300 - WHERE AM I PRESENTER: Refreshing bindings.
+18:40:06.379323 - WHERE AM I PRESENTER: Desktop bindings set up.
+18:40:06.379345 - WHERE AM I PRESENTER: Laptop bindings set up.
+18:40:06.379374 - LEARN MODE PRESENTER: Refreshing bindings.
+18:40:06.379384 - LEARN MODE PRESENTER: Bindings set up.
+18:40:06.379395 - SPEECH AND VERBOSITY MANAGER: Refreshing bindings.
+18:40:06.379425 - SPEECH AND VERBOSITY MANAGER: Bindings set up.
+18:40:06.379452 - SYSTEM INFORMATION PRESENTER: Refreshing bindings.
+18:40:06.379468 - SYSTEM INFORMATION PRESENTER: Bindings set up.
+18:40:06.379486 - OBJECT NAVIGATOR: Refreshing bindings.
+18:40:06.379503 - OBJECT NAVIGATOR: Bindings set up.
+18:40:06.379540 - TABLE NAVIGATOR: Refreshing bindings.
+18:40:06.379586 - TABLE NAVIGATOR: Bindings set up. Suspended: False
+18:40:06.379752 - ENABLED BINDING for 'Toggle table navigation keys (enabled: True)': t mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go left one cell (enabled: True)': Left mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go right one cell (enabled: True)': Right mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go up one cell (enabled: True)': Up mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go down one cell (enabled: True)': Down mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the first cell in a table (enabled: True)': Home mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the last cell in a table (enabled: True)': End mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the beginning of the row (enabled: True)': Left mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the end of the row (enabled: True)': Right mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the top of the column (enabled: True)': Up mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the bottom of the column (enabled: True)': Down mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Set the row to use as dynamic column headers (enabled: True)': r mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Clear the dynamic column headers (enabled: True)': r mods=257 clicks=2 grab ids=[]
+                  ENABLED BINDING for 'Set the column to use as dynamic row headers (enabled: True)': c mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Clear the dynamic row headers (enabled: True)': c mods=257 clicks=2 grab ids=[]
+                  
+18:40:06.379846 - BOOKMARKS: Refreshing bindings.
+18:40:06.379886 - BOOKMARKS: Bindings set up.
+18:40:06.379995 - MOUSE REVIEW: Refreshing bindings.
+18:40:06.380007 - MOUSE REVIEW: Bindings set up.
+18:40:06.380015 - ACTION PRESENTER: Refreshing bindings.
+18:40:06.380026 - ACTION PRESENTER: Bindings set up.
+18:40:06.380431 - KEYBINDINGS: Adding key grabs
+18:40:06.380755 - GRABS ADDED: ENABLED BINDING for 'Route the pointer to the current item (enabled: True)': KP_Divide mods=256 clicks=1 grab ids=[3, 4]
+18:40:06.380876 - GRABS ADDED: ENABLED BINDING for 'Perform left click on current flat review item (enabled: True)': KP_Divide mods=0 clicks=1 grab ids=[5]
+18:40:06.381017 - GRABS ADDED: ENABLED BINDING for 'Perform right click on current flat review item (enabled: True)': KP_Multiply mods=0 clicks=1 grab ids=[6]
+18:40:06.381158 - GRABS ADDED: ENABLED BINDING for 'Speak entire document (enabled: True)': KP_Add mods=0 clicks=1 grab ids=[7]
+18:40:06.381287 - GRABS ADDED: ENABLED BINDING for 'Open the Find dialog (enabled: True)': KP_Delete mods=0 clicks=1 grab ids=[8]
+18:40:06.381384 - GRABS ADDED: ENABLED BINDING for 'Search for the next instance of a string (enabled: True)': KP_Delete mods=256 clicks=1 grab ids=[9, 10]
+18:40:06.381471 - GRABS ADDED: ENABLED BINDING for 'Search for the previous instance of a string (enabled: True)': KP_Delete mods=257 clicks=1 grab ids=[11, 12]
+18:40:06.381594 - GRABS ADDED: ENABLED BINDING for 'Display the preferences configuration dialog (enabled: True)': space mods=256 clicks=1 grab ids=[13, 14]
+18:40:06.381681 - GRABS ADDED: ENABLED BINDING for 'Display the application preferences configuration dialog (enabled: True)': space mods=260 clicks=1 grab ids=[15, 16]
+18:40:06.381797 - GRABS ADDED: ENABLED BINDING for 'Pass the next command on to the current application (enabled: True)': BackSpace mods=256 clicks=1 grab ids=[17, 18]
+18:40:06.381960 - GRABS ADDED: ENABLED BINDING for 'Toggle sleep mode for the current application (enabled: True)': q mods=13 clicks=1 grab ids=[19]
+18:40:06.382082 - GRABS ADDED: ENABLED BINDING for 'Enter and exit flat review mode (enabled: True)': KP_Subtract mods=0 clicks=1 grab ids=[20]
+18:40:06.382120 - GRABS ADDED: ENABLED BINDING for 'Speak entire window using flat review (enabled: True)': KP_Add mods=0 clicks=2 grab ids=[21]
+18:40:06.382247 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the home position (enabled: True)': KP_Home mods=256 clicks=1 grab ids=[22, 23]
+18:40:06.382329 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the beginning of the previous line (enabled: True)': KP_Home mods=0 clicks=1 grab ids=[24]
+18:40:06.382435 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review line (enabled: True)': KP_Up mods=0 clicks=1 grab ids=[25]
+18:40:06.382458 - GRABS ADDED: ENABLED BINDING for 'Spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=2 grab ids=[26]
+18:40:06.382476 - GRABS ADDED: ENABLED BINDING for 'Phonetically spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=3 grab ids=[27]
+18:40:06.382584 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the beginning of the next line (enabled: True)': KP_Page_Up mods=0 clicks=1 grab ids=[28]
+18:40:06.382670 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the end position (enabled: True)': KP_Page_Up mods=256 clicks=1 grab ids=[29, 30]
+18:40:06.382785 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the previous item or word (enabled: True)': KP_Left mods=0 clicks=1 grab ids=[31]
+18:40:06.382889 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the word above the current word (enabled: True)': KP_Left mods=256 clicks=1 grab ids=[32, 33]
+18:40:06.383037 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=1 grab ids=[34]
+18:40:06.383077 - GRABS ADDED: ENABLED BINDING for 'Spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=2 grab ids=[35]
+18:40:06.383117 - GRABS ADDED: ENABLED BINDING for 'Phonetically spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=3 grab ids=[36]
+18:40:06.383227 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review object (enabled: True)': KP_Begin mods=256 clicks=1 grab ids=[37, 38]
+18:40:06.383360 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the next item or word (enabled: True)': KP_Right mods=0 clicks=1 grab ids=[39]
+18:40:06.383449 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the word below the current word (enabled: True)': KP_Right mods=256 clicks=1 grab ids=[40, 41]
+18:40:06.383558 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the previous character (enabled: True)': KP_End mods=0 clicks=1 grab ids=[42]
+18:40:06.383646 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the end of the line (enabled: True)': KP_End mods=256 clicks=1 grab ids=[43, 44]
+18:40:06.383755 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=1 grab ids=[45]
+18:40:06.383778 - GRABS ADDED: ENABLED BINDING for 'Phonetically speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=2 grab ids=[46]
+18:40:06.383796 - GRABS ADDED: ENABLED BINDING for 'Speak unicode value of the current flat review character (enabled: True)': KP_Down mods=0 clicks=3 grab ids=[47]
+18:40:06.383996 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the next character (enabled: True)': KP_Page_Down mods=0 clicks=1 grab ids=[48]
+18:40:06.384147 - GRABS ADDED: ENABLED BINDING for 'Read the attributes associated with the current text character (enabled: True)': f mods=256 clicks=1 grab ids=[49, 50]
+18:40:06.384289 - GRABS ADDED: ENABLED BINDING for 'Present the default button (enabled: True)': e mods=256 clicks=1 grab ids=[51, 52]
+18:40:06.384410 - GRABS ADDED: ENABLED BINDING for 'Present the title bar (enabled: True)': KP_Enter mods=256 clicks=1 grab ids=[53, 54]
+18:40:06.384498 - GRABS ADDED: ENABLED BINDING for 'Present the status bar (enabled: True)': KP_Enter mods=256 clicks=2 grab ids=[55, 56]
+18:40:06.384581 - GRABS ADDED: ENABLED BINDING for 'Perform the basic Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=1 grab ids=[57]
+18:40:06.384604 - GRABS ADDED: ENABLED BINDING for 'Perform the detailed Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=2 grab ids=[58]
+18:40:06.384717 - GRABS ADDED: ENABLED BINDING for 'Speak the current selection (enabled: True)': Up mods=257 clicks=1 grab ids=[59, 60]
+18:40:06.384848 - GRABS ADDED: ENABLED BINDING for 'Enter learn mode.  Press escape to exit learn mode (enabled: True)': h mods=256 clicks=1 grab ids=[61, 62]
+18:40:06.384973 - GRABS ADDED: ENABLED BINDING for 'Toggle the silencing of speech (enabled: True)': s mods=256 clicks=1 grab ids=[63, 64]
+18:40:06.385098 - GRABS ADDED: ENABLED BINDING for 'Toggle speech verbosity level (enabled: True)': v mods=256 clicks=1 grab ids=[65, 66]
+18:40:06.385241 - GRABS ADDED: ENABLED BINDING for 'Toggle whether to read just the current table cell or the whole row (enabled: True)': F11 mods=256 clicks=1 grab ids=[67, 68]
+18:40:06.385358 - GRABS ADDED: ENABLED BINDING for 'Present current time (enabled: True)': t mods=256 clicks=1 grab ids=[69, 70]
+18:40:06.385445 - GRABS ADDED: ENABLED BINDING for 'Present current date (enabled: True)': t mods=256 clicks=2 grab ids=[71, 72]
+18:40:06.385530 - GRABS ADDED: ENABLED BINDING for 'Go to the parent of the object with navigator focus. (enabled: True)': Up mods=260 clicks=1 grab ids=[73, 74]
+18:40:06.385645 - GRABS ADDED: ENABLED BINDING for 'Go to the first child of the object with navigator focus. (enabled: True)': Down mods=260 clicks=1 grab ids=[75, 76]
+18:40:06.385757 - GRABS ADDED: ENABLED BINDING for 'Go to the next sibling of the object with navigator focus. (enabled: True)': Right mods=260 clicks=1 grab ids=[77, 78]
+18:40:06.385875 - GRABS ADDED: ENABLED BINDING for 'Go to the previous sibling of the object with navigator focus. (enabled: True)': Left mods=260 clicks=1 grab ids=[79, 80]
+18:40:06.385989 - GRABS ADDED: ENABLED BINDING for 'Click on the object with navigator focus. (enabled: True)': Return mods=260 clicks=1 grab ids=[81, 82]
+18:40:06.386074 - GRABS ADDED: ENABLED BINDING for 'Toggle simplified object navigation. (enabled: True)': s mods=260 clicks=1 grab ids=[83, 84]
+18:40:06.386169 - GRABS ADDED: ENABLED BINDING for 'Toggle table navigation keys (enabled: True)': t mods=257 clicks=1 grab ids=[85, 86]
+18:40:06.386318 - GRABS ADDED: ENABLED BINDING for 'Go left one cell (enabled: True)': Left mods=9 clicks=1 grab ids=[87]
+18:40:06.386455 - GRABS ADDED: ENABLED BINDING for 'Go right one cell (enabled: True)': Right mods=9 clicks=1 grab ids=[88]
+18:40:06.386592 - GRABS ADDED: ENABLED BINDING for 'Go up one cell (enabled: True)': Up mods=9 clicks=1 grab ids=[89]
+18:40:06.386728 - GRABS ADDED: ENABLED BINDING for 'Go down one cell (enabled: True)': Down mods=9 clicks=1 grab ids=[90]
+18:40:06.386907 - GRABS ADDED: ENABLED BINDING for 'Go to the first cell in a table (enabled: True)': Home mods=9 clicks=1 grab ids=[91]
+18:40:06.387085 - GRABS ADDED: ENABLED BINDING for 'Go to the last cell in a table (enabled: True)': End mods=9 clicks=1 grab ids=[92]
+18:40:06.387185 - GRABS ADDED: ENABLED BINDING for 'Go to the beginning of the row (enabled: True)': Left mods=265 clicks=1 grab ids=[93, 94]
+18:40:06.387280 - GRABS ADDED: ENABLED BINDING for 'Go to the end of the row (enabled: True)': Right mods=265 clicks=1 grab ids=[95, 96]
+18:40:06.387364 - GRABS ADDED: ENABLED BINDING for 'Go to the top of the column (enabled: True)': Up mods=265 clicks=1 grab ids=[97, 98]
+18:40:06.387445 - GRABS ADDED: ENABLED BINDING for 'Go to the bottom of the column (enabled: True)': Down mods=265 clicks=1 grab ids=[99, 100]
+18:40:06.387562 - GRABS ADDED: ENABLED BINDING for 'Set the row to use as dynamic column headers (enabled: True)': r mods=257 clicks=1 grab ids=[101, 102]
+18:40:06.387650 - GRABS ADDED: ENABLED BINDING for 'Clear the dynamic column headers (enabled: True)': r mods=257 clicks=2 grab ids=[103, 104]
+18:40:06.387769 - GRABS ADDED: ENABLED BINDING for 'Set the column to use as dynamic row headers (enabled: True)': c mods=257 clicks=1 grab ids=[105, 106]
+18:40:06.387862 - GRABS ADDED: ENABLED BINDING for 'Clear the dynamic row headers (enabled: True)': c mods=257 clicks=2 grab ids=[107, 108]
+18:40:06.387975 - GRABS ADDED: ENABLED BINDING for 'Go to next bookmark location (enabled: True)': b mods=256 clicks=1 grab ids=[109, 110]
+18:40:06.388059 - GRABS ADDED: ENABLED BINDING for 'Go to previous bookmark location (enabled: True)': b mods=257 clicks=1 grab ids=[111, 112]
+18:40:06.388153 - GRABS ADDED: ENABLED BINDING for 'Save bookmarks (enabled: True)': b mods=264 clicks=1 grab ids=[113, 114]
+18:40:06.388275 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 1 mods=256 clicks=1 grab ids=[115, 116]
+18:40:06.388360 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 1 mods=264 clicks=1 grab ids=[117, 118]
+18:40:06.388480 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 2 mods=256 clicks=1 grab ids=[119, 120]
+18:40:06.388564 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 2 mods=264 clicks=1 grab ids=[121, 122]
+18:40:06.388676 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 3 mods=256 clicks=1 grab ids=[123, 124]
+18:40:06.388760 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 3 mods=264 clicks=1 grab ids=[125, 126]
+18:40:06.388885 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 4 mods=256 clicks=1 grab ids=[127, 128]
+18:40:06.388974 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 4 mods=264 clicks=1 grab ids=[129, 130]
+18:40:06.389097 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 5 mods=256 clicks=1 grab ids=[131, 132]
+18:40:06.389185 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 5 mods=264 clicks=1 grab ids=[133, 134]
+18:40:06.389311 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 6 mods=256 clicks=1 grab ids=[135, 136]
+18:40:06.389403 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 6 mods=264 clicks=1 grab ids=[137, 138]
+18:40:06.389517 - GRABS ADDED: ENABLED BINDING for 'Show actions menu (enabled: True)': a mods=257 clicks=1 grab ids=[139, 140]
+18:40:06.389561 - DEFAULT: Script for None activated
+18:40:06.389571 - SCRIPT MANAGER: Activated
+18:40:06.389578 - ORCA: User Settings Loaded
+18:40:06.389657 - ORCA: Initialized
+18:40:06.389665 - ORCA: Initialized.
+18:40:06.389697 - SETTINGS MANAGER: Setting runtime settings.
+18:40:06.389710 - SETTINGS MANAGER: Runtime settings set.
+18:40:06.390027 - SETTINGS MANAGER: Setting runtime settings.
+18:40:06.390040 - SETTINGS MANAGER: Runtime settings set.
+18:40:06.390239 - SPEECH: Speak 'Screen reader on.' acss: {'established': False}
+18:40:06.390289 - SPEECH OUTPUT: 'Screen reader on.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:40:06.390301 - SPEECH DISPATCHER: Speaking 'Screen reader on.' as string
+18:40:06.390352 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:06.393247 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:6"/>Screen <mark name="7:13"/>reader <mark name="14:17"/>on.</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: NONE
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:06.393751 - SETTINGS MANAGER: Setting runtime settings.
+18:40:06.393785 - SETTINGS MANAGER: Runtime settings set.
+18:40:06.393939 - SETTINGS MANAGER: Setting runtime settings.
+18:40:06.393951 - SETTINGS MANAGER: Runtime settings set.
+18:40:06.394202 - BRAILLE: Not contracting 'Screen reader on.' because contracted braille is not enabled.
+18:40:06.394490 - BRAILLE: Refresh. Pan: True target: 0
+18:40:06.394535 - BRAILLE: Last text object: None (Caret: 0, Line: 0, Cell: 0)
+18:40:06.394564 - BRAILLE: Current text object: None (Caret: 0, Line: 0). On same line: False
+18:40:06.394591 - BRAILLE: Line 0: 'Screen reader on.' focusOffset: 0 [[0, 17]]
+18:40:06.394605 - BRAILLE: Cursor offset in line string is: -1
+18:40:06.394619 - BRAILLE: Current range: (0, 32). Target cell: 0
+18:40:06.394628 - BRAILLE LINE:  'Screen reader on.'
+18:40:06.394804 -      VISIBLE:  'Screen reader on.', cursor=0
+18:40:06.394872 - BRAILLE: Enabling braille. BrlAPI running: False
+18:40:06.394882 - BRAILLE: Need to initialize first.
+18:40:06.394902 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:06.394924 - BRAILLE: WINDOWPATH= None
+18:40:06.394940 - BRAILLE: XDG_VTNR= None
+18:40:06.394947 - BRAILLE: Attempting connection with BrlAPI.
+18:40:06.395188 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:06.395954 - FOCUS MANAGER: Unable to find active window from []
+18:40:06.395975 - ORCA: Starting ATSPI registry.
+18:40:06.395984 - ORCA: Starting
+18:40:06.396499 - ORCA: Startup complete notification made
+18:40:06.396532 - ORCA: Starting Atspi main event loop
+
+18:40:06.398262 - EVENT MANAGER: object:children-changed:add for [desktop frame: 'main'] in None (0, 0, [application: 'orca'])
+18:40:06.398338 - FOCUS MANAGER: Locus of focus is None
+18:40:06.398893 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) orca.start > event_manager._enqueue_object_event > event_manager._ignore > script_manager.getActiveScript
+18:40:06.400303 - EVENT MANAGER: Queueing object:children-changed:add for [desktop frame: 'main'] in None (0, 0, [application: 'orca'])
+18:40:06.400354 - EVENT MANAGER: App for event source is None
+18:40:06.400390 - SCRIPT MANAGER: Getting script for None [desktop frame: 'main'] sanity check: False
+18:40:06.400774 - SCRIPT MANAGER: Script is app script default (module=orca.scripts.default)
+18:40:06.400953 - EVENT MANAGER: Dequeued object:children-changed:add for [desktop frame: 'main'] in None (0, 0, [application: 'orca'])
+
+vvvvv PROCESS OBJECT EVENT object:children-changed:add (queue size: 0) vvvvv
+18:40:06.401037 - EVENT MANAGER: object:children-changed:add for [desktop frame: 'main'] in None (0, 0, [application: 'orca']) is not obsoleted
+18:40:06.401151 - OBJECT EVENT: object:children-changed:add for [desktop frame: 'main'] in None (0, 0, [application: 'orca'])
+                                app='' name='main' role='desktop frame'
+                                description=''
+                                states=''
+                                relations=''
+                                actions=''
+                                interfaces='Component'
+                                attributes=''
+                                path=[-1]
+
+                                ANY DATA:
+                                name='orca' role='application'
+                                description=''
+                                states=''
+                                relations=''
+                                actions=''
+                                interfaces='Collection'
+                                attributes=''
+                                path=[-1]
+
+18:40:06.402993 - EVENT MANAGER: Getting script for event for None check: False
+18:40:06.403043 - SCRIPT MANAGER: Getting script for None [desktop frame: 'main'] sanity check: False
+18:40:06.403235 - SCRIPT MANAGER: Script is app script default (module=orca.scripts.default)
+18:40:06.403261 - EVENT MANAGER: Script for event is default (module=orca.scripts.default)
+18:40:06.403295 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:06.404411 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:06.404439 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:06.405702 - EVENT MANAGER: Processing object:children-changed:add: script for event is active
+18:40:06.405767 - AXObject: Clearing local cache. Reason: children-changed event.
+18:40:06.405795 - AXObject: Clearing known dead-or-alive state for 2 objects
+18:40:06.405816 - AXObject: Clearing 0 real apps for mutter frames
+18:40:06.405832 - AXObject: Clearing 0 real frames for mutter frames
+18:40:06.405849 - AXObject: Clearing cached object attributes for 2 objects
+TOTAL PROCESSING TIME: 0.0050
+^^^^^ PROCESS OBJECT EVENT object:children-changed:add ^^^^^
+
+18:40:08.908659 - FOCUS MANAGER: Focus and window are unknown
+18:40:11.397426 - BRAILLE: Refresh. Pan: False target: 0
+18:40:11.397594 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:11.397640 - BRAILLE: WINDOWPATH= None
+18:40:11.397663 - BRAILLE: XDG_VTNR= None
+18:40:11.397671 - BRAILLE: Attempting connection with BrlAPI.
+18:40:11.397977 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+
+18:40:14.687457 - EVENT MANAGER: object:children-changed:add for [desktop frame: 'main'] in None (1, 0, [application: 'widgets-app'])
+18:40:14.687589 - FOCUS MANAGER: Locus of focus is None
+18:40:14.687724 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) orca.start > event_manager._enqueue_object_event > event_manager._ignore > script_manager.getActiveScript
+18:40:14.689027 - EVENT MANAGER: Queueing object:children-changed:add for [desktop frame: 'main'] in None (1, 0, [application: 'widgets-app'])
+18:40:14.689122 - EVENT MANAGER: App for event source is None
+18:40:14.689170 - SCRIPT MANAGER: Getting script for None [desktop frame: 'main'] sanity check: False
+18:40:14.689506 - SCRIPT MANAGER: Script is app script default (module=orca.scripts.default)
+18:40:14.689825 - EVENT MANAGER: Dequeued object:children-changed:add for [desktop frame: 'main'] in None (1, 0, [application: 'widgets-app'])
+
+vvvvv PROCESS OBJECT EVENT object:children-changed:add (queue size: 0) vvvvv
+18:40:14.689902 - EVENT MANAGER: object:children-changed:add for [desktop frame: 'main'] in None (1, 0, [application: 'widgets-app']) is not obsoleted
+18:40:14.689986 - OBJECT EVENT: object:children-changed:add for [desktop frame: 'main'] in None (1, 0, [application: 'widgets-app'])
+
+18:40:14.910009 - EVENT MANAGER: window:activate for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (0, 0, NaxUI Widgets)
+18:40:14.910181 - EVENT MANAGER: Queueing window:activate for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (0, 0, NaxUI Widgets)
+18:40:14.910225 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:14.910264 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [frame: 'NaxUI Widgets'] sanity check: False
+18:40:14.926266 - SCRIPT MANAGER: Mapped [application: 'widgets-app'] to widgets-app
+18:40:14.928562 - SCRIPT MANAGER: Found orca.scripts.toolkits.gtk
+18:40:14.928699 - STRUCTURAL NAVIGATION: Refreshing handlers.
+18:40:14.928773 - BOOKMARKS: Refreshing handlers.
+18:40:14.928796 - BOOKMARKS: Handlers set up.
+18:40:14.928914 - DEFAULT: Getting braille bindings.
+18:40:14.928939 - DEFAULT: Finished getting braille bindings.
+18:40:14.940390 - SCRIPT: widgets-app (module=orca.scripts.toolkits.gtk.script) initialized
+18:40:14.940576 - SCRIPT MANAGER: Mapped [application: 'widgets-app'] to widgets-app
+18:40:14.942109 - SCRIPT MANAGER: Found orca.scripts.toolkits.gtk
+18:40:14.942191 - STRUCTURAL NAVIGATION: Refreshing handlers.
+18:40:14.942249 - BOOKMARKS: Refreshing handlers.
+18:40:14.942268 - BOOKMARKS: Handlers set up.
+18:40:14.942341 - DEFAULT: Getting braille bindings.
+18:40:14.942357 - DEFAULT: Finished getting braille bindings.
+18:40:14.953392 - SCRIPT: widgets-app (module=orca.scripts.toolkits.gtk.script) initialized
+18:40:14.953499 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+
+18:40:14.956688 - EVENT MANAGER: object:state-changed:focused for [panel: 'group'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:14.956736 - FOCUS MANAGER: Locus of focus is None
+18:40:14.956802 - AXUtilitiesState: [panel: 'group'] is focused but lacks state focusable
+18:40:14.956858 - EVENT MANAGER: Queueing object:state-changed:focused for [panel: 'group'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:14.956889 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:14.956924 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [panel: 'group'] sanity check: False
+18:40:14.958316 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+
+18:40:14.958443 - EVENT MANAGER: object:state-changed:active for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:14.958472 - FOCUS MANAGER: Locus of focus is None
+18:40:14.958554 - EVENT MANAGER: Queueing object:state-changed:active for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:14.958584 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:14.958614 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [frame: 'NaxUI Widgets'] sanity check: False
+18:40:14.958650 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+                                app='' name='main' role='desktop frame'
+                                description=''
+                                states=''
+                                relations=''
+                                actions=''
+                                interfaces='Component'
+                                attributes=''
+                                path=[-1]
+
+                                ANY DATA:
+                                name='widgets-app' role='application'
+                                description=''
+                                states=''
+                                relations=''
+                                actions=''
+                                interfaces='Collection'
+                                attributes=''
+                                path=[-1]
+
+18:40:15.007314 - EVENT MANAGER: Getting script for event for None check: False
+18:40:15.007425 - SCRIPT MANAGER: Getting script for None [desktop frame: 'main'] sanity check: False
+18:40:15.007885 - SCRIPT MANAGER: Script is app script default (module=orca.scripts.default)
+18:40:15.007915 - EVENT MANAGER: Script for event is default (module=orca.scripts.default)
+18:40:15.007950 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:15.009376 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:15.009415 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:15.010618 - EVENT MANAGER: Processing object:children-changed:add: script for event is active
+18:40:15.010684 - AXObject: Clearing local cache. Reason: children-changed event.
+18:40:15.010714 - AXObject: Clearing known dead-or-alive state for 4 objects
+18:40:15.010735 - AXObject: Clearing 0 real apps for mutter frames
+18:40:15.010755 - AXObject: Clearing 0 real frames for mutter frames
+18:40:15.010772 - AXObject: Clearing cached object attributes for 4 objects
+TOTAL PROCESSING TIME: 0.3210
+^^^^^ PROCESS OBJECT EVENT object:children-changed:add ^^^^^
+
+18:40:15.011032 - EVENT MANAGER: Dequeued window:activate for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (0, 0, NaxUI Widgets)
+
+vvvvv PROCESS OBJECT EVENT window:activate (queue size: 2) vvvvv
+18:40:15.011261 - EVENT MANAGER: window:activate for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (0, 0, NaxUI Widgets) is not obsoleted
+18:40:15.011314 - SCRIPT MANAGER: Checking and cleaning up scripts.
+
+18:40:15.055519 - EVENT MANAGER: focus: for [panel: 'group'] in [application: 'widgets-app'] (0, 0, 0)
+18:40:15.055618 - FOCUS MANAGER: Locus of focus is None
+18:40:15.087993 - EVENT MANAGER: Queueing focus: for [panel: 'group'] in [application: 'widgets-app'] (0, 0, 0)
+18:40:15.088082 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:15.088152 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [panel: 'group'] sanity check: False
+18:40:15.104058 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:15.105372 - OBJECT EVENT: window:activate for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (0, 0, NaxUI Widgets)
+                                app='widgets-app (gtk 3.24.41)' name='NaxUI Widgets' role='frame'
+                                description=''
+                                states='active, enabled, resizable, sensitive, showing, visible'
+                                relations=''
+                                actions=''
+                                interfaces='Collection, Component'
+                                attributes='toolkit:gtk, window-type:normal'
+                                path=[-1, 0]
+
+18:40:15.168883 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:15.168981 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [frame: 'NaxUI Widgets'] sanity check: True
+18:40:15.170289 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:15.170343 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:15.170388 - SCRIPT MANAGER: Active script is: default (module=orca.scripts.default) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:15.172005 - FOCUS MANAGER: Active window is None event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > focus_manager.get_active_window
+18:40:15.173625 - EVENT MANAGER: Change active script: True (Window activation)
+18:40:15.173673 - KEYBINDINGS: Removing key grabs: script deactivation
+18:40:15.173754 - GRABS REMOVED: ENABLED BINDING for 'Route the pointer to the current item (enabled: True)': KP_Divide mods=256 clicks=1 grab ids=[]
+18:40:15.173792 - GRABS REMOVED: ENABLED BINDING for 'Perform left click on current flat review item (enabled: True)': KP_Divide mods=0 clicks=1 grab ids=[]
+18:40:15.173807 - GRABS REMOVED: ENABLED BINDING for 'Perform right click on current flat review item (enabled: True)': KP_Multiply mods=0 clicks=1 grab ids=[]
+18:40:15.173819 - GRABS REMOVED: ENABLED BINDING for 'Speak entire document (enabled: True)': KP_Add mods=0 clicks=1 grab ids=[]
+18:40:15.173832 - GRABS REMOVED: ENABLED BINDING for 'Open the Find dialog (enabled: True)': KP_Delete mods=0 clicks=1 grab ids=[]
+18:40:15.173844 - GRABS REMOVED: ENABLED BINDING for 'Search for the next instance of a string (enabled: True)': KP_Delete mods=256 clicks=1 grab ids=[]
+18:40:15.173856 - GRABS REMOVED: ENABLED BINDING for 'Search for the previous instance of a string (enabled: True)': KP_Delete mods=257 clicks=1 grab ids=[]
+18:40:15.173867 - GRABS REMOVED: ENABLED BINDING for 'Display the preferences configuration dialog (enabled: True)': space mods=256 clicks=1 grab ids=[]
+18:40:15.173879 - GRABS REMOVED: ENABLED BINDING for 'Display the application preferences configuration dialog (enabled: True)': space mods=260 clicks=1 grab ids=[]
+18:40:15.173956 - GRABS REMOVED: ENABLED BINDING for 'Pass the next command on to the current application (enabled: True)': BackSpace mods=256 clicks=1 grab ids=[]
+18:40:15.173974 - GRABS REMOVED: ENABLED BINDING for 'Toggle sleep mode for the current application (enabled: True)': q mods=13 clicks=1 grab ids=[]
+18:40:15.173990 - GRABS REMOVED: ENABLED BINDING for 'Enter and exit flat review mode (enabled: True)': KP_Subtract mods=0 clicks=1 grab ids=[]
+18:40:15.174002 - GRABS REMOVED: ENABLED BINDING for 'Speak entire window using flat review (enabled: True)': KP_Add mods=0 clicks=2 grab ids=[]
+18:40:15.174013 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the home position (enabled: True)': KP_Home mods=256 clicks=1 grab ids=[]
+18:40:15.174025 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the beginning of the previous line (enabled: True)': KP_Home mods=0 clicks=1 grab ids=[]
+18:40:15.174035 - GRABS REMOVED: ENABLED BINDING for 'Speak the current flat review line (enabled: True)': KP_Up mods=0 clicks=1 grab ids=[]
+18:40:15.174045 - GRABS REMOVED: ENABLED BINDING for 'Spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=2 grab ids=[]
+18:40:15.174056 - GRABS REMOVED: ENABLED BINDING for 'Phonetically spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=3 grab ids=[]
+18:40:15.174068 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the beginning of the next line (enabled: True)': KP_Page_Up mods=0 clicks=1 grab ids=[]
+18:40:15.174078 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the end position (enabled: True)': KP_Page_Up mods=256 clicks=1 grab ids=[]
+18:40:15.174113 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the previous item or word (enabled: True)': KP_Left mods=0 clicks=1 grab ids=[]
+18:40:15.174125 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the word above the current word (enabled: True)': KP_Left mods=256 clicks=1 grab ids=[]
+18:40:15.174135 - GRABS REMOVED: ENABLED BINDING for 'Speak the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=1 grab ids=[]
+18:40:15.174145 - GRABS REMOVED: ENABLED BINDING for 'Spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=2 grab ids=[]
+18:40:15.174156 - GRABS REMOVED: ENABLED BINDING for 'Phonetically spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=3 grab ids=[]
+18:40:15.174167 - GRABS REMOVED: ENABLED BINDING for 'Speak the current flat review object (enabled: True)': KP_Begin mods=256 clicks=1 grab ids=[]
+18:40:15.174178 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the next item or word (enabled: True)': KP_Right mods=0 clicks=1 grab ids=[]
+18:40:15.174189 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the word below the current word (enabled: True)': KP_Right mods=256 clicks=1 grab ids=[]
+18:40:15.174199 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the previous character (enabled: True)': KP_End mods=0 clicks=1 grab ids=[]
+18:40:15.174210 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the end of the line (enabled: True)': KP_End mods=256 clicks=1 grab ids=[]
+18:40:15.174220 - GRABS REMOVED: ENABLED BINDING for 'Speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=1 grab ids=[]
+18:40:15.174230 - GRABS REMOVED: ENABLED BINDING for 'Phonetically speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=2 grab ids=[]
+18:40:15.174241 - GRABS REMOVED: ENABLED BINDING for 'Speak unicode value of the current flat review character (enabled: True)': KP_Down mods=0 clicks=3 grab ids=[]
+18:40:15.174252 - GRABS REMOVED: ENABLED BINDING for 'Move flat review to the next character (enabled: True)': KP_Page_Down mods=0 clicks=1 grab ids=[]
+18:40:15.174266 - GRABS REMOVED: ENABLED BINDING for 'Read the attributes associated with the current text character (enabled: True)': f mods=256 clicks=1 grab ids=[]
+18:40:15.174278 - GRABS REMOVED: ENABLED BINDING for 'Present the default button (enabled: True)': e mods=256 clicks=1 grab ids=[]
+18:40:15.174289 - GRABS REMOVED: ENABLED BINDING for 'Present the title bar (enabled: True)': KP_Enter mods=256 clicks=1 grab ids=[]
+18:40:15.174300 - GRABS REMOVED: ENABLED BINDING for 'Present the status bar (enabled: True)': KP_Enter mods=256 clicks=2 grab ids=[]
+18:40:15.174310 - GRABS REMOVED: ENABLED BINDING for 'Perform the basic Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=1 grab ids=[]
+18:40:15.174320 - GRABS REMOVED: ENABLED BINDING for 'Perform the detailed Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=2 grab ids=[]
+18:40:15.174332 - GRABS REMOVED: ENABLED BINDING for 'Speak the current selection (enabled: True)': Up mods=257 clicks=1 grab ids=[]
+18:40:15.174344 - GRABS REMOVED: ENABLED BINDING for 'Enter learn mode.  Press escape to exit learn mode (enabled: True)': h mods=256 clicks=1 grab ids=[]
+18:40:15.174366 - GRABS REMOVED: ENABLED BINDING for 'Toggle the silencing of speech (enabled: True)': s mods=256 clicks=1 grab ids=[]
+18:40:15.174377 - GRABS REMOVED: ENABLED BINDING for 'Toggle speech verbosity level (enabled: True)': v mods=256 clicks=1 grab ids=[]
+18:40:15.174388 - GRABS REMOVED: ENABLED BINDING for 'Toggle whether to read just the current table cell or the whole row (enabled: True)': F11 mods=256 clicks=1 grab ids=[]
+18:40:15.174400 - GRABS REMOVED: ENABLED BINDING for 'Present current time (enabled: True)': t mods=256 clicks=1 grab ids=[]
+18:40:15.174410 - GRABS REMOVED: ENABLED BINDING for 'Present current date (enabled: True)': t mods=256 clicks=2 grab ids=[]
+18:40:15.174423 - GRABS REMOVED: ENABLED BINDING for 'Go to the parent of the object with navigator focus. (enabled: True)': Up mods=260 clicks=1 grab ids=[]
+18:40:15.174434 - GRABS REMOVED: ENABLED BINDING for 'Go to the first child of the object with navigator focus. (enabled: True)': Down mods=260 clicks=1 grab ids=[]
+18:40:15.174445 - GRABS REMOVED: ENABLED BINDING for 'Go to the next sibling of the object with navigator focus. (enabled: True)': Right mods=260 clicks=1 grab ids=[]
+18:40:15.174455 - GRABS REMOVED: ENABLED BINDING for 'Go to the previous sibling of the object with navigator focus. (enabled: True)': Left mods=260 clicks=1 grab ids=[]
+18:40:15.174466 - GRABS REMOVED: ENABLED BINDING for 'Click on the object with navigator focus. (enabled: True)': Return mods=260 clicks=1 grab ids=[]
+18:40:15.174477 - GRABS REMOVED: ENABLED BINDING for 'Toggle simplified object navigation. (enabled: True)': s mods=260 clicks=1 grab ids=[]
+18:40:15.174487 - GRABS REMOVED: ENABLED BINDING for 'Toggle table navigation keys (enabled: True)': t mods=257 clicks=1 grab ids=[]
+18:40:15.174498 - GRABS REMOVED: ENABLED BINDING for 'Go left one cell (enabled: True)': Left mods=9 clicks=1 grab ids=[]
+18:40:15.174508 - GRABS REMOVED: ENABLED BINDING for 'Go right one cell (enabled: True)': Right mods=9 clicks=1 grab ids=[]
+18:40:15.174518 - GRABS REMOVED: ENABLED BINDING for 'Go up one cell (enabled: True)': Up mods=9 clicks=1 grab ids=[]
+18:40:15.174528 - GRABS REMOVED: ENABLED BINDING for 'Go down one cell (enabled: True)': Down mods=9 clicks=1 grab ids=[]
+18:40:15.174538 - GRABS REMOVED: ENABLED BINDING for 'Go to the first cell in a table (enabled: True)': Home mods=9 clicks=1 grab ids=[]
+18:40:15.174548 - GRABS REMOVED: ENABLED BINDING for 'Go to the last cell in a table (enabled: True)': End mods=9 clicks=1 grab ids=[]
+18:40:15.174558 - GRABS REMOVED: ENABLED BINDING for 'Go to the beginning of the row (enabled: True)': Left mods=265 clicks=1 grab ids=[]
+18:40:15.174568 - GRABS REMOVED: ENABLED BINDING for 'Go to the end of the row (enabled: True)': Right mods=265 clicks=1 grab ids=[]
+18:40:15.174577 - GRABS REMOVED: ENABLED BINDING for 'Go to the top of the column (enabled: True)': Up mods=265 clicks=1 grab ids=[]
+18:40:15.174588 - GRABS REMOVED: ENABLED BINDING for 'Go to the bottom of the column (enabled: True)': Down mods=265 clicks=1 grab ids=[]
+18:40:15.174598 - GRABS REMOVED: ENABLED BINDING for 'Set the row to use as dynamic column headers (enabled: True)': r mods=257 clicks=1 grab ids=[]
+18:40:15.174627 - GRABS REMOVED: ENABLED BINDING for 'Clear the dynamic column headers (enabled: True)': r mods=257 clicks=2 grab ids=[]
+18:40:15.174638 - GRABS REMOVED: ENABLED BINDING for 'Set the column to use as dynamic row headers (enabled: True)': c mods=257 clicks=1 grab ids=[]
+18:40:15.174649 - GRABS REMOVED: ENABLED BINDING for 'Clear the dynamic row headers (enabled: True)': c mods=257 clicks=2 grab ids=[]
+18:40:15.174660 - GRABS REMOVED: ENABLED BINDING for 'Go to next bookmark location (enabled: True)': b mods=256 clicks=1 grab ids=[]
+18:40:15.174671 - GRABS REMOVED: ENABLED BINDING for 'Go to previous bookmark location (enabled: True)': b mods=257 clicks=1 grab ids=[]
+18:40:15.174683 - GRABS REMOVED: ENABLED BINDING for 'Save bookmarks (enabled: True)': b mods=264 clicks=1 grab ids=[]
+18:40:15.174693 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 1 mods=256 clicks=1 grab ids=[]
+18:40:15.174704 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 1 mods=264 clicks=1 grab ids=[]
+18:40:15.174714 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 2 mods=256 clicks=1 grab ids=[]
+18:40:15.174724 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 2 mods=264 clicks=1 grab ids=[]
+18:40:15.174748 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 3 mods=256 clicks=1 grab ids=[]
+18:40:15.174759 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 3 mods=264 clicks=1 grab ids=[]
+18:40:15.174769 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 4 mods=256 clicks=1 grab ids=[]
+18:40:15.174779 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 4 mods=264 clicks=1 grab ids=[]
+18:40:15.174789 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 5 mods=256 clicks=1 grab ids=[]
+18:40:15.174799 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 5 mods=264 clicks=1 grab ids=[]
+18:40:15.174809 - GRABS REMOVED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 6 mods=256 clicks=1 grab ids=[]
+18:40:15.174819 - GRABS REMOVED: ENABLED BINDING for 'Add bookmark (enabled: True)': 6 mods=264 clicks=1 grab ids=[]
+18:40:15.174831 - GRABS REMOVED: ENABLED BINDING for 'Show actions menu (enabled: True)': a mods=257 clicks=1 grab ids=[]
+18:40:15.174838 - DEFAULT: Clearing key bindings
+18:40:15.174885 - SCRIPT MANAGER: Setting active script to widgets-app (module=orca.scripts.toolkits.gtk.script) reason: Window activation
+18:40:15.174921 - DEFAULT: Activating script for [application: 'widgets-app']
+18:40:15.175045 - SETTINGS MANAGER: Loading settings for None profile
+18:40:15.175533 - SETTINGS MANAGER: Settings for default profile loaded
+18:40:15.175553 - SETTINGS MANAGER: Merging settings.
+18:40:15.175585 - SETTINGS MANAGER: Settings merged.
+18:40:15.175600 - SETTINGS MANAGER: Setting runtime settings.
+18:40:15.175711 - SETTINGS MANAGER: Runtime settings set.
+18:40:15.175737 - BRAILLE: Checking braille setting.
+18:40:15.175757 - BRAILLE: Setting up key ranges.
+18:40:15.175789 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:15.175818 - BRAILLE: WINDOWPATH= None
+18:40:15.175834 - BRAILLE: XDG_VTNR= None
+18:40:15.175840 - BRAILLE: Attempting connection with BrlAPI.
+18:40:15.176230 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:15.176252 - BRAILLE: Not setting up key ranges: BrlAPI not running.
+18:40:15.176263 - SPEECH: Checking speech setting.
+18:40:15.176274 - SPEECH: Initializing
+18:40:15.176281 - SPEECH: Already initialized
+18:40:15.177500 - DEFAULT: Setting up key bindings
+18:40:15.177549 - DEFAULT: Getting keybindings for widgets-app (module=orca.scripts.toolkits.gtk.script) script_manager.setActiveScript > default.activate > default.addKeyGrabs > default.getKeyBindings
+18:40:15.179056 - SLEEP MODE MANAGER: Refreshing bindings.
+18:40:15.179084 - SLEEP MODE MANAGER: Bindings set up.
+18:40:15.179118 - NOTIFICATION PRESENTER: Refreshing bindings.
+18:40:15.179134 - NOTIFICATION PRESENTER: Bindings set up.
+18:40:15.179144 - FLAT REVIEW PRESENTER: Refreshing bindings.
+18:40:15.179220 - FLAT REVIEW PRESENTER: Desktop bindings set up.
+18:40:15.179324 - FLAT REVIEW PRESENTER: Laptop bindings set up.
+18:40:15.179410 - WHERE AM I PRESENTER: Refreshing bindings.
+18:40:15.179456 - WHERE AM I PRESENTER: Desktop bindings set up.
+18:40:15.179481 - WHERE AM I PRESENTER: Laptop bindings set up.
+18:40:15.179512 - LEARN MODE PRESENTER: Refreshing bindings.
+18:40:15.179523 - LEARN MODE PRESENTER: Bindings set up.
+18:40:15.179535 - SPEECH AND VERBOSITY MANAGER: Refreshing bindings.
+18:40:15.179573 - SPEECH AND VERBOSITY MANAGER: Bindings set up.
+18:40:15.179603 - SYSTEM INFORMATION PRESENTER: Refreshing bindings.
+18:40:15.179618 - SYSTEM INFORMATION PRESENTER: Bindings set up.
+18:40:15.179636 - OBJECT NAVIGATOR: Refreshing bindings.
+18:40:15.179655 - OBJECT NAVIGATOR: Bindings set up.
+18:40:15.179693 - TABLE NAVIGATOR: Refreshing bindings.
+18:40:15.179739 - TABLE NAVIGATOR: Bindings set up. Suspended: False
+18:40:15.179987 - ENABLED BINDING for 'Toggle table navigation keys (enabled: True)': t mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go left one cell (enabled: True)': Left mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go right one cell (enabled: True)': Right mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go up one cell (enabled: True)': Up mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go down one cell (enabled: True)': Down mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the first cell in a table (enabled: True)': Home mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the last cell in a table (enabled: True)': End mods=9 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the beginning of the row (enabled: True)': Left mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the end of the row (enabled: True)': Right mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the top of the column (enabled: True)': Up mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Go to the bottom of the column (enabled: True)': Down mods=265 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Set the row to use as dynamic column headers (enabled: True)': r mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Clear the dynamic column headers (enabled: True)': r mods=257 clicks=2 grab ids=[]
+                  ENABLED BINDING for 'Set the column to use as dynamic row headers (enabled: True)': c mods=257 clicks=1 grab ids=[]
+                  ENABLED BINDING for 'Clear the dynamic row headers (enabled: True)': c mods=257 clicks=2 grab ids=[]
+                  
+18:40:15.180106 - BOOKMARKS: Refreshing bindings.
+18:40:15.180159 - BOOKMARKS: Bindings set up.
+18:40:15.180271 - MOUSE REVIEW: Refreshing bindings.
+18:40:15.180283 - MOUSE REVIEW: Bindings set up.
+18:40:15.180293 - ACTION PRESENTER: Refreshing bindings.
+18:40:15.180303 - ACTION PRESENTER: Bindings set up.
+18:40:15.180690 - KEYBINDINGS: Adding key grabs
+18:40:15.180890 - GRABS ADDED: ENABLED BINDING for 'Route the pointer to the current item (enabled: True)': KP_Divide mods=256 clicks=1 grab ids=[143, 144]
+18:40:15.180989 - GRABS ADDED: ENABLED BINDING for 'Perform left click on current flat review item (enabled: True)': KP_Divide mods=0 clicks=1 grab ids=[145]
+18:40:15.181077 - GRABS ADDED: ENABLED BINDING for 'Perform right click on current flat review item (enabled: True)': KP_Multiply mods=0 clicks=1 grab ids=[146]
+18:40:15.181195 - GRABS ADDED: ENABLED BINDING for 'Speak entire document (enabled: True)': KP_Add mods=0 clicks=1 grab ids=[147]
+18:40:15.181277 - GRABS ADDED: ENABLED BINDING for 'Open the Find dialog (enabled: True)': KP_Delete mods=0 clicks=1 grab ids=[148]
+18:40:15.181373 - GRABS ADDED: ENABLED BINDING for 'Search for the next instance of a string (enabled: True)': KP_Delete mods=256 clicks=1 grab ids=[149, 150]
+18:40:15.181580 - GRABS ADDED: ENABLED BINDING for 'Search for the previous instance of a string (enabled: True)': KP_Delete mods=257 clicks=1 grab ids=[151, 152]
+18:40:15.181680 - GRABS ADDED: ENABLED BINDING for 'Display the preferences configuration dialog (enabled: True)': space mods=256 clicks=1 grab ids=[153, 154]
+18:40:15.181766 - GRABS ADDED: ENABLED BINDING for 'Display the application preferences configuration dialog (enabled: True)': space mods=260 clicks=1 grab ids=[155, 156]
+18:40:15.181850 - GRABS ADDED: ENABLED BINDING for 'Pass the next command on to the current application (enabled: True)': BackSpace mods=256 clicks=1 grab ids=[157, 158]
+18:40:15.182019 - GRABS ADDED: ENABLED BINDING for 'Toggle sleep mode for the current application (enabled: True)': q mods=13 clicks=1 grab ids=[159]
+18:40:15.182176 - GRABS ADDED: ENABLED BINDING for 'Enter and exit flat review mode (enabled: True)': KP_Subtract mods=0 clicks=1 grab ids=[160]
+18:40:15.182208 - GRABS ADDED: ENABLED BINDING for 'Speak entire window using flat review (enabled: True)': KP_Add mods=0 clicks=2 grab ids=[161]
+18:40:15.182308 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the home position (enabled: True)': KP_Home mods=256 clicks=1 grab ids=[162, 163]
+18:40:15.182387 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the beginning of the previous line (enabled: True)': KP_Home mods=0 clicks=1 grab ids=[164]
+18:40:15.182467 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review line (enabled: True)': KP_Up mods=0 clicks=1 grab ids=[165]
+18:40:15.182487 - GRABS ADDED: ENABLED BINDING for 'Spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=2 grab ids=[166]
+18:40:15.182504 - GRABS ADDED: ENABLED BINDING for 'Phonetically spell the current flat review line (enabled: True)': KP_Up mods=0 clicks=3 grab ids=[167]
+18:40:15.182589 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the beginning of the next line (enabled: True)': KP_Page_Up mods=0 clicks=1 grab ids=[168]
+18:40:15.182687 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the end position (enabled: True)': KP_Page_Up mods=256 clicks=1 grab ids=[169, 170]
+18:40:15.182779 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the previous item or word (enabled: True)': KP_Left mods=0 clicks=1 grab ids=[171]
+18:40:15.182863 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the word above the current word (enabled: True)': KP_Left mods=256 clicks=1 grab ids=[172, 173]
+18:40:15.182942 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=1 grab ids=[174]
+18:40:15.182964 - GRABS ADDED: ENABLED BINDING for 'Spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=2 grab ids=[175]
+18:40:15.182980 - GRABS ADDED: ENABLED BINDING for 'Phonetically spell the current flat review item or word (enabled: True)': KP_Begin mods=0 clicks=3 grab ids=[176]
+18:40:15.183060 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review object (enabled: True)': KP_Begin mods=256 clicks=1 grab ids=[177, 178]
+18:40:15.183158 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the next item or word (enabled: True)': KP_Right mods=0 clicks=1 grab ids=[179]
+18:40:15.183243 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the word below the current word (enabled: True)': KP_Right mods=256 clicks=1 grab ids=[180, 181]
+18:40:15.183322 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the previous character (enabled: True)': KP_End mods=0 clicks=1 grab ids=[182]
+18:40:15.183411 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the end of the line (enabled: True)': KP_End mods=256 clicks=1 grab ids=[183, 184]
+18:40:15.183492 - GRABS ADDED: ENABLED BINDING for 'Speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=1 grab ids=[185]
+18:40:15.183528 - GRABS ADDED: ENABLED BINDING for 'Phonetically speak the current flat review character (enabled: True)': KP_Down mods=0 clicks=2 grab ids=[186]
+18:40:15.183564 - GRABS ADDED: ENABLED BINDING for 'Speak unicode value of the current flat review character (enabled: True)': KP_Down mods=0 clicks=3 grab ids=[187]
+18:40:15.183685 - GRABS ADDED: ENABLED BINDING for 'Move flat review to the next character (enabled: True)': KP_Page_Down mods=0 clicks=1 grab ids=[188]
+18:40:15.183786 - GRABS ADDED: ENABLED BINDING for 'Read the attributes associated with the current text character (enabled: True)': f mods=256 clicks=1 grab ids=[189, 190]
+18:40:15.183871 - GRABS ADDED: ENABLED BINDING for 'Present the default button (enabled: True)': e mods=256 clicks=1 grab ids=[191, 192]
+18:40:15.183954 - GRABS ADDED: ENABLED BINDING for 'Present the title bar (enabled: True)': KP_Enter mods=256 clicks=1 grab ids=[193, 194]
+18:40:15.184061 - GRABS ADDED: ENABLED BINDING for 'Present the status bar (enabled: True)': KP_Enter mods=256 clicks=2 grab ids=[195, 196]
+18:40:15.184215 - GRABS ADDED: ENABLED BINDING for 'Perform the basic Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=1 grab ids=[197]
+18:40:15.184246 - GRABS ADDED: ENABLED BINDING for 'Perform the detailed Where Am I operation (enabled: True)': KP_Enter mods=0 clicks=2 grab ids=[198]
+18:40:15.184350 - GRABS ADDED: ENABLED BINDING for 'Speak the current selection (enabled: True)': Up mods=257 clicks=1 grab ids=[199, 200]
+18:40:15.184439 - GRABS ADDED: ENABLED BINDING for 'Enter learn mode.  Press escape to exit learn mode (enabled: True)': h mods=256 clicks=1 grab ids=[201, 202]
+18:40:15.184526 - GRABS ADDED: ENABLED BINDING for 'Toggle the silencing of speech (enabled: True)': s mods=256 clicks=1 grab ids=[203, 204]
+18:40:15.184630 - GRABS ADDED: ENABLED BINDING for 'Toggle speech verbosity level (enabled: True)': v mods=256 clicks=1 grab ids=[205, 206]
+18:40:15.184732 - GRABS ADDED: ENABLED BINDING for 'Toggle whether to read just the current table cell or the whole row (enabled: True)': F11 mods=256 clicks=1 grab ids=[207, 208]
+18:40:15.184832 - GRABS ADDED: ENABLED BINDING for 'Present current time (enabled: True)': t mods=256 clicks=1 grab ids=[209, 210]
+18:40:15.184919 - GRABS ADDED: ENABLED BINDING for 'Present current date (enabled: True)': t mods=256 clicks=2 grab ids=[211, 212]
+18:40:15.185004 - GRABS ADDED: ENABLED BINDING for 'Go to the parent of the object with navigator focus. (enabled: True)': Up mods=260 clicks=1 grab ids=[213, 214]
+18:40:15.185105 - GRABS ADDED: ENABLED BINDING for 'Go to the first child of the object with navigator focus. (enabled: True)': Down mods=260 clicks=1 grab ids=[215, 216]
+18:40:15.185198 - GRABS ADDED: ENABLED BINDING for 'Go to the next sibling of the object with navigator focus. (enabled: True)': Right mods=260 clicks=1 grab ids=[217, 218]
+18:40:15.185291 - GRABS ADDED: ENABLED BINDING for 'Go to the previous sibling of the object with navigator focus. (enabled: True)': Left mods=260 clicks=1 grab ids=[219, 220]
+18:40:15.185373 - GRABS ADDED: ENABLED BINDING for 'Click on the object with navigator focus. (enabled: True)': Return mods=260 clicks=1 grab ids=[221, 222]
+18:40:15.185457 - GRABS ADDED: ENABLED BINDING for 'Toggle simplified object navigation. (enabled: True)': s mods=260 clicks=1 grab ids=[223, 224]
+18:40:15.185539 - GRABS ADDED: ENABLED BINDING for 'Toggle table navigation keys (enabled: True)': t mods=257 clicks=1 grab ids=[225, 226]
+18:40:15.185705 - GRABS ADDED: ENABLED BINDING for 'Go left one cell (enabled: True)': Left mods=9 clicks=1 grab ids=[227]
+18:40:15.185877 - GRABS ADDED: ENABLED BINDING for 'Go right one cell (enabled: True)': Right mods=9 clicks=1 grab ids=[228]
+18:40:15.186019 - GRABS ADDED: ENABLED BINDING for 'Go up one cell (enabled: True)': Up mods=9 clicks=1 grab ids=[229]
+18:40:15.186208 - GRABS ADDED: ENABLED BINDING for 'Go down one cell (enabled: True)': Down mods=9 clicks=1 grab ids=[230]
+18:40:15.186412 - GRABS ADDED: ENABLED BINDING for 'Go to the first cell in a table (enabled: True)': Home mods=9 clicks=1 grab ids=[231]
+18:40:15.186570 - GRABS ADDED: ENABLED BINDING for 'Go to the last cell in a table (enabled: True)': End mods=9 clicks=1 grab ids=[232]
+18:40:15.186661 - GRABS ADDED: ENABLED BINDING for 'Go to the beginning of the row (enabled: True)': Left mods=265 clicks=1 grab ids=[233, 234]
+18:40:15.186784 - GRABS ADDED: ENABLED BINDING for 'Go to the end of the row (enabled: True)': Right mods=265 clicks=1 grab ids=[235, 236]
+18:40:15.186887 - GRABS ADDED: ENABLED BINDING for 'Go to the top of the column (enabled: True)': Up mods=265 clicks=1 grab ids=[237, 238]
+18:40:15.186985 - GRABS ADDED: ENABLED BINDING for 'Go to the bottom of the column (enabled: True)': Down mods=265 clicks=1 grab ids=[239, 240]
+18:40:15.187071 - GRABS ADDED: ENABLED BINDING for 'Set the row to use as dynamic column headers (enabled: True)': r mods=257 clicks=1 grab ids=[241, 242]
+18:40:15.187169 - GRABS ADDED: ENABLED BINDING for 'Clear the dynamic column headers (enabled: True)': r mods=257 clicks=2 grab ids=[243, 244]
+18:40:15.187254 - GRABS ADDED: ENABLED BINDING for 'Set the column to use as dynamic row headers (enabled: True)': c mods=257 clicks=1 grab ids=[245, 246]
+18:40:15.187337 - GRABS ADDED: ENABLED BINDING for 'Clear the dynamic row headers (enabled: True)': c mods=257 clicks=2 grab ids=[247, 248]
+18:40:15.187421 - GRABS ADDED: ENABLED BINDING for 'Go to next bookmark location (enabled: True)': b mods=256 clicks=1 grab ids=[249, 250]
+18:40:15.187505 - GRABS ADDED: ENABLED BINDING for 'Go to previous bookmark location (enabled: True)': b mods=257 clicks=1 grab ids=[251, 252]
+18:40:15.187588 - GRABS ADDED: ENABLED BINDING for 'Save bookmarks (enabled: True)': b mods=264 clicks=1 grab ids=[253, 254]
+18:40:15.187672 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 1 mods=256 clicks=1 grab ids=[255, 256]
+18:40:15.187779 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 1 mods=264 clicks=1 grab ids=[257, 258]
+18:40:15.187911 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 2 mods=256 clicks=1 grab ids=[259, 260]
+18:40:15.188014 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 2 mods=264 clicks=1 grab ids=[261, 262]
+18:40:15.188121 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 3 mods=256 clicks=1 grab ids=[263, 264]
+18:40:15.188216 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 3 mods=264 clicks=1 grab ids=[265, 266]
+18:40:15.188349 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 4 mods=256 clicks=1 grab ids=[267, 268]
+18:40:15.188473 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 4 mods=264 clicks=1 grab ids=[269, 270]
+18:40:15.188577 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 5 mods=256 clicks=1 grab ids=[271, 272]
+18:40:15.188665 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 5 mods=264 clicks=1 grab ids=[273, 274]
+18:40:15.188749 - GRABS ADDED: ENABLED BINDING for 'Go to bookmark (enabled: True)': 6 mods=256 clicks=1 grab ids=[275, 276]
+18:40:15.188832 - GRABS ADDED: ENABLED BINDING for 'Add bookmark (enabled: True)': 6 mods=264 clicks=1 grab ids=[277, 278]
+18:40:15.188922 - GRABS ADDED: ENABLED BINDING for 'Show actions menu (enabled: True)': a mods=257 clicks=1 grab ids=[279, 280]
+18:40:15.188977 - DEFAULT: Script for [application: 'widgets-app'] activated
+18:40:15.189000 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:15.190276 - EVENT MANAGER: Processing window:activate: script for event is active
+18:40:15.190505 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Checking if window can be the active window
+18:40:15.281637 - FOCUS MANAGER: [frame: 'NaxUI Widgets'] from [application: 'widgets-app'] can be active window
+18:40:15.281735 - FOCUS MANAGER: Active window is None event_manager._processObjectEvent > script.processObjectEvent > default.onWindowActivated > focus_manager.get_active_window
+18:40:15.283517 - FOCUS MANAGER: Request to set active window to [frame: 'NaxUI Widgets']
+18:40:15.329934 - FOCUS MANAGER: Request to set locus of focus to [frame: 'NaxUI Widgets'] event_manager._processObjectEvent > script.processObjectEvent > default.onWindowActivated > focus_manager.set_locus_of_focus
+18:40:15.331450 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Setting locus of focus.
+18:40:15.331505 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) script.processObjectEvent > default.onWindowActivated > focus_manager.set_locus_of_focus > script_manager.getActiveScript
+18:40:15.410273 - FOCUS MANAGER: Changing locus of focus from None to [frame: 'NaxUI Widgets']. Notify: True
+18:40:15.410466 - FOCUS MANAGER: Switching mode from None to focus-tracking
+18:40:15.443439 - FOCUS MANAGER: Region of interest: [frame: 'NaxUI Widgets'] (0, 0)
+18:40:15.475433 - FOCUS MANAGER: Switching object of interest from None to [frame: 'NaxUI Widgets']
+18:40:15.606353 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+18:40:15.702755 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+18:40:15.735045 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object: True
+18:40:15.767373 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+18:40:15.863850 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+18:40:15.896052 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object: True
+18:40:15.928394 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+18:40:15.928477 - FOCUS MANAGER: Request to set active window to [frame: 'NaxUI Widgets']
+18:40:15.928499 - FOCUS MANAGER: Setting active window to existing active window
+18:40:15.928610 - FOCUS MANAGER: Focus [frame: 'NaxUI Widgets'] is not in [frame: 'NaxUI Widgets'] focus_manager.set_locus_of_focus > script.locusOfFocusChanged > default.locusOfFocusChanged > focus_manager.set_active_window
+18:40:15.931443 - FOCUS MANAGER: Request to set locus of focus to [frame: 'NaxUI Widgets'] script.locusOfFocusChanged > default.locusOfFocusChanged > focus_manager.set_active_window > focus_manager.set_locus_of_focus
+18:40:15.933047 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Setting locus of focus.
+18:40:15.933070 - FOCUS MANAGER: Setting locus of focus to existing locus of focus
+18:40:15.992680 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+18:40:16.057352 - BRAILLE GENERATOR: Starting focused generation for [frame: 'NaxUI Widgets'] (using role: frame)
+18:40:16.250885 - BRAILLE GENERATOR: Starting focused generation for [application: 'widgets-app'] (using role: application)
+                  GENERATION TIME: 0.0004 ----> name=[widgets-app]
+                  GENERATION TIME: 0.0010 ----> roleName=[application]
+18:40:16.252540 - BRAILLE: Not contracting 'widgets-app application' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0018
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0'
+                  GENERATION TIME: 0.1148 ----> ancestors=[Component: 'widgets-app application', 0]
+                  GENERATION TIME: 0.0142 ----> rowHeader=[]
+                  GENERATION TIME: 0.0161 ----> columnHeader=[]
+                  GENERATION TIME: 0.0162 ----> radioButtonGroup=[]
+                  GENERATION TIME: 0.0647 ----> labelOrName=[NaxUI Widgets]
+                  GENERATION TIME: 0.0971 ----> roleName=[frame]
+18:40:16.590968 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.2436 ----> alertAndDialogCount=[]
+18:40:16.705249 - BRAILLE: Not contracting 'NaxUI Widgets frame' because contracted braille is not enabled.
+                  GENERATION TIME: 0.0806 ----> nodeLevel=[]
+18:40:16.785751 - BRAILLE: Not contracting 'NaxUI Widgets frame' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.7769
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'NaxUI Widgets frame', 0'
+18:40:16.817802 - BRAILLE: Refresh. Pan: True target: 0
+18:40:16.817903 - BRAILLE: Last text object: None (Caret: 0, Line: 0, Cell: 0)
+18:40:16.817933 - BRAILLE: Current text object: None (Caret: 0, Line: 0). On same line: False
+18:40:16.817962 - BRAILLE: Line 0: 'widgets-app application NaxUI Widgets frame' focusOffset: 24 [[0, 24], [24, 43]]
+18:40:16.817972 - BRAILLE: Cursor offset in line string is: 24
+18:40:16.817995 - BRAILLE: Adjusting offset to 24 (unhandled condition)
+18:40:16.818006 - BRAILLE: Current range: (24, 56). Target cell: 0
+18:40:16.818014 - BRAILLE LINE:  'widgets-app application NaxUI Widgets frame'
+18:40:16.818161 -      VISIBLE:  'NaxUI Widgets frame', cursor=1
+18:40:16.818217 - BRAILLE: Enabling braille. BrlAPI running: False
+18:40:16.818225 - BRAILLE: Need to initialize first.
+18:40:16.818250 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:16.818287 - BRAILLE: WINDOWPATH= None
+18:40:16.818318 - BRAILLE: XDG_VTNR= None
+18:40:16.818328 - BRAILLE: Attempting connection with BrlAPI.
+18:40:16.818641 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:16.882254 - SPEECH GENERATOR: Starting unfocused generation for [frame: 'NaxUI Widgets'] (using role: frame)
+18:40:16.914439 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0483 ----> oldAncestors=[]
+18:40:16.962843 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0646 ----> newAncestors=[]
+18:40:17.027784 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.0486 ----> labelOrName=[NaxUI Widgets]
+18:40:17.254695 - SPEECH GENERATOR: system voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.2108 ----> roleName=[frame]
+18:40:17.255455 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0481 ----> unfocusedDialogCount=[]
+                  GENERATION TIME: 0.0005 ----> availability=[]
+                  GENERATION TIME: 0.0003 ----> newNodeLevel=[]
+                  GENERATION TIME: 0.0003 ----> unselectedCell=[]
+                  GENERATION TIME: 0.0003 ----> clickable=[]
+                  GENERATION TIME: 0.0002 ----> pause=[PAUSE]
+                  GENERATION TIME: 0.0003 ----> hasLongDesc=[]
+                  GENERATION TIME: 0.0003 ----> hasDetails=[]
+                  GENERATION TIME: 0.0002 ----> detailsFor=[]
+                  GENERATION TIME: 0.0002 ----> tutorial=[]
+                  GENERATION TIME: 0.0294 ----> description=[]
+                  GENERATION TIME: 0.0006 ----> hasPopup=[]
+                  COMPLETION TIME: 0.5022
+                  SPEECH GENERATOR: Results: 
+                  'NaxUI Widgets' 
+                  '{'established': False}' 
+                  'frame' 
+                  '{'established': False}' 
+                  'PAUSE' 
+                  'PAUSE'
+18:40:17.350406 - DEFAULT: Interrupting presentation
+18:40:17.350851 - SPEECH: Last spoke 10.9606 seconds ago
+18:40:17.350930 - SPEECH: Speak [NaxUI Widgets, {'established': False}, frame, {'established': False}, PAUSE, PAUSE], acss: None
+18:40:17.351009 - SPEECH OUTPUT: 'NaxUI Widgets frame.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:40:17.351024 - SPEECH DISPATCHER: Speaking 'NaxUI Widgets frame.' as string
+18:40:17.351081 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:17.354154 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:5"/>NaxUI <mark name="6:13"/>Widgets <mark name="14:20"/>frame.</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: MOST
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:17.354741 - FOCUS MANAGER: Active window is [frame: 'NaxUI Widgets'] script.locusOfFocusChanged > default.locusOfFocusChanged > default._saveFocusedObjectInfo > focus_manager.get_active_window
+18:40:17.356433 - SCRIPT UTILITIES: New selection for [frame: 'NaxUI Widgets'] is '' (0, 0)
+TOTAL PROCESSING TIME: 2.3455
+^^^^^ PROCESS OBJECT EVENT window:activate ^^^^^
+
+18:40:17.356746 - EVENT MANAGER: Dequeued object:state-changed:focused for [panel: 'group'] in [application: 'widgets-app'] (1, 0, 0)
+
+vvvvv PROCESS OBJECT EVENT object:state-changed:focused (queue size: 2) vvvvv
+18:40:17.356945 - EVENT MANAGER: object:state-changed:focused for [panel: 'group'] in [application: 'widgets-app'] (1, 0, 0) is not obsoleted
+18:40:17.357028 - OBJECT EVENT: object:state-changed:focused for [panel: 'group'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:17.399215 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                                app='widgets-app (gtk 3.24.41)' name='group' role='panel'
+                                description=''
+                                states='enabled, sensitive, showing, visible'
+                                relations=''
+                                actions=''
+                                interfaces='Action, Collection, Component, Text, Value'
+                                attributes=''
+                                path=[-1, 0, -1]
+
+18:40:17.464279 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:17.464363 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [panel: 'group'] sanity check: True
+18:40:17.481296 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.481373 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.481437 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:17.482656 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:17.482687 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:17.483739 - EVENT MANAGER: Processing object:state-changed:focused: script for event is active
+18:40:17.483873 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+TOTAL PROCESSING TIME: 0.1272
+^^^^^ PROCESS OBJECT EVENT object:state-changed:focused ^^^^^
+
+18:40:17.484166 - EVENT MANAGER: Dequeued object:state-changed:active for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (1, 0, 0)
+
+vvvvv PROCESS OBJECT EVENT object:state-changed:active (queue size: 1) vvvvv
+18:40:17.484273 - EVENT MANAGER: object:state-changed:active for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (1, 0, 0) is not obsoleted
+18:40:17.484312 - SCRIPT MANAGER: Checking and cleaning up scripts.
+18:40:17.485073 - OBJECT EVENT: object:state-changed:active for [frame: 'NaxUI Widgets'] in [application: 'widgets-app'] (1, 0, 0)
+                                app='widgets-app (gtk 3.24.41)' name='NaxUI Widgets' role='frame'
+                                description=''
+                                states='active, enabled, resizable, sensitive, showing, visible'
+                                relations=''
+                                actions=''
+                                interfaces='Collection, Component'
+                                attributes='toolkit:gtk, window-type:normal'
+                                path=[-1, 0]
+
+18:40:17.512922 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:17.513005 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [frame: 'NaxUI Widgets'] sanity check: True
+18:40:17.513984 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.514022 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.514055 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:17.515267 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:17.515297 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:17.516367 - EVENT MANAGER: Processing object:state-changed:active: script for event is active
+18:40:17.516512 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Checking if window can be the active window
+18:40:17.609908 - FOCUS MANAGER: [frame: 'NaxUI Widgets'] from [application: 'widgets-app'] can be active window
+18:40:17.610031 - FOCUS MANAGER: Active window is [frame: 'NaxUI Widgets'] event_manager._processObjectEvent > script.processObjectEvent > default.onActiveChanged > focus_manager.get_active_window
+TOTAL PROCESSING TIME: 0.1273
+^^^^^ PROCESS OBJECT EVENT object:state-changed:active ^^^^^
+
+18:40:17.611673 - EVENT MANAGER: Dequeued focus: for [panel: 'group'] in [application: 'widgets-app'] (0, 0, 0)
+
+vvvvv PROCESS OBJECT EVENT focus: (queue size: 0) vvvvv
+18:40:17.611807 - EVENT MANAGER: focus: for [panel: 'group'] in [application: 'widgets-app'] (0, 0, 0) is not obsoleted
+18:40:17.611901 - OBJECT EVENT: focus: for [panel: 'group'] in [application: 'widgets-app'] (0, 0, 0)
+18:40:17.658742 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                                app='widgets-app (gtk 3.24.41)' name='group' role='panel'
+                                description=''
+                                states='enabled, sensitive, showing, visible'
+                                relations=''
+                                actions=''
+                                interfaces='Action, Collection, Component, Text, Value'
+                                attributes=''
+                                path=[-1, 0, -1]
+
+18:40:17.723872 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:17.723961 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [panel: 'group'] sanity check: True
+18:40:17.740959 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.741039 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:17.741122 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:17.742398 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:17.742431 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:17.743840 - EVENT MANAGER: Processing focus:: script for event is active
+18:40:17.756221 - AXText: [panel: 'group'] reports 5 characters.
+18:40:17.772399 - AXText: Text of [panel: 'group'] 'group'
+18:40:17.772552 - FOCUS MANAGER: Locus of focus is [frame: 'NaxUI Widgets']
+18:40:17.772665 - FOCUS MANAGER: Request to set locus of focus to [panel: 'group'] event_manager._processObjectEvent > script.processObjectEvent > script.onFocus > focus_manager.set_locus_of_focus
+18:40:17.774123 - AXObject: Clearing AT-SPI cache on [panel: 'group'] Recursive: False. Reason: Setting locus of focus.
+18:40:17.774175 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) script.processObjectEvent > script.onFocus > focus_manager.set_locus_of_focus > script_manager.getActiveScript
+18:40:17.853356 - FOCUS MANAGER: Changing locus of focus from [frame: 'NaxUI Widgets'] to [panel: 'group']. Notify: True
+18:40:17.885855 - FOCUS MANAGER: Region of interest: [panel: 'group'] (0, 0)
+18:40:17.918277 - FOCUS MANAGER: Switching object of interest from [frame: 'NaxUI Widgets'] to [panel: 'group']
+18:40:18.080245 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.112596 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:18.258506 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.290864 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [panel: 'group']
+18:40:18.323357 - SCRIPT UTILITIES: [panel: 'group'] is top-level object: False
+18:40:18.355726 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:18.500929 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.533296 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [panel: 'group']
+18:40:18.565825 - SCRIPT UTILITIES: [panel: 'group'] is top-level object: False
+18:40:18.630666 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.630786 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [panel: 'group']
+18:40:18.630814 - FOCUS MANAGER: Request to set active window to [frame: 'NaxUI Widgets']
+18:40:18.630826 - FOCUS MANAGER: Setting active window to existing active window
+18:40:18.662973 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.663110 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:18.663217 - BRAILLE GENERATOR: Starting focused generation for [panel: 'group'] (using role: panel)
+18:40:18.695500 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.727983 - BRAILLE GENERATOR: Starting focused generation for [frame: 'NaxUI Widgets'] (using role: frame)
+                  GENERATION TIME: 0.0161 ----> labelOrName=[NaxUI Widgets]
+                  GENERATION TIME: 0.0162 ----> roleName=[frame]
+18:40:18.760887 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0486 ----> alertAndDialogCount=[]
+18:40:18.809162 - BRAILLE: Not contracting 'NaxUI Widgets frame' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0814
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'NaxUI Widgets frame', 0'
+18:40:18.809407 - BRAILLE GENERATOR: Starting focused generation for [application: 'widgets-app'] (using role: application)
+                  GENERATION TIME: 0.0003 ----> name=[widgets-app]
+                  GENERATION TIME: 0.0003 ----> roleName=[application]
+18:40:18.810116 - BRAILLE: Not contracting 'widgets-app application' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0008
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0'
+                  GENERATION TIME: 0.1461 ----> ancestors=[Component: 'widgets-app application', 0 Region: ' ', 0 Component: 'NaxUI Widgets frame', 0]
+                  GENERATION TIME: 0.0006 ----> rowHeader=[]
+                  GENERATION TIME: 0.0005 ----> columnHeader=[]
+                  GENERATION TIME: 0.0004 ----> radioButtonGroup=[]
+                  GENERATION TIME: 0.0005 ----> substring=[]
+                  GENERATION TIME: 0.0129 ----> labelAndName=[group]
+                  GENERATION TIME: 0.0162 ----> roleName=[panel]
+18:40:18.841670 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  GENERATION TIME: 0.0007 ----> childWidget=[]
+18:40:18.842340 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+18:40:18.874498 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0327 ----> nodeLevel=[]
+18:40:18.875142 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.2120
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'NaxUI Widgets frame', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'group panel', 0'
+18:40:18.875312 - BRAILLE: Refresh. Pan: True target: 0
+18:40:18.875356 - BRAILLE: Last text object: None (Caret: 0, Line: 0, Cell: 0)
+18:40:18.875381 - BRAILLE: Current text object: None (Caret: 0, Line: 0). On same line: False
+18:40:18.875407 - BRAILLE: Line 0: 'widgets-app application NaxUI Widgets frame group panel' focusOffset: 44 [[0, 30], [30, 44], [44, 55]]
+18:40:18.875416 - BRAILLE: Cursor offset in line string is: 44
+18:40:18.875439 - BRAILLE: Adjusting offset to 44 (unhandled condition)
+18:40:18.875448 - BRAILLE: Current range: (44, 76). Target cell: 0
+18:40:18.875455 - BRAILLE LINE:  'widgets-app application NaxUI Widgets frame group panel'
+18:40:18.875559 -      VISIBLE:  'group panel', cursor=1
+18:40:18.875607 - BRAILLE: Enabling braille. BrlAPI running: False
+18:40:18.875616 - BRAILLE: Need to initialize first.
+18:40:18.875635 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:18.875660 - BRAILLE: WINDOWPATH= None
+18:40:18.875675 - BRAILLE: XDG_VTNR= None
+18:40:18.875681 - BRAILLE: Attempting connection with BrlAPI.
+18:40:18.875928 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:18.876078 - SPEECH GENERATOR: Starting unfocused generation for [panel: 'group'] (using role: panel)
+18:40:18.876530 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:18.906672 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0306 ----> oldAncestors=[]
+18:40:18.907280 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:18.907387 - SCRIPT UTILITIES: Looking for common ancestor of [frame: 'NaxUI Widgets'] and [panel: 'group']
+18:40:18.938896 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:18.939081 - SCRIPT UTILITIES: Common ancestor of [frame: 'NaxUI Widgets'] and [panel: 'group'] is [frame: 'NaxUI Widgets']
+18:40:18.939142 - DEFAULT: Not in SayAll
+18:40:18.971057 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0645 ----> newAncestors=[]
+                  GENERATION TIME: 0.0005 ----> substring=[]
+18:40:18.972084 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.0004 ----> labelAndName=[group]
+18:40:19.003409 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:19.003693 - SPEECH GENERATOR: system voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.0315 ----> roleName=[panel]
+                  GENERATION TIME: 0.0005 ----> availability=[]
+                  GENERATION TIME: 0.0003 ----> pause=[PAUSE]
+18:40:19.990069 - AXObject: find_all_descendants: 44 matches found in 0.9852s
+18:40:21.504378 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504501 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504537 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504569 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504600 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504629 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504657 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504682 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504707 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504731 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504755 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504797 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504830 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504856 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504880 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504903 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504926 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504951 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+18:40:21.504965 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+                  GENERATION TIME: 2.5004 ----> unrelatedLabels=[Switching tabs rebuilds the same node tree with a different selected index. tabs · table · 10k virtual list The same builders produce native layout and Web HTML; only the draw/emit layer differs. The active tab is stored in a signal. Native hit-tests the strip; Web emits role=tablist/tab/tabpanel. Tabs and table use the same value-semantic tree as native and web. 10,000 rows · materialized 0-10 (11 nodes) · scroll offset 0 Virtual row 0 Virtual row 1 Virtual row 2 Virtual row 3 Virtual row 4 Virtual row 5 Virtual row 6 Virtual row 7 Virtual row 8 Scroll the virtual list to move the visible window without constructing all 10,000 rows. Virtual row 9 Virtual row 10]
+18:40:21.536579 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0317 ----> newNodeLevel=[]
+                  GENERATION TIME: 0.0007 ----> unselectedCell=[]
+                  GENERATION TIME: 0.0005 ----> clickable=[]
+                  GENERATION TIME: 0.0005 ----> hasLongDesc=[]
+                  GENERATION TIME: 0.0004 ----> hasDetails=[]
+                  GENERATION TIME: 0.0005 ----> detailsFor=[]
+                  GENERATION TIME: 0.0004 ----> tutorial=[]
+                  GENERATION TIME: 0.0289 ----> description=[]
+                  GENERATION TIME: 0.0006 ----> hasPopup=[]
+                  COMPLETION TIME: 2.6935
+                  SPEECH GENERATOR: Results: 
+                  'group' 
+                  '{'established': False}' 
+                  'panel' 
+                  '{'established': False}' 
+                  'PAUSE' 
+                  'Switching tabs rebuilds the same node tree with a different selected index.' 
+                  '{'established': False}' 
+                  'tabs · table · 10k virtual list' 
+                  '{'established': False}' 
+                  'The same builders produce native layout and Web HTML; only the draw/emit layer differs.' 
+                  '{'established': False}' 
+                  'The active tab is stored in a signal. Native hit-tests the strip; Web emits role=tablist/tab/tabpanel.' 
+                  '{'established': False}' 
+                  'Tabs and table use the same value-semantic tree as native and web.' 
+                  '{'established': False}' 
+                  '10,000 rows · materialized 0-10 (11 nodes) · scroll offset 0' 
+                  '{'established': False}' 
+                  'Virtual row 0' 
+                  '{'established': False}' 
+                  'Virtual row 1' 
+                  '{'established': False}' 
+                  'Virtual row 2' 
+                  '{'established': False}' 
+                  'Virtual row 3' 
+                  '{'established': False}' 
+                  'Virtual row 4' 
+                  '{'established': False}' 
+                  'Virtual row 5' 
+                  '{'established': False}' 
+                  'Virtual row 6' 
+                  '{'established': False}' 
+                  'Virtual row 7' 
+                  '{'established': False}' 
+                  'Virtual row 8' 
+                  '{'established': False}' 
+                  'Scroll the virtual list to move the visible window without constructing all 10,000 rows.' 
+                  '{'established': False}' 
+                  'Virtual row 9' 
+                  '{'established': False}' 
+                  'Virtual row 10' 
+                  '{'established': False}' 
+                  '{'established': False}' 
+                  'PAUSE' 
+                  'PAUSE'
+18:40:21.601006 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:21.601074 - SCRIPT UTILITIES: Not interrupting for locusOfFocus change: old locusOfFocus is ancestor with name of new locusOfFocus
+18:40:21.601123 - SPEECH: Last spoke 4.2502 seconds ago
+18:40:21.601312 - SPEECH: Speak [group, {'established': False}, panel, {'established': False}, PAUSE, Switching tabs rebuilds the same node tree with a different selected index., {'established': False}, tabs · table · 10k virtual list, {'established': False}, The same builders produce native layout and Web HTML; only the draw/emit layer differs., {'established': False}, The active tab is stored in a signal. Native hit-tests the strip; Web emits role=tablist/tab/tabpane (...), {'established': False}, Tabs and table use the same value-semantic tree as native and web., {'established': False}, 10,000 rows · materialized 0-10 (11 nodes) · scroll offset 0, {'established': False}, Virtual row 0, {'established': False}, Virtual row 1, {'established': False}, Virtual row 2, {'established': False}, Virtual row 3, {'established': False}, Virtual row 4, {'established': False}, Virtual row 5, {'established': False}, Virtual row 6, {'established': False}, Virtual row 7, {'established': False}, Virtual row 8, {'established': False}, Scroll the virtual list to move the visible window without constructing all 10,000 rows., {'established': False}, Virtual row 9, {'established': False}, Virtual row 10, {'established': False}, {'established': False}, PAUSE, PAUSE], acss: None
+18:40:21.601380 - SPEECH OUTPUT: 'group panel.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:40:21.601392 - SPEECH DISPATCHER: Speaking 'group panel.' as string
+18:40:21.601436 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:21.604712 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:5"/>group <mark name="6:12"/>panel.</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: MOST
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:21.605249 - SPEECH OUTPUT: 'Switching tabs rebuilds the same node tree with a different selected index. tabs · table · 10k virtual list The same builders produce native layout and Web HTML; only the draw/emit layer differs. The active tab is stored in a signal. Native hit-tests the strip; Web emits role=tablist/tab/tabpanel. Tabs and table use the same value-semantic tree as native and web. 10,000 rows · materialized 0-10 (11 nodes) · scroll offset 0 Virtual row 0 Virtual row 1 Virtual row 2 Virtual row 3 Virtual row 4 Virtual row 5 Virtual row 6 Virtual row 7 Virtual row 8 Scroll the virtual list to move the visible window without constructing all 10,000 rows. Virtual row 9 Virtual row 10.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:40:21.605268 - SPEECH DISPATCHER: Speaking 'Switching tabs rebuilds the same node tree with a different selected index. tabs · table · 10k virtual list The same builders produce native layout and Web HTML; only the draw/emit layer differs. The active tab is stored in a signal. Native hit-tests the strip; Web emits role=tablist/tab/tabpanel. Tabs and table use the same value-semantic tree as native and web. 10,000 rows · materialized 0-10 (11 nodes) · scroll offset 0 Virtual row 0 Virtual row 1 Virtual row 2 Virtual row 3 Virtual row 4 Virtual row 5 Virtual row 6 Virtual row 7 Virtual row 8 Scroll the virtual list to move the visible window without constructing all 10,000 rows. Virtual row 9 Virtual row 10.' as string
+18:40:21.605484 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:21.608652 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:9"/>Switching <mark name="10:14"/>tabs <mark name="15:23"/>rebuilds <mark name="24:27"/>the <mark name="28:32"/>same <mark name="33:37"/>node <mark name="38:42"/>tree <mark name="43:47"/>with <mark name="48:49"/>a <mark name="50:59"/>different <mark name="60:68"/>selected <mark name="69:75"/>index. <mark name="76:80"/>tabs <mark name="81:82"/>· <mark name="83:88"/>table <mark name="89:90"/>· <mark name="91:94"/>10k <mark name="95:102"/>virtual <mark name="103:107"/>list <mark name="108:111"/>The <mark name="112:116"/>same <mark name="117:125"/>builders <mark name="126:133"/>produce <mark name="134:140"/>native <mark name="141:147"/>layout <mark name="148:151"/>and <mark name="152:155"/>Web <mark name="156:161"/>HTML; <mark name="162:166"/>only <mark name="167:170"/>the <mark name="171:180"/>draw/emit <mark name="181:186"/>layer <mark name="187:195"/>differs. <mark name="196:199"/>The <mark name="200:206"/>active <mark name="207:210"/>tab <mark name="211:213"/>is <mark name="214:220"/>stored <mark name="221:223"/>in <mark name="224:225"/>a <mark name="226:233"/>signal. <mark name="234:240"/>Native <mark name="241:250"/>hit-tests <mark name="251:254"/>the <mark name="255:261"/>strip; <mark name="262:265"/>Web <mark name="266:271"/>emits <mark name="272:298"/>role=tablist/tab/tabpanel. <mark name="299:303"/>Tabs <mark name="304:307"/>and <mark name="308:313"/>table <mark name="314:317"/>use <mark name="318:321"/>the <mark name="322:326"/>same <mark name="327:341"/>value-semantic <mark name="342:346"/>tree <mark name="347:349"/>as <mark name="350:356"/>native <mark name="357:360"/>and <mark name="361:365"/>web. <mark name="366:372"/>10,000 <mark name="373:377"/>rows <mark name="378:379"/>· <mark name="380:392"/>materialized <mark name="393:397"/>0-10 <mark name="398:401"/>(11 <mark name="402:408"/>nodes) <mark name="409:410"/>· <mark name="411:417"/>scroll <mark name="418:424"/>offset <mark name="425:426"/>0 <mark name="427:434"/>Virtual <mark name="435:438"/>row <mark name="439:440"/>0 <mark name="441:448"/>Virtual <mark name="449:452"/>row <mark name="453:454"/>1 <mark name="455:462"/>Virtual <mark name="463:466"/>row <mark name="467:468"/>2 <mark name="469:476"/>Virtual <mark name="477:480"/>row <mark name="481:482"/>3 <mark name="483:490"/>Virtual <mark name="491:494"/>row <mark name="495:496"/>4 <mark name="497:504"/>Virtual <mark name="505:508"/>row <mark name="509:510"/>5 <mark name="511:518"/>Virtual <mark name="519:522"/>row <mark name="523:524"/>6 <mark name="525:532"/>Virtual <mark name="533:536"/>row <mark name="537:538"/>7 <mark name="539:546"/>Virtual <mark name="547:550"/>row <mark name="551:552"/>8 <mark name="553:559"/>Scroll <mark name="560:563"/>the <mark name="564:571"/>virtual <mark name="572:576"/>list <mark name="577:579"/>to <mark name="580:584"/>move <mark name="585:588"/>the <mark name="589:596"/>visible <mark name="597:603"/>window <mark name="604:611"/>without <mark name="612:624"/>constructing <mark name="625:628"/>all <mark name="629:635"/>10,000 <mark name="636:641"/>rows. <mark name="642:649"/>Virtual <mark name="650:653"/>row <mark name="654:655"/>9 <mark name="656:663"/>Virtual <mark name="664:667"/>row <mark name="668:671"/>10.</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: MOST
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:21.611689 - FOCUS MANAGER: Active window is [frame: 'NaxUI Widgets'] script.locusOfFocusChanged > default.locusOfFocusChanged > default._saveFocusedObjectInfo > focus_manager.get_active_window
+18:40:21.617123 - AXText: [panel: 'group'] reports caret offset of 5.
+18:40:21.633269 - AXText: [panel: 'group'] reports 0 selection(s).
+18:40:21.633325 - SCRIPT UTILITIES: New selection for [panel: 'group'] is '' (0, 0)
+18:40:21.665569 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+TOTAL PROCESSING TIME: 4.0541
+^^^^^ PROCESS OBJECT EVENT focus: ^^^^^
+
+18:40:24.169287 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) None.<module> > orca.start > event_manager._onNoFocus > script_manager.getActiveScript
+18:40:35.881620 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._processKeyboardEvent > input_event.__init__ > script_manager.getActiveScript
+18:40:35.883153 - FOCUS MANAGER: Active window is [frame: 'NaxUI Widgets'] orca.start > event_manager._processKeyboardEvent > input_event.__init__ > focus_manager.get_active_window
+18:40:35.884134 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Checking if window can be the active window
+18:40:35.932531 - FOCUS MANAGER: [frame: 'NaxUI Widgets'] from [application: 'widgets-app'] can be active window
+18:40:35.932633 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:35.932876 - KEYBINDINGS: 'Tab' (Tab) mods: 0 key-pressed-event matches []
+18:40:35.932917 - KEYBINDINGS: 'Tab' (Tab) mods: 0 key-pressed-event fallback candidates []
+
+KEYBOARD_EVENT:  type=ATSPI_KEY_PRESSED_EVENT
+                 id=65289
+                 hw_code=23
+                 modifiers=0
+                 event_string=(Tab)
+                 keyval_name=(Tab)
+                 timestamp=1797331235
+                 time=1797331235.933002
+                 keyType=action
+                 clickCount=1
+                 shouldEcho=True
+
+18:40:35.933045 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) None.<module> > orca.start > event_manager._processKeyboardEvent > script_manager.getActiveScript
+
+vvvvv PROCESS ATSPI_KEY_PRESSED_EVENT: 'Tab' (23) vvvvv
+18:40:35.934261 - HOST_APP: [application: 'widgets-app']
+18:40:35.934296 - WINDOW: [frame: 'NaxUI Widgets']
+18:40:35.934316 - LOCATION: [panel: 'group']
+18:40:35.934335 - CONSUME: False No handler
+18:40:35.934357 - DEFAULT: Interrupting presentation
+18:40:35.935009 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:35.935135 - DEFAULT: Presenting keyboard event
+18:40:35.935180 - SPEECH GENERATOR: None voice requested with language='None', dialect=''
+18:40:35.935210 - SPEECH: Last spoke 14.3341 seconds ago
+18:40:35.935237 - SPEECH OUTPUT: 'tab' {'established': False}
+18:40:35.935362 - SPEECH DISPATCHER: Speaking 'tab' as string
+18:40:35.935372 - SPEECH DISPATCHER: Speaking 'tab' as string
+18:40:35.935415 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:35.938521 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:3"/>tab</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: MOST
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:35.938818 - CONSUMED: False Should not consume
+18:40:35.938848 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._processKeyboardEvent > input_event.process > script_manager.getActiveScript
+18:40:35.939861 - TOTAL PROCESSING TIME: 0.0057
+^^^^^ PROCESS ATSPI_KEY_PRESSED_EVENT: 'Tab' (23) ^^^^^
+
+18:40:35.939891 - ORCA MODIFIER MANAGER: Updating key map
+18:40:35.940215 - KEYBINDINGS: 'Tab' (Tab) mods: 0 key-released-event matches []
+18:40:35.940281 - KEYBINDINGS: 'Tab' (Tab) mods: 0 key-released-event fallback candidates []
+
+KEYBOARD_EVENT:  type=ATSPI_KEY_RELEASED_EVENT
+                 id=65289
+                 hw_code=23
+                 modifiers=0
+                 event_string=(Tab)
+                 keyval_name=(Tab)
+                 timestamp=1797331235
+                 time=1797331235.940325
+                 keyType=action
+                 clickCount=1
+                 shouldEcho=False
+
+18:40:35.940352 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) None.<module> > orca.start > event_manager._processKeyboardEvent > script_manager.getActiveScript
+
+vvvvv PROCESS ATSPI_KEY_RELEASED_EVENT: 'Tab' (23) vvvvv
+18:40:35.941268 - HOST_APP: None
+18:40:35.941366 - WINDOW: [frame: 'NaxUI Widgets']
+18:40:35.941390 - LOCATION: [panel: 'group']
+18:40:35.941411 - CONSUME: False Is release for last non-modifier keyevent
+18:40:35.941451 - CONSUMED: False Consumed based on handler
+18:40:35.941469 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._processKeyboardEvent > input_event.process > script_manager.getActiveScript
+18:40:35.942546 - TOTAL PROCESSING TIME: 0.0013
+^^^^^ PROCESS ATSPI_KEY_RELEASED_EVENT: 'Tab' (23) ^^^^^
+
+18:40:35.942568 - ORCA MODIFIER MANAGER: Updating key map
+
+18:40:35.942851 - EVENT MANAGER: object:state-changed:focused for [page tab: 'Overview'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:35.942893 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:35.942972 - EVENT MANAGER: Queueing object:state-changed:focused for [page tab: 'Overview'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:35.943004 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:35.943036 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [page tab: 'Overview'] sanity check: False
+18:40:35.948475 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+
+18:40:35.948713 - EVENT MANAGER: object:text-selection-changed for [page tab: 'Overview'] in [application: 'widgets-app'] (0, 0,)
+18:40:35.948752 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:35.948842 - EVENT MANAGER: Queueing object:text-selection-changed for [page tab: 'Overview'] in [application: 'widgets-app'] (0, 0,)
+18:40:35.948878 - EVENT MANAGER: App for event source is [application: 'widgets-app']
+18:40:35.948910 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [page tab: 'Overview'] sanity check: False
+18:40:35.964704 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:35.964952 - EVENT MANAGER: Dequeued object:state-changed:focused for [page tab: 'Overview'] in [application: 'widgets-app'] (1, 0, 0)
+
+vvvvv PROCESS OBJECT EVENT object:state-changed:focused (queue size: 1) vvvvv
+18:40:35.965072 - EVENT MANAGER: object:state-changed:focused for [page tab: 'Overview'] in [application: 'widgets-app'] (1, 0, 0) is not obsoleted
+18:40:35.965181 - OBJECT EVENT: object:state-changed:focused for [page tab: 'Overview'] in [application: 'widgets-app'] (1, 0, 0)
+18:40:36.061634 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                                app='widgets-app (gtk 3.24.41)' name='Overview' role='page tab'
+                                description=''
+                                states='enabled, focusable, focused, sensitive, showing, visible'
+                                relations=''
+                                actions='click'
+                                interfaces='Action, Collection, Component, Text, Value'
+                                attributes=''
+                                path=[-1, 0, -1, 2, 0]
+
+18:40:36.190659 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:36.190768 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [page tab: 'Overview'] sanity check: True
+18:40:36.207690 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:36.207776 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:36.207851 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:36.209603 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:36.209651 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:36.211222 - EVENT MANAGER: Processing object:state-changed:focused: script for event is active
+18:40:36.211382 - FOCUS MANAGER: Locus of focus is [panel: 'group']
+18:40:36.239023 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:36.303774 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:36.303932 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [page tab: 'Overview']
+18:40:36.368479 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:36.368681 - SCRIPT UTILITIES: [page tab: 'Overview'] is in frame [frame: 'NaxUI Widgets'] and dialog None
+18:40:36.368743 - AXObject: Clearing AT-SPI cache on [frame: 'NaxUI Widgets'] Recursive: False. Reason: Checking if window can be the active window
+18:40:36.465607 - FOCUS MANAGER: [frame: 'NaxUI Widgets'] from [application: 'widgets-app'] can be active window
+18:40:36.465745 - SCRIPT UTILITIES: Selected children not retrieved via selection interface.
+18:40:36.465796 - FOCUS MANAGER: Request to set locus of focus to [page tab: 'Overview'] script.processObjectEvent > script.onFocusedChanged > default.onFocusedChanged > focus_manager.set_locus_of_focus
+18:40:36.467919 - AXObject: Clearing AT-SPI cache on [page tab: 'Overview'] Recursive: False. Reason: Setting locus of focus.
+18:40:36.467979 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) script.onFocusedChanged > default.onFocusedChanged > focus_manager.set_locus_of_focus > script_manager.getActiveScript
+18:40:36.546600 - FOCUS MANAGER: Changing locus of focus from [panel: 'group'] to [page tab: 'Overview']. Notify: True
+18:40:36.579011 - FOCUS MANAGER: Region of interest: [page tab: 'Overview'] (0, 0)
+18:40:36.611269 - FOCUS MANAGER: Switching object of interest from [panel: 'group'] to [page tab: 'Overview']
+18:40:36.772837 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:36.804924 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+18:40:36.952464 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:36.984466 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [page tab: 'Overview']
+18:40:37.016623 - SCRIPT UTILITIES: [page tab: 'Overview'] is top-level object: False
+18:40:37.048873 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+18:40:37.193871 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.226048 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [page tab: 'Overview']
+18:40:37.258211 - SCRIPT UTILITIES: [page tab: 'Overview'] is top-level object: False
+18:40:37.354831 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.354959 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [page tab: 'Overview']
+18:40:37.354988 - FOCUS MANAGER: Request to set active window to [frame: 'NaxUI Widgets']
+18:40:37.354999 - FOCUS MANAGER: Setting active window to existing active window
+18:40:37.419197 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.419314 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+18:40:37.419413 - BRAILLE GENERATOR: Starting focused generation for [page tab: 'Overview'] (using role: page-tab)
+18:40:37.451495 - BRAILLE GENERATOR: Starting focused generation for [panel: 'group'] (using role: panel)
+                  GENERATION TIME: 0.0006 ----> substring=[]
+                  GENERATION TIME: 0.0163 ----> labelAndName=[group]
+                  GENERATION TIME: 0.0009 ----> roleName=[panel]
+18:40:37.469696 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  GENERATION TIME: 0.0006 ----> childWidget=[]
+18:40:37.470323 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0190
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'group panel', 0'
+18:40:37.500734 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.500909 - BRAILLE GENERATOR: Starting focused generation for [frame: 'NaxUI Widgets'] (using role: frame)
+                  GENERATION TIME: 0.0159 ----> labelOrName=[NaxUI Widgets]
+                  GENERATION TIME: 0.0159 ----> roleName=[frame]
+18:40:37.533357 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0484 ----> alertAndDialogCount=[]
+18:40:37.581501 - BRAILLE: Not contracting 'NaxUI Widgets frame' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0807
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'NaxUI Widgets frame', 0'
+18:40:37.581770 - BRAILLE GENERATOR: Starting focused generation for [application: 'widgets-app'] (using role: application)
+                  GENERATION TIME: 0.0004 ----> name=[widgets-app]
+                  GENERATION TIME: 0.0004 ----> roleName=[application]
+18:40:37.582706 - BRAILLE: Not contracting 'widgets-app application' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0011
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0'
+                  GENERATION TIME: 0.1627 ----> ancestors=[Component: 'widgets-app application', 0 Region: ' ', 0 Component: 'NaxUI Widgets frame', 0 Region: ' ', 0 Component: 'group panel', 0]
+                  GENERATION TIME: 0.0005 ----> rowHeader=[]
+                  GENERATION TIME: 0.0004 ----> columnHeader=[]
+                  GENERATION TIME: 0.0005 ----> radioButtonGroup=[]
+                  GENERATION TIME: 0.0131 ----> labelOrName=[Overview]
+                  GENERATION TIME: 0.0162 ----> roleName=[page tab]
+                  GENERATION TIME: 0.0008 ----> availability=[]
+                  GENERATION TIME: 0.0314 ----> accelerator=[]
+18:40:37.646193 - BRAILLE: Not contracting 'Overview page tab' because contracted braille is not enabled.
+18:40:37.710469 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0648 ----> nodeLevel=[]
+18:40:37.711065 - BRAILLE: Not contracting 'Overview page tab' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.2918
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'widgets-app application', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'NaxUI Widgets frame', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'group panel', 0' 
+                  'Region: ' ', 0' 
+                  'Component: 'Overview page tab', 0'
+18:40:37.711347 - BRAILLE: Refresh. Pan: True target: 0
+18:40:37.711410 - BRAILLE: Last text object: None (Caret: 0, Line: 0, Cell: 0)
+18:40:37.711450 - BRAILLE: Current text object: None (Caret: 0, Line: 0). On same line: False
+18:40:37.711494 - BRAILLE: Line 0: 'widgets-app application NaxUI Widgets frame group panel Overview page tab' focusOffset: 56 [[0, 30], [30, 56], [56, 73]]
+18:40:37.711509 - BRAILLE: Cursor offset in line string is: 56
+18:40:37.711543 - BRAILLE: Adjusting offset to 56 (unhandled condition)
+18:40:37.711561 - BRAILLE: Current range: (56, 88). Target cell: 0
+18:40:37.711575 - BRAILLE LINE:  'widgets-app application NaxUI Widgets frame group panel Overview page tab'
+18:40:37.711742 -      VISIBLE:  'Overview page tab', cursor=1
+18:40:37.711835 - BRAILLE: Enabling braille. BrlAPI running: False
+18:40:37.711846 - BRAILLE: Need to initialize first.
+18:40:37.711872 - BRAILLE: Initializing. Callback: EventManager.process_braille_event
+18:40:37.711913 - BRAILLE: WINDOWPATH= None
+18:40:37.711943 - BRAILLE: XDG_VTNR= None
+18:40:37.711956 - BRAILLE: Attempting connection with BrlAPI.
+18:40:37.712316 - WARNING: Braille initialization failed: couldn't connect to b':0' with key b'keyfile:/etc/brlapi.key+polkit': connect: No such file or directory
+                  (brlerrno 11, libcerrno 2, gaierrno 0)
+                  Is BRLTTY really running?
+18:40:37.712501 - SPEECH GENERATOR: Starting unfocused generation for [page tab: 'Overview'] (using role: page-tab)
+18:40:37.713264 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+                  GENERATION TIME: 0.0007 ----> oldAncestors=[]
+18:40:37.713824 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+                  GENERATION TIME: 0.0006 ----> newAncestors=[]
+18:40:37.714454 - SPEECH GENERATOR: default voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.0005 ----> labelOrName=[Overview]
+18:40:37.774944 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.775213 - SPEECH GENERATOR: system voice requested with language='None', dialect=''
+                  GENERATION TIME: 0.0607 ----> roleName=[page tab]
+                  GENERATION TIME: 0.0005 ----> availability=[]
+                  GENERATION TIME: 0.0003 ----> pause=[PAUSE]
+                  GENERATION TIME: 0.0003 ----> positionInList=[]
+                  GENERATION TIME: 0.0003 ----> mnemonic=[]
+                  GENERATION TIME: 0.0003 ----> accelerator=[]
+18:40:37.807254 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:37.871769 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                  GENERATION TIME: 0.0950 ----> newNodeLevel=[]
+                  GENERATION TIME: 0.0005 ----> unselectedCell=[]
+                  GENERATION TIME: 0.0003 ----> clickable=[]
+                  GENERATION TIME: 0.0003 ----> hasLongDesc=[]
+                  GENERATION TIME: 0.0003 ----> hasDetails=[]
+                  GENERATION TIME: 0.0002 ----> detailsFor=[]
+                  GENERATION TIME: 0.0003 ----> tutorial=[]
+                  GENERATION TIME: 0.0301 ----> description=[]
+                  GENERATION TIME: 0.0006 ----> hasPopup=[]
+                  COMPLETION TIME: 0.1923
+                  SPEECH GENERATOR: Results: 
+                  'Overview' 
+                  '{'established': False}' 
+                  'page tab' 
+                  '{'established': False}' 
+                  'PAUSE' 
+                  'PAUSE' 
+                  'PAUSE'
+18:40:37.936445 - SCRIPT UTILITIES: Not interrupting for locusOfFocus change: old locusOfFocus is ancestor with name of new locusOfFocus
+18:40:37.936534 - SPEECH: Last spoke 2.0013 seconds ago
+18:40:37.936617 - SPEECH: Speak [Overview, {'established': False}, page tab, {'established': False}, PAUSE, PAUSE, PAUSE], acss: None
+18:40:37.936683 - SPEECH OUTPUT: 'Overview page tab.' {'established': False, 'family': {'name': None, 'gender': None, 'lang': None, 'dialect': None, 'variant': None}}
+18:40:37.936695 - SPEECH DISPATCHER: Speaking 'Overview page tab.' as string
+18:40:37.936739 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) speechdispatcherfactory.speak > speechdispatcherfactory._speak > ssml.markupText > script_manager.getActiveScript
+18:40:37.939794 - SPEECH DISPATCHER: Speaking '<speak><mark name="0:8"/>Overview <mark name="9:13"/>page <mark name="14:18"/>tab.</speak>' 
+                  ORCA rate 5.0, pitch 5.0, volume 5.0, language C, punctuation: MOST
+                  SD rate 2, pitch 10, volume 100, language c
+18:40:37.940159 - FOCUS MANAGER: Active window is [frame: 'NaxUI Widgets'] script.locusOfFocusChanged > default.locusOfFocusChanged > default._saveFocusedObjectInfo > focus_manager.get_active_window
+18:40:37.952619 - AXText: [page tab: 'Overview'] reports caret offset of 8.
+18:40:37.968616 - AXText: [page tab: 'Overview'] reports 0 selection(s).
+18:40:37.968691 - SCRIPT UTILITIES: New selection for [page tab: 'Overview'] is '' (0, 0)
+18:40:38.033184 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+TOTAL PROCESSING TIME: 2.0685
+^^^^^ PROCESS OBJECT EVENT object:state-changed:focused ^^^^^
+
+18:40:38.033807 - EVENT MANAGER: Dequeued object:text-selection-changed for [page tab: 'Overview'] in [application: 'widgets-app'] (0, 0,)
+
+vvvvv PROCESS OBJECT EVENT object:text-selection-changed (queue size: 0) vvvvv
+18:40:38.033927 - EVENT MANAGER: object:text-selection-changed for [page tab: 'Overview'] in [application: 'widgets-app'] (0, 0,) is not obsoleted
+18:40:38.034039 - OBJECT EVENT: object:text-selection-changed for [page tab: 'Overview'] in [application: 'widgets-app'] (0, 0,)
+18:40:38.130231 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+                                app='widgets-app (gtk 3.24.41)' name='Overview' role='page tab'
+                                description=''
+                                states='enabled, focusable, focused, sensitive, showing, visible'
+                                relations=''
+                                actions='click'
+                                interfaces='Action, Collection, Component, Text, Value'
+                                attributes=''
+                                path=[-1, 0, -1, 2, 0]
+
+18:40:38.259388 - EVENT MANAGER: Getting script for event for [application: 'widgets-app'] check: True
+18:40:38.259489 - SCRIPT MANAGER: Getting script for [application: 'widgets-app'] [page tab: 'Overview'] sanity check: True
+18:40:38.276330 - SCRIPT MANAGER: Script is app script widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:38.276414 - EVENT MANAGER: Script for event is widgets-app (module=orca.scripts.toolkits.gtk.script)
+18:40:38.276473 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) event_manager._dequeue_object_event > event_manager._processObjectEvent > event_manager._isActivatableEvent > script_manager.getActiveScript
+18:40:38.278267 - EVENT MANAGER: Change active script: False (The script for this event is already active.)
+18:40:38.278319 - SCRIPT MANAGER: Active script is: widgets-app (module=orca.scripts.toolkits.gtk.script) orca.start > event_manager._dequeue_object_event > event_manager._processObjectEvent > script_manager.getActiveScript
+18:40:38.279951 - EVENT MANAGER: Processing object:text-selection-changed: script for event is active
+18:40:38.280130 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+18:40:38.280211 - SCRIPT UTILITIES: Cached selection for [page tab: 'Overview'] is '' (0, 0)
+18:40:38.291341 - AXText: [page tab: 'Overview'] reports 0 selection(s).
+18:40:38.291422 - SCRIPT UTILITIES: New selection for [page tab: 'Overview'] is '' (0, 0)
+18:40:38.291468 - SCRIPT UTILITIES: Cached selection for [page tab: 'Overview'] is '' (0, 0)
+18:40:38.291658 - FOCUS MANAGER: Locus of focus is [page tab: 'Overview']
+18:40:38.291791 - BRAILLE GENERATOR: Starting focused generation for [page tab: 'Overview'] (using role: page-tab)
+18:40:38.323674 - BRAILLE GENERATOR: Starting focused generation for [panel: 'group'] (using role: panel)
+                  GENERATION TIME: 0.0006 ----> substring=[]
+                  GENERATION TIME: 0.0154 ----> labelAndName=[group]
+                  GENERATION TIME: 0.0009 ----> roleName=[panel]
+18:40:38.340908 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  GENERATION TIME: 0.0007 ----> childWidget=[]
+18:40:38.341559 - BRAILLE: Not contracting 'group panel' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0180
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'group panel', 0'
+18:40:38.371928 - AXObject: [panel: 'group'] has index -1 ; parent [frame: 'NaxUI Widgets'] has 1 children
+18:40:38.372077 - BRAILLE GENERATOR: Starting focused generation for [frame: 'NaxUI Widgets'] (using role: frame)
+                  GENERATION TIME: 0.0159 ----> labelOrName=[NaxUI Widgets]
+                  GENERATION TIME: 0.0005 ----> roleName=[frame]
+18:40:38.388878 - SCRIPT UTILITIES: [frame: 'NaxUI Widgets'] is top-level object for: [frame: 'NaxUI Widgets']
+                  GENERATION TIME: 0.0479 ----> alertAndDialogCount=[]
+18:40:38.436674 - BRAILLE: Not contracting 'NaxUI Widgets frame' because contracted braille is not enabled.
+                  COMPLETION TIME: 0.0647
+                  BRAILLE GENERATOR: Results: 
+                  'Component: 'NaxUI Widgets frame', 0'
+18:40:38.436944 - BRAILLE GENERATOR: Starting focused generation for [application: 'widgets-app'] (using role: application)

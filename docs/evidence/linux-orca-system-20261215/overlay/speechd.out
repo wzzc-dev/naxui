@@ -1,0 +1,6 @@
+[Tue Dec 15 18:37:46 2026 : 599083] speechd: Speech Dispatcher 0.12.0-rc2 starting
+[Tue Dec 15 18:37:46 2026 : 599186] speechd:    Trying to find /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/overlay/rt/speech-dispatcher
+[Tue Dec 15 18:37:46 2026 : 599267] speechd:    Using directory: /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/overlay/rt/speech-dispatcher for pidfile and logging
+[Tue Dec 15 18:37:46 2026 : 599272] speechd:    User module dir is /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/overlay/home/.local/share/../libexec/speech-dispatcher-modules
+[Tue Dec 15 18:37:46 2026 : 599334] speechd:    Reading Speech Dispatcher configuration from /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/overlay/config/speechd.conf
+[Tue Dec 15 18:37:46 2026 : 599393] speechd:     Config file include path is: /home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/overlay/config

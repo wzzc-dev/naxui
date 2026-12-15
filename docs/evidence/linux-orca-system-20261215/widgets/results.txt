@@ -1,0 +1,8 @@
+PASS	focus-initial	tree captured
+PASS	widgets-tab	focused control reached
+PASS	widgets-roles	semantic roles mapped
+PASS	screenshot	/home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/widgets/screenshot.png
+PASS	orca-speech-startup	Screen reader on.
+PASS	orca-speech-widgets-frame	NaxUI Widgets frame.
+PASS	speech-audio	/home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/widgets/speech.wav
+PASS	orca-speech-log	/home/chuang/Code/NaxUI/docs/evidence/linux-orca-system-20261215/widgets/orca-speech.log
