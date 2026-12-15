@@ -2105,6 +2105,9 @@ fn eval_window_view(ref<run_window_t> w):ui.node_t {
     if w.reactive || captured.value.has_bindings() {
         return mount_node(w, captured.value, null, 0)
     }
+    if !(captured.value.retained is ref<ui.retained_node_t>) {
+        captured.value.retained = new ui.retained_node_t()
+    }
     return captured.value
 }
 
