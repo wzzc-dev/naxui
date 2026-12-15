@@ -1,0 +1,71 @@
+[  1%] Building C object tests/CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o
+[  1%] Building C object CMakeFiles/nax.dir/src/binary/coff/coff_amd64.c.o
+[  1%] Linking C executable test_gc_write_barrier
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(processor.c.o): in function `tlsprintf':
+processor.c:(.text+0x699): undefined reference to `__vsnprintf_chk'
+/usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o: in function `x_assertf_c21162d2':
+test_gc_write_barrier.c:(.text+0xbb): undefined reference to `__vfprintf_chk'
+/usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o: in function `check.part.0':
+test_gc_write_barrier.c:(.text+0xef): undefined reference to `__fprintf_chk'
+/usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o: in function `expect_empty.part.0':
+test_gc_write_barrier.c:(.text+0x253): undefined reference to `__fprintf_chk'
+/usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o: in function `main.main':
+test_gc_write_barrier.c:(.text+0x1193): undefined reference to `__fprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(nutils.c.o): in function `tlsprintf':
+nutils.c:(.text+0xb9): undefined reference to `__vsnprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(nutils.c.o): in function `rtype_value_to_str':
+nutils.c:(.text+0xe20): undefined reference to `__memmove_chk'
+/usr/bin/ld: nutils.c:(.text+0xe45): undefined reference to `__snprintf_chk'
+/usr/bin/ld: nutils.c:(.text+0xe75): undefined reference to `__snprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(nutils.c.o): in function `rt_float_to_string':
+nutils.c:(.text+0x185d): undefined reference to `__snprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(vec.c.o): in function `tlsprintf':
+vec.c:(.text+0xb9): undefined reference to `__vsnprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(type.c.o): in function `dsprintf':
+type.c:(.text+0xc9): undefined reference to `__vsprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(aco.c.o): in function `aco_default_protector_last_word':
+aco.c:(.text+0x5b): undefined reference to `__fprintf_chk'
+/usr/bin/ld: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a(aco.c.o): in function `aco_funcp_protector':
+aco.c:(.text+0x186): undefined reference to `__fprintf_chk'
+collect2: error: ld returned 1 exit status
+gmake[2]: *** [tests/CMakeFiles/test_gc_write_barrier.dir/build.make:102: tests/test_gc_write_barrier] Error 1
+gmake[1]: *** [CMakeFiles/Makefile2:1414: tests/CMakeFiles/test_gc_write_barrier.dir/all] Error 2
+gmake[1]: *** Waiting for unfinished jobs....
+[  1%] Building C object CMakeFiles/nax.dir/src/binary/elf/assembler.c.o
+[  1%] Building C object CMakeFiles/nax.dir/src/binary/elf/linker.c.o
+[  2%] Building C object CMakeFiles/nax.dir/src/binary/encoding/amd64/opcode.c.o
+[  2%] Building C object CMakeFiles/nax.dir/src/binary/encoding/riscv64/opcode.c.o
+[  2%] Building C object CMakeFiles/nax.dir/src/build/build.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/cfg.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/debug/debug.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/debug/debug_asm.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/debug/debug_lir.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/linear.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lir.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/amd64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/amd64_abi.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/arm64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/arm64_abi.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/riscv64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/lower/riscv64_abi.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/macro/expand.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/native/amd64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/native/arm64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/native/riscv64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/peephole/amd64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/peephole/arm64.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/register/allocate.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/register/interval.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/register/linearscan.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/schedule.c.o
+[  3%] Building C object CMakeFiles/nax.dir/src/semantic/analyzer.c.o
+[  4%] Building C object CMakeFiles/nax.dir/src/semantic/infer.c.o
+[  4%] Building C object CMakeFiles/nax.dir/src/semantic/interface.c.o
+[  4%] Building C object CMakeFiles/nax.dir/src/simd.c.o
+[  4%] Building C object CMakeFiles/nax.dir/src/ssa.c.o
+[  4%] Building C object CMakeFiles/nax.dir/src/syntax/parser.c.o
+[  4%] Linking C executable nax
+[ 15%] Built target nax
+gmake: *** [Makefile:166: all] Error 2

@@ -1,0 +1,25 @@
+NaxUI Week 6 default-output preservation
+
+Command: patched compiler with NAX_ELF_FUNCTION_SECTIONS, NAX_FNDEF_LIVENESS,
+NAX_RTYPE_LIVENESS, and NAX_ELF_METADATA_DEDUP all unset; standard native
+archive, canonical runtime root.
+
+Output: /tmp/nax-week6-rtype/default/event-probe-default
+Build rc: 0
+Linker warnings: only the pre-existing acosw.S.o executable-stack warning.
+
+Size:
+  unstripped 19,908,664 B
+  stripped   18,900,112 B
+Sections (file-backed):
+  .text       12,742,300 B (0xc26e9c)
+  .data          795,432 B (0xc2328)
+  .ndata       3,207,112 B (0x30efc8)
+  .nstrtable   2,023,101 B (0x1edebd)
+  .bss        31,905,680 B (NOBITS; not file bytes)
+
+Default-path preservation claim: every pruning action is guarded by an opt-in
+switch and the switch-unset path retains the original emissions. Fresh builds
+are not byte-identical because Nax embeds build paths/date/toolchain variation.
+The stripped size matches the Week 5 default control 18,900,112 B; the
+unstripped size differs by +136 B from the Week 5 control 19,908,528 B.

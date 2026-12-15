@@ -1,0 +1,31 @@
+NaxUI Week 6 size evidence (Linux x86_64, event-probe)
+baseline_week4_unstripped=19901512
+baseline_week4_stripped=18893080
+week5_liveness_only_unstripped=16565360
+week5_liveness_only_stripped=15653128
+week5_liveness_dedup_unstripped=14772336
+week5_liveness_dedup_stripped=13860096
+week6_combo_no_dedup_unstripped=12024208
+week6_combo_no_dedup_stripped=11111840
+week6_combo_dedup_unstripped=11740496
+week6_combo_dedup_stripped=10828128
+default_switches_unset_unstripped=19908664
+default_switches_unset_stripped=18900112
+target_11_5_mib=12058624
+
+delta_week6_combo_unstripped_vs_baseline=8161016
+delta_week6_combo_stripped_vs_baseline=8064952
+delta_week6_combo_unstripped_vs_week5_dedup=3031840
+delta_week6_combo_stripped_vs_week5_dedup=3031968
+delta_week6_no_dedup_unstripped_vs_baseline=7877304
+delta_week6_no_dedup_stripped_vs_baseline=7781240
+stripped_headroom_to_target=1230496
+unstripped_target_minus_size=-318128
+
+sha256:
+d5ac4ff00e92f1355d5c01bf423d5de3cf7a052b61b6b0a736f0867cd3a31edc  /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped
+3956f5a24548812e7f3596bf8e78b410fd2b2d250043afc591fed4abe5945aed  /tmp/nax-week6-rtype/combo-gc/event-probe.stripped
+ed2244ba520d42bf213b63e53bc12d3c6110bdfaab2c698fc04102df6eb61d54  /tmp/nax-week6-rtype/combo-nodedup/event-probe.unstripped
+053d72b558a7b34d2ca2c8b84d5d238d051ef64c3bbe80e55751e06319ee4042  /tmp/nax-week6-rtype/combo-nodedup/event-probe.stripped
+3e4a999a82a9944c4caf25e5baf7ce6728750eae07cf5e1c26d8ea9a3e5ebf52  /tmp/nax-week6-rtype/default/event-probe-default
+d792bb9dc772f615b91c4bfbaac8bce528eed5745ff667ae11a21e1a5bd1b120  /tmp/nax-week6-rtype/default/event-probe-default.stripped

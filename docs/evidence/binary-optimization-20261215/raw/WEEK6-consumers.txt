@@ -1,0 +1,112 @@
+NaxUI Week 6: rtype/symdef/.ndata consumer enumeration
+Pinned compiler and runtime: weekly.2026.50, commit f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+Paths below are relative to the pinned compiler/runtime copy unless marked NaxUI.
+
+1. Runtime rtype record consumers
+- runtime/memory.c:61-91 rtypes_deserialize()
+  Requires rt_rtype_data to be a contiguous rt_rtype_count array. Registers every
+  record hash in rt_rtype_map, captures builtin/global special rtypes, and returns
+  pointers into the array. Omitting a record makes rt_find_rtype(hash) fail for it.
+- runtime/rtype.c:45-49 rt_find_rtype(int64_t hash)
+  Arbitrary hash lookup in rt_rtype_map. No name or closed-world validation.
+- runtime/allocator.c:1476-1499 gc_malloc(uint64_t rhash)
+  Arbitrary hash lookup; every allocation site passes a runtime hash to it.
+- runtime/memory.h:197-203 rt_rtype_stack_size(int64_t rhash)
+  Hash lookup used by allocator sizing; asserts if the record is absent.
+- runtime/rtype.h:109-152 builtin_rtype_init()
+  Registers runtime builtin rtypes (string_element, uint64, string, string_ref,
+  errort_trace, envs, env_value, std_arg, os_env, vec, fn, pointer_slot) into
+  rt_rtype_map. These records may be overwritten by rtypes_deserialize and must
+  remain representable.
+- runtime/nutils/tuple.c:7; vec.c:48,88,134,224,242,322,352,384,437;
+  struct.c:11; map.c:30,31,44,45,83,84,85,111,137,148,197,250,251;
+  set.c:15,50,66,101,102; hash.h:68; nutils.c:259,282,361,396,462,496,542,603,
+  830,1007,1018; rt_chan.c:13,205,207
+  Runtime generic containers and reflection resolve element/key/value/field types
+  by hash at runtime. These hashes may originate from values, not only compile-time
+  constants.
+- runtime/memory.c:94-118 register_const_str_pool()
+  Iterates all rt_symdef_count records, calls rt_find_rtype(s.hash), and dereferences
+  rtype->kind. Missing rtype records break initialization; missing raw-string
+  symdefs can remove entries from the constant string pool.
+
+2. Runtime symdef/global consumers
+- runtime/memory.c:128-143 symdefs_deserialize()
+  Requires contiguous rt_symdef_data[0..rt_symdef_count). For every record it calls
+  rt_find_rtype(s.hash) and may rewrite union globals by base address.
+- runtime/collector.c:960-1019 scan_global()
+  Iterates every symdef, resolves its rtype, and treats each GC-scannable global as
+  a root. Dropping a live global symdef loses a GC root; a missing rtype record can
+  also crash this scan.
+- runtime/memory.c:120-126 rt_find_errset(char *name)
+  C functions report errsets by display name; the lookup scans the errset table by
+  arbitrary string. This table is separate from rtype/symdef and was not pruned.
+- runtime/processor.c:656 uses rt_find_errset(errset_name).
+- runtime/runtime.c:49 calls register_const_str_pool().
+- runtime/allocator.c:1258-1272 runtime_deserialize_init()
+  Deserializes counts, then fndefs, callers, rtypes, and symdefs in order.
+
+3. Compiler emission and generated-code references
+- src/build/build.c:89-160 elf_custom_links()
+  Emits .data.rtype, .data.caller, .data.fndef, .data.symdef, .ndata, and
+  .nstrtable; emits rt_rtype_count, rt_symdef_count, rt_fndef_count, and
+  rt_caller_count. rt_rtype_data and rt_symdef_data are the runtime array bases.
+- utils/custom_links.h:130-170 rtypes_serialize(), symdefs_serialize()
+  Copy the final arrays without compaction.
+- src/binary/linker.h:235-271 collect_symdef_list()
+  Emits one symdef per non-local global variable and one data-section relocation
+  from symdef.base to the global symbol.
+- src/rtype.h:957-985 ct_register_rtype()/ct_rtype_index()
+  Maintains registration-order indices into rt_rtype_data.
+- src/linear.c:3386-3457 linear_interface_vtable()
+  Each interface vtable stores a relocation to
+  rt_rtype_data + ct_rtype_index(rtype_hash) * sizeof(rtype_t), plus method
+  function relocations. This is a direct generated-code relocation to an rtype
+  record.
+- src/rtype.h:891-985 reflect_type()
+  Allocates per-rtype gc-bit arrays, hashes arrays, and struct-field arrays in
+  ct_data; struct field entries contain name offsets into .nstrtable. A full
+  record-liveness pass must compact/remap these offsets, not just the records.
+- src/lir.h:938-982 lir_stack_alloc()
+  Calls reflect_type() only to read GC bits, then discards the reflection result.
+  Week 6 isolates this scratch data so it never enters the final .ndata or
+  .nstrtable image.
+- src/build/build.c:558-570 and global-data relocation emission
+  Function addresses stored in global data (vtables, dispatch vectors) are
+  relocations; they are closure roots, not rtype roots.
+
+4. Arbitrary runtime reflection entry points exposed to Nax
+- std/reflect/reflect.n:96 #linkid rt_find_rtype
+- std/reflect/reflect.n:99 #linkid rt_find_data
+- std/reflect/reflect.n:102 #linkid rt_find_strtable
+- std/reflect/reflect.n:105-141 typeof_hash(i64 hash)
+  Calls find_rtype(hash), then reads r->hashes_offset through find_data() and field
+  name offsets through find_strtable(). The hash is an arbitrary i64 parameter.
+- std/reflect/reflect.n:148-149 typeof<T>()
+  Uses @reflect_hash(T) to call typeof_hash.
+  Consequence: user Nax code can request an arbitrary rtype hash, arbitrary .ndata
+  offset, and arbitrary .nstrtable offset at runtime. This is an explicit
+  unsoundness boundary for final record/array pruning, not just a theoretical one.
+
+5. NaxUI and native/C boundary
+- NaxUI core/core.n:3712-3744, core/signal.n:57-90,126-127,484-492,
+  core/core.n:1933-1951
+  Function-valued globals and dispatch vectors store closure addresses. They make
+  closures live; they do not name-resolve rtypes or symdefs.
+- The measured native archive is /tmp/nax-week4/native-sectioned/libnaxui_native.a.
+  It has 188 undefined symbols; the live Nax archive defines 3,849 of them, the
+  unpruned control archive defines 5,101. The intersection is empty in both cases.
+  No measured native relocation takes a Nax closure, rtype, or symdef address.
+  Native code could otherwise be a root; this is the native-boundary limitation.
+- macOS/Windows metadata emission paths exist (Mach-O/COFF in src/build/build.c)
+  but were not built or measured here.
+
+6. Summary of soundness consequences
+- All final rtype records must remain because rt_find_rtype, gc_malloc, and the
+  exposed find_rtype/find_data/find_strtable APIs admit arbitrary runtime lookup.
+- All final symdefs must remain because scan_global treats every symdef as a GC
+  root and symdefs_deserialize/register_const_str_pool traverse every record.
+- Final .ndata arrays must remain because they are addressed by the retained rtype
+  records and by arbitrary find_data offsets.
+- Only reflection scratch data that never becomes part of the final rtype/fndef
+  records is sound to remove without changing these contracts.

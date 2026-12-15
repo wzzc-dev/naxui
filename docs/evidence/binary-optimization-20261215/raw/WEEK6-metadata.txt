@@ -1,0 +1,85 @@
+binary event-probe.unstripped
+event-probe.unstripped: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2, with debug_info, not stripped
+bytes=11740496
+d5ac4ff00e92f1355d5c01bf423d5de3cf7a052b61b6b0a736f0867cd3a31edc  event-probe.unstripped
+3956f5a24548812e7f3596bf8e78b410fd2b2d250043afc591fed4abe5945aed  event-probe.stripped
+--- section table (selected)
+.text 951859 00 AX 0 0
+.data 0a02c8 00 WA 0 0
+.ndata 025a68 00 WA 0 0
+.nstrtable 01d991 00 WA 0 0
+.bss 1e6c6d0 00 WA 0 0
+--- text section count
+5
+--- metadata symbols
+  2603: 0000000000e07030 39232 OBJECT  GLOBAL DEFAULT   23 rt_symdef_data
+  2758: 0000000000d80250     8 OBJECT  GLOBAL DEFAULT   23 rt_caller_count
+  3116: 0000000000d80240     8 OBJECT  GLOBAL DEFAULT   23 rt_rtype_count
+  3856: 0000000000d80258     8 OBJECT  GLOBAL DEFAULT   23 rt_symdef_count
+  4001: 0000000000da7e20 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_caller_data
+  5027: 0000000000d80280 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_rtype_data
+  5776: 0000000000df4270 77248 OBJECT  GLOBAL DEFAULT   23 rt_fndef_data
+  5915: 0000000000d80248     8 OBJECT  GLOBAL DEFAULT   23 rt_fndef_count
+--- relocation count
+0
+--- undefined symbols
+                 U XChangeProperty
+                 U XChangeWindowAttributes
+                 U XCloseDisplay
+                 U XCloseIM
+                 U XConvertSelection
+                 U XCreateIC
+                 U XCreateSimpleWindow
+                 U XDeleteProperty
+                 U XDestroyIC
+                 U XDestroyWindow
+                 U XFilterEvent
+                 U XFlush
+                 U XFree
+                 U XGetSelectionOwner
+                 U XGetWindowAttributes
+                 U XGetWindowProperty
+                 U XIconifyWindow
+                 U XInternAtom
+                 U XLookupKeysym
+                 U XLookupString
+                 U XMapWindow
+                 U XMoveWindow
+                 U XNextEvent
+                 U XOpenDisplay
+                 U XOpenIM
+                 U XPending
+                 U XRaiseWindow
+                 U XSelectInput
+                 U XSendEvent
+                 U XSetICFocus
+                 U XSetICValues
+                 U XSetInputFocus
+                 U XSetLocaleModifiers
+                 U XSetSelectionOwner
+                 U XSetWMProtocols
+                 U XStoreName
+                 U XSync
+                 U XTranslateCoordinates
+                 U XUngrabKey
+                 U XUnsetICFocus
+
+--- Week 6 count and section summary ---
+rt_rtype_count=2034
+rt_symdef_count=1226
+rt_fndef_count=1207
+rt_caller_count=7810
+rt_errset_count=18
+rt_rtype_data_bytes=162720
+rt_symdef_data_bytes=39232
+rt_fndef_data_bytes=77248
+rt_caller_data_logical_bytes=312400 (7810 x 40)
+rt_caller_data_symbol_st_size=162720 (pre-existing bug: build.c uses ct_rtype_size)
+.data.rtype=162720
+.data.symdef=39232
+.data.fndef=77248
+.data.caller=312400
+.rela.data.fndef=28968 (1207 entries)
+.rela.data.symdef=29424 (1226 entries)
+.ndata=154216
+.nstrtable=121233

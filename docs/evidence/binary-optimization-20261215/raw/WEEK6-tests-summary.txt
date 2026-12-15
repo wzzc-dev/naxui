@@ -1,0 +1,22 @@
+NaxUI Week 6 test summary
+
+Command (fully combined switches, canonical runtime root):
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_BIN=/tmp/nax-src-week6.WU97r4/build/nax \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+timeout 900 /tmp/nax-src-week6.WU97r4/build/nax test tests/tests.n
+
+Result: rc=0
+Final line: All 122 tests passed.
+Pass count: 122/122
+Fail count: 0
+
+The suite was run with the fully combined switch set, not only with event smoke.
+The log is raw/WEEK6-tests.log.
+
+Preliminary attempt note: running the same suite with NAX_ROOT pointing at the
+/tmp rebuilt runtime produced an unrelated fortify-link mismatch (undefined
+__fprintf_chk) in the rebuilt static runtime. Re-running with the canonical
+NaxUI runtime root passed 122/122. This was a build-runtime/link mismatch, not
+a pruning failure. The final run above is the authoritative result.
