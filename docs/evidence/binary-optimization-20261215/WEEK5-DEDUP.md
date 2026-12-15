@@ -1,0 +1,348 @@
+# NaxUI Week 5: productionized Nax string-table dedup
+
+Measured on Linux x86_64 on 2026-12-16. The worktree is
+`/home/chuang/orca/workspaces/NaxUI/strtable-dedup`, based on
+`f652886` (`docs(evidence): measure compiler per-closure sections and GC blocker`).
+The canonical compiler checkout at
+`/home/chuang/Code/NaxUI/.toolchain/nax-src` was not modified. The patched
+compiler was built by `scripts/bootstrap-nax.sh` into an isolated
+`NAX_TOOLCHAIN_DIR`.
+
+This week productionizes only the Week 4 metadata-string dedup lever. The
+per-closure ELF-section experiment is not part of this patch. `strtable_put()`
+now inserts every emitted string into `ct_startable_map`, keyed by a stable
+heap copy, so identical metadata strings reuse the first table offset instead
+of appending another copy.
+
+## 1. Summary
+
+- Patch: `scripts/patches/nax-strtable-dedup.patch`, changing only
+  `utils/custom_links.h`. It is applied by both bootstrap scripts and included
+  in `PATCH_SIGNATURE` and every `.toolchain` cache key.
+- Dedup is the default. `NAX_STRTABLE_DEDUP=0` is a diagnostic A/B switch that
+  preserves the old duplicate-appending behavior; it is not needed for normal
+  builds.
+- Linux `examples/event_probe`: `.nstrtable` shrank from 2,022,881 B to
+  146,667 B. The stripped binary shrank from 18,899,888 B to 17,023,680 B
+  (-1,876,208 B, -9.93%). The unstripped binary shrank from 19,908,224 B to
+  18,032,008 B (-1,876,216 B).
+- The 145,253 string instances collapse to 4,354 distinct strings, removing
+  140,899 duplicate instances and 1,876,214 duplicate bytes. The first
+  occurrence order is preserved, so every surviving string keeps the same
+  content and NUL terminator.
+- `nax test tests/tests.n` passed 122/122. `event_linux_smoke.sh`,
+  `native_smoke.sh`, the desktop proxy, and the realloc stress test passed.
+- The Linux stripped artifact is still 4,965,056 B above the 11.5 MiB
+  (12,058,624 B) target. That Linux delta is informational only; the gate is
+  defined on the macOS arm64 artifact and is not substituted with Linux.
+- macOS arm64 size measurement status is recorded in section 6. No macOS
+  number is claimed until a CI or local arm64 runner produces the artifact.
+
+## 2. Patch and realloc safety
+
+Patch path:
+
+```text
+scripts/patches/nax-strtable-dedup.patch
+```
+
+The patch changes only `utils/custom_links.h`. After the string is copied into
+`ct_strtable_data` and `ct_strtable_len` is advanced, it inserts:
+
+```c
+char *dedup = getenv("NAX_STRTABLE_DEDUP");
+if (!dedup || strcmp(dedup, "0") != 0) {
+    char *stable_key = strdup(str);
+    assertf(stable_key, "cannot allocate metadata string key");
+    sc_map_put_s64(&ct_startable_map, stable_key, offset);
+    assertf(!sc_map_oom(&ct_startable_map), "cannot grow metadata string map");
+}
+```
+
+Week 4 initialized `ct_startable_map` and looked up `str`, but never inserted.
+The map is content-keyed (`strcmp`), and `sc_map` stores the caller's pointer
+rather than copying the key. A naive insertion of `str` or of
+`ct_strtable_data + offset` would dangle after the table's `realloc`. The
+`strdup` copy is therefore part of the fix, not an optimization detail.
+
+Runtime semantics are unchanged:
+
+- `ct_strtable_data` remains a contiguous NUL-terminated string table.
+- `strtable_put()` returns the first offset for identical contents.
+- Every metadata consumer still reads a valid NUL-terminated view through the
+  returned offset. Only offsets and `ct_strtable_len` change.
+
+The initial table capacity is 1,024 B and doubles on growth
+(`utils/custom_links.h`). The stress test below forces nine doublings while
+emitting duplicate function names, field names, relpaths, and type names. A
+stale key pointer would either crash or fail to find the first copy after a
+move and would be caught by the zero-duplicate assertion.
+
+## 3. Bootstrap and cache wiring
+
+`scripts/bootstrap-nax.sh` adds:
+
+```text
+NAX_STRTABLE_DEDUP_PATCH="scripts/patches/nax-strtable-dedup.patch"
+```
+
+to the `PATCHES` array after the Windows arena patch, and adds the same path to
+`PATCH_SIGNATURE`. Rerunning the bootstrap on the isolated toolchain reports
+`Nax is already bootstrapped`, so a restored toolchain cannot silently skip
+the patch when the pin file carries the new signature.
+
+`scripts/bootstrap-nax.ps1` has the equivalent
+`Repair-NaxStrtableDedup` function, called after
+`Repair-NaxWindowsArenaCrossRegion`, so the Windows bootstrap path applies the
+same source change. `pwsh` is not installed in this Linux environment, so the
+PowerShell path was reviewed against the patch but not executed locally.
+
+The `.toolchain` cache keys in all three workflows are now `v5` and include
+`scripts/patches/nax-strtable-dedup.patch` in `hashFiles(...)`:
+
+- `.github/workflows/linux.yml` (`linux-tests`, `linux-native`)
+- `.github/workflows/macos.yml` (`macos-native-apps`)
+- `.github/workflows/windows.yml` (all three `.toolchain` caches)
+
+## 4. Linux measurements
+
+Toolchain:
+
+| Item | Value |
+|---|---|
+| Nax pin | `weekly.2026.50` |
+| Nax commit | `f19737caacc3a7aa270a74ae79ff0cd67fe79bce` |
+| Tarball SHA-256 | `ace4a973...` (cached at `/tmp/nax-week5.hHU3Aj/toolchain/nax-weekly.2026.50.tar.gz`) |
+| Bootstrap tree | `/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src` |
+| Compiler | that tree's `build/nax`, built by `scripts/bootstrap-nax.sh` |
+
+The two binaries were built from the same source tree and with the same
+`scripts/build-native.sh` invocation. Only `NAX_STRTABLE_DEDUP` differed:
+
+```sh
+export NAX_ROOT=/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src
+
+NAXUI_FORCE_REBUILD=1 NAXUI_BUILD_SUPPORT_BINARIES=0 \
+  ./scripts/build-native.sh examples/event_probe/event_probe.n \
+    build-linux/binary-size/event-probe
+
+NAXUI_FORCE_REBUILD=1 NAXUI_BUILD_SUPPORT_BINARIES=0 \
+  NAX_STRTABLE_DEDUP=0 \
+  ./scripts/build-native.sh examples/event_probe/event_probe.n \
+    build-linux/binary-size-compat/event-probe
+
+cp build-linux/binary-size/event-probe \
+  build-linux/binary-size/event-probe.stripped
+cp build-linux/binary-size-compat/event-probe \
+  build-linux/binary-size-compat/event-probe.stripped
+strip --strip-all build-linux/binary-size/event-probe.stripped \
+  build-linux/binary-size-compat/event-probe.stripped
+objcopy --dump-section .nstrtable=build-linux/binary-size/nstrtable.bin \
+  build-linux/binary-size/event-probe
+objcopy --dump-section .nstrtable=build-linux/binary-size-compat/nstrtable.bin \
+  build-linux/binary-size-compat/event-probe
+```
+
+### 4.1 Binary size
+
+| Artifact | Compat (`NAX_STRTABLE_DEDUP=0`) | Dedup (default) | Delta |
+|---|---:|---:|---:|
+| event-probe, unstripped | 19,908,224 B | 18,032,008 B | -1,876,216 B (-9.42%) |
+| event-probe, `strip --strip-all` | 18,899,888 B | 17,023,680 B | -1,876,208 B (-9.93%) |
+
+### 4.2 `.nstrtable` contents
+
+| Metric | Compat | Dedup |
+|---|---:|---:|
+| Section bytes | 2,022,881 | 146,667 |
+| String instances | 145,253 | 4,354 |
+| Distinct strings | 4,354 | 4,354 |
+| Duplicate instances | 140,899 | 0 |
+| Duplicate bytes | 1,876,214 | 0 |
+
+`len(compat) - len(dedup) = 1,876,214`, exactly the duplicate-byte total.
+The dedup table's instance list equals the first-occurrence list of the compat
+table, so the compression is order-preserving and content-preserving.
+
+### 4.3 Section granularity
+
+Archive A/B used the same bootstrap compiler and current repo root:
+
+```sh
+NAX_ROOT=/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src \
+  /tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src/build/nax build --archive \
+    examples/event_probe/event_probe.n \
+    -o /tmp/nax-week5.hHU3Aj/final-archives/compat/libmain.a
+
+NAX_ROOT=/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src \
+  NAX_STRTABLE_DEDUP=0 \
+  /tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src/build/nax build --archive \
+    examples/event_probe/event_probe.n \
+    -o /tmp/nax-week5.hHU3Aj/final-archives/dedup/libmain.a
+```
+
+Archive sizes were 20,553,868 B (compat) and 18,677,644 B (dedup), a
+1,876,224 B reduction. Both archives have the same 45 member names in the same
+order. Only `custom_links.n.o` carries `.ndata` and `.nstrtable`; every other
+member has only `.text`/`.data`. All 45 members' `.text` and `.data` sections
+are byte-identical between the pair (0 differences).
+
+`custom_links.n.o` sections:
+
+| Section | Compat size | Dedup size | Compat SHA-256 | Dedup SHA-256 | Identical |
+|---|---:|---:|---|---|---|
+| `.text` | 0 | 0 | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` | same | yes |
+| `.data` | 61 | 61 | `aab1e6c0a28deb8a3b098abf4b1f55a64233474e15edcb56a4fb772b02909733` | same | yes |
+| `.ndata` | 3,207,112 | 3,207,112 | `2540c64132094cf653f71be1817e9b86c82b1db4d8cc56db46310ac1a2bf92f2` | `decd2f5d5510a9bb9ef8b3f3eadbd04e77069e6fba8ea3f0343719362df8887d` | offset-only |
+| `.nstrtable` | 2,022,881 | 146,667 | `a8d5baea666efdd08e1544074d51ccee0f80f397762b7a4bd056cfb61ad6323d` | `ed1acb7fe9410adfaf0267fe7e6cee37732a2b49ad0424169168dbd2727a0cbc` | changed by dedup |
+
+`.ndata` is not byte-identical, and cannot be: it holds 64-bit string offsets
+into the table, and removing duplicate bytes shifts those offsets. The
+measured difference is exactly offset-only:
+
+- 358,649 differing bytes, exactly 121,426 aligned 8-byte words (no partial
+  word or unrelated byte changed).
+- Every old value is a string offset in the compat table and every new value
+  is a string offset in the dedup table.
+- For all 121,426 changed words, the new value equals the order-preserving
+  compression map of the old value (`old offset -> first-occurrence offset`),
+  with 0 mismatches.
+
+At the final linked-binary level, `.text` and `.data` hashes also shift because
+the linker lays out later sections at different addresses after `.nstrtable`
+shrinks; the object-level comparison above is the codegen-preservation check.
+No instruction, data, or metadata value changed except string offsets.
+
+## 5. Tests and runtime smoke
+
+Realloc/duplicate stress test:
+
+```sh
+NAX_ROOT=/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src \
+  ./tests/toolchain/strtable_dedup_test.sh
+```
+
+Result:
+
+```text
+strtable-dedup-test: reallocs=9 dedup_bytes=342785
+  dedup_instances=2174 dedup_distinct=2174
+  compat_bytes=809866 compat_instances=7946
+  compat_distinct=2174 compat_duplicates=5772
+strtable-dedup-test PASS (functions=1500 total=1125750)
+```
+
+The test builds the same generated program with dedup and with
+`NAX_STRTABLE_DEDUP=0`, requires identical stdout, verifies the reflected
+140-character field name and generated total 1,125,750, requires zero
+duplicates in the dedup table, requires duplicates in the compat table, and
+requires at least eight table reallocs.
+
+| Check | Result |
+|---|---|
+| `nax test tests/tests.n` | 122/122 passed |
+| `strtable_dedup_test.sh` | PASS |
+| `event_linux_smoke.sh` | GTK window 2097155 PASS; X11 window 4194305 PASS; overall PASS |
+| `native_smoke.sh` | GTK3/GtkGLArea, GL 4.5 core, 480x620 -> 560x360 resize, non-empty expose; PASS |
+| Desktop proxy (`examples/desktop/desktop.n`) | GTK3 initialized, stayed up 8 s under Xvfb, no crash markers; PASS |
+| `bash -n` on changed shell scripts | PASS |
+| Patch `patch -p1 --dry-run` on the pristine pin tarball | PASS, no offsets |
+
+Desktop proxy log:
+
+```text
+native: GTK3 + GtkGLArea window backend (:114)
+native: color-emoji state=monochrome font="" file=""
+```
+
+The proxy was launched under Xvfb and intentionally terminated by an 8-second
+timeout (exit 124); it produced no segfault, assertion, or GTK error.
+
+## 6. Binary-size gate and the 11.5 MiB target
+
+### 6.1 Linux gate
+
+`scripts/ci/check-binary-size.sh linux` builds the patched toolchain's
+event-probe, strips a copy, dumps `.nstrtable`, requires zero duplicates,
+requires the table to be below 192 KiB, writes
+`test-results/binary-size/linux.json`, and ratchets against
+`scripts/ci/binary-size-baseline.json`.
+
+Recorded Linux baseline:
+
+| Metric | Baseline | Tolerance |
+|---|---:|---:|
+| unstripped bytes | 18,032,008 | 262,144 |
+| stripped bytes | 17,023,680 | 262,144 |
+| `.nstrtable` bytes | 146,667 | 262,144 |
+
+Local gate result:
+
+```text
+linux event-probe stripped ratchet PASS (delta=0 bytes)
+linux .nstrtable ratchet PASS (delta=0 bytes)
+linux event-probe unstripped ratchet PASS (delta=0 bytes)
+linux size gate PASS
+```
+
+CI placement: `.github/workflows/linux.yml`, job `linux-native`, steps
+`String-table dedup realloc test`, `Binary-size dedup gate`, and
+`Upload binary-size evidence` (artifact `linux-binary-size-evidence`).
+
+### 6.2 macOS gate
+
+`.github/workflows/macos.yml`, job `macos-native-apps`, step
+`Binary-size dedup gate`, builds `examples/native_counter/native_counter.n`
+twice on arm64: default dedup and `NAX_STRTABLE_DEDUP=0`. It runs
+`scripts/ci/check-binary-size.sh macos`, prints the Mach-O bytes, MiB value,
+and exact gap to 12,058,624 B, then writes
+`test-results/binary-size/macos.json` and uploads the
+`macos-binary-size-evidence` artifact.
+
+The absolute 11.5 MiB gate is enforced only when the recorded baseline has
+`target_met: true`; otherwise the job fails closed on any ratchet regression
+and prints the gap without claiming the target. A baseline of `bytes: 0`
+refuses to pass, so an unmeasured macOS artifact cannot be encoded as success.
+
+### 6.3 macOS measurement
+
+**Pending CI measurement on the macOS arm64 runner.** This environment is
+Linux x86_64 and has no local macOS runner, so no macOS size or absolute
+11.5 MiB claim is made here. The draft PR run of `macos-native-apps` is the
+required source for `native_counter` before/after bytes. If that artifact is
+unavailable, the missing input is specifically an arm64 Mach-O
+`native_counter` pair built with the patched bootstrap compiler; the Linux
+17,023,680 B stripped event-probe is not a substitute.
+
+Linux versus the macOS target, for bookkeeping only:
+
+| Metric | Value |
+|---|---:|
+| Linux stripped event-probe | 17,023,680 B |
+| 11.5 MiB target | 12,058,624 B |
+| Linux gap | 4,965,056 B (4.735 MiB) |
+
+## 7. CI jobs and artifacts
+
+| Platform | Workflow/job | Step | Artifact | Enforcement |
+|---|---|---|---|---|
+| Linux | `linux.yml` / `linux-native` | `String-table dedup realloc test` | - | test failure |
+| Linux | `linux.yml` / `linux-native` | `Binary-size dedup gate` | `linux-binary-size-evidence` | duplicate/zero checks plus ratchet |
+| macOS | `macos.yml` / `macos-native-apps` | `Binary-size dedup gate` | `macos-binary-size-evidence` | dedup-must-shrink plus ratchet; absolute target only when measured and met |
+| Windows | `windows.yml` | bootstrap | - | patch and v5 cache key |
+
+The Linux and Windows workflows rebuild the patched compiler on a cache miss.
+The cache key includes the patch bytes, and the bootstrap pin file includes
+`PATCH_SIGNATURE`, so a restored `.toolchain` from the four-patch compiler is
+not accepted.
+
+## 8. Remaining unmeasured work
+
+- macOS arm64 `native_counter` size before/after and the exact absolute gap to
+  11.5 MiB. This is the gate number; Linux is not substituted.
+- Optional macOS `event-probe` before/after. The gate script accepts an
+  `event_probe`/`event_probe-nodedup` pair if CI or a local arm64 runner
+  builds one; it is not required for the native_counter ratchet.
+- Windows bootstrap execution. The PowerShell repair was reviewed but not
+  run because `pwsh` is unavailable; the Linux bootstrap path, which shares
+  the same patch file and signature, was executed.

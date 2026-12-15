@@ -358,6 +358,55 @@ static inline bool win_discard_range(void *addr, uint64_t size) {
     Write-Host 'patched Nax Windows arena commit/decommit across reservations'
 }
 
+function Repair-NaxStrtableDedup {
+    # Mirrors scripts/patches/nax-strtable-dedup.patch. The lookup map was
+    # never populated, so every metadata string was appended again. Keys must
+    # be stable copies because ct_strtable_data moves when it is reallocated.
+    $customLinksH = Join-Path $NaxSrc 'utils\custom_links.h'
+    $source = [System.IO.File]::ReadAllText($customLinksH, [System.Text.Encoding]::UTF8)
+    if ($source.Contains('NAX_STRTABLE_DEDUP')) {
+        Write-Host 'Nax string-table dedup fix already applied'
+        return
+    }
+    $newline = if ($source.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $source = $source.Replace("`r`n", "`n")
+
+    $oldBlock = @'
+    ct_strtable_len += str_len;
+
+    return offset;
+}
+'@
+    $newBlock = @'
+    ct_strtable_len += str_len;
+
+    // ct_startable_map does not copy string keys, and ct_strtable_data moves
+    // when it grows. Keep a stable heap copy of the contents so duplicate
+    // lookups return the first offset instead of appending another copy.
+    char *dedup = getenv("NAX_STRTABLE_DEDUP");
+    if (!dedup || strcmp(dedup, "0") != 0) {
+        char *stable_key = strdup(str);
+        assertf(stable_key, "cannot allocate metadata string key");
+        sc_map_put_s64(&ct_startable_map, stable_key, offset);
+        assertf(!sc_map_oom(&ct_startable_map), "cannot grow metadata string map");
+    }
+
+    return offset;
+}
+'@
+    $oldBlock = $oldBlock.Replace("`r`n", "`n")
+    $newBlock = $newBlock.Replace("`r`n", "`n")
+    if (([regex]::Matches($source, [regex]::Escape($oldBlock))).Count -ne 1) {
+        throw "could not apply the Nax string-table dedup fix to $customLinksH"
+    }
+    $source = $source.Replace($oldBlock, $newBlock)
+
+    $source = $source.Replace("`n", $newline)
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($customLinksH, $source, $utf8)
+    Write-Host 'patched Nax metadata string-table dedup'
+}
+
 function Resolve-Zig {
     $candidates = @($env:ZIG, (Join-Path $ToolchainDir 'zigwheel\ziglang\zig.exe'), (Join-Path $ToolchainDir 'zig\zig.exe'))
     foreach ($candidate in $candidates) {
@@ -387,6 +436,7 @@ Repair-NaxFloatConstantKey
 Repair-NaxInt64ConstantFold
 Repair-NaxWindowsRenameReplace
 Repair-NaxWindowsArenaCrossRegion
+Repair-NaxStrtableDedup
 
 $zig = Resolve-Zig
 $gcc = Get-Command gcc -ErrorAction SilentlyContinue

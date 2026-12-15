@@ -1,0 +1,13 @@
+{
+  "linux_event_probe": {
+    "unstripped_bytes": 18032008,
+    "stripped_bytes": 17023680,
+    "nstrtable_bytes": 146667,
+    "tolerance_bytes": 262144
+  },
+  "macos_native_counter": {
+    "bytes": 0,
+    "tolerance_bytes": 131072,
+    "target_met": false
+  }
+}
