@@ -1,0 +1,39 @@
+Runtime-valid smoke results for the liveness event-probe build
+(/tmp/nax-week5/live-gc/event-probe.unstripped unless noted):
+
+event_linux_smoke.sh:
+  gtk-window=2097155
+  gtk-event-propagation=PASS
+  x11-window=4194305
+  x11-event-propagation=PASS
+  event-linux-smoke PASS
+  artifacts=/tmp/nax-week5/smoke/events
+  full log: raw/WEEK5-event-smoke.log
+
+liveness + Week 4 dedup event_linux_smoke.sh:
+  gtk-window=2097155
+  gtk-event-propagation=PASS
+  x11-window=4194305
+  x11-event-propagation=PASS
+  event-linux-smoke PASS
+  artifacts=/tmp/nax-week5/smoke/events-dedup
+  full log: raw/WEEK5-event-smoke-dedup.log
+
+native_smoke.sh with /tmp/nax-week5/native-gc/native_counter:
+  initial=480x620 colors=2995 samples=148800
+  resized=560x360 colors=2405 samples=201600
+  expose=colors=2405 samples=201600 (non-empty framebuffer)
+  PASS
+  full log: raw/WEEK5-native-smoke.log
+
+desktop_proxy under Xvfb for 8 s:
+  GTK3 + GtkGLArea window backend opened (:109)
+  GL_VERSION=4.5 (Core Profile) Mesa 25.2.8
+  watchdog rc=124 after timeout
+  stderr empty
+  No crash observed; this is a proxy startup/run check, not a full desktop UX pass.
+  stdout: raw/WEEK5-desktop-proxy.out
+  stderr: raw/WEEK5-desktop-proxy.err
+
+No missing symbol or relocation failure was observed. The only linker warning
+was: acosw.S.o: missing .note.GNU-stack section implies executable stack.

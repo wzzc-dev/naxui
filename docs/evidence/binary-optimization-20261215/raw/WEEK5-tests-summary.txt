@@ -1,0 +1,17 @@
+Patched compiler test run:
+
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_FNDEF_LIVENESS=1 \
+/tmp/nax-src-week5/build/nax test tests/tests.n
+
+Liveness log at start:
+  [nax.fndef_liveness] live=1377 dead=1012 total=2389
+
+Result:
+  Test [122/122] paint multiline editing through canvas ... OK
+  All 122 tests passed.
+
+Full output: raw/WEEK5-tests.log
+
+This is the liveness switch only. The liveness+dedup binary was smoke-tested
+with event_linux_smoke.sh but was not rerun through the 122-test suite.

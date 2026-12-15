@@ -1,0 +1,31 @@
+Native archive -> Nax closure reference check.
+
+Inputs:
+  native: /tmp/nax-week4/native-sectioned/libnaxui_native.a
+  nax:    /tmp/nax-week5/fnsec-ref/libmain.a  (unpruned control archive)
+
+Command:
+  nm -A native.a | awk '$2=="U"{print $3}' | sort -u > native.und
+  nm -A nax.a   | awk '$2 ~ /^[TtDdBbRrWwVv]$/{print $3}' | sort -u > nax.def
+  comm -12 native.und nax.def
+
+Result:
+  native undefined symbols: 188
+  Nax defined symbols:      5,101
+  intersection:             0
+
+The control archive is used deliberately: if the liveness pass pruned a
+native-referenced closure, that symbol would be absent from the live archive
+and a live-archive intersection could falsely look empty. Comparing against
+the unpruned control archive shows that no symbol the native archive leaves
+undefined is defined by any Nax closure, live or dead. This covers
+__pkg_<hash>.<ident>, main.main, and custom #linkid exports.
+
+The apparent nu_* names in the native undefined set are not Nax closures:
+nu_rect, nu_stroke, and nu_text are C shim functions defined by shim.o in the
+same native archive and called by platform.o. They are not Nax fndef values.
+
+This check is specific to the measured event-probe/native/desktop native
+archive. The liveness pass does not parse arbitrary native relocations. If a
+future native archive leaves a Nax closure symbol undefined, that closure must
+be added as a root or the pass must parse the native relocation.
