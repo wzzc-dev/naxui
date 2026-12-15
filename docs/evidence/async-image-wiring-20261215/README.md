@@ -55,3 +55,11 @@ The run log is `live-window.txt` and the captured window is
 This is a real Linux native X11/GTK application window and paint path under
 Xvfb, not a shared-core/static check. It is not hardware-GPU evidence and does
 not claim macOS or Windows runtime coverage.
+
+Additional checks on this head:
+
+- `build.txt`: native link exit 0.
+- `sanitizers.txt`: `sanitizer checks passed` (the crash-report smoke's
+  expected signal 139 is the harness's intentional crash path).
+- `visuals-tests.txt`: `All 21 tests passed`, including image layout and
+  missing-image fallback.
