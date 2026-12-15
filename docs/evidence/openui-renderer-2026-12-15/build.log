@@ -1,0 +1,15 @@
+== compile Cocoa backend ==
+reused macos.o (up to date)
+reused glyph_atlas.o (up to date)
+reused image.o (up to date)
+reused platform.o (up to date)
+reused diagnostics.o (up to date)
+== link openui_stream ==
+reused macos_snapshot (up to date)
+reused macos_protocols (up to date)
+/Users/zc/orca/workspaces/NaxUI/openui-buildathon-video/build-macos/openui_stream: Mach-O 64-bit executable arm64
+ready openui_stream (35468368 bytes)
+/Users/zc/orca/workspaces/NaxUI/openui-buildathon-video/build-macos/macos_snapshot:  Mach-O 64-bit executable arm64
+/Users/zc/orca/workspaces/NaxUI/openui-buildathon-video/build-macos/macos_protocols: Mach-O 64-bit executable arm64
+ready macos_snapshot (26562432 bytes)
+ready macos_protocols (1162320 bytes)

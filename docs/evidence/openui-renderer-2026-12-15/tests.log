@@ -1,0 +1,29 @@
+== tests/openui_renderer/openui_renderer.n ==
+Test [1/20] literals, arrays, objects and operators ... OK
+Test [2/20] string escapes and unicode ... OK
+Test [3/20] forward references and duplicate identifiers ... OK
+Test [4/20] array member pluck and numeric index ... OK
+Test [5/20] actions and action arrays evaluate structurally ... OK
+Test [6/20] parse diagnostics recover valid siblings ... OK
+Test [7/20] streaming keeps later reference unresolved until completed ... OK
+Test [8/20] streaming ignores an incomplete final expression ... OK
+Test [9/20] streaming render never blanks a coherent prior tree ... OK
+Test [10/20] empty render state waits without error diagnostics ... OK
+Test [11/20] incomplete Tabs prefix hides the settled semantic placeholder ... OK
+Test [12/20] unknown component, missing required, type mismatch and unknown reference ... OK
+Test [13/20] native render tree covers form, select, table and chart ... OK
+Test [14/20] Tabs and TabItem render natively and preserve selection ... OK
+Test [15/20] input field state survives re-render ... OK
+Test [16/20] @Set and @Reset dispatch native button actions ... OK
+Test [17/20] action callback receives assistant and open-url events ... OK
+Test [18/20] unsupported @Run reports gracefully ... OK
+Test [19/20] demo fixture parses and renders without diagnostics ... OK
+Test [20/20] arbitrary streaming prefixes never crash ... OK
+All 20 tests passed.
+== tests/openui_stream/openui_stream.n ==
+Test [1/5] SSE delta parsing ignores reasoning and reads content ... OK
+Test [2/5] fence extraction and missing root repair ... OK
+Test [3/5] streamed repaired document renders native nodes ... OK
+Test [4/5] request body carries model, prompt and stream flag ... OK
+Test [5/5] transient gateway failures are retryable with bounded backoff ... OK
+All 5 tests passed.
