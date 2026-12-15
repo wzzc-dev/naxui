@@ -44,7 +44,29 @@ check_memory_trace() {
     done
 }
 
+check_cairo_idle_cache_release() {
+    local log="$TMPDIR_SMOKE/cairo-idle-trace.log"
+    local status
+
+    (
+        cd "$TMPDIR_SMOKE" || exit 1
+        exec timeout 12s xvfb-run -a -s "-screen 0 900x700x24" \
+            env NAXUI_NATIVE=cairo NAXUI_MEMORY_TRACE=1 "$BIN"
+    ) >"$log" 2>&1 || status=$?
+    if [[ "${status:-0}" -ne 0 && "${status:-0}" -ne 124 ]]; then
+        echo "error: Cairo idle trace exited ${status}" >&2
+        cat "$log" >&2
+        exit 1
+    fi
+    if ! grep -q '^\[memory\] stage=after-2s-idle .*idle_cache_releases=1 ' "$log"; then
+        echo "error: Cairo idle cache release was not recorded after 2s idle" >&2
+        cat "$log" >&2
+        exit 1
+    fi
+}
+
 check_memory_trace
+check_cairo_idle_cache_release
 
 gcc -O2 -Wall -Wextra -o "${TMPDIR_SMOKE}/x11_ctl" \
     "${ROOT}/tests/smoke/x11_ctl.c" -lX11

@@ -71,6 +71,8 @@ void ntx_draw_text_styled(cairo_t *cr, const char *text, int x, int y, int size,
 int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int size,
                             int bold, int italic, int rgb, int alpha,
                             const char *family, int spacing);
+int ntx_release_idle_text_caches(void);
+int ntx_idle_text_cache_releases(void);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -3323,6 +3325,25 @@ void nu_flush_text(void) {
         return;
     }
     // The Cairo fallback draws text immediately, so there is nothing queued.
+}
+
+int nu_release_idle_caches(void) {
+    int released = 0;
+    if (!g_is_snapshot && g_cr && g_surface && g_cairo_transform_depth == 0) {
+        cairo_t *fresh = cairo_create(g_surface);
+        if (fresh) {
+            cairo_t *old = g_cr;
+            g_cr = fresh;
+            cairo_destroy(old);
+            released = 1;
+        }
+    }
+    if (ntx_release_idle_text_caches()) released = 1;
+    return released;
+}
+
+int nu_idle_cache_releases(void) {
+    return ntx_idle_text_cache_releases();
 }
 
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {

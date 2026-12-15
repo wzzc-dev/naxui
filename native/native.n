@@ -142,6 +142,12 @@ fn nu_text_styled_ex(int x, int y, libc.cstr text, int size, int weight, int ita
 #linkid nu_flush_text
 fn nu_flush_text()
 
+#linkid nu_release_idle_caches
+fn nu_release_idle_caches():int
+
+#linkid nu_idle_cache_releases
+fn nu_idle_cache_releases():int
+
 #linkid nu_image
 fn nu_image(int x, int y, int w, int h, libc.cstr path, int opacity):int
 
@@ -436,6 +442,9 @@ bool g_memory_trace_window_paint = false
 bool g_memory_trace_idle = false
 int g_memory_trace_started_ms = 0
 int g_memory_trace_painted_ms = 0
+bool g_idle_cache_armed = false
+bool g_idle_cache_released = false
+int g_idle_cache_armed_ms = 0
 
 fn memory_trace_begin(string mode) {
     if g_memory_trace_active {
@@ -458,7 +467,7 @@ fn memory_trace_stage(string stage, string mode) {
     var paint = ui.paint_cache_stats()
     var text = ui.text_cache_stats()
     println(fmt.sprintf(
-        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_windows=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d gl_state_bytes=%d gl_text_cache_bytes=%d gl_image_cache_bytes=%d',
+        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d idle_cache_releases=%d gl_active=%d gl_windows=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d gl_state_bytes=%d gl_text_cache_bytes=%d gl_image_cache_bytes=%d',
         stage,
         mode,
         native_now_ms() - g_memory_trace_started_ms,
@@ -479,6 +488,7 @@ fn memory_trace_stage(string stage, string mode) {
         paint.command_budget,
         text.size,
         text.capacity,
+        nu_idle_cache_releases(),
         nu_gl_cache_active(),
         nu_gl_active_window_count(),
         nu_gl_text_cache_count(),
@@ -529,11 +539,26 @@ fn memory_trace_after_window_layout() {
 }
 
 fn memory_trace_after_window_paint() {
+    g_idle_cache_armed = true
+    g_idle_cache_released = false
+    g_idle_cache_armed_ms = native_now_ms()
     if g_memory_trace_active && !g_memory_trace_window_paint {
         g_memory_trace_window_paint = true
         g_memory_trace_painted_ms = native_now_ms()
         memory_trace_stage('after-first-paint', 'window')
     }
+}
+
+fn idle_cache_release_tick(int now, bool animation_pending, bool scheduled_work) {
+    if !g_idle_cache_armed || g_idle_cache_released ||
+       animation_pending || scheduled_work {
+        return
+    }
+    if now - g_idle_cache_armed_ms < 2000 {
+        return
+    }
+    g_idle_cache_released = true
+    nu_release_idle_caches()
 }
 
 fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
@@ -542,6 +567,9 @@ fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
         return
     }
     if now - g_memory_trace_painted_ms < 2000 {
+        return
+    }
+    if !g_idle_cache_released {
         return
     }
     g_memory_trace_idle = true
@@ -3334,6 +3362,7 @@ fn run_open_windows([window_spec_t] specs):bool {
             w.state.was_animating = animating
             animation_pending = animation_pending || animating
         }
+        idle_cache_release_tick(now, animation_pending, scheduled_work)
         memory_trace_tick(now, animation_pending, scheduled_work)
         var ev = nu_poll()
         if ev == 0 {
