@@ -21,9 +21,10 @@ model output into real macOS UI without React, a WebView, or a browser.
 **Video specs:** 56.5 seconds, H.264 MP4, 1440×960, 30 fps, silent, with
 burned-in captions.
 
+**PR:** <https://github.com/wzzc-dev/naxui/pull/152>
+
 The video is an untracked submission asset. The repository carries its poster,
-logs, screenshots, and reproduction notes. Add the final PR URL here once the
-focused PR is open.
+logs, screenshots, and reproduction notes.
 
 ## What it is
 
