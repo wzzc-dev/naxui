@@ -1,0 +1,6 @@
+[Tue Dec 15 07:48:04 2026 : 557157] speechd: Speech Dispatcher 0.12.0-rc2 starting
+[Tue Dec 15 07:48:04 2026 : 557220] speechd:    Trying to find /home/chuang/Code/NaxUI/docs/evidence/linux-overlay-ax-main-d0c3cc8/overlay/rt/speech-dispatcher
+[Tue Dec 15 07:48:04 2026 : 557283] speechd:    Using directory: /home/chuang/Code/NaxUI/docs/evidence/linux-overlay-ax-main-d0c3cc8/overlay/rt/speech-dispatcher for pidfile and logging
+[Tue Dec 15 07:48:04 2026 : 557288] speechd:    User module dir is /home/chuang/Code/NaxUI/docs/evidence/linux-overlay-ax-main-d0c3cc8/overlay/home/.local/share/../libexec/speech-dispatcher-modules
+[Tue Dec 15 07:48:04 2026 : 557345] speechd:    Reading Speech Dispatcher configuration from /home/chuang/Code/NaxUI/docs/evidence/linux-overlay-ax-main-d0c3cc8/overlay/config/speechd.conf
+[Tue Dec 15 07:48:04 2026 : 557411] speechd:     Config file include path is: /home/chuang/Code/NaxUI/docs/evidence/linux-overlay-ax-main-d0c3cc8/overlay/config
