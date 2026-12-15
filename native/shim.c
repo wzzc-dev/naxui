@@ -17,6 +17,10 @@
 #include <locale.h>
 #include <time.h>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #include "image.h"
 #include "diagnostics.h"
 #include "platform.h"
@@ -3339,6 +3343,11 @@ int nu_release_idle_caches(void) {
         }
     }
     if (ntx_release_idle_text_caches()) released = 1;
+#ifdef __GLIBC__
+    // The counter has no paint-time work left at this point. Return free
+    // brk/arena pages without changing allocator policy or live objects.
+    malloc_trim(0);
+#endif
     return released;
 }
 
