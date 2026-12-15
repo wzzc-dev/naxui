@@ -1,0 +1,67 @@
+Controlled no-fndef link: ld -O1 --gc-sections --print-gc-sections
+Input: 44 original archive objects + custom_links.nofndef.n.o
+Command: see WEEK4.md; log source: /tmp/nax-week4/proof/link.log
+
+Removal counts by source:
+  Nax archive objects (/tmp/nax-week4/fnsec/ar): 574 sections / 2,950,341 B
+  Native C archive (/tmp/nax-week4/native-sectioned): 170 sections / 24,536 B
+  Runtime archive: 5 sections / 5,115 B
+  Total: 749 removed sections / 2,979,992 B
+
+Nax removals by member:
+__pkg_1a9a57d861282c96.core.n.o                378  2731480
+__pkg_1a9a57d861282c96.native.n.o               17   100830
+__pkg_1a9a57d861282c96.desktop.model.n.o        34    55964
+__pkg_1a9a57d861282c96.desktop.n.o              43    16858
+__pkg_1a9a57d861282c96.core.number.n.o           8     8634
+std.builtin.vec.x.o                             44     8527
+__pkg_8156ff54be7ccf70.n.o                       7     7736
+__pkg_4a935f776eda73d9.n.o                       5     5996
+__pkg_ac17ece7244b6304.n.o                       6     5164
+__pkg_89a7169386c46d3f.n.o                       8     2944
+__pkg_9ff4b8fcd8739a3f.n.o                       1     2158
+std.builtin.vec.n.o                             13     1455
+__pkg_ac2fdce7245fd9b5.n.o                       1     1083
+__pkg_a2277b5e7ad36f7c.n.o                       2      794
+__pkg_1a9a57d861282c96.native.model.n.o          1      294
+__pkg_ac10f0e724454b22.n.o                       3      282
+std.builtin.map.n.o                              2       92
+std.builtin.set.n.o                              1       50
+
+Nax removal members (top 20):
+1:ld: removing unused section '.text.__pkg_ac17ece7244b6304.args' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+2:ld: removing unused section '.text.__pkg_ac17ece7244b6304.dirs_sort' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+3:ld: removing unused section '.text.__pkg_ac17ece7244b6304.listdir' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+4:ld: removing unused section '.text.__pkg_ac17ece7244b6304.mkdirs' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+5:ld: removing unused section '.text.__pkg_ac17ece7244b6304.remove' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+6:ld: removing unused section '.text.__pkg_ac17ece7244b6304.rmdir' in file '/tmp/nax-week4/fnsec/ar/__pkg_ac17ece7244b6304.n.o'
+7:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.model.next_key_id' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.model.n.o'
+8:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.color_emoji_state' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+9:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.draw_state' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+10:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.draw_plain' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+11:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.snapshot_diagnostics_enabled' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+12:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.print_snapshot_diagnostics' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+13:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.snapshot' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+14:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.parse_pixels' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+15:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.arg_after' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+16:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.snapshot_request' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+17:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.layout_tree' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+18:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.has_flag' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+19:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.json_escape' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+20:ld: removing unused section '.text.__pkg_1a9a57d861282c96.native.box_json' in file '/tmp/nax-week4/fnsec/ar/__pkg_1a9a57d861282c96.native.n.o'
+
+Last 10 removal lines:
+ld: removing unused section '.text.ntx_render_text' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(text.o)'
+ld: removing unused section '.text.nu_request_paint_frame' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(platform.o)'
+ld: removing unused section '.text.nu_backend_runtime_verified' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(platform.o)'
+ld: removing unused section '.text.nu_color_emoji_state' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(platform.o)'
+ld: removing unused section '.text.nu_color_emoji_font' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(platform.o)'
+ld: removing unused section '.text.nu_color_emoji_font_path' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(platform.o)'
+ld: removing unused section '.text.naxui_log_level' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(diagnostics.o)'
+ld: removing unused section '.text.naxui_log_message' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(diagnostics.o)'
+ld: removing unused section '.text.naxui_crash_handler_installed' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(diagnostics.o)'
+ld: removing unused section '.text.naxui_crash_log_path' in file '/tmp/nax-week4/native-sectioned/libnaxui_native.a(diagnostics.o)'
+
+NOTE: the proof object removed .rela.data.fndef before linking.
+The resulting binary is a link-only upper-bound demonstration; its
+remaining fndef records have no base relocations and it is NOT runtime-valid.

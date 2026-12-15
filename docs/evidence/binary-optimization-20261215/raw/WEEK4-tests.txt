@@ -1,0 +1,71 @@
+Nax compiler/binary test status (Linux x86_64, 2026-12-16)
+
+1) Nax language suite
+
+Command, run from the NaxUI worktree root:
+
+  NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+    /tmp/nax-src-week4.4cm3a0/build/nax test tests/tests.n
+
+Result:
+
+  Test [1/122] integer constant folding preserves the 64-bit range ... OK
+  ...
+  Test [122/122] paint multiline editing through canvas ... OK
+  All 122 tests passed.
+
+Full log: /tmp/nax-week4/nax-test-final.log
+(/tmp/nax-week4/nax-test.log has the same result from the first run.)
+
+The compiler executable is the patched build from
+/tmp/nax-src-week4.4cm3a0/build/nax. NAX_ROOT points at the canonical pinned
+release runtime so the test link uses the unmodified runtime; the compiler
+patch changes ELF code emission only.
+
+2) Focused runtime tests
+
+From /tmp/nax-src-week4.4cm3a0/build, the relevant CTest entries passed:
+
+  257/258 Test  #20: test_tls_write_all ......................   Passed    0.03 sec
+  258/258 Test  #21: test_signal_handler_deadlock ............   Passed    0.03 sec
+
+Both exited 0. Source: /tmp/nax-week4/ctest.log.
+
+3) Full C build and CTest status
+
+The full build command was:
+
+  cmake --build build -- -j8
+
+It stopped while linking test_gc_write_barrier. The failure was reproduced
+directly and captured in /tmp/nax-week4/build-failure.log:
+
+  /usr/bin/ld: /tmp/nax-src-week4.4cm3a0/lib/linux_amd64/libruntime.a(processor.c.o):
+    in function `tlsprintf': processor.c:(.text+0x699): undefined reference to `__vsnprintf_chk'
+  /usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o:
+    in function `x_assertf_c21162d2': undefined reference to `__vfprintf_chk'
+  /usr/bin/ld: CMakeFiles/test_gc_write_barrier.dir/test_gc_write_barrier.c.o:
+    in function `check.part.0': undefined reference to `__fprintf_chk'
+  /usr/bin/ld: /tmp/nax-src-week4.4cm3a0/lib/linux_amd64/libruntime.a(nutils.c.o):
+    undefined reference to `__memmove_chk', `__snprintf_chk', `__vsprintf_chk'
+  /usr/bin/ld: /tmp/nax-src-week4.4cm3a0/lib/linux_amd64/libruntime.a(aco.c.o):
+    undefined reference to `__fprintf_chk'
+  collect2: error: ld returned 1 exit status
+  gmake[3]: *** [tests/CMakeFiles/test_gc_write_barrier.dir/build.make:102:
+    tests/test_gc_write_barrier] Error 1
+  gmake[2]: *** [CMakeFiles/Makefile2:1414:
+    tests/CMakeFiles/test_gc_write_barrier.dir/all] Error 2
+
+This is a rebuilt-runtime/static-libc fortify mismatch, not a compiler-section
+compile error. The nax compiler target built successfully.
+
+CTest was run after the incomplete build (full output: /tmp/nax-week4/ctest.log):
+
+  258 tests registered
+  2 passed: test_tls_write_all and test_signal_handler_deadlock
+  256 tests had no executable because the full build did not complete; CTest
+  labels them "Not Run" and counts them as failed:
+    1% tests passed, 256 tests failed out of 258
+
+No CTest result is attributed to the sectioning patch; the meaningful compiler
+runtime check is the Nax 122/122 suite above.
