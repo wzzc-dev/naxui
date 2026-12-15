@@ -1,7 +1,9 @@
+head=6c4edc3893fb645dc105b03c50ae551c316f258b
+command=xvfb-run -a -s '-screen 0 1200x1000x24' bash; ./build-linux/visuals_async --theme light; xdotool search --name 'NaxUI Visuals'; import -window <id>
 window_id=2097155
 captured=PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
 xvfb_rc=0
 native: GTK3 + GtkGLArea window backend (:99)
 native: color-emoji state=monochrome font="" file=""
-/tmp/naxui-wiring-live.png: PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
+/tmp/naxui-wiring-live-postfix2.png: PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
 sha256 bf5a73a6b16c39a726f42bc290606c9c8636ab13c25757f6baa06003c717e44c

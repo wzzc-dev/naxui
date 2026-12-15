@@ -1,3 +1,6 @@
+head=6c4edc3893fb645dc105b03c50ae551c316f258b
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src ./scripts/test-nax.sh tests/visuals/visuals.n
+exit=0
 == tests/visuals/visuals.n ==
 Test [1/21] default theme uses astryx dark tokens ... OK
 Test [2/21] button hover and disabled state use shared theme tokens ... OK

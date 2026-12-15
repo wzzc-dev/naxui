@@ -1,9 +1,11 @@
-compiled shim.o
-compiled gl.o
-compiled image.o
-compiled text.o
-compiled platform.o
-compiled diagnostics.o
-== link native_counter_wiring ==
-/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
-/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
+head=6c4edc3893fb645dc105b03c50ae551c316f258b
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh examples/visuals/visuals.n build-linux/visuals_async
+exit=0
+reused shim.o (up to date)
+reused gl.o (up to date)
+reused image.o (up to date)
+reused text.o (up to date)
+reused platform.o (up to date)
+reused diagnostics.o (up to date)
+reused libnaxui_native.a (up to date)
+reused visuals_async (up to date)

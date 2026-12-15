@@ -1,9 +1,9 @@
+head=6c4edc3893fb645dc105b03c50ae551c316f258b
+command=NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh examples/visuals/visuals.n build-linux/visuals_async
 build_rc=0
+command=xvfb-run -a -s '-screen 0 1200x1000x24' timeout 60s ./build-linux/visuals_async --snapshot /tmp/naxui-wiring-visuals-postfix.png --theme light
 run_rc=0
-== link visuals_async ==
-/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
-/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
---- run ---
 native: color-emoji state=monochrome font="" file=""
-[NaxUI] wrote /tmp/naxui-wiring-visuals.png at 1350ms
-/tmp/naxui-wiring-visuals.png: PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
+[NaxUI] wrote /tmp/naxui-wiring-visuals-postfix.png at 1350ms
+/tmp/naxui-wiring-visuals-postfix.png: PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
+sha256 c47b41f2fb3a20f2fe3983430e410c9f6aac2257c47a30a6dd70728bf5d58a50

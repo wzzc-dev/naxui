@@ -1,3 +1,6 @@
+head=6c4edc3893fb645dc105b03c50ae551c316f258b
+command=./scripts/test-sanitizers.sh
+exit=0
 == build image decode fuzz harness ==
 == build image cache lifecycle smoke ==
 == build image async lifecycle smoke ==
@@ -10,9 +13,9 @@ image-cache-smoke: all checks passed
 == run image async lifecycle smoke ==
 image-async-smoke: all checks passed
 == run diagnostics smoke ==
-[naxui][2026-12-15T09:11:16][debug][diag] initialized level=debug crash=on crash_log=-
-[naxui][2026-12-15T09:11:16][info][smoke] structured logging works
-[naxui][2026-12-15T09:11:16][debug][smoke] value=42
+[naxui][2026-12-15T09:58:33][debug][diag] initialized level=debug crash=on crash_log=-
+[naxui][2026-12-15T09:58:33][info][smoke] structured logging works
+[naxui][2026-12-15T09:58:33][debug][smoke] value=42
 diagnostics-smoke: ok
 == run crash-report smoke ==
 crash-report-smoke: signal status=139

@@ -5,9 +5,14 @@ Date: 2026-12-15
 Head under test:
 
 ```text
-40bc0b14cd1694cf653e58cc08a978465ba708a5
-feat(native): wire async image acquire into paint
+6c4edc3893fb645dc105b03c50ae551c316f258b
+fix(native): synchronize async image wakeup teardown
 ```
+
+This head includes the base API fix
+`d851572 fix(native): reclaim completed async image request slots` and the
+wiring-only fix above. The latter closes the reviewed READY-slot saturation
+and callback-unregister races before any runtime claim is recorded.
 
 Toolchain:
 
@@ -24,7 +29,7 @@ NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
   ./scripts/build-native.sh examples/visuals/visuals.n build-linux/visuals_async
 
 xvfb-run -a -s '-screen 0 1200x1000x24' timeout 60s \
-  ./build-linux/visuals_async --snapshot /tmp/naxui-wiring-visuals.png --theme light
+  ./build-linux/visuals_async --snapshot /tmp/naxui-wiring-visuals-postfix.png --theme light
 ```
 
 Result:
@@ -32,7 +37,7 @@ Result:
 ```text
 build exit status: 0
 run exit status: 0
-[NaxUI] wrote /tmp/naxui-wiring-visuals.png at 1350ms
+[NaxUI] wrote /tmp/naxui-wiring-visuals-postfix.png at 1350ms
 PNG image data, 720 x 840, 8-bit/color RGB, non-interlaced
 SHA-256 c47b41f2fb3a20f2fe3983430e410c9f6aac2257c47a30a6dd70728bf5d58a50
 ```
@@ -46,7 +51,7 @@ xvfb-run -a -s '-screen 0 1200x1000x24' bash
 ./build-linux/visuals_async --theme light
 # wait for the GTK window, then:
 import -window "$(xdotool search --name 'NaxUI Visuals' | head -1)" \
-  /tmp/naxui-wiring-live.png
+  /tmp/naxui-wiring-live-postfix2.png
 ```
 
 The run log is `live-window.txt` and the captured window is
