@@ -97,6 +97,7 @@ jobs:
         run: ./scripts/bootstrap-nax.sh
 
       - name: Developer CLI smoke (Xvfb full)
+        timeout-minutes: 20
         run: ./tests/cli/naxui_cli_smoke.sh --full
 
       - name: C shim syntax checks
