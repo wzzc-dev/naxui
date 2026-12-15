@@ -22,13 +22,21 @@ permissions:
 # the runtime jobs skip them entirely because their smoke scripts only need the
 # target they build themselves. The four example builds have their own two jobs
 # so the native job stays off the critical path.
+#
+# Every Nax suite links the whole core, so the 24-suite serial run exceeds the
+# job budget. linux-tests therefore has three matrix shards of eight suites
+# each; scripts/ci/linux-test-shard.sh owns the partition and validates it.
 jobs:
   linux-tests:
-    name: test suites and updater
+    name: test suites and updater (shard ${{ matrix.shard }})
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [a, b, c]
 
     steps:
       - uses: actions/checkout@v4
@@ -52,14 +60,24 @@ jobs:
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh
 
-      - name: Nax test suites
-        run: ./scripts/test-nax.sh
+      - name: Validate test-suite shard partition
+        run: ./scripts/ci/linux-test-shard.sh --check
+
+      - name: Nax test suites (shard ${{ matrix.shard }})
+        run: |
+          mapfile -t suites < <(./scripts/ci/linux-test-shard.sh "${{ matrix.shard }}")
+          if [[ ${#suites[@]} -ne 8 ]]; then
+            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 8" >&2
+            exit 1
+          fi
+          ./scripts/test-nax.sh "${suites[@]}"
 
       - name: POSIX runtime updater tests
+        if: matrix.shard == 'a'
         run: ./tests/updater/test-naxui-update.sh
 
       - name: Upload POSIX updater evidence
-        if: always()
+        if: always() && matrix.shard == 'a'
         uses: actions/upload-artifact@v4
         with:
           name: linux-updater-evidence
