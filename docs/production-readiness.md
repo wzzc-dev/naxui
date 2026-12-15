@@ -85,7 +85,7 @@ NaxUI 是面向 Nax 语言的声明式、即时模式、值语义自绘 GUI 框�
 | 主题/状态样式补齐 | 部分完成 | 把 hover/focus/disabled/pressed 统一到 token；补阴影/outline/渐变 | 所有基础控件状态截图/测试一致；主题切换无硬编码色 | M | 视觉回归基线维护 |
 | 动画时间线/取消 | 部分完成 | `anim_t`/`color_anim_t` 已支持 delay、有限 repeat、normal/reverse/alternate/alternate-reverse、pause/resume、cancel 和 reduced-motion 直接落到终值；Web 同步序列化 delay/count/direction/paused；仍无任意多关键帧 authoring API | `visuals` 21/21 覆盖时间线边界、暂停后不活跃、恢复位移、取消、reduced motion、HTML 序列化；`tests/tests.n` 122/122；动画树在暂停时不再申请帧 | M | 时钟/帧同步；宿主恢复暂停动画时仍需显式 request_frame |
 | 文档/测试数字同步 | 部分完成 | CI 生成测试矩阵并在 README 校验 | 文档数字与 CI 一致；脚本可自动更新 | S | 多平台计数差异 |
-| 浏览器/平台真机回归 | 部分完成 | Playwright Chromium/Firefox/WebKit 已全量复跑 **292 passed / 2 skipped / 0 failed**（Chromium 98/98、Firefox 97+1、WebKit 97+1，294 engine-cases）并留存 `docs/evidence/web-keyed-diff-20261212/` 与 `docs/evidence/web-dom-patch-20261212/`；基线 223 passed 在 `docs/evidence/web-e2e-full-20261212/`；真实 Safari 仍缺；Windows 窗口状态/多窗口/monitor/DPI/transform 已在真实 Session 1 VM 通过，证据在 `docs/evidence/windows-vm-20261213/`；macOS 窗口状态/键盘/monitor smoke 已完成 | 每个浏览器/平台有可复现命令、原始日志和证据目录 | L | 环境/凭据/硬件 |
+| 浏览器/平台真机回归 | 部分完成 | Playwright Chromium/Firefox/WebKit 已全量复跑 **292 passed / 2 skipped / 0 failed**（Chromium 98/98、Firefox 97+1、WebKit 97+1，294 engine-cases）并留存 `docs/evidence/web-keyed-diff-20261212/`、`docs/evidence/web-dom-patch-20261212/` 与 `docs/evidence/web-keycode-tokens-20261215/`；基线 223 passed 在 `docs/evidence/web-e2e-full-20261212/`；真实 Safari 仍缺；Windows 窗口状态/多窗口/monitor/DPI/transform 已在真实 Session 1 VM 通过，证据在 `docs/evidence/windows-vm-20261213/`；macOS 窗口状态/键盘/monitor smoke 已完成 | 每个浏览器/平台有可复现命令、原始日志和证据目录 | L | 环境/凭据/硬件 |
 | 崩溃/日志/性能工具 | 部分完成 | 统一错误边界、日志等级、帧时间/内存采样 | 故障可诊断；基准可重复 | M | 跨平台后端差异 |
 
 ### P3：高级能力
