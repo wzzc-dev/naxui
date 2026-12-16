@@ -167,12 +167,24 @@ naxui_require_macos_arm64() {
     local host_os host_arch
     host_os="$(uname -s)"
     host_arch="$(uname -m)"
-    if [[ "${host_os}" != "Darwin" || "${host_arch}" != "arm64" ]]; then
-        echo "error: the macOS backend currently targets Apple Silicon (Darwin arm64)." >&2
-        echo "       This host reports ${host_os} ${host_arch}; the pinned Nax internal" >&2
-        echo "       Darwin linker rejects non-arm64 output." >&2
+    if [[ "${host_os}" != "Darwin" ]]; then
+        echo "error: the macOS backend requires a Darwin host." >&2
+        echo "       This host reports ${host_os} ${host_arch}." >&2
         exit 2
     fi
+    if [[ "${host_arch}" == "arm64" ]]; then
+        return 0
+    fi
+    if [[ "${host_arch}" == "x86_64" &&
+          "${NAXUI_ALLOW_MACOS_X86_64_CROSS:-0}" == "1" ]]; then
+        echo "warning: cross-compiling Darwin arm64 outputs from Darwin x86_64." >&2
+        return 0
+    fi
+    echo "error: the macOS backend currently targets Apple Silicon (Darwin arm64)." >&2
+    echo "       This host reports ${host_os} ${host_arch}; the pinned Nax internal" >&2
+    echo "       Darwin linker rejects non-arm64 output. Set" >&2
+    echo "       NAXUI_ALLOW_MACOS_X86_64_CROSS=1 to opt into cross-compilation." >&2
+    exit 2
 }
 
 naxui_resolve_library() {

@@ -5,9 +5,19 @@
     "nstrtable_bytes": 146667,
     "tolerance_bytes": 262144
   },
-  "macos_native_counter": {
-    "bytes": 23479424,
+  "macos_ui_benchmark": {
+    "linked_bytes": 0,
+    "stripped_bytes": 0,
+    "nstrtable_bytes": 0,
     "tolerance_bytes": 131072,
+    "historical_bytes": 13673431,
+    "target_bytes": 12058624,
     "target_met": false
+  },
+  "macos_native_counter_optional": {
+    "gating": false,
+    "artifact_state": "linked",
+    "dedup_bytes": 23479424,
+    "compat_bytes": 27062544
   }
 }
