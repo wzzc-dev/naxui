@@ -297,6 +297,13 @@ macOS result.
   `_naxui_image_acquire` undefined. Commit `c45bb5f` links `image.o` and adds
   it to the guard inputs; the successful rerun produced both benchmark
   artifacts and showed no liveness crash or relocation failure.
+- The macOS `native apps` job failed at its separate native_counter dedup gate
+  because `scripts/ci/binary-size-baseline.json` has no macOS
+  native_counter baseline: `macOS native_counter baseline is not recorded;
+  refusing to pass an unmeasured gate`. That baseline file is owned by the
+  in-flight benchmark-artifact fix and was not edited here. The measured
+  macOS native_counter was 13,583,856 B (12.955 MiB), 1,525,232 B above 11.5
+  MiB. This is a native_counter proxy failure, not the benchmarks/ui gate.
 
 ## Owner decisions left
 
