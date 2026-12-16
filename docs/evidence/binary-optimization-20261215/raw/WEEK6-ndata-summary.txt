@@ -1,0 +1,36 @@
+NaxUI Week 6 exact .ndata byte attribution (Linux x86_64 event-probe)
+
+Week 5 liveness binary: /tmp/nax-week5/live-gc/event-probe.unstripped
+Week 6 combined binary:  /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped
+Parser: raw/WEEK6-ndata-map.py; exact outputs: raw/WEEK6-ndata-week5.*,
+raw/WEEK6-ndata-combo.*
+
+Category                            Week5 B    Week6 B    Delta B
+rtype GC bits                          5040       5040          0
+rtype hashes / struct-field arrays     71432      71432          0
+fndef GC bits                         59212      59212          0
+errset table                            288        288          0
+owned subtotal                       135972     135972          0
+large transient reflection scratch 3031975          0   -3031975
+small alignment / padding             18237      18244         +7
+TOTAL .ndata                        3186184     154216   -3031968
+
+Week5 large gap: start=90177 end=3122152 size=3031975 (large_unowned)
+Week5 final rtype metadata ends at 90176; final fndef GC bits start at 3122152.
+Week6 max_end=154216; gaps count=2975 all <=1024 B, total 18244 B.
+Week6 .ndata end == .nstrtable start (no file-backed gap).
+Owned ranges: 3836, non-overlapping; owned bytes: 135972.
+fndefs with nonzero GC-bit range: 1031; fndefs with zero stack GC bits: 176.
+
+Trace owner totals (raw/WEEK6-trace-owners-summary.tsv):
+lir_stack_alloc          15418 rec  2976964 B
+reduction_type_visited    2803 rec    76471 B
+collect_fndef_list        1207 rec    59212 B
+errsets_put                  1 rec      288 B
+reflect_type                 1 rec        1 B
+TOTAL                    19430 rec  3112936 B
+
+The 2,976,964 B of lir_stack_alloc payload plus 55,011 B of allocation
+alignment/padding is exactly the 3,031,975 B Week5 large gap. The final
+135,972 B of metadata is exactly the reduction_type_visited/reflect_type
+(76,472), collect_fndef_list (59,212), and errset (288) allocations.

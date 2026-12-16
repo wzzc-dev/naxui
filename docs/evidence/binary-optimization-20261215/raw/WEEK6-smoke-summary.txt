@@ -1,0 +1,32 @@
+NaxUI Week 6 runtime smoke summary (Linux x86_64)
+
+Combined binary: /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped
+Native binary:   /tmp/nax-week6-rtype/native-gc/native_counter
+Desktop binary:  /tmp/nax-week6-rtype/desktop-gc/desktop-proxy
+
+event_linux_smoke.sh
+  command: NAXUI_SMOKE_BIN=/tmp/nax-week6-rtype/combo-gc/event-probe.unstripped tests/smoke/event_linux_smoke.sh
+  result: rc=0, PASS
+  gtk-window=2097155
+  gtk-event-propagation=PASS
+  x11-window=4194305
+  x11-event-propagation=PASS
+  event-linux-smoke PASS
+
+native_smoke.sh
+  command: NAXUI_SMOKE_BIN=/tmp/nax-week6-rtype/native-gc/native_counter tests/smoke/native_smoke.sh
+  result: rc=0, PASS
+  backend: GTK3 + GtkGLArea (:153), GL_VERSION=4.5 Mesa 25.2.8
+  initial 480x620 colors=2995 samples=148800
+  resized 560x360 colors=2405 samples=201600
+  expose colors=2405 samples=201600 (non-empty framebuffer)
+
+desktop proxy under Xvfb
+  command: timeout 8s xvfb-run -a /tmp/nax-week6-rtype/desktop-gc/desktop-proxy
+  result: rc=124 (timeout watchdog after successful startup), stderr bytes=0
+  stdout:
+    native: GTK3 + GtkGLArea window backend (:134)
+    native: color-emoji state=monochrome font="" file=""
+
+No crash, missing symbol, or relocation failure was observed in these runs.
+The only linker warning was the pre-existing executable-stack warning from acosw.S.o.

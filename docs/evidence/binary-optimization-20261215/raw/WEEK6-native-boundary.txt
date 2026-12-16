@@ -1,0 +1,14 @@
+NaxUI Week 6 measured native/C boundary
+
+Measured native archive: /tmp/nax-week4/native-sectioned/libnaxui_native.a
+Native undefined symbols: 188 (raw/WEEK6-native-undef.txt)
+Live Nax archive defined symbols: 3,849 (raw/WEEK6-nax-defined.txt)
+Unpruned control Nax archive defined symbols: 5,101 (raw/WEEK6-nax-control-defined.txt)
+Intersection, live archive: 0 (raw/WEEK6-native-nax-intersection.txt)
+Intersection, control archive: 0 (raw/WEEK6-native-control-intersection.txt)
+
+The control comparison is used so a pruned native-referenced symbol cannot make
+the intersection look empty. No measured native relocation names a Nax closure,
+rtype, or symdef. This is the native/C closed-world boundary; a future native
+archive with a direct Nax metadata/closure reference would have to be added as a
+root (or the relocation parsed).

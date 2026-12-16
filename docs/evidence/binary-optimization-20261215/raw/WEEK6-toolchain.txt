@@ -1,0 +1,33 @@
+NaxUI Week 6 toolchain and environment
+date_utc=2026-12-15T22:26:20Z
+host=Linux 6.8.0-147-generic x86_64
+canonical_source=/home/chuang/Code/NaxUI/.toolchain/nax-src (never modified)
+experimental_copy=/tmp/nax-src-week6.WU97r4
+base_branch_commit=a6877be
+base_branch=wzzc-dev/naxui-fndef-liveness
+new_branch=wzzc-dev/naxui-rtype-liveness
+compiler=nax v0.7.4 - release build 2026-12-16
+compiler_sha256=e94374f0eb3c6bb55d04b96800ee07765c71c26e921a0941683563cb443f999f
+patch_sha256=356e5e51d0707d81620873a84d5be2e860a39d40bb0d3f524230a6a39e987fed
+patch_lines=648
+switch_NAX_ELF_FUNCTION_SECTIONS=default_off
+switch_NAX_FNDEF_LIVENESS=default_off
+switch_NAX_RTYPE_LIVENESS=default_off
+switch_NAX_ELF_METADATA_DEDUP=default_off
+
+canonical_pin:
+tag=weekly.2026.50
+commit=f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+platform=linux-amd64
+tarball=https://codeload.github.com/naxlang/nax/tar.gz/refs/tags/weekly.2026.50
+sha256=ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568
+patches=scripts/patches/nax-float-constant-key.patch+scripts/patches/nax-windows-int64-fold.patch+scripts/patches/nax-windows-rename-replace.patch
+
+build_commands:
+rsync -a --exclude 'build/' --exclude 'build-runtime/' --exclude '.git/' /home/chuang/Code/NaxUI/.toolchain/nax-src/ /tmp/nax-src-week6.WU97r4/
+rsync -a /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/ /tmp/nax-src-week6.WU97r4/src/build/
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -DNAX_BUILD_NLS=OFF -DNAX_BUILD_NPKG=OFF -DNAX_VERSION_OVERRIDE=v0.7.4 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build --target runtime -- -j8
+cmake --build build --target nax -- -j8
+
+note: the full umbrella CMake build also attempted unrelated test targets and hit the pre-existing test_gc_write_barrier fortify-link failure (__fprintf_chk); the nax compiler target built successfully.
