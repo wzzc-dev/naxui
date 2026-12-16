@@ -63,26 +63,29 @@ fn min_int(int a, int b):int {
 // keys on a structural subtree fingerprint (not object identity), the
 // constraints handed to measure/arrange, and the global viewport/clip context
 // that popover placement reads. Results are bounded: 256 whole-root layout
-// results, 32,768 path-keyed measurements, 512 arranged subtree boxes, and a
-// 32,768-entry four-way leaf-box cache. Paint has its own separate bounded
-// display-list cache in core/paint.n.
+// results, up to 32,768 path-keyed measurements, 512 arranged subtree boxes,
+// and up to a 32,768-entry four-way leaf-box cache. The large tables start
+// small and grow on insert so a counter window does not pay for a 20k-node
+// tree. Paint has its own separate bounded display-list cache in core/paint.n.
 // ---------------------------------------------------------------------------
 
 const LAYOUT_ROOT_CACHE_CAPACITY = 256
 // Path-keyed measurements are stored for every visited node, not just the
 // root. 32k entries match the leaf table so a 20k-node root can warm every
 // node in one pass without evicting its own entries.
+const LAYOUT_MEASURE_CACHE_INITIAL_CAPACITY = 256
 const LAYOUT_MEASURE_CACHE_CAPACITY = 32768
 // Linear probing is bounded so a full table cannot turn every cache miss into
 // a 32k-entry scan. At 20k live nodes the load factor is low enough that the
-// probe limit is not reached; when the table is full, the start slot is
-// replaced instead of growing or scanning without bound.
+// probe limit is not reached; once the table reaches its maximum size, the
+// start slot is replaced instead of scanning without bound.
 const LAYOUT_MEASURE_PROBE_LIMIT = 64
 const LAYOUT_SUBTREE_CACHE_CAPACITY = 512
 const LAYOUT_KEY_CAPACITY = 32768
+const LAYOUT_LEAF_CACHE_INITIAL_CAPACITY = 256
 const LAYOUT_LEAF_CACHE_CAPACITY = 32768
 const LAYOUT_LEAF_CACHE_WAYS = 4
-const LAYOUT_LEAF_CACHE_SETS = LAYOUT_LEAF_CACHE_CAPACITY / LAYOUT_LEAF_CACHE_WAYS
+const LAYOUT_PATH_TABLE_INITIAL_CAPACITY = 256
 const LAYOUT_PATH_TABLE_CAPACITY = 131072
 const LAYOUT_SCOPE_TABLE_CAPACITY = 64
 // Nax runs `main` on roughly half of the native stack (about 4 MB on macOS),
@@ -124,6 +127,8 @@ pub type layout_cache_stats_t = struct {
     int leaf_evictions
     int leaf_size
     int leaf_capacity
+    int path_size
+    int path_capacity
     int arrange_calls
     int dirty_paths
     int fingerprint_full_walks
@@ -221,6 +226,8 @@ type layout_path_entry_t = struct {
 
 type layout_path_table_t = struct {
     [layout_path_entry_t] entries
+    int size
+    int capacity
 }
 
 type layout_scope_entry_t = struct {
@@ -269,6 +276,8 @@ type layout_cache_t = struct {
     int leaf_misses
     int leaf_evictions
     int leaf_size
+    int measure_capacity
+    int leaf_capacity
 }
 
 ref<layout_cache_t>? g_layout_cache = null
@@ -358,7 +367,8 @@ fn layout_cache_new():ref<layout_cache_t> {
         fp_b: 0,
         avail: 0,
         measured: size(0, 0),
-    }, LAYOUT_MEASURE_CACHE_CAPACITY)
+    }, LAYOUT_MEASURE_CACHE_INITIAL_CAPACITY)
+    cache.measure_capacity = LAYOUT_MEASURE_CACHE_INITIAL_CAPACITY
     cache.subtrees = vec<layout_subtree_entry_t>.new(layout_subtree_entry_t{
         valid: false,
         revision: 0,
@@ -386,7 +396,8 @@ fn layout_cache_new():ref<layout_cache_t> {
         w: 0,
         h: 0,
         box: layout_empty_box(),
-    }, LAYOUT_LEAF_CACHE_CAPACITY)
+    }, LAYOUT_LEAF_CACHE_INITIAL_CAPACITY)
+    cache.leaf_capacity = LAYOUT_LEAF_CACHE_INITIAL_CAPACITY
     return cache
 }
 
@@ -428,7 +439,9 @@ fn layout_path_table_state():ref<layout_path_table_t> {
             resolved_children: -1,
             resolved_direction: 0,
             resolved_text_direction: 0,
-        }, LAYOUT_PATH_TABLE_CAPACITY)
+        }, LAYOUT_PATH_TABLE_INITIAL_CAPACITY)
+        table.size = 0
+        table.capacity = LAYOUT_PATH_TABLE_INITIAL_CAPACITY
         g_layout_path_table = table
     }
     return g_layout_path_table as ref<layout_path_table_t>
@@ -477,6 +490,16 @@ pub fn reset_layout_cache() {
 }
 
 pub fn layout_cache_stats():layout_cache_stats_t {
+    var path_size = 0
+    var path_capacity = 0
+    if g_layout_path_table is null {
+        path_size = 0
+        path_capacity = 0
+    } else {
+        var path_table = g_layout_path_table as ref<layout_path_table_t>
+        path_size = path_table.size
+        path_capacity = path_table.capacity
+    }
     if g_layout_cache is null {
         return layout_cache_stats_t{
             root_hits: 0,
@@ -488,7 +511,7 @@ pub fn layout_cache_stats():layout_cache_stats_t {
             measure_misses: 0,
             measure_calls: g_layout_measure_calls,
             measure_size: 0,
-            measure_capacity: LAYOUT_MEASURE_CACHE_CAPACITY,
+            measure_capacity: LAYOUT_MEASURE_CACHE_INITIAL_CAPACITY,
             subtree_hits: 0,
             subtree_misses: 0,
             subtree_evictions: 0,
@@ -498,7 +521,9 @@ pub fn layout_cache_stats():layout_cache_stats_t {
             leaf_misses: 0,
             leaf_evictions: 0,
             leaf_size: 0,
-            leaf_capacity: LAYOUT_LEAF_CACHE_CAPACITY,
+            leaf_capacity: LAYOUT_LEAF_CACHE_INITIAL_CAPACITY,
+            path_size: path_size,
+            path_capacity: path_capacity,
             arrange_calls: g_layout_arrange_calls,
             dirty_paths: g_layout_dirty_paths,
             fingerprint_full_walks: g_layout_fingerprint_full_walks,
@@ -522,7 +547,7 @@ pub fn layout_cache_stats():layout_cache_stats_t {
         measure_misses: cache.measure_misses,
         measure_calls: g_layout_measure_calls,
         measure_size: cache.measure_size,
-        measure_capacity: LAYOUT_MEASURE_CACHE_CAPACITY,
+        measure_capacity: cache.measure_capacity,
         subtree_hits: cache.subtree_hits,
         subtree_misses: cache.subtree_misses,
         subtree_evictions: cache.subtree_evictions,
@@ -532,7 +557,9 @@ pub fn layout_cache_stats():layout_cache_stats_t {
         leaf_misses: cache.leaf_misses,
         leaf_evictions: cache.leaf_evictions,
         leaf_size: cache.leaf_size,
-        leaf_capacity: LAYOUT_LEAF_CACHE_CAPACITY,
+        leaf_capacity: cache.leaf_capacity,
+        path_size: path_size,
+        path_capacity: path_capacity,
         arrange_calls: g_layout_arrange_calls,
         dirty_paths: g_layout_dirty_paths,
         fingerprint_full_walks: g_layout_fingerprint_full_walks,
@@ -586,17 +613,70 @@ fn layout_hash_string(layout_hash_t h, string s):layout_hash_t {
     return layout_hash_t{a: a as int, b: b as int}
 }
 
-fn layout_path_table_slot(string scope, string path):int {
+fn layout_path_table_slot(string scope, string path, int capacity):int {
     var h = layout_hash_string(layout_hash_new(), scope)
     h = layout_hash_string(h, path)
-    return layout_hash_slot(h, LAYOUT_PATH_TABLE_CAPACITY)
+    return layout_hash_slot(h, capacity)
+}
+
+fn layout_path_entry_empty():layout_path_entry_t {
+    return layout_path_entry_t{
+        valid: false,
+        scope: '',
+        path: '',
+        raw_a: 0,
+        raw_b: 0,
+        children: 0,
+        resolved_valid: false,
+        resolved_a: 0,
+        resolved_b: 0,
+        resolved_children: -1,
+        resolved_direction: 0,
+        resolved_text_direction: 0,
+    }
+}
+
+fn layout_path_table_grow(ref<layout_path_table_t> table):bool {
+    var old_capacity = table.capacity
+    if old_capacity >= LAYOUT_PATH_TABLE_CAPACITY {
+        return false
+    }
+    var next_capacity = old_capacity * 2
+    if next_capacity > LAYOUT_PATH_TABLE_CAPACITY {
+        next_capacity = LAYOUT_PATH_TABLE_CAPACITY
+    }
+    var old_entries = table.entries
+    var next_entries = vec<layout_path_entry_t>.new(
+        layout_path_entry_empty(), next_capacity,
+    )
+    var i = 0
+    for i < old_capacity {
+        var entry = old_entries[i]
+        if entry.valid {
+            var slot = layout_path_table_slot(entry.scope, entry.path, next_capacity)
+            var step = 0
+            for step < next_capacity {
+                if !next_entries[slot].valid {
+                    next_entries[slot] = entry
+                    break
+                }
+                slot = (slot + 1) % next_capacity
+                step += 1
+            }
+        }
+        i += 1
+    }
+    table.entries = next_entries
+    table.capacity = next_capacity
+    return true
 }
 
 fn layout_path_table_find(string scope, string path):int {
     var table = layout_path_table_state()
-    var slot = layout_path_table_slot(scope, path)
+    var capacity = table.capacity
+    var slot = layout_path_table_slot(scope, path, capacity)
     var step = 0
-    for step < LAYOUT_PATH_TABLE_CAPACITY {
+    for step < capacity {
         var entry = table.entries[slot]
         if !entry.valid {
             return -1
@@ -604,7 +684,7 @@ fn layout_path_table_find(string scope, string path):int {
         if entry.scope == scope && entry.path == path {
             return slot
         }
-        slot = (slot + 1) % LAYOUT_PATH_TABLE_CAPACITY
+        slot = (slot + 1) % capacity
         step += 1
     }
     return -1
@@ -612,9 +692,25 @@ fn layout_path_table_find(string scope, string path):int {
 
 fn layout_path_put_raw(string scope, string path, layout_hash_t h, int children):bool {
     var table = layout_path_table_state()
-    var slot = layout_path_table_slot(scope, path)
+    var found = layout_path_table_find(scope, path)
+    if found >= 0 {
+        var entry = table.entries[found]
+        entry.raw_a = h.a
+        entry.raw_b = h.b
+        entry.children = children
+        table.entries[found] = entry
+        return true
+    }
+    if table.size * 2 >= table.capacity &&
+       table.capacity < LAYOUT_PATH_TABLE_CAPACITY {
+        if !layout_path_table_grow(table) {
+            return false
+        }
+    }
+    var capacity = table.capacity
+    var slot = layout_path_table_slot(scope, path, capacity)
     var step = 0
-    for step < LAYOUT_PATH_TABLE_CAPACITY {
+    for step < capacity {
         var entry = table.entries[slot]
         if !entry.valid {
             table.entries[slot] = layout_path_entry_t{
@@ -631,6 +727,7 @@ fn layout_path_put_raw(string scope, string path, layout_hash_t h, int children)
                 resolved_direction: 0,
                 resolved_text_direction: 0,
             }
+            table.size += 1
             return true
         }
         if entry.scope == scope && entry.path == path {
@@ -640,7 +737,7 @@ fn layout_path_put_raw(string scope, string path, layout_hash_t h, int children)
             table.entries[slot] = entry
             return true
         }
-        slot = (slot + 1) % LAYOUT_PATH_TABLE_CAPACITY
+        slot = (slot + 1) % capacity
         step += 1
     }
     return false
@@ -1867,17 +1964,70 @@ fn layout_root_cache_put(layout_hash_t fp, int mode, int x, int y, int w, int h,
     }
 }
 
-fn layout_measure_slot(layout_hash_t fp, int avail):int {
+fn layout_measure_slot(layout_hash_t fp, int avail, int capacity):int {
     var s = layout_hash_new()
     s = layout_hash_int(s, fp.a)
     s = layout_hash_int(s, fp.b)
     s = layout_hash_int(s, avail)
-    return layout_hash_slot(s, LAYOUT_MEASURE_CACHE_CAPACITY)
+    return layout_hash_slot(s, capacity)
+}
+
+fn layout_measure_entry_empty():layout_measure_entry_t {
+    return layout_measure_entry_t{
+        valid: false,
+        revision: 0,
+        fp_a: 0,
+        fp_b: 0,
+        avail: 0,
+        measured: size(0, 0),
+    }
+}
+
+fn layout_measure_cache_grow(ref<layout_cache_t> cache):bool {
+    var old_capacity = cache.measure_capacity
+    if old_capacity >= LAYOUT_MEASURE_CACHE_CAPACITY {
+        return false
+    }
+    var next_capacity = old_capacity * 2
+    if next_capacity > LAYOUT_MEASURE_CACHE_CAPACITY {
+        next_capacity = LAYOUT_MEASURE_CACHE_CAPACITY
+    }
+    var old_entries = cache.measures
+    var next_entries = vec<layout_measure_entry_t>.new(
+        layout_measure_entry_empty(), next_capacity,
+    )
+    var next_size = 0
+    var i = 0
+    for i < old_capacity {
+        var entry = old_entries[i]
+        if entry.valid && entry.revision == g_layout_context_revision {
+            var slot = layout_measure_slot(
+                layout_hash_t{a: entry.fp_a, b: entry.fp_b},
+                entry.avail,
+                next_capacity,
+            )
+            var step = 0
+            for step < next_capacity {
+                if !next_entries[slot].valid {
+                    next_entries[slot] = entry
+                    next_size += 1
+                    break
+                }
+                slot = (slot + 1) % next_capacity
+                step += 1
+            }
+        }
+        i += 1
+    }
+    cache.measures = next_entries
+    cache.measure_capacity = next_capacity
+    cache.measure_size = next_size
+    return true
 }
 
 fn layout_measure_lookup_slot(layout_hash_t fp, int avail):int {
     var cache = layout_cache_state()
-    var slot = layout_measure_slot(fp, avail)
+    var slot = layout_measure_slot(fp, avail, cache.measure_capacity)
     var step = 0
     for step < LAYOUT_MEASURE_PROBE_LIMIT {
         var entry = cache.measures[slot]
@@ -1887,7 +2037,7 @@ fn layout_measure_lookup_slot(layout_hash_t fp, int avail):int {
         if entry.fp_a == fp.a && entry.fp_b == fp.b && entry.avail == avail {
             return slot
         }
-        slot = (slot + 1) % LAYOUT_MEASURE_CACHE_CAPACITY
+        slot = (slot + 1) % cache.measure_capacity
         step += 1
     }
     return -1
@@ -1895,7 +2045,7 @@ fn layout_measure_lookup_slot(layout_hash_t fp, int avail):int {
 
 fn layout_measure_store_slot(layout_hash_t fp, int avail):int {
     var cache = layout_cache_state()
-    var slot = layout_measure_slot(fp, avail)
+    var slot = layout_measure_slot(fp, avail, cache.measure_capacity)
     var step = 0
     for step < LAYOUT_MEASURE_PROBE_LIMIT {
         var entry = cache.measures[slot]
@@ -1905,10 +2055,10 @@ fn layout_measure_store_slot(layout_hash_t fp, int avail):int {
         if entry.fp_a == fp.a && entry.fp_b == fp.b && entry.avail == avail {
             return slot
         }
-        slot = (slot + 1) % LAYOUT_MEASURE_CACHE_CAPACITY
+        slot = (slot + 1) % cache.measure_capacity
         step += 1
     }
-    return layout_measure_slot(fp, avail)
+    return layout_measure_slot(fp, avail, cache.measure_capacity)
 }
 
 fn layout_measure_cache_get(layout_hash_t fp, int avail):size_t? {
@@ -1924,6 +2074,13 @@ fn layout_measure_cache_get(layout_hash_t fp, int avail):size_t? {
 
 fn layout_measure_cache_put(layout_hash_t fp, int avail, size_t measured) {
     var cache = layout_cache_state()
+    if layout_measure_lookup_slot(fp, avail) < 0 &&
+       cache.measure_size * 2 >= cache.measure_capacity &&
+       cache.measure_capacity < LAYOUT_MEASURE_CACHE_CAPACITY {
+        if !layout_measure_cache_grow(cache) {
+            return
+        }
+    }
     var slot = layout_measure_store_slot(fp, avail)
     if slot < 0 {
         return
@@ -2032,7 +2189,7 @@ fn layout_subtree_cache_put(layout_hash_t fp, layout_hash_t ctx, string path,
 }
 
 fn layout_leaf_slot(layout_hash_t fp, layout_hash_t ctx, string path,
-                    int x, int y, int w, int h):int {
+                    int x, int y, int w, int h, int capacity):int {
     var s = layout_hash_new()
     s = layout_hash_int(s, fp.a)
     s = layout_hash_int(s, fp.b)
@@ -2043,7 +2200,87 @@ fn layout_leaf_slot(layout_hash_t fp, layout_hash_t ctx, string path,
     s = layout_hash_int(s, y)
     s = layout_hash_int(s, w)
     s = layout_hash_int(s, h)
-    return layout_hash_slot(s, LAYOUT_LEAF_CACHE_SETS) * LAYOUT_LEAF_CACHE_WAYS
+    var sets = capacity / LAYOUT_LEAF_CACHE_WAYS
+    return layout_hash_slot(s, sets) * LAYOUT_LEAF_CACHE_WAYS
+}
+
+fn layout_leaf_entry_empty():layout_subtree_entry_t {
+    return layout_subtree_entry_t{
+        valid: false,
+        revision: 0,
+        fp_a: 0,
+        fp_b: 0,
+        ctx_a: 0,
+        ctx_b: 0,
+        path: '',
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        box: layout_empty_box(),
+    }
+}
+
+fn layout_leaf_cache_grow(ref<layout_cache_t> cache):bool {
+    if cache.leaf_capacity >= LAYOUT_LEAF_CACHE_CAPACITY {
+        return false
+    }
+    var next_capacity = cache.leaf_capacity * 2
+    if next_capacity > LAYOUT_LEAF_CACHE_CAPACITY {
+        next_capacity = LAYOUT_LEAF_CACHE_CAPACITY
+    }
+    for next_capacity > cache.leaf_capacity {
+        var old_capacity = cache.leaf_capacity
+        var old_entries = cache.leaves
+        var next_entries = vec<layout_subtree_entry_t>.new(
+            layout_leaf_entry_empty(), next_capacity,
+        )
+        var next_size = 0
+        var overflow = false
+        var i = 0
+        for i < old_capacity {
+            var entry = old_entries[i]
+            if entry.valid && entry.revision == g_layout_context_revision {
+                var base = layout_leaf_slot(
+                    layout_hash_t{a: entry.fp_a, b: entry.fp_b},
+                    layout_hash_t{a: entry.ctx_a, b: entry.ctx_b},
+                    entry.path,
+                    entry.x,
+                    entry.y,
+                    entry.w,
+                    entry.h,
+                    next_capacity,
+                )
+                var slot = -1
+                var way = 0
+                for way < LAYOUT_LEAF_CACHE_WAYS {
+                    if !next_entries[base + way].valid {
+                        slot = base + way
+                        break
+                    }
+                    way += 1
+                }
+                if slot < 0 {
+                    overflow = true
+                    break
+                }
+                next_entries[slot] = entry
+                next_size += 1
+            }
+            i += 1
+        }
+        if !overflow {
+            cache.leaves = next_entries
+            cache.leaf_capacity = next_capacity
+            cache.leaf_size = next_size
+            return true
+        }
+        if next_capacity >= LAYOUT_LEAF_CACHE_CAPACITY {
+            return false
+        }
+        next_capacity *= 2
+    }
+    return false
 }
 
 fn layout_leaf_entry_matches(layout_subtree_entry_t entry, layout_hash_t fp,
@@ -2059,7 +2296,7 @@ fn layout_leaf_entry_matches(layout_subtree_entry_t entry, layout_hash_t fp,
 fn layout_leaf_cache_get(layout_hash_t fp, layout_hash_t ctx, string path,
                          int x, int y, int w, int h):box_t? {
     var cache = layout_cache_state()
-    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h)
+    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h, cache.leaf_capacity)
     var i = 0
     for i < LAYOUT_LEAF_CACHE_WAYS {
         var entry = cache.leaves[base + i]
@@ -2091,19 +2328,42 @@ fn layout_leaf_cache_lookup(layout_hash_t? key, layout_hash_t ctx, string path,
 fn layout_leaf_cache_put(layout_hash_t fp, layout_hash_t ctx, string path,
                          int x, int y, int w, int h, box_t box) {
     var cache = layout_cache_state()
-    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h)
-    var slot = -1
+    var base = layout_leaf_slot(fp, ctx, path, x, y, w, h, cache.leaf_capacity)
+    var existing = -1
+    var empty = -1
     var i = 0
     for i < LAYOUT_LEAF_CACHE_WAYS {
         var entry = cache.leaves[base + i]
         if layout_leaf_entry_matches(entry, fp, ctx, path, x, y, w, h) {
-            slot = base + i
+            existing = base + i
             break
         }
-        if !entry.valid && slot < 0 {
-            slot = base + i
+        if !entry.valid && empty < 0 {
+            empty = base + i
         }
         i += 1
+    }
+    if existing < 0 && cache.leaf_capacity < LAYOUT_LEAF_CACHE_CAPACITY &&
+       (empty < 0 || cache.leaf_size * 2 >= cache.leaf_capacity) {
+        layout_leaf_cache_grow(cache)
+        base = layout_leaf_slot(fp, ctx, path, x, y, w, h, cache.leaf_capacity)
+        empty = -1
+        i = 0
+        for i < LAYOUT_LEAF_CACHE_WAYS {
+            var entry = cache.leaves[base + i]
+            if layout_leaf_entry_matches(entry, fp, ctx, path, x, y, w, h) {
+                existing = base + i
+                break
+            }
+            if !entry.valid && empty < 0 {
+                empty = base + i
+            }
+            i += 1
+        }
+    }
+    var slot = existing
+    if slot < 0 {
+        slot = empty
     }
     if slot < 0 {
         slot = base

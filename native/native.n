@@ -446,13 +446,15 @@ fn memory_trace_stage(string stage, string mode) {
     var paint = ui.paint_cache_stats()
     var text = ui.text_cache_stats()
     println(fmt.sprintf(
-        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d',
+        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d',
         stage,
         mode,
         native_now_ms() - g_memory_trace_started_ms,
         runtime.malloc_bytes() as int,
         layout.root_size,
         layout.root_capacity,
+        layout.path_size,
+        layout.path_capacity,
         layout.measure_size,
         layout.measure_capacity,
         layout.subtree_size,
