@@ -443,5 +443,6 @@ claimed, and no macOS measurement was made.
 | Remaining gap / go-no-go | `docs/evidence/binary-optimization-20261215/raw/WEEK8-remaining-gap.txt` |
 
 The branch is `wzzc-dev/naxui-code-size`, created from `6bd75cd`. The evidence
-is committed on that branch and a draft PR against `main` is open. PR #153,
+is committed on that branch and draft PR #159
+(https://github.com/wzzc-dev/naxui/pull/159) is open against `main`. PR #153,
 #154, #157 and #158 were not merged.
