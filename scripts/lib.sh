@@ -78,6 +78,40 @@ naxui_report_suite_failure() {
     fi
 }
 
+# naxui_suite_memory_note <pid>
+#
+# A heartbeat alone cannot distinguish a slow compiler from a runner that is
+# about to hit its memory limit. Keep the note deliberately small: cgroup usage
+# is available on Linux CI, while the wrapper RSS is a useful fallback on macOS.
+naxui_suite_memory_note() {
+    local pid="$1" note="" cgroup="" available="" rss=""
+    if [[ -r "/sys/fs/cgroup/memory.current" ]]; then
+        cgroup="$(cat "/sys/fs/cgroup/memory.current" 2>/dev/null || true)"
+    elif [[ -r "/sys/fs/cgroup/memory/memory.usage_in_bytes" ]]; then
+        cgroup="$(cat "/sys/fs/cgroup/memory/memory.usage_in_bytes" 2>/dev/null || true)"
+    fi
+    if [[ -n "$cgroup" ]]; then
+        note="cgroup=$(awk -v bytes="$cgroup" \
+            'BEGIN { printf "%.2fGiB", bytes / 1073741824 }')"
+    fi
+    if [[ -r "/proc/meminfo" ]]; then
+        available="$(awk '/^MemAvailable:/ { print $2 }' "/proc/meminfo" 2>/dev/null || true)"
+        if [[ -n "$available" ]]; then
+            [[ -n "$note" ]] && note="${note} "
+            note="${note}mem_available=$(awk -v kib="$available" \
+                'BEGIN { printf "%.2fGiB", kib / 1048576 }')"
+        fi
+    fi
+    if [[ -r "/proc/${pid}/status" ]]; then
+        rss="$(awk '/^VmRSS:/ { print $2 }' "/proc/${pid}/status" 2>/dev/null || true)"
+        if [[ -n "$rss" ]]; then
+            [[ -n "$note" ]] && note="${note} "
+            note="${note}wrapper_rss=${rss}KiB"
+        fi
+    fi
+    [[ -n "$note" ]] && printf ' (%s)' "$note"
+}
+
 # naxui_run_nax_test_suite <path>
 #
 # The pinned compiler exits 0 even when a test assertion fails, so checking the
@@ -91,13 +125,18 @@ naxui_report_suite_failure() {
 # kills the complete process tree. It also emits a heartbeat every
 # NAXUI_TEST_SUITE_HEARTBEAT_SECONDS (default 30, 0 disables it) so a runner
 # that disappears mid-compile still leaves a last-known-progress timestamp.
+#
+# Keep the deadline in this foreground shell rather than a detached watchdog:
+# a runner can reap the watchdog while leaving the suite's pipe open, which
+# strands `wait` until the job-level timeout. Polling here bounds that path and
+# lets the cleanup remain observable in the suite log.
 naxui_run_nax_test_suite() {
     if [[ $# -ne 1 ]]; then
         echo "error: naxui_run_nax_test_suite requires one test path" >&2
         return 2
     fi
     local path="$1"
-    local output status marker pid watchdog interrupted
+    local output status marker pid interrupted timed_out
     local timeout_seconds="${NAXUI_TEST_SUITE_TIMEOUT_SECONDS:-600}"
     local heartbeat_seconds="${NAXUI_TEST_SUITE_HEARTBEAT_SECONDS:-30}"
     local kill_grace_seconds="${NAXUI_TEST_SUITE_KILL_GRACE_SECONDS:-15}"
@@ -134,70 +173,64 @@ naxui_run_nax_test_suite() {
     ) &
     pid=$!
     set +m
-    interrupted=""
+    interrupted=0
+    timed_out=0
     # One shot: after the first TERM/INT the cleanup below runs, while a
     # second signal uses the shell default so CI can always terminate a
     # wedged wrapper.
     trap 'interrupted=1; trap - TERM INT' TERM INT
-    watchdog=""
-    if [[ "$timeout_seconds" -gt 0 || "$heartbeat_seconds" -gt 0 ]]; then
-        (
-            elapsed=0
-            while kill -0 "$pid" 2>/dev/null; do
-                if [[ "$timeout_seconds" -gt 0 && "$elapsed" -ge "$timeout_seconds" ]]; then
-                    echo "timeout" > "$marker"
-                    echo "nax test ${path} exceeded ${timeout_seconds}s; terminating process tree" >&2
-                    naxui_kill_group "$pid" TERM
-                    sleep "$kill_grace_seconds"
-                    naxui_kill_group "$pid" KILL
-                    exit 0
-                fi
-                interval="$heartbeat_seconds"
-                if [[ "$timeout_seconds" -gt 0 ]]; then
-                    remaining=$((timeout_seconds - elapsed))
-                    if [[ "$interval" -eq 0 || "$interval" -gt "$remaining" ]]; then
-                        interval="$remaining"
-                    fi
-                fi
-                if [[ "$interval" -le 0 ]]; then
-                    interval=1
-                fi
-                sleep "$interval"
-                elapsed=$((elapsed + interval))
-                if kill -0 "$pid" 2>/dev/null; then
-                    echo "nax test ${path} still running after ${elapsed}s" >&2
-                fi
-            done
-        ) &
-        watchdog=$!
+
+    # Poll in the foreground. This is intentionally a shell loop rather than a
+    # helper watchdog: the parent shell remains the owner of both the deadline
+    # and the process-group cleanup even when an unrelated child is reaped.
+    local elapsed=0 heartbeat_at=0 remaining interval memory_note
+    while kill -0 "$pid" 2>/dev/null; do
+        if [[ "$interrupted" -eq 1 ]]; then
+            break
+        fi
+        if [[ "$timeout_seconds" -gt 0 && "$elapsed" -ge "$timeout_seconds" ]]; then
+            echo "timeout" > "$marker"
+            echo "nax test ${path} exceeded ${timeout_seconds}s; terminating process tree" >&2
+            timed_out=1
+            break
+        fi
+        interval=1
+        if [[ "$timeout_seconds" -gt 0 ]]; then
+            remaining=$((timeout_seconds - elapsed))
+            if [[ "$remaining" -lt "$interval" ]]; then
+                interval="$remaining"
+            fi
+        fi
+        if [[ "$interval" -le 0 ]]; then
+            interval=1
+        fi
+        sleep "$interval"
+        elapsed=$((elapsed + interval))
+        if [[ "$heartbeat_seconds" -gt 0 &&
+              "$elapsed" -ge $((heartbeat_at + heartbeat_seconds)) ]]; then
+            heartbeat_at="$elapsed"
+            memory_note="$(naxui_suite_memory_note "$pid")"
+            echo "nax test ${path} still running after ${elapsed}s${memory_note}" >&2
+        fi
+    done
+
+    if [[ "$timed_out" -eq 1 || "$interrupted" -eq 1 ]]; then
+        naxui_kill_group "$pid" TERM
+        sleep "$kill_grace_seconds"
+        naxui_kill_group "$pid" KILL
     fi
     wait "$pid"
     status=$?
-    local was_interrupted="$interrupted"
     trap - TERM INT
-    if [[ -n "$was_interrupted" && "$status" -ge 128 ]]; then
+    local was_interrupted="$interrupted"
+    if [[ "$was_interrupted" -eq 1 && "$status" -ge 128 ]]; then
         naxui_kill_group "$pid" TERM
-        if [[ -n "$watchdog" ]]; then
-            naxui_kill_tree "$watchdog" TERM
-            wait "$watchdog" 2>/dev/null
-        fi
         sleep "$kill_grace_seconds"
         naxui_kill_group "$pid" KILL
         wait "$pid" 2>/dev/null
         naxui_report_suite_failure "$output" "$path" \
             "nax test was interrupted by a signal"
         return 1
-    fi
-    if [[ -n "$watchdog" ]]; then
-        # On timeout, let the watchdog finish its TERM->grace->KILL sequence;
-        # stopping it as soon as the wrapper exits leaves TERM-ignoring
-        # children alive and still holding the step's log pipe.
-        if [[ -s "$marker" ]]; then
-            wait "$watchdog" 2>/dev/null || true
-        else
-            naxui_kill_tree "$watchdog" TERM
-            wait "$watchdog" 2>/dev/null
-        fi
     fi
     set -e
 
