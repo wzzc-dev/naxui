@@ -48,6 +48,14 @@ Provenance of the baseline:
 - Branch commit `3f26adc`
 - Apple `strip -x` status: `stripped`
 
+Update (2026-12-16): after the liveness merge, the bundled Nax Darwin linker
+also emits liveness output that Apple `strip -x` rejects
+(`data in code info out of place`). `NAXUI_BENCH_SYSTEM_LD=1` is the documented
+workaround for that layout bug, so `scripts/ci/measure-ui-benchmark-size.sh`
+now links both variants with Apple ld and can produce the stripped artifact the
+ratchet requires. The Apple ld artifact is still measured against the same
+baseline and tolerance; an unstripped fallback still refuses to pass the gate.
+
 The historical `benchmarks/ui` artifact of 13,673,431 B is recorded in the
 config for context only. It is not the ratchet; the owner chose the measured
 production artifact as the baseline.
