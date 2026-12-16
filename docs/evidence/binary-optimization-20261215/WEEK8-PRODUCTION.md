@@ -11,9 +11,11 @@ Draft PR: https://github.com/wzzc-dev/naxui/pull/160
 This work productionizes the four runtime-valid compiler experiments from
 Weeks 4-7 as one cumulative toolchain patch and enables that stack only in
 NaxUI release build environments. The compiler source remains default-off. The
-benchmarks/ui size gate is not claimed here without the macOS benchmark
-artifact; the Linux numbers below are different artifacts and are reported
-separately.
+owner decision on 2026-12-16 rebases the macOS benchmarks/ui 16-scene size gate
+onto the measured Apple `strip -x` liveness artifact: 14,833,720 B baseline
+plus 262,144 B tolerance. The absolute 11.5 MiB and 9.5 MiB targets remain
+unmet stretch targets. The Linux numbers below are different artifacts and are
+reported separately; `WEEK8-RATCHET.md` records the exact gate semantics.
 
 ## Patch layout
 
@@ -262,14 +264,38 @@ measured stripped size.
 Historical benchmarks/ui artifact: 13,673,431 B = 13.04 MiB. The liveness
 artifact is **1,160,289 B (1.107 MiB, 8.49%) larger** than that historical
 stripped artifact, so the production stack does not beat the historical
-baseline on macOS.
+baseline on macOS. The historical figure is context only; it is not the
+ratchet.
 
-| Gate | Bytes | Status |
-| --- | ---: | --- |
-| 11.5 MiB | 12,058,624 | **not met**; 14,833,720 B, gap 2,775,096 B (2.647 MiB) |
-| 9.5 MiB | 9,961,472 | **not met**; 14,833,720 B, gap 4,872,248 B (4.647 MiB) |
+### Enforced ratchet
 
-Both gates fail on the actual benchmark artifact. Neither gate is claimed.
+The single source of truth is `scripts/ci/ui-size-ratchet.json`; the decision
+logic is `scripts/ci/ui-size-ratchet.py`.
+
+| Item | Bytes |
+| --- | ---: |
+| Ratchet baseline | 14,833,720 |
+| Tolerance | 262,144 (0.25 MiB) |
+| Ratchet limit | 15,095,864 |
+| Measured at rebase | 14,833,720 |
+| Delta | 0 |
+| Result | **PASS** |
+
+The gate fails closed when the liveness artifact is not `stripped`, or when
+`liveness_bytes > baseline + tolerance`. The `macos-ui-benchmark-size` job
+exits 1 in either case.
+
+### Stretch targets
+
+| Target | Bytes | Status | Gap |
+| --- | ---: | --- | ---: |
+| 11.5 MiB | 12,058,624 | **not-met** | 2,775,096 B (2.647 MiB) |
+| 9.5 MiB | 9,961,472 | **not-met** | 4,872,248 B (4.647 MiB) |
+
+The 11.5 MiB and 9.5 MiB targets are stretch targets only. They are recorded in
+the JSON evidence and printed by the gate, but they do not affect the exit
+code. The enforced 4-week gate is now the measured ratchet, not the absolute
+11.5/9.5 targets.
 
 The gate is measured by the `macos-ui-benchmark-size` CI job, which builds
 `benchmarks/ui/ui.n` with the switches, applies Apple `strip -x`, uploads
@@ -290,31 +316,38 @@ macOS result.
   but this branch does not claim Windows size or RSS. The Windows bootstrap
   now applies the cumulative patch line-ending-safely; the bootstrap step
   passed in CI after the CRLF fix.
-- The macOS benchmarks/ui artifact still misses both size gates. The remaining
-  gap is 2,775,096 B to 11.5 MiB and 4,872,248 B to 9.5 MiB.
+- The macOS benchmarks/ui artifact passes the rebased ratchet at its
+  14,833,720 B baseline. The 11.5 MiB and 9.5 MiB targets are unmet stretch
+  targets: 2,775,096 B and 4,872,248 B above the measured artifact.
 - The first macOS size attempt aborted with exit 134 because
   `benchmarks/ui/build-naxui-macos.sh` omitted `native/image.c`, leaving
   `_naxui_image_acquire` undefined. Commit `c45bb5f` links `image.o` and adds
   it to the guard inputs; the successful rerun produced both benchmark
   artifacts and showed no liveness crash or relocation failure.
-- The macOS `native apps` job failed at its separate native_counter dedup gate
-  because `scripts/ci/binary-size-baseline.json` has no macOS
-  native_counter baseline: `macOS native_counter baseline is not recorded;
-  refusing to pass an unmeasured gate`. That baseline file is owned by the
-  in-flight benchmark-artifact fix and was not edited here. The measured
-  macOS native_counter was 13,583,856 B (12.955 MiB), 1,525,232 B above 11.5
-  MiB. This is a native_counter proxy failure, not the benchmarks/ui gate.
+- The macOS native_counter baseline is now recorded as 13,583,856 B with
+  262,144 B tolerance and `target_met: false`. `check-binary-size.sh macos`
+  ratchets against that baseline and prints that the absolute 11.5 MiB gate is
+  not enforced. The measured native_counter is still 1,525,232 B above 11.5
+  MiB; this is a separate native_counter proxy, not the benchmarks/ui gate.
 
-## Owner decisions left
+## Owner decisions and remaining follow-ups
 
-- Decide whether to fund the Mach-O per-function/per-global section and
-  `-dead_strip` follow-up or accept the current macOS size result. The current
-  production stack does not meet either 11.5 MiB or 9.5 MiB.
-- Decide whether the release ratchet should use the 13.04 MiB historical
-  artifact or the 11.5/9.5 targets; the liveness artifact is 8.49% larger than
-  the historical stripped artifact.
-- Establish a consistent canonical strip path before using the 25,200,504 B
-  baseline as a ratchet; the measured canonical side is currently unstripped
-  because Apple `strip -x` rejects it.
+Owner answered item 211 on 2026-12-16:
+
+- Binary 11.5 MiB: **rebase** onto the current 14,833,720 B liveness artifact
+  with 262,144 B tolerance. 11.5 MiB and 9.5 MiB become stretch targets.
+- Memory 29 MiB: **accept** 31.16 MiB as the ratchet. 29 MiB and 26 MiB become
+  stretch targets; that is a separate memory spec.
+- macOS idle/startup and CPU/FPS: the owner will provide an Aqua self-hosted
+  runner; those measurements are not part of this binary spec.
+
+Binary follow-ups left:
+
+- Close the 2,775,096 B gap to 11.5 MiB and 4,872,248 B to 9.5 MiB if the
+  stretch targets are funded. Mach-O per-function/per-global sections plus
+  `-dead_strip` or native archive dead stripping remain the candidate lever.
+- Establish a consistent canonical strip path before ratcheting the canonical
+  side; it is recorded as linked but is not ratcheted because Apple
+  `strip -x` rejects it.
 - Decide whether Windows size and RSS should become a gate. They remain
   unmeasured, and the Windows native build job did not complete in this run.

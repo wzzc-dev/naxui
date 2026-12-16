@@ -136,6 +136,9 @@ jobs:
 
       - name: C shim syntax checks
         run: |
+          bash -n scripts/ci/measure-ui-benchmark-size.sh
+          bash -n scripts/ci/check-binary-size.sh
+          bash -n tests/toolchain/ui_size_ratchet_test.sh
           bash -n tests/smoke/macos_desktop_smoke.sh
           bash -n tests/smoke/color_emoji_linux_smoke.sh
           bash -n tests/smoke/event_linux_smoke.sh
@@ -180,6 +183,9 @@ jobs:
           gcc -fsyntax-only -std=c11 "${GTK_CFLAGS[@]}" native/atspi.c
           gcc -fsyntax-only -std=c11 -DNAXUI_TEST_HOOKS \
             -DNAXUI_TEST_NO_DSO_HANDLE native/shim.c
+
+      - name: UI size ratchet unit test
+        run: ./tests/toolchain/ui_size_ratchet_test.sh
 
       - name: Win32 transform math smoke
         run: |

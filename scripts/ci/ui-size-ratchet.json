@@ -1,0 +1,8 @@
+{
+  "artifact": "benchmarks/ui ui.n",
+  "ratchet_baseline_bytes": 14833720,
+  "ratchet_tolerance_bytes": 262144,
+  "stretch_11_5_bytes": 12058624,
+  "stretch_9_5_bytes": 9961472,
+  "historical_bytes": 13673431
+}
