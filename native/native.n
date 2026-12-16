@@ -148,6 +148,12 @@ fn nu_release_idle_caches():int
 #linkid nu_idle_cache_releases
 fn nu_idle_cache_releases():int
 
+#linkid nu_image_cache_entries
+fn nu_image_cache_entries():int
+
+#linkid nu_image_cache_bytes
+fn nu_image_cache_bytes():int
+
 #linkid nu_image
 fn nu_image(int x, int y, int w, int h, libc.cstr path, int opacity):int
 
@@ -445,6 +451,14 @@ int g_memory_trace_painted_ms = 0
 bool g_idle_cache_armed = false
 bool g_idle_cache_released = false
 int g_idle_cache_armed_ms = 0
+int g_idle_gc_started_ms = 0
+int g_trace_view_nodes = 0
+int g_trace_view_bytes = 0
+int g_trace_view_styles = 0
+int g_trace_bindings = 0
+int g_trace_signal_pending = 0
+int g_trace_hits = 0
+int g_trace_scroll_offsets = 0
 
 fn memory_trace_begin(string mode) {
     if g_memory_trace_active {
@@ -467,7 +481,7 @@ fn memory_trace_stage(string stage, string mode) {
     var paint = ui.paint_cache_stats()
     var text = ui.text_cache_stats()
     println(fmt.sprintf(
-        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d idle_cache_releases=%d gl_active=%d gl_windows=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d gl_state_bytes=%d gl_text_cache_bytes=%d gl_image_cache_bytes=%d',
+        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d layout_bytes=%d paint=%d/%d paint_commands=%d/%d paint_bytes=%d text=%d/%d text_bytes=%d idle_cache_releases=%d image_entries=%d image_bytes=%d view_nodes=%d view_bytes=%d view_styles=%d bindings=%d signal_pending=%d hits=%d scroll_offsets=%d gl_active=%d gl_windows=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d gl_state_bytes=%d gl_text_cache_bytes=%d gl_image_cache_bytes=%d',
         stage,
         mode,
         native_now_ms() - g_memory_trace_started_ms,
@@ -482,13 +496,25 @@ fn memory_trace_stage(string stage, string mode) {
         layout.subtree_capacity,
         layout.leaf_size,
         layout.leaf_capacity,
+        ui.layout_cache_bytes(),
         paint.size,
         paint.capacity,
         paint.cached_commands,
         paint.command_budget,
+        ui.paint_cache_bytes(),
         text.size,
         text.capacity,
+        ui.text_cache_bytes(),
         nu_idle_cache_releases(),
+        nu_image_cache_entries(),
+        nu_image_cache_bytes(),
+        g_trace_view_nodes,
+        g_trace_view_bytes,
+        g_trace_view_styles,
+        g_trace_bindings,
+        g_trace_signal_pending,
+        g_trace_hits,
+        g_trace_scroll_offsets,
         nu_gl_cache_active(),
         nu_gl_active_window_count(),
         nu_gl_text_cache_count(),
@@ -559,6 +585,23 @@ fn idle_cache_release_tick(int now, bool animation_pending, bool scheduled_work)
     }
     g_idle_cache_released = true
     nu_release_idle_caches()
+    // Measurement toggle: default releases the lazy Nax caches and runs a
+    // collection at idle. NAXUI_IDLE_RUNTIME_RELEASE=0 keeps the Week 6
+    // behavior so this lever can be isolated without a second binary.
+    var runtime_release = libc.getenv(
+        'NAXUI_IDLE_RUNTIME_RELEASE'.to_cstr())
+    if runtime_release != null && runtime_release.to_string() == '0' {
+        return
+    }
+    // The layout/paint/text tables are lazy caches. Release their live Nax
+    // objects at the same one-shot idle point; the next paint rebuilds them.
+    ui.reset_layout_cache()
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    g_idle_gc_started_ms = now
+    // runtime.gc() is asynchronous; the window loop remains responsive and
+    // the trace stage below waits for a bounded settle interval.
+    runtime.gc()
 }
 
 fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
@@ -570,6 +613,9 @@ fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
         return
     }
     if !g_idle_cache_released {
+        return
+    }
+    if g_idle_gc_started_ms > 0 && now - g_idle_gc_started_ms < 1000 {
         return
     }
     g_memory_trace_idle = true
@@ -2279,6 +2325,20 @@ type run_window_t = struct {
     bool window_blurred
 }
 
+fn memory_trace_capture_view(ref<run_window_t> w) {
+    if !g_memory_trace_active {
+        return
+    }
+    var nodes = ui.node_tree_stats(w.root)
+    g_trace_view_nodes = nodes.nodes
+    g_trace_view_bytes = nodes.bytes
+    g_trace_view_styles = nodes.style_bytes
+    g_trace_bindings = w.bindings.len()
+    g_trace_signal_pending = w.signals.pending.len()
+    g_trace_hits = w.hits.len()
+    g_trace_scroll_offsets = w.scroll_offsets.len()
+}
+
 fn apply_saved_scroll_offsets(ui.node_t root, [ui.scroll_offset_t] offsets):ui.node_t {
     var out = root
     for off in offsets {
@@ -2856,6 +2916,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     nu_select_window(id)
     w.root = eval_window_view(w)
     if id == 0 {
+        memory_trace_capture_view(w)
         memory_trace_after_window_view()
     }
     w.check_toasts = ui.has_toasts(w.root)
@@ -2865,6 +2926,7 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     w.target_revision = w.view_revision
     w.box = layout_window_root(w)
     if id == 0 {
+        memory_trace_capture_view(w)
         memory_trace_after_window_layout()
     }
     w.decimal_grid = window_decimal_grid(w.root, w.box, width, height)
@@ -3355,6 +3417,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 }
                 nu_present()
                 if w.state.id == 0 {
+                    memory_trace_capture_view(w)
                     memory_trace_after_window_paint()
                 }
                 w.state.dirty = false

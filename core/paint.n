@@ -690,6 +690,37 @@ pub fn paint_cache_stats():paint_cache_stats_t {
     }
 }
 
+// Requested bytes in the paint display-list tables and their command vectors.
+// Cache entries are value structures; fallback command lists are counted
+// separately because they are independent vector allocations.
+fn paint_command_list_bytes([paint_cmd_t] commands):int {
+    var total = commands.cap() * (@sizeof(paint_cmd_t) as int)
+    for cmd in commands {
+        if cmd.fallback.len() > 0 {
+            total += paint_command_list_bytes(cmd.fallback)
+        }
+    }
+    return total
+}
+
+pub fn paint_cache_bytes():int {
+    var total = 0
+    if g_paint_cache is ref<paint_cache_t> {
+        var cache = g_paint_cache as ref<paint_cache_t>
+        total += cache.entries.cap() *
+            (@sizeof(paint_cache_entry_t) as int)
+        for entry in cache.entries {
+            total += paint_command_list_bytes(entry.commands)
+        }
+    }
+    if g_paint_hash_cache is ref<paint_hash_cache_t> {
+        var hashes = g_paint_hash_cache as ref<paint_hash_cache_t>
+        total += hashes.entries.cap() *
+            (@sizeof(paint_hash_entry_t) as int)
+    }
+    return total
+}
+
 fn paint_hash_cache_new():ref<paint_hash_cache_t> {
     var cache = new paint_hash_cache_t()
     cache.entries = vec<paint_hash_entry_t>.new(paint_hash_entry_t{

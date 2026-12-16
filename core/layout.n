@@ -573,6 +573,36 @@ pub fn layout_cache_stats():layout_cache_stats_t {
     }
 }
 
+// Requested bytes in the bounded layout tables. This is opt-in memory-trace
+// accounting only: it reports the vector storage Nax reserved, not resident
+// pages, and intentionally excludes shared string payloads.
+pub fn layout_cache_bytes():int {
+    var total = 0
+    if g_layout_cache is ref<layout_cache_t> {
+        var cache = g_layout_cache as ref<layout_cache_t>
+        total += cache.roots.cap() * (@sizeof(layout_root_entry_t) as int)
+        total += cache.measures.cap() *
+            (@sizeof(layout_measure_entry_t) as int)
+        total += cache.subtrees.cap() *
+            (@sizeof(layout_subtree_entry_t) as int)
+        total += cache.leaves.cap() *
+            (@sizeof(layout_subtree_entry_t) as int)
+    }
+    if g_layout_key_table is ref<layout_key_table_t> {
+        var keys = g_layout_key_table as ref<layout_key_table_t>
+        total += keys.entries.cap() * (@sizeof(layout_key_entry_t) as int)
+    }
+    if g_layout_path_table is ref<layout_path_table_t> {
+        var paths = g_layout_path_table as ref<layout_path_table_t>
+        total += paths.entries.cap() * (@sizeof(layout_path_entry_t) as int)
+    }
+    if g_layout_scope_table is ref<layout_scope_table_t> {
+        var scopes = g_layout_scope_table as ref<layout_scope_table_t>
+        total += scopes.entries.cap() * (@sizeof(layout_scope_entry_t) as int)
+    }
+    return total
+}
+
 fn layout_hash_norm(int value, int modulus):int {
     var out = value % modulus
     if out < 0 { out += modulus }
