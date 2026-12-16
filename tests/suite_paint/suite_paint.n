@@ -1,0 +1,909 @@
+mod suite_paint
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import time
+import testing
+
+int g_text_measure_calls = 0
+int g_text_metric_calls = 0
+int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
+
+fn counting_text_measure(string s, int size, int weight):int {
+    g_text_measure_calls += 1
+    return ui.char_count(s) * size + weight / 100
+}
+
+fn counting_text_metrics(string s, int size, int weight, int selector):int {
+    g_text_metric_calls += 1
+    return size + selector
+}
+
+fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
+    g_rich_metric_calls += 1
+    var extra = 0
+    if bold { extra += 1 }
+    if italic { extra += 2 }
+    return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
+}
+
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int transforms
+    int transform_pops
+    string last_text
+    int last_text_x
+    int last_text_y
+    int last_rect_y
+    int last_translate_x
+    int last_scale_milli
+    int last_rotate_milli
+    ui.color_t last_rect_color
+    ui.color_t last_text_color
+    int clips
+    int pops
+    int images
+    bool image_ok
+    int last_clip_x
+    int last_clip_y
+    int last_clip_w
+    int last_clip_h
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+    self.last_rect_y = y
+    self.last_rect_color = c
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+    self.last_text_x = x
+    self.last_text_y = y
+    self.last_text_color = c
+}
+
+fn fake_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return self.image_ok
+}
+
+fn fake_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+    self.last_clip_x = x
+    self.last_clip_y = y
+    self.last_clip_w = w
+    self.last_clip_h = h
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+    self.pops += 1
+}
+
+fn fake_canvas_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
+                                int scale_milli, int rotate_milli) {
+    self.transforms += 1
+    self.last_translate_x = translate_x
+    self.last_scale_milli = scale_milli
+    self.last_rotate_milli = rotate_milli
+}
+
+fn fake_canvas_t.pop_transform(&self) {
+    self.transform_pops += 1
+}
+
+fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn fake_canvas_t.pop_affine(&self) {
+}
+
+test 'layout depth guard fails closed before stack exhaustion' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var max_depth = ui.layout_max_depth()
+    testing.assert(max_depth == 32)
+
+    var safe = ui.text('safe leaf')
+    var level = 1
+    for level < max_depth {
+        safe = ui.column().with_children([safe])
+        level += 1
+    }
+    var safe_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(safe_box.w > 0)
+    testing.assert(safe_box.children.len() > 0)
+
+    var deep = ui.text('deep leaf')
+    level = 1
+    for level <= max_depth {
+        deep = ui.column().with_children([deep])
+        level += 1
+    }
+    var deep_box = ui.layout(deep, 0, 0, 300)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(deep_box.w == 0)
+    testing.assert(deep_box.h == 0)
+    testing.assert(deep_box.children.len() == 0)
+
+    var viewport_box = ui.layout_viewport(deep, 0, 0, 300, 240)
+    testing.assert(ui.layout_depth_exceeded())
+    testing.assert(viewport_box.w == 0)
+    testing.assert(viewport_box.h == 0)
+
+    var reset_box = ui.layout(safe, 0, 0, 300)
+    testing.assert(!ui.layout_depth_exceeded())
+    testing.assert(reset_box.w > 0)
+}
+
+test 'layout depth guard covers row and grid recursion' {
+    var max_depth = ui.layout_max_depth()
+    var kind = 0
+    for kind < 3 {
+        var safe = ui.text('safe leaf')
+        var level = 1
+        for level < max_depth {
+            if kind == 0 {
+                safe = ui.column().with_children([safe])
+            } else if kind == 1 {
+                safe = ui.row().with_children([safe])
+            } else {
+                safe = ui.grid(1).with_children([safe])
+            }
+            level += 1
+        }
+        var safe_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(safe_box.w > 0)
+        testing.assert(safe_box.children.len() > 0)
+
+        var deep = ui.text('deep leaf')
+        level = 1
+        for level <= max_depth {
+            if kind == 0 {
+                deep = ui.column().with_children([deep])
+            } else if kind == 1 {
+                deep = ui.row().with_children([deep])
+            } else {
+                deep = ui.grid(1).with_children([deep])
+            }
+            level += 1
+        }
+        var deep_box = ui.layout(deep, 0, 0, 300)
+        testing.assert(ui.layout_depth_exceeded())
+        testing.assert(deep_box.w == 0)
+        testing.assert(deep_box.h == 0)
+        testing.assert(deep_box.children.len() == 0)
+
+        var reset_box = ui.layout(safe, 0, 0, 300)
+        testing.assert(!ui.layout_depth_exceeded())
+        testing.assert(reset_box.w > 0)
+        kind += 1
+    }
+}
+
+test 'scoped layout benchmark rehashes one leaf path instead of the full tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var first = ui.layout_tracked(root, 'scope-benchmark', 1, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.fingerprint_full_nodes == 5001)
+
+    var edited = root
+    edited.children[2500].text = 'row-2500 edited'
+    var marker = ui.signal_scoped<string>('scope-benchmark', '0.2500', 'row-2500')
+    marker.set('row-2500 edited')
+    var second = ui.layout_tracked(edited, 'scope-benchmark', 2, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.fingerprint_full_nodes == before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_nodes < 20)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(stats.dirty_paths == 1)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].y == first.children[2500].y)
+    testing.assert(second.children[2500].w > first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[scoped-layout-benchmark] leaves=%d full_nodes=%d incremental_nodes=%d full_walks=%d incremental_walks=%d fallbacks=%d dirty_paths=%d',
+        5000,
+        stats.fingerprint_full_nodes,
+        stats.fingerprint_incremental_nodes,
+        stats.fingerprint_full_walks,
+        stats.fingerprint_incremental_walks,
+        stats.fingerprint_fallbacks,
+        stats.dirty_paths,
+    ))
+}
+
+test 'layout cache invalidates content, width, theme, font and measure hooks' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+
+    var short = ui.column().with_children([ui.text('alpha')])
+    var short_box = ui.layout(short, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 1)
+    ui.layout(short, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits == 1)
+
+    var long = ui.column().with_children([ui.text('alpha beta gamma delta')])
+    var long_box = ui.layout(long, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(long_box.children[0].w > short_box.children[0].w)
+
+    var fill = ui.column().fill().with_children([ui.text('width')])
+    var wide = ui.layout(fill, 0, 0, 320)
+    var narrow = ui.layout(fill, 0, 0, 200)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 4)
+    testing.assert(wide.w == 320)
+    testing.assert(narrow.w == 200)
+
+    var before_theme_miss = stats.root_misses
+    ui.set_theme(ui.astryx_light_theme())
+    var themed = ui.layout(fill, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == before_theme_miss + 1)
+    testing.assert(themed.w == 320)
+    ui.reset_theme()
+
+    var small = ui.text('font scale').font(12)
+    var small_box = ui.layout(small, 0, 0, 320)
+    var large = ui.text('font scale').font(24)
+    var large_box = ui.layout(large, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(large_box.h > small_box.h)
+
+    var hook_miss = stats.root_misses
+    var hook_short = ui.layout(short, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == hook_miss + 1)
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.char_count(s) * size * 2 + weight / 100
+    })
+    var hook_wide = ui.layout(short, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == hook_miss + 2)
+    testing.assert(hook_wide.children[0].w > hook_short.children[0].w)
+    ui.clear_text_measure()
+}
+
+test 'layout result cache stays bounded under unique roots' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var i = 0
+    for i < 300 {
+        var root = ui.column().with_children([
+            ui.text(fmt.sprintf('unique-layout-%d', i)),
+        ])
+        ui.layout(root, 0, 0, 240)
+        i += 1
+    }
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_capacity == 256)
+    testing.assert(stats.root_size <= 256)
+    testing.assert(stats.root_misses == 300)
+    testing.assert(stats.root_hits == 0)
+    testing.assert(stats.root_evictions > 0)
+    testing.assert(stats.subtree_capacity == 512)
+    testing.assert(stats.subtree_size <= 512)
+    testing.assert(stats.leaf_capacity >= 256)
+    testing.assert(stats.leaf_capacity <= 32768)
+    testing.assert(stats.leaf_size > 0)
+    testing.assert(stats.leaf_size <= stats.leaf_capacity)
+    testing.assert(stats.measure_capacity >= 256)
+    testing.assert(stats.measure_capacity <= 32768)
+    testing.assert(stats.measure_size <= stats.measure_capacity)
+    ui.clear_text_measure()
+}
+
+test 'lazy layout caches start at 256 and grow by load' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var small = ui.column().w(320).with_children([
+        ui.text('lazy-a'),
+        ui.text('lazy-b'),
+        ui.text('lazy-c'),
+    ])
+    ui.layout_tracked(small, 'lazy-small', 1, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.measure_capacity == 256)
+    testing.assert(stats.measure_size == 4)
+    testing.assert(stats.leaf_capacity == 256)
+    testing.assert(stats.path_capacity == 256)
+    testing.assert(stats.path_size == 4)
+
+    ui.reset_layout_cache()
+    var rows200 = vec<ui.node_t>.cap_of(200)
+    var i = 0
+    for i < 200 {
+        rows200.push(ui.text(fmt.sprintf('lazy-grow-200-%d', i)))
+        i += 1
+    }
+    var root200 = ui.column().w(320).with_children(rows200)
+    ui.layout_tracked(root200, 'lazy-grow-200', 1, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.measure_size == 201)
+    testing.assert(stats.measure_capacity == 512)
+    testing.assert(stats.path_size == 201)
+    testing.assert(stats.path_capacity == 512)
+    var leaf_200 = stats.leaf_capacity
+    testing.assert(leaf_200 >= 256)
+    testing.assert(leaf_200 <= 32768)
+
+    ui.reset_layout_cache()
+    var rows400 = vec<ui.node_t>.cap_of(400)
+    i = 0
+    for i < 400 {
+        rows400.push(ui.text(fmt.sprintf('lazy-grow-400-%d', i)))
+        i += 1
+    }
+    var root400 = ui.column().w(320).with_children(rows400)
+    ui.layout_tracked(root400, 'lazy-grow-400', 1, 0, 0, 320)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.measure_size == 401)
+    testing.assert(stats.measure_capacity == 1024)
+    testing.assert(stats.path_size == 401)
+    testing.assert(stats.path_capacity == 1024)
+    testing.assert(stats.leaf_capacity >= 1024)
+    testing.assert(stats.leaf_capacity <= 32768)
+    testing.assert(rows400.len() == 400)
+    testing.assert(root400.children.len() == 400)
+}
+
+test 'tracked 20k-node layout retains every path and measure entry' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(20000)
+    var i = 0
+    for i < 20000 {
+        rows.push(ui.text(fmt.sprintf('lazy-tracked-20k-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    var box = ui.layout_tracked(root, 'lazy-tracked-20k', 1, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(box.children.len() == 20000)
+    testing.assert(stats.path_size == 20001)
+    testing.assert(stats.path_capacity == 65536)
+    testing.assert(stats.measure_size == 20001)
+    testing.assert(stats.measure_capacity == 32768)
+    testing.assert(stats.measure_size <= stats.measure_capacity)
+    testing.assert(stats.path_size <= stats.path_capacity)
+}
+
+test 'lazy layout caches produce identical boxes on repeat' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(1000)
+    var i = 0
+    for i < 1000 {
+        rows.push(ui.text(fmt.sprintf('repeat-box-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    var first = ui.layout(root, 0, 0, 320)
+    var second = ui.layout(root, 0, 0, 320)
+    var third = ui.layout(root, 0, 0, 320)
+    i = 0
+    for i < 1000 {
+        testing.assert(second.children[i].x == first.children[i].x)
+        testing.assert(second.children[i].y == first.children[i].y)
+        testing.assert(second.children[i].w == first.children[i].w)
+        testing.assert(second.children[i].h == first.children[i].h)
+        testing.assert(third.children[i].x == first.children[i].x)
+        testing.assert(third.children[i].y == first.children[i].y)
+        testing.assert(third.children[i].w == first.children[i].w)
+        testing.assert(third.children[i].h == first.children[i].h)
+        i += 1
+    }
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits == 2)
+    testing.assert(stats.root_misses == 1)
+}
+
+test 'reset frees lazy layout tables and reinitializes them' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(400)
+    var i = 0
+    for i < 400 {
+        rows.push(ui.text(fmt.sprintf('lazy-reset-%d', i)))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    ui.layout_tracked(root, 'lazy-reset', 1, 0, 0, 320)
+    var grown = ui.layout_cache_stats()
+    testing.assert(grown.measure_capacity > 256)
+    testing.assert(grown.path_capacity > 256)
+
+    ui.reset_layout_cache()
+    var reset = ui.layout_cache_stats()
+    testing.assert(reset.path_size == 0)
+    testing.assert(reset.path_capacity == 0)
+    testing.assert(reset.measure_size == 0)
+    testing.assert(reset.measure_capacity == 256)
+    testing.assert(reset.leaf_size == 0)
+    testing.assert(reset.leaf_capacity == 256)
+    testing.assert(reset.root_size == 0)
+    testing.assert(reset.root_hits == 0)
+    testing.assert(reset.root_misses == 0)
+
+    var small = ui.column().w(160).with_children([ui.text('after reset')])
+    ui.layout_tracked(small, 'lazy-reset-small', 1, 0, 0, 160)
+    var again = ui.layout_cache_stats()
+    testing.assert(again.path_capacity == 256)
+    testing.assert(again.path_size == 2)
+    testing.assert(again.measure_capacity == 256)
+    testing.assert(again.leaf_capacity == 256)
+    testing.assert(again.root_misses == 1)
+}
+
+test 'lazy cache stats preserve counter and document hit counts' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var count = ui.text('12').font(64).bold()
+    var counter = ui.column().pad(20).gap(12).with_children([
+        count,
+        ui.row().gap(12).with_children([
+            ui.button('-1'),
+            ui.button('+1'),
+        ]),
+        ui.checkbox('done', false),
+        ui.input_value('name', ''),
+        ui.progress(25),
+    ])
+    ui.layout(counter, 0, 0, 480)
+    ui.layout(counter, 0, 0, 480)
+    var counter_stats = ui.layout_cache_stats()
+    testing.assert(counter_stats.root_hits == 1)
+    testing.assert(counter_stats.root_misses == 1)
+    var counter_measure_calls = counter_stats.measure_calls
+    counter.children[0].text = '13'
+    ui.layout(counter, 0, 0, 480)
+    counter_stats = ui.layout_cache_stats()
+    testing.assert(counter_stats.root_misses == 2)
+    testing.assert(counter_stats.measure_calls > counter_measure_calls)
+    testing.assert(counter_stats.measure_hits > 0)
+    testing.assert(counter_stats.leaf_hits > 0)
+
+    ui.reset_layout_cache()
+    var paragraphs = vec<ui.node_t>.cap_of(40)
+    var i = 0
+    for i < 40 {
+        paragraphs.push(ui.text(fmt.sprintf(
+            'paragraph %d alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu',
+            i,
+        )).font(14))
+        i += 1
+    }
+    var document = ui.column().w(560).gap(8).with_children(paragraphs)
+    ui.layout(document, 0, 0, 560)
+    ui.layout(document, 0, 0, 560)
+    var document_stats = ui.layout_cache_stats()
+    testing.assert(document_stats.root_hits == 1)
+    var document_measure_calls = document_stats.measure_calls
+    document.children[20].text = 'paragraph 20 changed alpha beta gamma delta epsilon zeta eta theta'
+    ui.layout(document, 0, 0, 560)
+    document_stats = ui.layout_cache_stats()
+    testing.assert(document_stats.root_misses == 2)
+    testing.assert(document_stats.measure_calls > document_measure_calls)
+    testing.assert(document_stats.measure_hits > 0)
+    testing.assert(document_stats.leaf_hits > 0)
+}
+
+test 'layout subtree cache keys inherited direction' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var child = ui.row().w(200).with_children([
+        ui.text('a').w(40),
+        ui.text('b').w(40),
+    ])
+    var ltr_root = ui.row().w(200).direction(ui.direction_t.LTR).with_children([child])
+    var rtl_root = ui.row().w(200).direction(ui.direction_t.RTL).with_children([child])
+    var ltr = ui.layout(ltr_root, 0, 0, 200)
+    var rtl = ui.layout(rtl_root, 0, 0, 200)
+    testing.assert(ltr.children[0].x == rtl.children[0].x)
+    testing.assert(ltr.children[0].w == rtl.children[0].w)
+    testing.assert(ltr.children[0].rtl == false)
+    testing.assert(rtl.children[0].rtl == true)
+    testing.assert(ltr.children[0].children[0].x == 0)
+    testing.assert(rtl.children[0].children[0].x == 160)
+    testing.assert(rtl.children[0].children[1].x == 120)
+    ui.layout(ltr_root, 0, 0, 200)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits >= 1)
+}
+
+test 'layout cache invalidates when a child becomes floating' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var flow = ui.text('flow').w(80).h(20)
+    var layer = ui.text('layer').w(80).h(20)
+    var root = ui.overlay([flow, layer]).w(200).h(100)
+    var first = ui.layout(root, 0, 0, 200)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 1)
+    testing.assert(first.children[1].w == 80)
+    testing.assert(first.children[1].h == 20)
+    ui.layout(root, 0, 0, 200)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits == 1)
+
+    root.children[1].style.floating = true
+    var floated = ui.layout(root, 0, 0, 200)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.root_hits == 1)
+    testing.assert(floated.children[1].w == 200)
+    testing.assert(floated.children[1].h == 100)
+}
+
+test 'layout cache invalidates a single child style edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var child = ui.text('styleable').w(80).h(20)
+    var root = ui.column().with_children([child, ui.text('sibling').w(60).h(20)])
+    var first = ui.layout(root, 0, 0, 240)
+    ui.layout(root, 0, 0, 240)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits == 1)
+
+    var edited = root
+    edited.children[0].style.width = 140
+    var second = ui.layout(edited, 0, 0, 240)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(second.children[0].w == 140)
+    testing.assert(second.children[1].x == first.children[1].x)
+}
+
+test 'text cache reset invalidates dependent layout results' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().with_children([ui.text('cache reset')])
+    ui.layout(root, 0, 0, 200)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 1)
+    ui.layout(root, 0, 0, 200)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_hits == 1)
+
+    ui.reset_text_cache()
+    ui.layout(root, 0, 0, 200)
+    stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.root_hits == 1)
+}
+
+test 'repeated 20k-node layout benchmark reuses the cached root' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var rows = vec<ui.node_t>.cap_of(20000)
+    var i = 0
+    for i < 20000 {
+        rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    var start = time.now().ms_timestamp()
+    var first = ui.layout(root, 0, 0, 320)
+    var first_ms = time.now().ms_timestamp() - start
+    var after_first = ui.layout_cache_stats()
+    // One recursive measure pass plus cache hits during arrange: the first
+    // layout must not measure every leaf twice.
+    testing.assert(after_first.measure_calls <= 20020)
+    testing.assert(after_first.measure_size == 20001)
+    testing.assert(after_first.measure_capacity == 32768)
+    testing.assert(after_first.leaf_misses > 0)
+    testing.assert(after_first.leaf_size > 0)
+    testing.assert(after_first.leaf_evictions > 0)
+    testing.assert(after_first.leaf_size <= after_first.leaf_capacity)
+    var start_repeat = time.now().ms_timestamp()
+    var total_h = 0
+    i = 0
+    for i < 20 {
+        total_h += ui.layout(root, 0, 0, 320).h
+        i += 1
+    }
+    var repeat_ms = time.now().ms_timestamp() - start_repeat
+    var stats = ui.layout_cache_stats()
+    testing.assert(first.h > 0)
+    testing.assert(total_h == first.h * 20)
+    testing.assert(stats.root_hits == 20)
+    testing.assert(stats.root_misses == 1)
+    testing.assert(stats.measure_calls == after_first.measure_calls)
+    testing.assert(stats.arrange_calls == after_first.arrange_calls)
+    // Timing is reported for diagnosis only. A wall-clock ratio is not a
+    // stable cache assertion on CI hosts: a tiny first layout can make the
+    // repeat look proportionally slower even when every repeat is a hit.
+    // The exact root-hit, measure-call, and arrange-call checks above are the
+    // deterministic regression gate for a full-tree rebuild.
+    println(fmt.sprintf(
+        '[layout-cache-benchmark] nodes=%d first_ms=%d repeat_layouts=%d repeat_ms=%d root_hits=%d root_misses=%d measure_calls=%d arrange_calls=%d',
+        20000,
+        first_ms,
+        20,
+        repeat_ms,
+        stats.root_hits,
+        stats.root_misses,
+        stats.measure_calls,
+        stats.arrange_calls,
+    ))
+    ui.clear_text_measure()
+}
+
+test 'paint cache replays identical roots without re-recording' {
+    ui.reset_paint_cache()
+    var root = ui.card().with_children([
+        ui.heading('NaxUI'),
+        ui.progress(60),
+    ])
+    var box = ui.layout(root, 0, 0, 400)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 400, 240)
+    var first = ui.paint_cache_stats()
+    var first_texts = fake.texts
+    var first_rects = fake.rects
+    testing.assert(first.misses == 1)
+    testing.assert(first.hits == 0)
+    testing.assert(first.commands_recorded > 0)
+    testing.assert(first_texts > 0)
+
+    ui.paint_root(root, box, canvas, 400, 240)
+    var second = ui.paint_cache_stats()
+    testing.assert(second.hits == 1)
+    testing.assert(second.misses == 1)
+    testing.assert(second.commands_recorded == first.commands_recorded)
+    testing.assert(second.commands_replayed == first.commands_replayed * 2)
+    testing.assert(fake.texts == first_texts * 2)
+    testing.assert(fake.rects == first_rects * 2)
+}
+
+test 'paint hash cache reuses one layout epoch across repaints' {
+    ui.reset_paint_cache()
+    var root = ui.card().with_children([
+        ui.heading('epoch'),
+        ui.text('body copy'),
+    ])
+    var box = ui.layout(root, 0, 0, 320)
+    var epoch = ui.layout_epoch()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    ui.paint_root_hashed(root, box, canvas, 320, 240, epoch)
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(hashes.size == 1)
+
+    ui.paint_root_hashed(root, box, canvas, 320, 240, epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 1)
+    var paints = ui.paint_cache_stats()
+    testing.assert(paints.hits == 1)
+
+    var next = ui.text('next tree')
+    var next_box = ui.layout(next, 0, 0, 320)
+    var next_epoch = ui.layout_epoch()
+    testing.assert(next_epoch > epoch)
+    var next_canvas = new fake_canvas_t()
+    ui.canvas_t canvas2 = next_canvas
+    ui.paint_root_hashed(next, next_box, canvas2, 320, 40, next_epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 2)
+    testing.assert(hashes.hits == 1)
+    testing.assert(hashes.size == 2)
+}
+
+test 'paint cache invalidates when only line height changes' {
+    ui.reset_paint_cache()
+    var root = ui.text('ab\ncd').font(16).h(80)
+    var box = ui.layout(root, 0, 0, 200)
+    var first_canvas = new fake_canvas_t()
+    ui.canvas_t first_surface = first_canvas
+    var epoch = ui.layout_epoch()
+    ui.paint_root_hashed(root, box, first_surface, 200, 80, epoch)
+    var first = ui.paint_cache_stats()
+    testing.assert(first.misses == 1)
+    testing.assert(first.hits == 0)
+    testing.assert(first_canvas.last_text_y == ui.line_height(16))
+
+    var edited = root
+    edited.style.line_height = 30
+    var edited_box = ui.layout(edited, 0, 0, 200)
+    var edited_epoch = ui.layout_epoch()
+    testing.assert(edited_epoch > epoch)
+    testing.assert(edited_box.h == box.h)
+    var second_canvas = new fake_canvas_t()
+    ui.canvas_t second_surface = second_canvas
+    ui.paint_root_hashed(edited, edited_box, second_surface, 200, 80, edited_epoch)
+    var second = ui.paint_cache_stats()
+    testing.assert(second.misses == 2)
+    testing.assert(second.hits == 0)
+    testing.assert(second_canvas.last_text_y == 30)
+}
+
+test 'decimal grid fallback repaints updated values and palette on the same layout' {
+    ui.reset_paint_cache()
+    var grid = ui.decimal_grid(1, 1, 80, 24, 11, ui.ink(), ui.decimal_palette_t{
+        first_limit: 100, second_limit: 500, first: ui.white(),
+        second: ui.line_color(), third: ui.track_color(),
+    })
+    var node = ui.decimal_grid_view(grid, null)
+    var box = ui.layout_viewport(node, 0, 0, 80, 24)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    grid.values[0] = 9
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_text == '0.09')
+    testing.assert(fake.last_rect_color.pack() == ui.white().pack())
+    grid.values[0] = 1234
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_text == '12.34')
+    testing.assert(fake.last_rect_color.pack() == ui.track_color().pack())
+    grid.palette.third = ui.ink()
+    ui.paint_root(node, box, canvas, 80, 24)
+    testing.assert(fake.last_rect_color.pack() == ui.ink().pack())
+}
+
+test 'paint cache invalidates text, style and arranged box changes' {
+    ui.reset_paint_cache()
+    var node = ui.text('alpha').w(200)
+    var box = ui.layout(node, 0, 0, 200)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    ui.paint_root(node, box, canvas, 200, 40)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 1)
+    ui.paint_root(node, box, canvas, 200, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+
+    node.text = 'bravo'
+    ui.paint_root(node, box, canvas, 200, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 2)
+    testing.assert(fake.last_text == 'bravo')
+
+    node.style.bg = ui.rgba(255, 0, 0, 255)
+    ui.paint_root(node, box, canvas, 200, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 3)
+    testing.assert(fake.last_rect_color.r == 255)
+    testing.assert(fake.last_rect_color.a == 255)
+
+    node.style.opacity = 128
+    ui.paint_root(node, box, canvas, 200, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 4)
+    testing.assert(fake.last_rect_color.a == 128)
+
+    var moved = ui.layout(node, 20, 0, 200)
+    ui.paint_root(node, moved, canvas, 200, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 5)
+    testing.assert(fake.last_text_x == 20)
+}
+
+test 'paint cache invalidates a single subtree edit' {
+    ui.reset_paint_cache()
+    var root = ui.column().w(240).with_children([
+        ui.text('left'),
+        ui.row().with_children([
+            ui.text('nested'),
+            ui.text('tail'),
+        ]),
+    ])
+    var box = ui.layout(root, 0, 0, 240)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 240, 80)
+    ui.paint_root(root, box, canvas, 240, 80)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+
+    var edited = root
+    edited.children[1].children[1].text = 'zz'
+    ui.paint_root(edited, box, canvas, 240, 80)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 2)
+    testing.assert(fake.last_text == 'zz')
+}
+
+
+
+fn main() {
+}

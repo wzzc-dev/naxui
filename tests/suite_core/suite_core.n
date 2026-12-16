@@ -1,0 +1,1007 @@
+mod suite_core
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import time
+import testing
+
+int g_text_measure_calls = 0
+int g_text_metric_calls = 0
+int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
+
+test 'integer constant folding preserves the 64-bit range' {
+    testing.assert((-9223372036854775807 - 1) < 0)
+    testing.assert((-9223372036854775807 - 1) != 0)
+    testing.assert((9223372036854775807 - 1) > 0)
+}
+
+fn counting_text_measure(string s, int size, int weight):int {
+    g_text_measure_calls += 1
+    return ui.char_count(s) * size + weight / 100
+}
+
+fn counting_text_metrics(string s, int size, int weight, int selector):int {
+    g_text_metric_calls += 1
+    return size + selector
+}
+
+fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
+    g_rich_metric_calls += 1
+    var extra = 0
+    if bold { extra += 1 }
+    if italic { extra += 2 }
+    return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
+}
+
+test 'fixed-point formatting preserves the sign, decimal scale and full int range' {
+    testing.assert(ui.format_fixed(0, 2) == '0.00')
+    testing.assert(ui.format_fixed(-1, 2) == '-0.01')
+    testing.assert(ui.format_fixed(1200, 2) == '12.00')
+    testing.assert(ui.format_fixed(123456, 0) == '123456')
+    testing.assert(ui.format_fixed(1, 19) == '0.000000000000000001')
+    testing.assert(ui.format_fixed(-9223372036854775807 - 1, 18) == '-9.223372036854775808')
+    testing.assert(ui.format_fixed(9223372036854775807, -1) == '9223372036854775807')
+}
+
+test 'float text rounds the original binary64 value once and keeps the sign' {
+    testing.assert(ui.format_float(2.675, 2) == '2.67')
+    testing.assert(ui.format_float(0.125, 2) == '0.12')
+    testing.assert(ui.format_float(-0.375, 2) == '-0.38')
+    testing.assert(ui.format_float(9.999, 2) == '10.00')
+    testing.assert(ui.format_float(-0.0001, 2) == '-0.00')
+    testing.assert(ui.format_float(2.5, -1) == '2')
+    testing.assert(ui.format_float(3.5, 0) == '4')
+    testing.assert(ui.format_float(0.1, 19) == '0.100000000000000006')
+    testing.assert(ui.format_float(0.000000000000000001, 18) == '0.000000000000000001')
+    testing.assert(ui.format_float(9007199254740992.0, 2) == '9007199254740992.00')
+    testing.assert(ui.format_float(9999.999999999998, 5) == '10000.00000')
+    testing.assert(ui.format_float(0.015625, 5) == '0.01562')
+    testing.assert(ui.format_float(0.046875, 5) == '0.04688')
+}
+
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+
+test 'signal stores and notifies' {
+    var s = ui.signal<int>(1)
+    var hits = 0
+    s.subscribe(fn() {
+        hits += 1
+    })
+    s.set(7)
+    testing.assert(s.get() == 7)
+    testing.assert(hits == 1)
+}
+
+test 'signal reads follow the active branch and deduplicate reads' {
+    var choose_left = ui.signal<bool>(true)
+    var left = ui.signal<int>(10)
+    var right = ui.signal<int>(20)
+    var read = fn():int {
+        if choose_left.get() {
+            return left.get() + left.get()
+        }
+        return right.get()
+    }
+    var initial = ui.capture_signals<int>(read)
+    testing.assert(initial.value == 20 && initial.reads.len() == 2)
+    right.set(21)
+    testing.assert(!ui.signal_reads_changed(initial.reads))
+    choose_left.set(false)
+    testing.assert(ui.signal_reads_changed(initial.reads))
+    var next = ui.capture_signals<int>(read)
+    testing.assert(next.value == 21 && next.reads.len() == 2)
+    left.set(11)
+    testing.assert(!ui.signal_reads_changed(next.reads))
+    right.set(22)
+    testing.assert(ui.signal_reads_changed(next.reads))
+}
+
+test 'node bindings update values and refresh their dependency sets' {
+    var content = ui.signal<string>('first')
+    var font = ui.signal<int>(14)
+    var captured = ui.capture_signals<ui.node_t>(fn():ui.node_t {
+        var label = ui.text('').bind_text(fn():string {
+            return content.get()
+        })
+        return label.bind(fn(ui.node_t node):ui.node_t {
+            return node.font(font.get())
+        })
+    })
+    var label = captured.value
+    testing.assert(label.text == 'first' && label.style.font_size == 14)
+    testing.assert(label.bindings.len() == 2)
+    var text_binding = label.bindings[0]
+    var style_binding = label.bindings[1]
+    testing.assert(captured.reads.len() == 0)
+    content.set('second')
+    var text_update = text_binding.evaluate(label)
+    testing.assert(text_update.changed && text_update.node.text == 'second')
+    testing.assert(!ui.signal_reads_changed(text_update.reads))
+    font.set(18)
+    var style_update = style_binding.evaluate(label)
+    testing.assert(style_update.changed && style_update.node.style.font_size == 18)
+}
+
+test 'reactive bindings support child collections and keyed reorder' {
+    var contents = ui.signal<[string]>(['one'])
+    var container = ui.column().bind_children(fn():[ui.node_t] {
+        var values = contents.get()
+        var children = vec<ui.node_t>.cap_of(values.len())
+        for item in values {
+            children.push(ui.text(item))
+        }
+        return children
+    })
+    testing.assert(container.children.len() == 1 && container.children[0].text == 'one')
+    contents.set(['two', 'three'])
+    var child_update = container.bindings[0].evaluate(container)
+    testing.assert(child_update.changed && child_update.node.children.len() == 2)
+    testing.assert(child_update.node.children[1].text == 'three')
+
+    var keys = ui.signal<[string]>(['a', 'b'])
+    var keyed = ui.column().bind_each(fn():[string] { return keys.get() },
+        fn(string key):ui.node_t { return ui.text(key) })
+    testing.assert(keyed.children[0].key == 'a' && keyed.children[1].key == 'b')
+    keys.set(['b', 'a'])
+    var keyed_update = keyed.bindings[0].evaluate(keyed)
+    testing.assert(keyed_update.changed && keyed_update.node.children[0].key == 'b')
+    testing.assert(keyed_update.node.children[1].key == 'a')
+}
+
+test 'signal observers receive coalesced updates and can be disposed' {
+    var source = ui.signal<int>(0)
+    var queue = new ui.signal_queue_t()
+    var captured = ui.capture_signals<int>(fn():int { return source.get() })
+    var observer = new ui.signal_observer_t(queue = queue, id = 7)
+    ui.watch_signal_reads(observer, captured.reads)
+    source.set(1)
+    source.set(2)
+    testing.assert(ui.signal_updates_pending(queue))
+    var updates = ui.take_signal_updates(queue)
+    testing.assert(updates.len() == 1 && updates[0] == 7)
+    ui.dispose_signal_observer(observer)
+    source.set(3)
+    testing.assert(!ui.signal_updates_pending(queue))
+}
+
+test 'a write during capture leaves the first read stale' {
+    var source = ui.signal<int>(1)
+    var captured = ui.capture_signals<int>(fn():int {
+        var before = source.get()
+        source.set(2)
+        return before + source.get()
+    })
+    testing.assert(captured.value == 3 && ui.signal_reads_changed(captured.reads))
+}
+
+test 'overlapping captures retain their own first read' {
+    var a = ui.signal<int>(1)
+    var b = ui.signal<int>(2)
+    var outer = ui.capture_signals<int>(fn():int {
+        var first = a.get()
+        var inner = ui.capture_signals<int>(fn():int { return a.get() + b.get() })
+        if inner.value != 3 || inner.reads.len() != 2 { return -1 }
+        a.set(4)
+        return first + a.get() + b.get() + b.get()
+    })
+    testing.assert(outer.value == 9 && outer.reads.len() == 2)
+    testing.assert(ui.signal_reads_changed(outer.reads))
+}
+
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+test 'coroutines keep captured and untracked reads separate' {
+    var left = ui.signal<int>(3)
+    var right = ui.signal<int>(5)
+    var unrelated = ui.signal<int>(7)
+    var captured = ui.capture_signals<int>(fn():int {
+        var left_value = left.get()
+        var task = @async(other_coroutine_read(unrelated))
+        var other = task.await() catch e { return -1 }
+        return left_value + right.get() + other
+    })
+    testing.assert(captured.value == 22 && captured.reads.len() == 2)
+    unrelated.set(11)
+    testing.assert(!ui.signal_reads_changed(captured.reads))
+    right.set(8)
+    testing.assert(ui.signal_reads_changed(captured.reads))
+}
+
+test 'shared signals survive overlapping subscriptions and observer replacement' {
+    var cells = vec<ref<ui.signal_t<int>>>.cap_of(600)
+    for int i = 0; i < 600; i += 1 {
+        cells.push(ui.signal<int>(i))
+    }
+    var reads = ui.capture_signals<int>(fn():int {
+        var sum = 0
+        for cell in cells {
+            sum += cell.get()
+        }
+        return sum
+    })
+    var queue = new ui.signal_queue_t()
+    var shared = new ui.signal_observer_t(queue = queue, id = 0)
+    ui.watch_signal_reads(shared, reads.reads)
+    for int i = 1; i <= 120; i += 1 {
+        var observer = new ui.signal_observer_t(queue = queue, id = i)
+        ui.watch_signal_reads(observer, reads.reads)
+        cells[0].set(i)
+        var ids = ui.take_signal_updates(queue)
+        testing.assert(ids.len() == 2 && ids[0] != ids[1] && ids[0] + ids[1] == i)
+        ui.dispose_signal_observer(observer)
+    }
+    ui.dispose_signal_observer(shared)
+    cells[0].set(0)
+    testing.assert(!ui.signal_updates_pending(queue))
+}
+
+test 'color hex' {
+    var c = ui.rgb(53, 99, 233)
+    testing.assert(c.hex() == '#3563e9')
+    testing.assert(c.pack() == 0x3563e9)
+    testing.assert(ui.astryx_dark_tokens().dark)
+    testing.assert(ui.astryx_dark_tokens().canvas.hex() == '#1b1b1b')
+    testing.assert(ui.astryx_dark_theme().paper.pack() == ui.astryx_dark_tokens().canvas.pack())
+    testing.assert(ui.astryx_light_tokens().canvas.hex() == '#f1f1f1')
+}
+
+test 'tree modifiers' {
+    var root = ui.column().pad(24).gap(12).with_children([
+        ui.text('NaxUI').font(28).bold(),
+        ui.button('+1').on_click(fn() {}),
+    ])
+    var out = ui.inspect(root)
+    testing.assert(out.contains('column'))
+    testing.assert(out.contains('NaxUI'))
+    testing.assert(out.contains('button'))
+}
+
+test 'dispatch click by path' {
+    var count = ui.signal<int>(0)
+    var root = ui.column().with_children([
+        ui.text('counter'),
+        ui.button('+1').on_click(fn() {
+            count.set(count.get() + 1)
+        }),
+    ])
+    ui.dispatch(root, ui.click('0.1', 10, 10))
+    testing.assert(count.get() == 1)
+    ui.dispatch(root, ui.click('0.1', 10, 10))
+    testing.assert(count.get() == 2)
+}
+
+test 'input and change events' {
+    var value = ui.signal<string>('')
+    var checked = ui.signal<bool>(false)
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string v) {
+            value.set(v)
+        }),
+        ui.checkbox('done', false).on_change(fn(bool v) {
+            checked.set(v)
+        }),
+    ])
+    ui.dispatch(root, ui.input_event('0.0', 'nax'))
+    ui.dispatch(root, ui.change('0.1', true))
+    testing.assert(value.get() == 'nax')
+    testing.assert(checked.get() == true)
+}
+
+test 'column layout' {
+    var root = ui.column().pad(10).gap(8).with_children([
+        ui.text('A').font(16),
+        ui.button('B'),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    // The widest child is the md button box: 'B' plus a 10px inline inset on
+    // both sides measured at the 500 label weight, and its 32px height sets
+    // the stacked total.
+    testing.assert(b.w == 47)
+    testing.assert(b.h == 82)
+    testing.assert(b.children.len() == 2)
+    testing.assert(b.children[0].y == 10)
+    testing.assert(b.children[1].y == 40)
+}
+
+test 'fill and hit testing' {
+    var root = ui.column().pad(20).gap(10).with_children([
+        ui.text('Title').font(24),
+        ui.primary_button('Run').fill().on_click(fn() {}),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    testing.assert(b.w == 400)
+    testing.assert(b.children[1].w == 360)
+    var hits = ui.hit_test(root, b)
+    testing.assert(hits.len() == 1)
+    testing.assert(ui.hit_at(hits, b.children[1].x + 5, b.children[1].y + 5) == '0.1')
+    testing.assert(ui.hit_at(hits, 0, 0) == '')
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int transforms
+    int transform_pops
+    string last_text
+    int last_text_x
+    int last_text_y
+    int last_rect_y
+    int last_translate_x
+    int last_scale_milli
+    int last_rotate_milli
+    ui.color_t last_rect_color
+    ui.color_t last_text_color
+    int clips
+    int pops
+    int images
+    bool image_ok
+    int last_clip_x
+    int last_clip_y
+    int last_clip_w
+    int last_clip_h
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+    self.last_rect_y = y
+    self.last_rect_color = c
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+    self.last_text_x = x
+    self.last_text_y = y
+    self.last_text_color = c
+}
+
+fn fake_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return self.image_ok
+}
+
+fn fake_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+    self.last_clip_x = x
+    self.last_clip_y = y
+    self.last_clip_w = w
+    self.last_clip_h = h
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+    self.pops += 1
+}
+
+fn fake_canvas_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
+                                int scale_milli, int rotate_milli) {
+    self.transforms += 1
+    self.last_translate_x = translate_x
+    self.last_scale_milli = scale_milli
+    self.last_rotate_milli = rotate_milli
+}
+
+fn fake_canvas_t.pop_transform(&self) {
+    self.transform_pops += 1
+}
+
+fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn fake_canvas_t.pop_affine(&self) {
+}
+
+test 'paint through canvas interface' {
+    var root = ui.card().with_children([
+        ui.heading('NaxUI'),
+        ui.progress(60),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, b, canvas, 400, 240)
+    testing.assert(fake.rects >= 3)
+    testing.assert(fake.texts == 1)
+    testing.assert(fake.last_text == 'NaxUI')
+}
+
+test 'widget descriptors keep controls on one semantic contract' {
+    var button = ui.widget_desc(ui.kind_t.BUTTON)
+    var primary = ui.widget_desc(ui.kind_t.PRIMARY_BUTTON)
+    var input = ui.widget_desc(ui.kind_t.INPUT)
+    var checkbox = ui.widget_desc(ui.kind_t.CHECKBOX)
+    testing.assert(button.registered)
+    testing.assert(primary.registered)
+    testing.assert(input.registered)
+    testing.assert(checkbox.registered)
+    testing.assert(button.control == primary.control)
+    testing.assert(button.role == 'button')
+    testing.assert(input.role == 'textbox')
+    testing.assert(checkbox.role == 'checkbox')
+    testing.assert(button.hit_target)
+    testing.assert(input.hit_target)
+    testing.assert(checkbox.hit_target)
+    testing.assert(button.focusable)
+    testing.assert(input.focusable)
+    testing.assert(checkbox.focusable)
+    testing.assert(input.editable)
+    testing.assert(!button.editable)
+    testing.assert(!checkbox.editable)
+
+    var root = ui.column().with_children([
+        ui.button('Run'),
+        ui.input('Name'),
+        ui.checkbox('Done', false),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var hits = ui.hit_test(root, b)
+    var saw_button = false
+    var saw_input = false
+    var saw_checkbox = false
+    var button_focusable = false
+    var input_editable = false
+    var checkbox_focusable = false
+    for hit in hits {
+        if hit.path == '0.0' {
+            saw_button = true
+            button_focusable = hit.focusable
+        }
+        if hit.path == '0.1' {
+            saw_input = true
+            input_editable = hit.editable
+        }
+        if hit.path == '0.2' {
+            saw_checkbox = true
+            checkbox_focusable = hit.focusable
+        }
+    }
+    testing.assert(saw_button)
+    testing.assert(saw_input)
+    testing.assert(saw_checkbox)
+    testing.assert(button_focusable)
+    testing.assert(input_editable)
+    testing.assert(checkbox_focusable)
+    testing.assert(ui.default_role(ui.button('Run')) == 'button')
+    testing.assert(ui.default_role(ui.input('Name')) == 'textbox')
+    testing.assert(ui.default_role(ui.checkbox('Done', false)) == 'checkbox')
+
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, b, canvas, 400, 300)
+    testing.assert(fake.texts >= 3)
+}
+
+test 'widget descriptors cover switch slider select and progress' {
+    var toggle = ui.widget_desc(ui.kind_t.SWITCH)
+    var slider = ui.widget_desc(ui.kind_t.SLIDER)
+    var picker = ui.widget_desc(ui.kind_t.SELECT)
+    var meter = ui.widget_desc(ui.kind_t.PROGRESS)
+    testing.assert(toggle.registered)
+    testing.assert(slider.registered)
+    testing.assert(picker.registered)
+    testing.assert(meter.registered)
+    testing.assert(toggle.control == ui.widget_control_t.SWITCH)
+    testing.assert(slider.control == ui.widget_control_t.SLIDER)
+    testing.assert(picker.control == ui.widget_control_t.SELECT)
+    testing.assert(meter.control == ui.widget_control_t.PROGRESS)
+    testing.assert(toggle.role == 'switch')
+    testing.assert(slider.role == 'slider')
+    testing.assert(picker.role == 'combobox')
+    testing.assert(meter.role == 'progressbar')
+    testing.assert(toggle.hit_target)
+    testing.assert(slider.hit_target)
+    testing.assert(picker.hit_target)
+    testing.assert(meter.hit_target)
+    testing.assert(toggle.focusable)
+    testing.assert(slider.focusable)
+    testing.assert(picker.focusable)
+    testing.assert(meter.focusable)
+    testing.assert(!toggle.editable)
+    testing.assert(!slider.editable)
+    testing.assert(!picker.editable)
+    testing.assert(!meter.editable)
+
+    var root = ui.column().with_children([
+        ui.switch('Notifications', true),
+        ui.slider(70, 0, 100, 5),
+        ui.select_menu(['Alpha', 'Beta'], 0),
+        ui.progress(50),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    var hits = ui.hit_test(root, b)
+    var saw_toggle = false
+    var saw_slider = false
+    var saw_picker = false
+    var saw_meter = false
+    for hit in hits {
+        if hit.path == '0.0' {
+            saw_toggle = hit.focusable
+        }
+        if hit.path == '0.1' {
+            saw_slider = hit.focusable
+        }
+        if hit.path == '0.2' {
+            saw_picker = hit.focusable
+        }
+        if hit.path == '0.3' {
+            saw_meter = hit.focusable
+        }
+    }
+    testing.assert(saw_toggle)
+    testing.assert(saw_slider)
+    testing.assert(saw_picker)
+    testing.assert(saw_meter)
+    testing.assert(ui.default_role(ui.switch('Notifications', true)) == 'switch')
+    testing.assert(ui.default_role(ui.slider(70, 0, 100, 5)) == 'slider')
+    testing.assert(ui.default_role(ui.select_menu(['Alpha', 'Beta'], 0)) == 'combobox')
+    testing.assert(ui.default_role(ui.progress(50)) == 'progressbar')
+}
+
+test 'widget descriptors cover wave-three interactive controls' {
+    var radio = ui.widget_desc(ui.kind_t.RADIO)
+    var radio_group = ui.widget_desc(ui.kind_t.RADIO_GROUP)
+    var tree = ui.widget_desc(ui.kind_t.TREE)
+    var tree_item = ui.widget_desc(ui.kind_t.TREE_ITEM)
+    var editor = ui.widget_desc(ui.kind_t.RICH_EDITOR)
+    var header = ui.widget_desc(ui.kind_t.ACCORDION_HEADER)
+    var segment = ui.widget_desc(ui.kind_t.SEGMENTED_ITEM)
+    var stepper = ui.widget_desc(ui.kind_t.STEPPER)
+    var step_button = ui.widget_desc(ui.kind_t.STEPPER_BUTTON)
+    var rating = ui.widget_desc(ui.kind_t.RATING)
+    var star = ui.widget_desc(ui.kind_t.RATING_STAR)
+    var crumb = ui.widget_desc(ui.kind_t.BREADCRUMB_ITEM)
+    var tab = ui.widget_desc(ui.kind_t.TAB)
+    var modal = ui.widget_desc(ui.kind_t.MODAL)
+    var panel = ui.widget_desc(ui.kind_t.POPOVER_PANEL)
+    var toast = ui.widget_desc(ui.kind_t.TOAST)
+
+    testing.assert(radio.registered)
+    testing.assert(radio.control == ui.widget_control_t.RADIO)
+    testing.assert(radio.role == 'radio')
+    testing.assert(radio.hit_target)
+    testing.assert(radio.clickable)
+    testing.assert(!radio.focusable)
+    testing.assert(!radio.actionable)
+    testing.assert(radio_group.control == ui.widget_control_t.RADIO_GROUP)
+    testing.assert(radio_group.role == 'radiogroup')
+    testing.assert(tree.control == ui.widget_control_t.TREE)
+    testing.assert(tree.role == 'tree')
+    testing.assert(tree_item.control == ui.widget_control_t.TREE_ITEM)
+    testing.assert(tree_item.role == 'treeitem')
+    testing.assert(tree_item.focusable)
+    testing.assert(tree_item.clickable)
+    testing.assert(tree_item.actionable)
+    testing.assert(editor.control == ui.widget_control_t.RICH_EDITOR)
+    testing.assert(editor.role == 'textbox')
+    testing.assert(editor.focusable)
+    testing.assert(editor.editable)
+    testing.assert(editor.actionable)
+    testing.assert(header.control == ui.widget_control_t.ACCORDION_HEADER)
+    testing.assert(header.role == 'button')
+    testing.assert(header.focusable)
+    testing.assert(header.clickable)
+    testing.assert(header.actionable)
+    testing.assert(segment.control == ui.widget_control_t.SEGMENTED_ITEM)
+    testing.assert(segment.role == 'radio')
+    testing.assert(segment.clickable)
+    testing.assert(segment.actionable)
+    testing.assert(stepper.control == ui.widget_control_t.STEPPER)
+    testing.assert(stepper.role == 'spinbutton')
+    testing.assert(stepper.focusable)
+    testing.assert(stepper.clickable)
+    testing.assert(stepper.actionable)
+    testing.assert(step_button.control == ui.widget_control_t.STEPPER_BUTTON)
+    testing.assert(step_button.role == 'button')
+    testing.assert(step_button.clickable)
+    testing.assert(step_button.actionable)
+    testing.assert(rating.control == ui.widget_control_t.RATING)
+    testing.assert(rating.role == 'slider')
+    testing.assert(rating.focusable)
+    testing.assert(rating.clickable)
+    testing.assert(rating.actionable)
+    testing.assert(star.control == ui.widget_control_t.RATING_STAR)
+    testing.assert(star.role == 'presentation')
+    testing.assert(star.clickable)
+    testing.assert(!star.focusable)
+    testing.assert(!star.actionable)
+    testing.assert(crumb.control == ui.widget_control_t.BREADCRUMB_ITEM)
+    testing.assert(crumb.role == 'link')
+    testing.assert(!crumb.hit_target)
+    testing.assert(!crumb.clickable)
+    testing.assert(!crumb.actionable)
+    testing.assert(tab.control == ui.widget_control_t.TAB)
+    testing.assert(tab.role == 'tab')
+    testing.assert(!tab.hit_target)
+    testing.assert(modal.control == ui.widget_control_t.MODAL)
+    testing.assert(modal.role == 'dialog')
+    testing.assert(panel.control == ui.widget_control_t.POPOVER_PANEL)
+    testing.assert(panel.role == 'dialog')
+    testing.assert(toast.control == ui.widget_control_t.TOAST)
+    testing.assert(toast.role == 'status')
+    testing.assert(ui.widget_action(ui.widget_control_t.BUTTON) == ui.widget_action_t.CLICK)
+    testing.assert(ui.widget_action(ui.widget_control_t.CHECKBOX) == ui.widget_action_t.CHANGE)
+    testing.assert(ui.widget_action(ui.widget_control_t.SWITCH) == ui.widget_action_t.SWITCH)
+    testing.assert(ui.widget_action(ui.widget_control_t.RADIO) == ui.widget_action_t.RADIO)
+    testing.assert(ui.widget_action(ui.widget_control_t.SELECT) == ui.widget_action_t.SELECT)
+    testing.assert(ui.widget_action(ui.widget_control_t.ACCORDION_HEADER) == ui.widget_action_t.ACCORDION)
+    testing.assert(ui.widget_action(ui.widget_control_t.SEGMENTED_ITEM) == ui.widget_action_t.SELECT)
+    testing.assert(ui.widget_action(ui.widget_control_t.STEPPER_BUTTON) == ui.widget_action_t.CLICK)
+    testing.assert(ui.widget_action(ui.widget_control_t.RATING_STAR) == ui.widget_action_t.RANGE)
+    testing.assert(ui.widget_action(ui.widget_control_t.TREE_ITEM) == ui.widget_action_t.NONE)
+
+    var root = ui.column().with_children([
+        ui.radio('Alpha', true),
+        ui.accordion([ui.accordion_item('One', ui.text('body'))], 0),
+        ui.segmented(['A', 'B'], 0),
+        ui.stepper(5, 0, 10, 1),
+        ui.rating(3, 5),
+        ui.rich_editor(ui.rich_editor_text('hello')),
+    ])
+    var b = ui.layout(root, 0, 0, 520)
+    testing.assert(has_box(b, '0'))
+    testing.assert(has_box(b, '0.1.0.0'))
+    testing.assert(has_box(b, '0.2.0'))
+    testing.assert(has_box(b, '0.3.0'))
+    testing.assert(has_box(b, '0.3.1'))
+    testing.assert(has_box(b, '0.3.2'))
+    testing.assert(has_box(b, '0.4.0'))
+    testing.assert(has_box(b, '0.4.4'))
+    testing.assert(has_box(b, '0.5'))
+
+    var hits = ui.hit_test(root, b)
+    testing.assert(has_hit(hits, '0.0'))
+    testing.assert(has_hit(hits, '0.1.0.0'))
+    testing.assert(has_hit(hits, '0.2.0'))
+    testing.assert(has_hit(hits, '0.2.1'))
+    testing.assert(has_hit(hits, '0.3'))
+    testing.assert(has_hit(hits, '0.3.0'))
+    testing.assert(has_hit(hits, '0.3.2'))
+    testing.assert(has_hit(hits, '0.4'))
+    testing.assert(has_hit(hits, '0.4.0'))
+    testing.assert(has_hit(hits, '0.4.4'))
+    testing.assert(has_hit(hits, '0.5'))
+    testing.assert(!has_hit(hits, '0.1.0.1'))
+    testing.assert(!has_hit(hits, '0.3.1'))
+    testing.assert(hit_clickable(hits, '0.0'))
+    testing.assert(hit_focusable(hits, '0.0'))
+    testing.assert(hit_clickable(hits, '0.1.0.0'))
+    testing.assert(hit_focusable(hits, '0.1.0.0'))
+    testing.assert(hit_clickable(hits, '0.2.0'))
+    testing.assert(hit_focusable(hits, '0.2.0'))
+    testing.assert(hit_clickable(hits, '0.2.1'))
+    testing.assert(!hit_focusable(hits, '0.2.1'))
+    testing.assert(hit_clickable(hits, '0.3'))
+    testing.assert(hit_focusable(hits, '0.3'))
+    testing.assert(hit_clickable(hits, '0.3.0'))
+    testing.assert(!hit_focusable(hits, '0.3.0'))
+    testing.assert(hit_clickable(hits, '0.4'))
+    testing.assert(hit_focusable(hits, '0.4'))
+    testing.assert(hit_clickable(hits, '0.4.4'))
+    testing.assert(!hit_focusable(hits, '0.4.4'))
+    testing.assert(!hit_clickable(hits, '0.5'))
+    testing.assert(hit_focusable(hits, '0.5'))
+    testing.assert(hit_editable(hits, '0.5'))
+
+    var a11y = ui.a11y_tree(root)
+    testing.assert(a11y.children[0].role == 'radio')
+    testing.assert(!a11y.children[0].actionable)
+    testing.assert(a11y.children[2].role == 'radiogroup')
+    testing.assert(a11y.children[2].children[0].actionable)
+    testing.assert(a11y.children[3].role == 'spinbutton')
+    testing.assert(a11y.children[3].actionable)
+    testing.assert(a11y.children[4].role == 'slider')
+    testing.assert(a11y.children[5].role == 'textbox')
+    testing.assert(a11y.children[5].actionable)
+}
+
+test 'widget actions route taps through the descriptor contract' {
+    var checkbox_value = ui.signal<bool>(false)
+    var switch_value = ui.signal<bool>(false)
+    var radio_changed = ui.signal<bool>(false)
+    var radio_selected = ui.signal<int>(-1)
+    var segment_selected = ui.signal<int>(-1)
+    var rating_value = ui.signal<int>(0)
+    var accordion_index = ui.signal<int>(-1)
+    var accordion_open = ui.signal<bool>(true)
+    var button_clicks = ui.signal<int>(0)
+
+    var root = ui.column().with_children([
+        ui.checkbox('done', false).on_change(fn(bool value) {
+            checkbox_value.set(value)
+        }),
+        ui.switch('notify', false).on_change(fn(bool value) {
+            switch_value.set(value)
+        }),
+        ui.radio('alpha', true).on_change(fn(bool value) {
+            radio_changed.set(value)
+        }).on_select(fn(int value) {
+            radio_selected.set(value)
+        }),
+        ui.segmented(['A', 'B'], 0).on_select(fn(int value) {
+            segment_selected.set(value)
+        }),
+        ui.rating(3, 5).on_range(fn(int value) {
+            rating_value.set(value)
+        }),
+        ui.accordion([ui.accordion_item('One', ui.text('body'))], 0).on_toggle(fn(int index, bool open) {
+            accordion_index.set(index)
+            accordion_open.set(open)
+        }),
+        ui.button('go').on_click(fn() {
+            button_clicks.set(button_clicks.get() + 1)
+        }),
+    ])
+
+    ui.tap(root, '0.0')
+    ui.tap(root, '0.1')
+    ui.tap(root, '0.2')
+    ui.tap(root, '0.3.1')
+    ui.tap(root, '0.4.4')
+    ui.tap(root, '0.5.0.0')
+    ui.tap(root, '0.6')
+
+    testing.assert(checkbox_value.get())
+    testing.assert(switch_value.get())
+    testing.assert(radio_changed.get())
+    testing.assert(radio_selected.get() == 0)
+    testing.assert(segment_selected.get() == 1)
+    testing.assert(rating_value.get() == 5)
+    testing.assert(accordion_index.get() == 0)
+    testing.assert(!accordion_open.get())
+    testing.assert(button_clicks.get() == 1)
+}
+
+test 'widget layout families cover every kind once' {
+    testing.assert(ui.widget_layout_family(ui.kind_t.TEXT) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RICH_TEXT) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RICH_EDITOR) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.BUTTON) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.PRIMARY_BUTTON) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.INPUT) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.CHECKBOX) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RADIO) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SWITCH) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SLIDER) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SELECT) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.DIVIDER) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SPACER) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.PROGRESS) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TABLE_CELL) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.IMAGE) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SVG) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.ACCORDION_HEADER) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.AVATAR) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.BADGE) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.BREADCRUMB_ITEM) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SEGMENTED_ITEM) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.STEPPER_BUTTON) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RATING_STAR) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SKELETON) == ui.widget_layout_t.TEXT)
+    testing.assert(ui.widget_layout_family(ui.kind_t.ICON) == ui.widget_layout_t.TEXT)
+
+    testing.assert(ui.widget_layout_family(ui.kind_t.COLUMN) == ui.widget_layout_t.FLOW_COLUMN)
+    testing.assert(ui.widget_layout_family(ui.kind_t.CARD) == ui.widget_layout_t.FLOW_COLUMN)
+    testing.assert(ui.widget_layout_family(ui.kind_t.ROW) == ui.widget_layout_t.FLOW_ROW)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RADIO_GROUP) == ui.widget_layout_t.FLOW_STACK)
+    testing.assert(ui.widget_layout_family(ui.kind_t.OVERLAY) == ui.widget_layout_t.FLOW_STACK)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TOAST_STACK) == ui.widget_layout_t.FLOW_STACK)
+    testing.assert(ui.widget_layout_family(ui.kind_t.ACCORDION) == ui.widget_layout_t.FLOW_STACK)
+    testing.assert(ui.widget_layout_family(ui.kind_t.LAYER) == ui.widget_layout_t.SINGLE_CHILD)
+    testing.assert(ui.widget_layout_family(ui.kind_t.MODAL) == ui.widget_layout_t.SINGLE_CHILD)
+    testing.assert(ui.widget_layout_family(ui.kind_t.POPOVER) == ui.widget_layout_t.SINGLE_CHILD)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TAB) == ui.widget_layout_t.SINGLE_CHILD)
+    testing.assert(ui.widget_layout_family(ui.kind_t.POPOVER_PANEL) == ui.widget_layout_t.PANEL)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TOAST) == ui.widget_layout_t.PANEL)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TABS) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TABLE) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TABLE_ROW) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.GRID) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TREE) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.TREE_ITEM) == ui.widget_layout_t.TABLE)
+    testing.assert(ui.widget_layout_family(ui.kind_t.BREADCRUMBS) == ui.widget_layout_t.SEGMENTS)
+    testing.assert(ui.widget_layout_family(ui.kind_t.SEGMENTED) == ui.widget_layout_t.SEGMENTS)
+    testing.assert(ui.widget_layout_family(ui.kind_t.STEPPER) == ui.widget_layout_t.SEGMENTS)
+    testing.assert(ui.widget_layout_family(ui.kind_t.RATING) == ui.widget_layout_t.SEGMENTS)
+    testing.assert(ui.widget_layout_family(ui.kind_t.ACCORDION_ITEM) == ui.widget_layout_t.ACCORDION_ITEM)
+}
+
+test 'widget arrange families cover every container kind once' {
+    testing.assert(ui.widget_arrange_family(ui.kind_t.COLUMN) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.CARD) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.RADIO_GROUP) == ui.widget_arrange_t.COLUMN)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ROW) == ui.widget_arrange_t.ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.GRID) == ui.widget_arrange_t.GRID)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABS) == ui.widget_arrange_t.TABS)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABLE) == ui.widget_arrange_t.TABLE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_arrange_t.VIRTUAL_LIST)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TREE) == ui.widget_arrange_t.TREE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.OVERLAY) == ui.widget_arrange_t.OVERLAY)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.LAYER) == ui.widget_arrange_t.LAYER)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.MODAL) == ui.widget_arrange_t.MODAL)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.POPOVER) == ui.widget_arrange_t.POPOVER)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.POPOVER_PANEL) == ui.widget_arrange_t.POPOVER_PANEL)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TOAST) == ui.widget_arrange_t.TOAST)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TOAST_STACK) == ui.widget_arrange_t.TOAST_STACK)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ACCORDION) == ui.widget_arrange_t.ACCORDION)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.ACCORDION_ITEM) == ui.widget_arrange_t.ACCORDION)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.SEGMENTED) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.STEPPER) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.RATING) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.BREADCRUMBS) == ui.widget_arrange_t.COMPACT_ROW)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TEXT) == ui.widget_arrange_t.NONE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.BUTTON) == ui.widget_arrange_t.NONE)
+    testing.assert(ui.widget_arrange_family(ui.kind_t.TABLE_ROW) == ui.widget_arrange_t.NONE)
+}
+
+test 'widget intrinsic families cover every measured leaf kind once' {
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.TEXT) == ui.widget_intrinsic_t.TEXT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RICH_TEXT) == ui.widget_intrinsic_t.RICH_TEXT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RICH_EDITOR) == ui.widget_intrinsic_t.RICH_EDITOR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BUTTON) == ui.widget_intrinsic_t.BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.PRIMARY_BUTTON) == ui.widget_intrinsic_t.BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.INPUT) == ui.widget_intrinsic_t.INPUT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.CHECKBOX) == ui.widget_intrinsic_t.TOGGLE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RADIO) == ui.widget_intrinsic_t.TOGGLE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SWITCH) == ui.widget_intrinsic_t.SWITCH)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SLIDER) == ui.widget_intrinsic_t.SLIDER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SELECT) == ui.widget_intrinsic_t.SELECT)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.DIVIDER) == ui.widget_intrinsic_t.DIVIDER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SPACER) == ui.widget_intrinsic_t.SPACER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.PROGRESS) == ui.widget_intrinsic_t.PROGRESS)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.TABLE_CELL) == ui.widget_intrinsic_t.TABLE_CELL)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_intrinsic_t.VIRTUAL_LIST)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.IMAGE) == ui.widget_intrinsic_t.IMAGE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SVG) == ui.widget_intrinsic_t.SVG)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ACCORDION_HEADER) == ui.widget_intrinsic_t.ACCORDION_HEADER)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.AVATAR) == ui.widget_intrinsic_t.AVATAR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BADGE) == ui.widget_intrinsic_t.BADGE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.BREADCRUMB_ITEM) == ui.widget_intrinsic_t.BREADCRUMB_ITEM)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SEGMENTED_ITEM) == ui.widget_intrinsic_t.SEGMENTED_ITEM)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.STEPPER_BUTTON) == ui.widget_intrinsic_t.STEPPER_BUTTON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.RATING_STAR) == ui.widget_intrinsic_t.RATING_STAR)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.SKELETON) == ui.widget_intrinsic_t.SKELETON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ICON) == ui.widget_intrinsic_t.ICON)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.COLUMN) == ui.widget_intrinsic_t.NONE)
+    testing.assert(ui.widget_intrinsic_family(ui.kind_t.ROW) == ui.widget_intrinsic_t.NONE)
+}
+
+test 'widget render families cover every kind once' {
+    testing.assert(ui.widget_render_family(ui.kind_t.TEXT) == ui.widget_render_t.TEXT)
+    testing.assert(ui.widget_render_family(ui.kind_t.RICH_TEXT) == ui.widget_render_t.RICH_TEXT)
+    testing.assert(ui.widget_render_family(ui.kind_t.RICH_EDITOR) == ui.widget_render_t.RICH_EDITOR)
+    testing.assert(ui.widget_render_family(ui.kind_t.BUTTON) == ui.widget_render_t.BUTTON)
+    testing.assert(ui.widget_render_family(ui.kind_t.PRIMARY_BUTTON) == ui.widget_render_t.BUTTON)
+    testing.assert(ui.widget_render_family(ui.kind_t.INPUT) == ui.widget_render_t.INPUT)
+    testing.assert(ui.widget_render_family(ui.kind_t.CHECKBOX) == ui.widget_render_t.CHECKBOX)
+    testing.assert(ui.widget_render_family(ui.kind_t.DIVIDER) == ui.widget_render_t.DIVIDER)
+    testing.assert(ui.widget_render_family(ui.kind_t.SPACER) == ui.widget_render_t.SPACER)
+    testing.assert(ui.widget_render_family(ui.kind_t.PROGRESS) == ui.widget_render_t.PROGRESS)
+    testing.assert(ui.widget_render_family(ui.kind_t.TABS) == ui.widget_render_t.TABS)
+    testing.assert(ui.widget_render_family(ui.kind_t.TAB) == ui.widget_render_t.TAB)
+    testing.assert(ui.widget_render_family(ui.kind_t.TABLE) == ui.widget_render_t.TABLE)
+    testing.assert(ui.widget_render_family(ui.kind_t.TABLE_ROW) == ui.widget_render_t.TABLE_ROW)
+    testing.assert(ui.widget_render_family(ui.kind_t.TABLE_CELL) == ui.widget_render_t.TABLE_CELL)
+    testing.assert(ui.widget_render_family(ui.kind_t.VIRTUAL_LIST) == ui.widget_render_t.VIRTUAL_LIST)
+    testing.assert(ui.widget_render_family(ui.kind_t.IMAGE) == ui.widget_render_t.IMAGE)
+    testing.assert(ui.widget_render_family(ui.kind_t.SVG) == ui.widget_render_t.SVG)
+    testing.assert(ui.widget_render_family(ui.kind_t.RADIO) == ui.widget_render_t.RADIO)
+    testing.assert(ui.widget_render_family(ui.kind_t.RADIO_GROUP) == ui.widget_render_t.RADIO_GROUP)
+    testing.assert(ui.widget_render_family(ui.kind_t.SWITCH) == ui.widget_render_t.SWITCH)
+    testing.assert(ui.widget_render_family(ui.kind_t.SLIDER) == ui.widget_render_t.SLIDER)
+    testing.assert(ui.widget_render_family(ui.kind_t.SELECT) == ui.widget_render_t.SELECT)
+    testing.assert(ui.widget_render_family(ui.kind_t.TREE) == ui.widget_render_t.TREE)
+    testing.assert(ui.widget_render_family(ui.kind_t.TREE_ITEM) == ui.widget_render_t.TREE_ITEM)
+    testing.assert(ui.widget_render_family(ui.kind_t.OVERLAY) == ui.widget_render_t.OVERLAY)
+    testing.assert(ui.widget_render_family(ui.kind_t.LAYER) == ui.widget_render_t.LAYER)
+    testing.assert(ui.widget_render_family(ui.kind_t.MODAL) == ui.widget_render_t.MODAL)
+    testing.assert(ui.widget_render_family(ui.kind_t.POPOVER) == ui.widget_render_t.POPOVER)
+    testing.assert(ui.widget_render_family(ui.kind_t.POPOVER_PANEL) == ui.widget_render_t.POPOVER_PANEL)
+    testing.assert(ui.widget_render_family(ui.kind_t.TOAST_STACK) == ui.widget_render_t.TOAST_STACK)
+    testing.assert(ui.widget_render_family(ui.kind_t.TOAST) == ui.widget_render_t.TOAST)
+    testing.assert(ui.widget_render_family(ui.kind_t.ACCORDION) == ui.widget_render_t.ACCORDION)
+    testing.assert(ui.widget_render_family(ui.kind_t.AVATAR) == ui.widget_render_t.AVATAR)
+    testing.assert(ui.widget_render_family(ui.kind_t.BADGE) == ui.widget_render_t.BADGE)
+    testing.assert(ui.widget_render_family(ui.kind_t.BREADCRUMBS) == ui.widget_render_t.BREADCRUMBS)
+    testing.assert(ui.widget_render_family(ui.kind_t.SEGMENTED) == ui.widget_render_t.SEGMENTED)
+    testing.assert(ui.widget_render_family(ui.kind_t.STEPPER) == ui.widget_render_t.STEPPER)
+    testing.assert(ui.widget_render_family(ui.kind_t.RATING) == ui.widget_render_t.RATING)
+    testing.assert(ui.widget_render_family(ui.kind_t.SKELETON) == ui.widget_render_t.SKELETON)
+    testing.assert(ui.widget_render_family(ui.kind_t.ICON) == ui.widget_render_t.ICON)
+    testing.assert(ui.widget_render_family(ui.kind_t.COLUMN) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.CARD) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.ROW) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.GRID) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.ACCORDION_ITEM) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.ACCORDION_HEADER) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.BREADCRUMB_ITEM) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.SEGMENTED_ITEM) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.STEPPER_BUTTON) == ui.widget_render_t.FLOW)
+    testing.assert(ui.widget_render_family(ui.kind_t.RATING_STAR) == ui.widget_render_t.FLOW)
+}
+
+test 'widget families keep paired control geometry identical' {
+    var button_box = ui.layout(ui.button('Save'), 0, 0, 300)
+    var primary_box = ui.layout(ui.primary_button('Save'), 0, 0, 300)
+    testing.assert(button_box.w == primary_box.w)
+    testing.assert(button_box.h == primary_box.h)
+
+    var checkbox_box = ui.layout(ui.checkbox('Done', false), 0, 0, 300)
+    var radio_box = ui.layout(ui.radio('Done', true), 0, 0, 300)
+    testing.assert(checkbox_box.w == radio_box.w)
+    testing.assert(checkbox_box.h == radio_box.h)
+
+    var icon_box = ui.layout(ui.icon('check'), 0, 0, 300)
+    testing.assert(icon_box.w == 16)
+    testing.assert(icon_box.h == 16)
+}
+
+
+fn main() {
+}

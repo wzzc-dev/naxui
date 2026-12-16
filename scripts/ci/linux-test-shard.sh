@@ -4,11 +4,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEST_NAX="$ROOT/scripts/test-nax.sh"
 
-# Each shard owns 8-9 of the 25 suites in scripts/test-nax.sh. The suites are
+# Each shard owns 9-10 of the 29 suites in scripts/test-nax.sh. The suites are
 # distributed by approximate CI cost so the slowest shard stays close to a
-# third of the serial run.
+# third of the serial run. The former monolithic tests/tests.n is split across
+# all three shards so no single compile holds the whole 127-test AST.
 SHARD_A=(
-    tests/tests.n
+    tests/suite_core/suite_core.n
     tests/keyboard/keyboard.n
     tests/float_constants/float_constants.n
     tests/web_widgets/controls_wave1/controls_wave1.n
@@ -16,8 +17,11 @@ SHARD_A=(
     tests/desktop/desktop.n
     tests/multiwindow/multiwindow.n
     tests/desktop_shell/desktop_shell.n
+    tests/suite_ui/suite_ui.n
 )
 SHARD_B=(
+    tests/suite_layout/suite_layout.n
+    tests/suite_paint/suite_paint.n
     tests/events/events.n
     tests/rich_text/rich_text.n
     tests/typography/typography.n
@@ -26,9 +30,9 @@ SHARD_B=(
     tests/rtl_transform/rtl_transform.n
     tests/tooltip/tooltip.n
     tests/desktop_lifecycle/desktop_lifecycle.n
-    tests/fuzz/fuzz.n
 )
 SHARD_C=(
+    tests/suite_paint2/suite_paint2.n
     tests/rich_editor/rich_editor.n
     tests/alignment/alignment.n
     tests/web_layout_primitives/serializer/serializer.n
@@ -37,6 +41,7 @@ SHARD_C=(
     tests/overlays/overlays.n
     tests/visuals/visuals.n
     tests/svg/svg.n
+    tests/fuzz/fuzz.n
 )
 
 usage() {
@@ -44,7 +49,7 @@ usage() {
 usage: linux-test-shard.sh {a|b|c|--check}
 
 Print the Nax suite paths owned by one Linux CI shard, or verify that the three
-shards are a disjoint, complete 8-9 suite partition of scripts/test-nax.sh.
+shards are a disjoint, complete 9-10 suite partition of scripts/test-nax.sh.
 EOF
     exit 2
 }
@@ -75,16 +80,16 @@ check_partition() {
     local -a defaults suites all_suites
 
     mapfile -t defaults < <(default_suites)
-    if [[ "${#defaults[@]}" -ne 25 ]]; then
-        echo "error: expected 25 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
+    if [[ "${#defaults[@]}" -ne 29 ]]; then
+        echo "error: expected 29 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
         status=1
     fi
 
     all_suites=()
     for shard in a b c; do
         mapfile -t suites < <(shard_suites "$shard")
-        if [[ "${#suites[@]}" -lt 8 || "${#suites[@]}" -gt 9 ]]; then
-            echo "error: shard $shard has ${#suites[@]} suites; expected 8-9" >&2
+        if [[ "${#suites[@]}" -lt 9 || "${#suites[@]}" -gt 10 ]]; then
+            echo "error: shard $shard has ${#suites[@]} suites; expected 9-10" >&2
             status=1
         fi
         all_suites+=("${suites[@]}")
@@ -113,7 +118,7 @@ check_partition() {
     if [[ "$status" -ne 0 ]]; then
         return 1
     fi
-    echo "linux-test-shard: OK: 25 suites, 8-9 per shard, disjoint and complete"
+    echo "linux-test-shard: OK: 29 suites, 9-10 per shard, disjoint and complete"
 }
 
 if [[ $# -ne 1 ]]; then

@@ -1,0 +1,1040 @@
+mod suite_layout
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import time
+import testing
+
+int g_text_measure_calls = 0
+int g_text_metric_calls = 0
+int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
+
+fn counting_text_measure(string s, int size, int weight):int {
+    g_text_measure_calls += 1
+    return ui.char_count(s) * size + weight / 100
+}
+
+fn counting_text_metrics(string s, int size, int weight, int selector):int {
+    g_text_metric_calls += 1
+    return size + selector
+}
+
+fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
+    g_rich_metric_calls += 1
+    var extra = 0
+    if bold { extra += 1 }
+    if italic { extra += 2 }
+    return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
+}
+
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int transforms
+    int transform_pops
+    string last_text
+    int last_text_x
+    int last_text_y
+    int last_rect_y
+    int last_translate_x
+    int last_scale_milli
+    int last_rotate_milli
+    ui.color_t last_rect_color
+    ui.color_t last_text_color
+    int clips
+    int pops
+    int images
+    bool image_ok
+    int last_clip_x
+    int last_clip_y
+    int last_clip_w
+    int last_clip_h
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+    self.last_rect_y = y
+    self.last_rect_color = c
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+    self.last_text_x = x
+    self.last_text_y = y
+    self.last_text_color = c
+}
+
+fn fake_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return self.image_ok
+}
+
+fn fake_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+    self.last_clip_x = x
+    self.last_clip_y = y
+    self.last_clip_w = w
+    self.last_clip_h = h
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+    self.pops += 1
+}
+
+fn fake_canvas_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
+                                int scale_milli, int rotate_milli) {
+    self.transforms += 1
+    self.last_translate_x = translate_x
+    self.last_scale_milli = scale_milli
+    self.last_rotate_milli = rotate_milli
+}
+
+fn fake_canvas_t.pop_transform(&self) {
+    self.transform_pops += 1
+}
+
+fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn fake_canvas_t.pop_affine(&self) {
+}
+
+test 'metric and rich caches key every selector and invalidate on clear' {
+    ui.reset_text_cache()
+    g_text_metric_calls = 0
+    ui.set_text_metrics(counting_text_metrics)
+    testing.assert(ui.text_ascent('Ag', 20, 400) == 21)
+    testing.assert(ui.text_ascent('Ag', 20, 400) == 21)
+    testing.assert(ui.text_cap_height('Ag', 20, 400) == 23)
+    testing.assert(ui.text_cap_height('Ag', 20, 400) == 23)
+    testing.assert(g_text_metric_calls == 2)
+    var metric_stats = ui.text_cache_stats()
+    testing.assert(metric_stats.hits == 2)
+    testing.assert(metric_stats.misses == 2)
+    testing.assert(metric_stats.size == 2)
+    ui.clear_text_metrics()
+    testing.assert(ui.text_ascent('Ag', 20, 400) == -1)
+
+    g_rich_metric_calls = 0
+    ui.set_rich_text_metrics(counting_rich_metrics)
+    testing.assert(ui.rich_text_width('run', 10, false, false) == 10)
+    testing.assert(ui.rich_text_width('run', 10, false, false) == 10)
+    testing.assert(ui.rich_text_width('run', 10, true, false) == 11)
+    testing.assert(ui.rich_text_width('run', 10, false, true) == 12)
+    testing.assert(ui.rich_text_width('run', 10, true, true) == 13)
+    testing.assert(g_rich_metric_calls == 4)
+    var rich_stats = ui.text_cache_stats()
+    testing.assert(rich_stats.hits == 1)
+    testing.assert(rich_stats.misses == 4)
+    testing.assert(rich_stats.size == 4)
+    ui.clear_rich_text_hooks()
+}
+
+test 'text cache stays bounded under unique labels' {
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var i = 0
+    for i < 700 {
+        ui.text_width_weighted(fmt.sprintf('unique-%d', i), 12, 400)
+        i += 1
+    }
+    var stats = ui.text_cache_stats()
+    testing.assert(stats.capacity == 512)
+    testing.assert(stats.size <= 512)
+    testing.assert(stats.size > 0)
+    testing.assert(stats.misses == 700)
+    testing.assert(stats.hits == 0)
+    testing.assert(g_text_measure_calls == 700)
+    ui.clear_text_measure()
+}
+
+test 'repeated-label cache benchmark avoids backend measurements' {
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var start = time.now().ms_timestamp()
+    var total = 0
+    var i = 0
+    for i < 20000 {
+        total += ui.text_width_weighted('benchmark label', 14, 500)
+        i += 1
+    }
+    var elapsed_ms = time.now().ms_timestamp() - start
+    var stats = ui.text_cache_stats()
+    testing.assert(total == 215 * 20000)
+    testing.assert(g_text_measure_calls == 1)
+    testing.assert(stats.hits == 19999)
+    testing.assert(stats.misses == 1)
+    println(fmt.sprintf(
+        '[text-cache-benchmark] measurements=%d backend_calls=%d hits=%d misses=%d elapsed_ms=%d',
+        20000,
+        g_text_measure_calls,
+        stats.hits,
+        stats.misses,
+        elapsed_ms,
+    ))
+    ui.clear_text_measure()
+}
+
+test 'layout cache reuses measure and arrange for identical trees' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().with_children([
+        ui.text('layout cache label'),
+        ui.button('action'),
+        ui.row().with_children([
+            ui.text('nested'),
+            ui.progress(40),
+        ]),
+    ])
+    var first = ui.layout(root, 0, 0, 360)
+    var first_stats = ui.layout_cache_stats()
+    testing.assert(first_stats.root_misses == 1)
+    testing.assert(first_stats.root_hits == 0)
+    testing.assert(first_stats.measure_calls > 0)
+    testing.assert(first_stats.arrange_calls > 0)
+    var second = ui.layout(root, 0, 0, 360)
+    var second_stats = ui.layout_cache_stats()
+    testing.assert(second_stats.root_hits == 1)
+    testing.assert(second_stats.measure_calls == first_stats.measure_calls)
+    testing.assert(second_stats.arrange_calls == first_stats.arrange_calls)
+    testing.assert(second.w == first.w)
+    testing.assert(second.h == first.h)
+    testing.assert(second.children.len() == first.children.len())
+    testing.assert(second.children[0].x == first.children[0].x)
+    testing.assert(second.children[0].y == first.children[0].y)
+}
+
+test 'layout cache invalidates a single subtree edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('left').w(80).h(20),
+        ui.row().with_children([
+            ui.text('nested').w(70).h(20),
+            ui.text('tail').w(70).h(20),
+        ]),
+        ui.text('right').w(80).h(20),
+    ])
+    var first = ui.layout(root, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    ui.layout(root, 0, 0, 300)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+    testing.assert(cached.arrange_calls == before.arrange_calls)
+
+    var edited = root
+    edited.children[1].children[0].text = 'nested edited'
+    var second = ui.layout(edited, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.root_hits == 1)
+    testing.assert(stats.subtree_hits > 0)
+    testing.assert(stats.leaf_hits > 0)
+    testing.assert(stats.leaf_misses > cached.leaf_misses)
+    testing.assert(second.children[0].x == first.children[0].x)
+    testing.assert(second.children[2].x == first.children[2].x)
+}
+
+test 'layout cache invalidates when only line height changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.text('ab\ncd').font(16)
+    var first = ui.layout(root, 0, 0, 200)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.root_misses == 1)
+    var cached_box = ui.layout(root, 0, 0, 200)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+    testing.assert(cached.arrange_calls == before.arrange_calls)
+    testing.assert(cached_box.h == first.h)
+
+    var edited = root
+    edited.style.line_height = 30
+    var second = ui.layout(edited, 0, 0, 200)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.root_hits == 1)
+    testing.assert(stats.leaf_misses > cached.leaf_misses)
+    testing.assert(first.h == ui.line_height(16) * 2)
+    testing.assert(second.h == 60)
+}
+
+test 'font family and letter spacing builders keep bounded contracts' {
+    var styled = ui.text('x').font_family('Inter').letter_spacing(1.25)
+    testing.assert(styled.style.font_family == 'Inter')
+    testing.assert(styled.style.letter_spacing == 1250)
+    testing.assert(ui.style_font_family(styled.style) == 'Inter')
+    testing.assert(ui.style_letter_spacing(styled.style) == 1250)
+
+    testing.assert(ui.text('x').font_family('bad\nname').style.font_family == '')
+    var long = ''
+    var i = 0
+    for i < 129 {
+        long += 'a'
+        i += 1
+    }
+    testing.assert(ui.text('x').font_family(long).style.font_family == '')
+    testing.assert(ui.text('x').letter_spacing(-8.0).style.letter_spacing == -2000)
+    testing.assert(ui.text('x').letter_spacing(8.0).style.letter_spacing == 5000)
+    testing.assert(ui.text('x').letter_spacing_milli(-9000).style.letter_spacing == -2000)
+    testing.assert(ui.text('x').letter_spacing_milli(9000).style.letter_spacing == 5000)
+}
+
+test 'styled text hook measures family and tracking independently' {
+    ui.reset_text_cache()
+    ui.reset_text_style_loss()
+    ui.set_text_measure_styled(fn(string s, int size, int weight,
+                                  string family, int spacing):int {
+        var width = ui.text_cluster_count(s) * size
+        if family == 'Mono' {
+            width += size * 2
+        }
+        width += (spacing * ui.text_cluster_count(s)) / 1000
+        return width
+    })
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Inter', 0) == 20)
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Mono', 0) == 40)
+    testing.assert(ui.text_width_styled('ab', 10, 400, '', 1000) == 22)
+    var stats = ui.text_cache_stats()
+    testing.assert(stats.misses == 3)
+    testing.assert(stats.hits == 0)
+    testing.assert(ui.text_style_loss_count() == 0)
+    ui.clear_text_measure()
+    testing.assert(ui.text_width_styled('ab', 10, 400, 'Mono', 0) >= 1)
+    testing.assert(ui.text_style_loss_count() >= 1)
+}
+
+test 'live text paint uses the styled draw hook for family and tracking' {
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    ui.reset_text_style_loss()
+    ui.set_text_draw_styled(counting_styled_draw)
+    g_styled_draw_calls = 0
+    g_styled_draw_family = ''
+    g_styled_draw_spacing = 0
+    var root = ui.text('ab').font(10).font_family('Mono').letter_spacing_milli(2000).h(20)
+    var box = ui.layout(root, 0, 0, 200)
+    ui.reset_text_style_loss()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 200, 20)
+    testing.assert(g_styled_draw_calls == 1)
+    testing.assert(g_styled_draw_family == 'Mono')
+    testing.assert(g_styled_draw_spacing == 2000)
+    testing.assert(g_styled_draw_weight == 400)
+    testing.assert(fake.texts == 0)
+    testing.assert(ui.text_style_loss_count() == 0)
+    ui.clear_text_draw_styled()
+}
+
+test 'layout cache invalidates when only font family or tracking changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    ui.set_text_measure_styled(fn(string s, int size, int weight,
+                                  string family, int spacing):int {
+        var width = ui.text_cluster_count(s) * size
+        if family == 'Mono' {
+            width += size * 3
+        }
+        width += (spacing * ui.text_cluster_count(s)) / 1000
+        return width
+    })
+    var root = ui.text('abcd').font(10).font_family('Inter')
+    var first = ui.layout(root, 0, 0, 200)
+    ui.layout(root, 0, 0, 200)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+
+    var family_edit = root
+    family_edit.style.font_family = 'Mono'
+    var second = ui.layout(family_edit, 0, 0, 200)
+    var family_stats = ui.layout_cache_stats()
+    testing.assert(family_stats.root_misses == 2)
+    testing.assert(second.w > first.w)
+
+    var spacing_edit = root
+    spacing_edit.style.letter_spacing = 1000
+    var third = ui.layout(spacing_edit, 0, 0, 200)
+    var spacing_stats = ui.layout_cache_stats()
+    testing.assert(spacing_stats.root_misses == 3)
+    testing.assert(third.w > first.w)
+    ui.clear_text_measure()
+}
+
+test 'layout leaf cache reuses unchanged siblings after an edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout(root, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 3)
+    testing.assert(before.leaf_hits == 0)
+    testing.assert(before.leaf_size == 3)
+
+    ui.layout(root, 0, 0, 300)
+    var cached = ui.layout_cache_stats()
+    testing.assert(cached.root_hits == 1)
+    testing.assert(cached.arrange_calls == before.arrange_calls)
+    testing.assert(cached.leaf_hits == before.leaf_hits)
+
+    var edited = root
+    edited.children[0].text = 'alpha plus more'
+    var second = ui.layout(edited, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits + 2)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 1)
+    testing.assert(stats.arrange_calls == before.arrange_calls + 2)
+    testing.assert(second.children[0].w > first.children[0].w)
+    testing.assert(second.children[1].x == first.children[1].x)
+    testing.assert(second.children[1].y == first.children[1].y)
+    testing.assert(second.children[1].w == first.children[1].w)
+    testing.assert(second.children[1].h == first.children[1].h)
+    testing.assert(second.children[2].x == first.children[2].x)
+    testing.assert(second.children[2].y == first.children[2].y)
+}
+
+test 'layout leaf cache keys paths instead of content alone' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var alpha = ui.text('alpha').w(80).h(20)
+    var bravo = ui.text('bravo').w(70).h(20)
+    var root = ui.column().with_children([alpha, bravo])
+    var first = ui.layout(root, 0, 0, 260)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 2)
+    testing.assert(before.leaf_size == 2)
+
+    var swapped = ui.column().with_children([bravo, alpha])
+    var second = ui.layout(swapped, 0, 0, 260)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 2)
+    testing.assert(stats.arrange_calls == before.arrange_calls + 3)
+    testing.assert(second.children[0].w == first.children[1].w)
+    testing.assert(second.children[1].w == first.children[0].w)
+}
+
+test 'layout leaf cache invalidates on layout revision changes' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.char_count(s) * size
+    })
+    var root = ui.column().w(300).with_children([
+        ui.text('revision').font(10).h(20),
+    ])
+    var first = ui.layout(root, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.leaf_misses == 1)
+    testing.assert(before.leaf_size == 1)
+
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.char_count(s) * size * 3
+    })
+    var second = ui.layout(root, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits == before.leaf_hits)
+    testing.assert(stats.leaf_misses == before.leaf_misses + 1)
+    testing.assert(second.children[0].w > first.children[0].w)
+    ui.clear_text_measure()
+}
+
+test 'layout leaf cache skips unchanged siblings in a large single-edit tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var first = ui.layout(root, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.arrange_calls == 5001)
+    testing.assert(before.leaf_misses == 5000)
+
+    var edited = root
+    edited.children[2500].text = 'row-2500 edited'
+    var second = ui.layout(edited, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.leaf_hits >= 4990)
+    testing.assert(stats.leaf_misses <= before.leaf_misses + 10)
+    testing.assert(stats.arrange_calls <= before.arrange_calls + 11)
+    testing.assert(second.h == first.h)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].w >= first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[layout-leaf-cache-benchmark] leaves=%d first_arrange_calls=%d single_edit_arrange_calls=%d leaf_hits=%d leaf_misses=%d',
+        5000,
+        before.arrange_calls,
+        stats.arrange_calls,
+        stats.leaf_hits,
+        stats.leaf_misses,
+    ))
+}
+
+test 'tracked layout reuses a scoped fingerprint for an unchanged tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-stable', 7, 0, 0, 300)
+    var first_stats = ui.layout_cache_stats()
+    testing.assert(first_stats.fingerprint_full_walks == 1)
+    testing.assert(first_stats.fingerprint_full_nodes == 4)
+    var second = ui.layout_tracked(root, 'scope-stable', 7, 0, 0, 300)
+    var second_stats = ui.layout_cache_stats()
+    testing.assert(second_stats.root_hits == 1)
+    testing.assert(second_stats.fingerprint_full_walks == 1)
+    testing.assert(second_stats.fingerprint_full_nodes == first_stats.fingerprint_full_nodes)
+    testing.assert(second.children.len() == first.children.len())
+    testing.assert(second.children[1].y == first.children[1].y)
+}
+
+test 'tracked layout incrementally rehashes only a dirty subtree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-dirty', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var edited = root
+    edited.children[1].text = 'bravo edited much wider'
+    var marker = ui.signal_scoped<string>('scope-dirty', '0.1', 'bravo')
+    marker.set('bravo edited much wider')
+    var second = ui.layout_tracked(edited, 'scope-dirty', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.root_misses == 2)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.dirty_paths == before.dirty_paths + 1)
+    testing.assert(stats.fingerprint_incremental_nodes < before.fingerprint_full_nodes)
+    testing.assert(stats.leaf_hits >= before.leaf_hits + 2)
+    testing.assert(stats.arrange_calls - before.arrange_calls <= 2)
+    testing.assert(second.children[1].w > first.children[1].w)
+    testing.assert(second.children[0].y == first.children[0].y)
+}
+
+test 'tracked layout falls back when a scope generation changes without a dirty path' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-generation', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var second = ui.layout_tracked(root, 'scope-generation', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 2)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout falls back when an unscoped signal invalidates the view' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-serial', 4, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var state = ui.signal<int>(0)
+    state.set(1)
+    var second = ui.layout_tracked(root, 'scope-serial', 4, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout handles a structural insert when the parent is dirty' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('charlie').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-struct-parent', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var inserted = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var marker = ui.signal_scoped<string>('scope-struct-parent', '0', 'root')
+    marker.set('root')
+    var second = ui.layout_tracked(inserted, 'scope-struct-parent', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 3)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+}
+
+test 'tracked layout falls back on an unmarked structural insert' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('charlie').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-struct-child', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var inserted = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+        ui.text('charlie').h(20),
+    ])
+    var marker = ui.signal_scoped<string>('scope-struct-child', '0.1', 'bravo')
+    marker.set('bravo')
+    var second = ui.layout_tracked(inserted, 'scope-struct-child', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 3)
+    testing.assert(stats.fingerprint_fallbacks > before.fingerprint_fallbacks)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+}
+
+test 'tracked layout falls back when a dirty path is missing' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-missing-path', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var marker = ui.signal_scoped<string>('scope-missing-path', '0.9', 'missing')
+    marker.set('missing')
+    var second = ui.layout_tracked(root, 'scope-missing-path', 2, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks + 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.prepare_nodes == before.prepare_nodes + 2)
+}
+
+test 'tracked prepare rebuilds only the dirty leaf and its ancestors' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var groups = vec<ui.node_t>.cap_of(50)
+    var group = 0
+    for group < 50 {
+        var leaves = vec<ui.node_t>.cap_of(100)
+        var i = 0
+        for i < 100 {
+            leaves.push(ui.text(fmt.sprintf('row-%d-%d', group, i)).font(12))
+            i += 1
+        }
+        groups.push(ui.column().w(300).with_children(leaves))
+        group += 1
+    }
+    var root = ui.column().w(320).with_children(groups)
+    var first = ui.layout_tracked(root, 'scope-prepare-leaf', 1, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.prepare_nodes == 5051)
+
+    var edited = root
+    edited.children[25].children[50].text = 'row-25-50 edited'
+    var marker = ui.signal_scoped<string>(
+        'scope-prepare-leaf', '0.25.50', 'row-25-50',
+    )
+    marker.set('row-25-50 edited')
+    var second = ui.layout_tracked(edited, 'scope-prepare-leaf', 2, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.prepare_nodes == before.prepare_nodes + 3)
+    testing.assert(stats.prepare_nodes < before.prepare_nodes + 10)
+    var incremental_walks = stats.fingerprint_incremental_walks - before.fingerprint_incremental_walks
+    testing.assert(incremental_walks == 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(stats.subtree_hits >= before.subtree_hits + 49)
+    testing.assert(stats.leaf_hits >= before.leaf_hits + 90)
+    testing.assert(stats.arrange_calls - before.arrange_calls <= 10)
+    var edited_wider = second.children[25].children[50].w > first.children[25].children[50].w
+    var prior_leaf_stable = second.children[25].children[49].y == first.children[25].children[49].y
+    testing.assert(edited_wider)
+    testing.assert(prior_leaf_stable)
+    testing.assert(second.children[26].y == first.children[26].y)
+    println(fmt.sprintf(
+        '[prepare-leaf-benchmark] leaves=%d prepare_nodes=%d incremental_nodes=%d subtree_hits=%d leaf_hits=%d arrange_calls=%d',
+        5000,
+        stats.prepare_nodes - before.prepare_nodes,
+        stats.fingerprint_incremental_nodes,
+        stats.subtree_hits - before.subtree_hits,
+        stats.leaf_hits - before.leaf_hits,
+        stats.arrange_calls - before.arrange_calls,
+    ))
+}
+
+test 'path-keyed measure cache skips unchanged siblings after a leaf edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var rows = vec<ui.node_t>.cap_of(5000)
+    var i = 0
+    for i < 5000 {
+        rows.push(ui.text(fmt.sprintf('measure-row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().w(320).with_children(rows)
+    var first = ui.layout(root, 0, 0, 320)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.measure_calls == 5001)
+    testing.assert(before.measure_size == 5001)
+    testing.assert(before.measure_hits == 5000)
+
+    var edited = root
+    edited.children[2500].text = 'measure-row-2500 edited'
+    var second = ui.layout(edited, 0, 0, 320)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.measure_calls - before.measure_calls <= 2)
+    testing.assert(stats.measure_hits - before.measure_hits >= 9990)
+    testing.assert(second.children[2499].y == first.children[2499].y)
+    testing.assert(second.children[2500].y == first.children[2500].y)
+    testing.assert(second.children[2500].w > first.children[2500].w)
+    testing.assert(second.children[2501].y == first.children[2501].y)
+    println(fmt.sprintf(
+        '[path-measure-benchmark] leaves=%d measure_calls=%d measure_hits=%d measure_size=%d',
+        5000,
+        stats.measure_calls - before.measure_calls,
+        stats.measure_hits - before.measure_hits,
+        stats.measure_size,
+    ))
+}
+
+test 'tracked prepare falls back to a full tree on structural insert and delete' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var row0_leaves = vec<ui.node_t>.cap_of(100)
+    var row1_leaves = vec<ui.node_t>.cap_of(100)
+    var i = 0
+    for i < 100 {
+        row0_leaves.push(ui.text(fmt.sprintf('a-%d', i)).font(12))
+        row1_leaves.push(ui.text(fmt.sprintf('b-%d', i)).font(12))
+        i += 1
+    }
+    var row1 = ui.row().w(300).with_children(row1_leaves)
+    var root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(row0_leaves),
+        row1,
+    ])
+    ui.layout_tracked(root, 'scope-prepare-struct', 1, 0, 0, 320)
+    var first = ui.layout_cache_stats()
+    testing.assert(first.prepare_nodes == 203)
+
+    var inserted_leaves = vec<ui.node_t>.cap_of(101)
+    for leaf in row0_leaves {
+        inserted_leaves.push(leaf)
+    }
+    inserted_leaves.push(ui.text('inserted').font(12))
+    var inserted_root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(inserted_leaves),
+        row1,
+    ])
+    var insert_marker = ui.signal_scoped<string>(
+        'scope-prepare-struct', '0.0', 'row0',
+    )
+    insert_marker.set('insert')
+    var inserted = ui.layout_tracked(
+        inserted_root, 'scope-prepare-struct', 2, 0, 0, 320,
+    )
+    var after_insert = ui.layout_cache_stats()
+    testing.assert(inserted.children[0].children.len() == 101)
+    testing.assert(after_insert.prepare_nodes == first.prepare_nodes + 204)
+    var insert_walks = after_insert.fingerprint_incremental_walks - first.fingerprint_incremental_walks
+    testing.assert(insert_walks == 1)
+    testing.assert(after_insert.fingerprint_fallbacks == first.fingerprint_fallbacks)
+
+    var deleted_root = ui.column().w(320).with_children([
+        ui.row().w(300).with_children(row0_leaves),
+        row1,
+    ])
+    var delete_marker = ui.signal_scoped<string>(
+        'scope-prepare-struct', '0.0', 'row0',
+    )
+    delete_marker.set('delete')
+    var deleted = ui.layout_tracked(
+        deleted_root, 'scope-prepare-struct', 3, 0, 0, 321,
+    )
+    var after_delete = ui.layout_cache_stats()
+    testing.assert(deleted.children[0].children.len() == 100)
+    testing.assert(after_delete.prepare_nodes == after_insert.prepare_nodes + 203)
+    var delete_walks = after_delete.fingerprint_incremental_walks - first.fingerprint_incremental_walks
+    testing.assert(delete_walks == 2)
+    testing.assert(after_delete.fingerprint_fallbacks == first.fingerprint_fallbacks)
+}
+
+test 'tracked prepare rebuilds inherited direction keys without stale reuse' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.row().w(300).with_children([
+            ui.text('a').w(40).h(20),
+            ui.text('b').w(40).h(20),
+        ]),
+        ui.row().w(300).with_children([
+            ui.text('c').w(40).h(20),
+            ui.text('d').w(40).h(20),
+        ]),
+    ])
+    var first = ui.layout_tracked(root, 'scope-prepare-dir', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.prepare_nodes == 7)
+
+    var rtl_root = root.direction(ui.direction_t.RTL)
+    var rtl_marker = ui.signal_scoped<string>('scope-prepare-dir', '0', 'root')
+    rtl_marker.set('rtl')
+    var rtl = ui.layout_tracked(rtl_root, 'scope-prepare-dir', 2, 0, 0, 300)
+    var after_rtl = ui.layout_cache_stats()
+    testing.assert(after_rtl.prepare_nodes == before.prepare_nodes + 7)
+    testing.assert(rtl.children[0].rtl)
+    var rtl_first_x = rtl.children[0].children[0].x
+    var first_first_x = first.children[0].children[0].x
+    testing.assert(rtl_first_x != first_first_x)
+
+    var ltr_marker = ui.signal_scoped<string>('scope-prepare-dir', '0', 'root')
+    ltr_marker.set('ltr')
+    var ltr = ui.layout_scrolled_tracked(
+        root, 'scope-prepare-dir', 3, 0, 0, 300, 0,
+    )
+    var after_ltr = ui.layout_cache_stats()
+    testing.assert(after_ltr.prepare_nodes == after_rtl.prepare_nodes + 7)
+    var direction_walks = after_ltr.fingerprint_incremental_walks - before.fingerprint_incremental_walks
+    testing.assert(direction_walks == 2)
+    testing.assert(after_ltr.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(!ltr.children[0].rtl)
+    testing.assert(ltr.children[0].children[0].x == first_first_x)
+}
+
+test 'public scoped wrappers reuse generation-zero fingerprints' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    var first = ui.layout_scoped(root, 'scope-wrapper', 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var second = ui.layout_scoped(root, 'scope-wrapper', 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children.len() == first.children.len())
+    testing.assert(stats.root_hits == before.root_hits + 1)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks)
+
+    var scrolled = ui.layout_scrolled_in_viewport_scoped(
+        root, 'scope-wrapper-scroll', 0, 0, 300, 0, 120,
+    )
+    var scroll_before = ui.layout_cache_stats()
+    var scrolled_again = ui.layout_scrolled_in_viewport_scoped(
+        root, 'scope-wrapper-scroll', 0, 0, 300, 0, 120,
+    )
+    var scroll_stats = ui.layout_cache_stats()
+    testing.assert(scrolled_again.children.len() == scrolled.children.len())
+    testing.assert(scroll_stats.root_hits == scroll_before.root_hits + 1)
+    testing.assert(scroll_stats.fingerprint_full_walks == scroll_before.fingerprint_full_walks)
+}
+
+test 'invalidate_view_all forces a full walk after a direct unmarked edit' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+    ])
+    var first = ui.layout_tracked(root, 'scope-direct-edit', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    var edited = root
+    edited.children[0].text = 'alpha edited much wider'
+    ui.invalidate_view_all()
+    var second = ui.layout_tracked(edited, 'scope-direct-edit', 1, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(second.children[0].w > first.children[0].w)
+    testing.assert(stats.fingerprint_full_walks == before.fingerprint_full_walks + 1)
+    testing.assert(stats.fingerprint_full_nodes > before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks)
+}
+
+test 'tracked layout does not reuse a scope across context revisions' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var root = ui.column().w(300).with_children([
+        ui.text('alpha').h(20),
+        ui.text('bravo').h(20),
+    ])
+    ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var before_theme = ui.layout_cache_stats()
+    ui.set_theme(ui.astryx_light_theme())
+    var themed = ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var after_theme = ui.layout_cache_stats()
+    testing.assert(themed.children.len() == 2)
+    testing.assert(after_theme.root_misses == before_theme.root_misses + 1)
+    ui.reset_theme()
+    var reset = ui.layout_tracked(root, 'scope-revision', 1, 0, 0, 300)
+    var after_reset = ui.layout_cache_stats()
+    testing.assert(reset.children.len() == 2)
+    testing.assert(after_reset.root_misses == after_theme.root_misses + 1)
+
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    var measured = ui.column().w(300).with_children([ui.text('metrics').h(20)])
+    ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var before_hook = ui.layout_cache_stats()
+    ui.reset_text_cache()
+    var after_cache_reset = ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var after_reset_stats = ui.layout_cache_stats()
+    testing.assert(after_cache_reset.children.len() == 1)
+    testing.assert(after_reset_stats.root_misses == before_hook.root_misses + 1)
+
+    var before_measure_hook = after_reset_stats
+    ui.set_text_measure(counting_text_measure)
+    var after_hook = ui.layout_tracked(measured, 'scope-hook', 1, 0, 0, 300)
+    var after_hook_stats = ui.layout_cache_stats()
+    testing.assert(after_hook.children.len() == 1)
+    testing.assert(after_hook_stats.root_misses == before_measure_hook.root_misses + 1)
+    ui.clear_text_measure()
+    ui.reset_text_cache()
+}
+
+test 'tracked layout rehashes ancestors in a deep tree' {
+    ui.reset_layout_cache()
+    ui.reset_text_cache()
+    // The base column plus each wrapper is one measured level. With this
+    // depth the leaf lands exactly at the guard boundary; one more wrapper
+    // would be rejected before its fingerprint is recorded.
+    var depth = ui.layout_max_depth() - 2
+    var root = ui.column().with_children([
+        ui.text('deep leaf').font(12),
+        ui.text('sibling-0').font(12),
+    ])
+    var level = 0
+    for level < depth {
+        root = ui.column().with_children([
+            root,
+            ui.text(fmt.sprintf('sibling-%d', level + 1)).font(12),
+        ])
+        level += 1
+    }
+    var path = '0'
+    var step = 0
+    for step < depth + 1 {
+        path = path + '.0'
+        step += 1
+    }
+    var first = ui.layout_tracked(root, 'scope-deep', 1, 0, 0, 300)
+    var before = ui.layout_cache_stats()
+    testing.assert(before.fingerprint_full_nodes == 2 * depth + 3)
+
+    var edited_root = ui.column().with_children([
+        ui.text('deep leaf edited much wider').font(12),
+        ui.text('sibling-0').font(12),
+    ])
+    level = 0
+    for level < depth {
+        edited_root = ui.column().with_children([
+            edited_root,
+            ui.text(fmt.sprintf('sibling-%d', level + 1)).font(12),
+        ])
+        level += 1
+    }
+    var marker = ui.signal_scoped<string>('scope-deep', path, 'deep leaf')
+    marker.set('deep leaf edited much wider')
+    var second = ui.layout_tracked(edited_root, 'scope-deep', 2, 0, 0, 300)
+    var stats = ui.layout_cache_stats()
+    testing.assert(stats.fingerprint_full_nodes == before.fingerprint_full_nodes)
+    testing.assert(stats.fingerprint_incremental_nodes == depth + 2)
+    testing.assert(stats.fingerprint_incremental_walks == before.fingerprint_incremental_walks + 1)
+    testing.assert(stats.fingerprint_fallbacks == before.fingerprint_fallbacks)
+    testing.assert(second.children.len() == 2)
+    testing.assert(second.children[1].y == first.children[1].y)
+    testing.assert(second.children[1].w == first.children[1].w)
+    testing.assert(second.children[0].w >= first.children[0].w)
+}
+
+
+fn main() {
+}

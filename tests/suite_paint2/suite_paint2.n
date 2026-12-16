@@ -1,0 +1,709 @@
+mod suite_paint2
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import time
+import testing
+
+int g_text_measure_calls = 0
+int g_text_metric_calls = 0
+int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
+
+fn counting_text_measure(string s, int size, int weight):int {
+    g_text_measure_calls += 1
+    return ui.char_count(s) * size + weight / 100
+}
+
+fn counting_text_metrics(string s, int size, int weight, int selector):int {
+    g_text_metric_calls += 1
+    return size + selector
+}
+
+fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
+    g_rich_metric_calls += 1
+    var extra = 0
+    if bold { extra += 1 }
+    if italic { extra += 2 }
+    return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
+}
+
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int transforms
+    int transform_pops
+    string last_text
+    int last_text_x
+    int last_text_y
+    int last_rect_y
+    int last_translate_x
+    int last_scale_milli
+    int last_rotate_milli
+    ui.color_t last_rect_color
+    ui.color_t last_text_color
+    int clips
+    int pops
+    int images
+    bool image_ok
+    int last_clip_x
+    int last_clip_y
+    int last_clip_w
+    int last_clip_h
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+    self.last_rect_y = y
+    self.last_rect_color = c
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+    self.last_text_x = x
+    self.last_text_y = y
+    self.last_text_color = c
+}
+
+fn fake_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return self.image_ok
+}
+
+fn fake_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+    self.last_clip_x = x
+    self.last_clip_y = y
+    self.last_clip_w = w
+    self.last_clip_h = h
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+    self.pops += 1
+}
+
+fn fake_canvas_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
+                                int scale_milli, int rotate_milli) {
+    self.transforms += 1
+    self.last_translate_x = translate_x
+    self.last_scale_milli = scale_milli
+    self.last_rotate_milli = rotate_milli
+}
+
+fn fake_canvas_t.pop_transform(&self) {
+    self.transform_pops += 1
+}
+
+fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn fake_canvas_t.pop_affine(&self) {
+}
+
+
+test 'signal-driven tree changes invalidate layout and paint caches' {
+    ui.reset_layout_cache()
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    var invalidations = 0
+    ui.set_view_invalidation(fn() {
+        invalidations += 1
+    })
+    var state = ui.signal<string>('alpha')
+    var root = ui.column().with_children([ui.text(state.get())])
+    var box = ui.layout(root, 0, 0, 200)
+    ui.layout(root, 0, 0, 200)
+    var layout_stats = ui.layout_cache_stats()
+    testing.assert(layout_stats.root_hits == 1)
+
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 200, 40)
+    ui.paint_root(root, box, canvas, 200, 40)
+    var paint_stats = ui.paint_cache_stats()
+    testing.assert(paint_stats.hits == 1)
+
+    state.set('bravo')
+    testing.assert(invalidations == 1)
+    var rebuilt = ui.column().with_children([ui.text(state.get())])
+    var rebuilt_box = ui.layout(rebuilt, 0, 0, 200)
+    layout_stats = ui.layout_cache_stats()
+    testing.assert(layout_stats.root_misses == 2)
+    ui.paint_root(rebuilt, rebuilt_box, canvas, 200, 40)
+    paint_stats = ui.paint_cache_stats()
+    testing.assert(paint_stats.misses == 2)
+    testing.assert(fake.last_text == 'bravo')
+    ui.clear_view_invalidation()
+}
+
+test 'paint cache invalidates theme revisions' {
+    ui.reset_paint_cache()
+    ui.reset_theme()
+    var node = ui.text('themed')
+    node.style.fg_token = ui.color_token_t.INK
+    var box = ui.layout(node, 0, 0, 160)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(node, box, canvas, 160, 40)
+    ui.paint_root(node, box, canvas, 160, 40)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+
+    ui.set_theme(ui.astryx_light_theme())
+    ui.paint_root(node, box, canvas, 160, 40)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 2)
+    ui.reset_theme()
+}
+
+test 'paint cache keys floating layers and sibling z order' {
+    ui.reset_paint_cache()
+    var under = ui.text('under').w(80).h(30)
+    var over = ui.text('over').w(80).h(30)
+    under.style.floating = true
+    over.style.floating = true
+    under.style.z_index = 0
+    over.style.z_index = 1
+    var root = ui.overlay([under, over]).w(120).h(60)
+    var box = ui.layout(root, 0, 0, 120)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    ui.paint_root(root, box, canvas, 120, 60)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 1)
+    testing.assert(fake.last_text == 'over')
+    ui.paint_root(root, box, canvas, 120, 60)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+
+    root.children[0].style.z_index = 2
+    ui.paint_root(root, box, canvas, 120, 60)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 2)
+    testing.assert(fake.last_text == 'under')
+
+    root.children[1].style.floating = false
+    ui.paint_root(root, box, canvas, 120, 60)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 3)
+    testing.assert(fake.last_text == 'under')
+}
+
+test 'paint cache invalidates viewport clip and transform context' {
+    ui.reset_paint_cache()
+    var node = ui.text('context').w(200)
+    var box = ui.layout(node, 0, 0, 200)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    ui.paint_root_viewport(node, box, canvas, 320, 240, 0, 0, 320, 240)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 1)
+    testing.assert(fake.last_clip_x == 0)
+    testing.assert(fake.last_clip_w == 320)
+    ui.paint_root_viewport(node, box, canvas, 320, 240, 0, 0, 320, 240)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+    ui.paint_root_viewport(node, box, canvas, 320, 240, 10, 10, 100, 80)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 2)
+    testing.assert(fake.last_clip_x == 10)
+    testing.assert(fake.last_clip_y == 10)
+    testing.assert(fake.last_clip_w == 100)
+    testing.assert(fake.last_clip_h == 80)
+
+    ui.reset_paint_cache()
+    node.style.translate_x = 12
+    ui.paint_root(node, box, canvas, 320, 240)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.misses == 1)
+    testing.assert(fake.transforms == 1)
+    testing.assert(fake.last_translate_x == 12)
+    ui.paint_root(node, box, canvas, 320, 240)
+    stats = ui.paint_cache_stats()
+    testing.assert(stats.hits == 1)
+    testing.assert(fake.transforms == 2)
+}
+
+test 'paint cache bypasses trees with active animations' {
+    ui.reset_paint_cache()
+    var node = ui.text('animated').w(200)
+        .animate_opacity(ui.animate(0, 255, 60000, ui.easing_t.LINEAR))
+    var box = ui.layout(node, 0, 0, 200)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(node, box, canvas, 200, 40)
+    ui.paint_root(node, box, canvas, 200, 40)
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.animated_bypasses == 2)
+    testing.assert(stats.hits == 0)
+    testing.assert(stats.misses == 0)
+    testing.assert(fake.texts == 2)
+}
+
+test 'paint cache stays bounded under unique keys' {
+    ui.reset_paint_cache()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    var i = 0
+    for i < 300 {
+        var node = ui.text(fmt.sprintf('unique-paint-%d', i)).w(120)
+        var box = ui.layout(node, 0, 0, 120)
+        ui.paint_root(node, box, canvas, 120, 40)
+        i += 1
+    }
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.capacity == 128)
+    testing.assert(stats.size <= 128)
+    testing.assert(stats.size > 0)
+    testing.assert(stats.misses == 300)
+    testing.assert(stats.hits == 0)
+    testing.assert(stats.evictions > 0)
+}
+
+test 'paint cache bounds total retained commands across large roots' {
+    ui.reset_paint_cache()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    var r = 0
+    for r < 12 {
+        var rows = vec<ui.node_t>.cap_of(3500)
+        var i = 0
+        for i < 3500 {
+            rows.push(ui.text(fmt.sprintf('large-root-%d-%d', r, i)).font(12))
+            i += 1
+        }
+        var root = ui.column().with_children(rows)
+        var box = ui.layout(root, 0, 0, 320)
+        ui.paint_root(root, box, canvas, 320, box.h)
+        r += 1
+    }
+    var stats = ui.paint_cache_stats()
+    testing.assert(stats.command_budget == 32768)
+    testing.assert(stats.commands_recorded > stats.command_budget)
+    testing.assert(stats.cached_commands <= stats.command_budget)
+    testing.assert(stats.cached_commands > 0)
+    testing.assert(stats.rejected_lists + stats.evictions > 0)
+}
+
+test 'paint cache rejects an oversized root but still paints it' {
+    ui.reset_paint_cache()
+    var rows = vec<ui.node_t>.cap_of(33000)
+    var i = 0
+    for i < 33000 {
+        rows.push(ui.text(fmt.sprintf('oversized-paint-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var box = ui.layout(root, 0, 0, 320)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 320, box.h)
+    var first = ui.paint_cache_stats()
+    testing.assert(first.misses == 1)
+    testing.assert(first.size == 0)
+    testing.assert(first.cached_commands == 0)
+    testing.assert(first.rejected_lists == 1)
+    testing.assert(first.rejected_commands > first.command_budget)
+    testing.assert(first.commands_replayed == first.commands_recorded)
+    testing.assert(fake.texts == 33000)
+
+    var small = ui.text('cache-after-rejection').w(180)
+    var small_box = ui.layout(small, 0, 0, 180)
+    ui.paint_root(small, small_box, canvas, 180, 40)
+    ui.paint_root(small, small_box, canvas, 180, 40)
+    var after = ui.paint_cache_stats()
+    testing.assert(after.hits == 1)
+    testing.assert(after.misses == 2)
+    testing.assert(after.rejected_lists == 1)
+    testing.assert(after.cached_commands > 0)
+    testing.assert(after.cached_commands <= after.command_budget)
+}
+
+test 'paint cache accounts for slot replacement exactly' {
+    ui.reset_paint_cache()
+    var root = ui.column().with_children([
+        ui.text('replacement-base-a').w(160),
+        ui.text('replacement-base-b').w(160),
+    ])
+    var box = ui.layout(root, 0, 0, 160)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 160, 80)
+    var before = ui.paint_cache_stats()
+    testing.assert(before.size == 1)
+    testing.assert(before.cached_commands > 0)
+    var old_commands = before.cached_commands
+    var old_recorded = before.commands_recorded
+
+    // The tree, box, and paint context stay identical, but the layout
+    // context revision changes. The direct-mapped cache must replace the
+    // stale entry in the same slot and account for both the evicted and
+    // retained command arrays. This is deterministic and exercises the same
+    // replacement accounting as a hash-key collision.
+    ui.reset_theme()
+    ui.paint_root(root, box, canvas, 160, 80)
+    var after = ui.paint_cache_stats()
+    var replacement_commands = after.commands_recorded - old_recorded
+    testing.assert(after.size == 1)
+    testing.assert(after.evictions == 1)
+    testing.assert(replacement_commands > 0)
+    testing.assert(after.cached_commands == replacement_commands)
+    testing.assert(after.evicted_commands == old_commands)
+    var retained = after.cached_commands
+
+    ui.paint_root(root, box, canvas, 160, 80)
+    var hit = ui.paint_cache_stats()
+    testing.assert(hit.hits == 1)
+    testing.assert(hit.cached_commands == retained)
+    testing.assert(hit.evicted_commands == old_commands)
+}
+
+test 'paint cache reset zeros command accounting' {
+    ui.reset_paint_cache()
+    var empty = ui.paint_cache_stats()
+    testing.assert(empty.cached_commands == 0)
+    testing.assert(empty.command_budget == 32768)
+    testing.assert(empty.evicted_commands == 0)
+    testing.assert(empty.rejected_lists == 0)
+    testing.assert(empty.rejected_commands == 0)
+    testing.assert(empty.hits == 0)
+    testing.assert(empty.misses == 0)
+    testing.assert(empty.evictions == 0)
+    testing.assert(empty.size == 0)
+    testing.assert(empty.commands_recorded == 0)
+    testing.assert(empty.commands_replayed == 0)
+    testing.assert(empty.animated_bypasses == 0)
+
+    var root = ui.text('reset-counting').w(160)
+    var box = ui.layout(root, 0, 0, 160)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root(root, box, canvas, 160, 40)
+    ui.paint_root(root, box, canvas, 160, 40)
+    var cached = ui.paint_cache_stats()
+    testing.assert(cached.cached_commands > 0)
+    testing.assert(cached.cached_commands == cached.commands_recorded)
+    testing.assert(cached.hits == 1)
+
+    ui.reset_paint_cache()
+    var reset = ui.paint_cache_stats()
+    testing.assert(reset.cached_commands == 0)
+    testing.assert(reset.evicted_commands == 0)
+    testing.assert(reset.rejected_lists == 0)
+    testing.assert(reset.rejected_commands == 0)
+    testing.assert(reset.hits == 0)
+    testing.assert(reset.misses == 0)
+    testing.assert(reset.evictions == 0)
+    testing.assert(reset.size == 0)
+    testing.assert(reset.commands_recorded == 0)
+    testing.assert(reset.commands_replayed == 0)
+    testing.assert(reset.animated_bypasses == 0)
+
+    ui.paint_root(root, box, canvas, 160, 40)
+    ui.paint_root(root, box, canvas, 160, 40)
+    var again = ui.paint_cache_stats()
+    testing.assert(again.misses == 1)
+    testing.assert(again.hits == 1)
+    testing.assert(again.cached_commands == cached.cached_commands)
+}
+
+test 'paint cache defers image backend state to replay' {
+    ui.reset_paint_cache()
+    var node = ui.image('missing.png').w(40).h(40)
+    var box = ui.layout(node, 0, 0, 40)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    fake.image_ok = true
+    ui.paint_root(node, box, canvas, 40, 40)
+    var first = ui.paint_cache_stats()
+    testing.assert(first.misses == 1)
+    testing.assert(fake.images == 1)
+    ui.paint_root(node, box, canvas, 40, 40)
+    var second = ui.paint_cache_stats()
+    testing.assert(second.hits == 1)
+    testing.assert(second.commands_recorded == first.commands_recorded)
+    testing.assert(fake.images == 2)
+
+    fake.image_ok = false
+    ui.paint_root(node, box, canvas, 40, 40)
+    var third = ui.paint_cache_stats()
+    testing.assert(third.hits == 2)
+    testing.assert(third.commands_recorded == first.commands_recorded)
+    testing.assert(fake.images == 3)
+    testing.assert(fake.last_text.contains('missing.png'))
+}
+
+test 'repeated 20k-node paint benchmark replays cached commands' {
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var rows = vec<ui.node_t>.cap_of(20000)
+    var i = 0
+    for i < 20000 {
+        rows.push(ui.text(fmt.sprintf('paint-row-%d', i)).font(12))
+        i += 1
+    }
+    var root = ui.column().with_children(rows)
+    var box = ui.layout(root, 0, 0, 320)
+    var epoch = ui.layout_epoch()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    var start = time.now().ms_timestamp()
+    ui.paint_root_hashed(root, box, canvas, 320, box.h, epoch)
+    var first_ms = time.now().ms_timestamp() - start
+    var after_first = ui.paint_cache_stats()
+    var first_texts = fake.texts
+    var start_repeat = time.now().ms_timestamp()
+    i = 0
+    for i < 20 {
+        ui.paint_root_hashed(root, box, canvas, 320, box.h, epoch)
+        i += 1
+    }
+    var repeat_ms = time.now().ms_timestamp() - start_repeat
+    var stats = ui.paint_cache_stats()
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(stats.misses == 1)
+    testing.assert(stats.hits == 20)
+    testing.assert(stats.commands_recorded == after_first.commands_recorded)
+    testing.assert(stats.commands_replayed > after_first.commands_replayed)
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 20)
+    testing.assert(fake.texts == first_texts * 21)
+    // Regression gate: command replay is still backend work, but an uncached
+    // paint was about 8x first_ms. Keep a generous 6x host-relative bound.
+    testing.assert(repeat_ms * 100 <= first_ms * 600)
+    println(fmt.sprintf(
+        '[paint-cache-benchmark] nodes=%d first_ms=%d repeat_paints=%d repeat_ms=%d hits=%d misses=%d hash_hits=%d hash_misses=%d commands_recorded=%d commands_replayed=%d',
+        20000,
+        first_ms,
+        20,
+        repeat_ms,
+        stats.hits,
+        stats.misses,
+        hashes.hits,
+        hashes.misses,
+        stats.commands_recorded,
+        stats.commands_replayed,
+    ))
+    ui.clear_text_measure()
+}
+
+test 'accessibility tree exposes roles and hints' {
+    var root = ui.grid(2).role('list').label('卡片').hint('可滚动').with_children([
+        ui.button('打开').on_click(fn() {}),
+        ui.input('名字').hint('支持中文输入'),
+    ])
+    var tree = ui.a11y_tree(root)
+    testing.assert(tree.role == 'list')
+    testing.assert(tree.label == '卡片')
+    testing.assert(tree.hint == '可滚动')
+    testing.assert(tree.children[0].role == 'button')
+    testing.assert(tree.children[0].actionable == true)
+    testing.assert(tree.children[1].role == 'textbox')
+    testing.assert(tree.enabled == true)
+    testing.assert(tree.focused == false)
+    var focused_tree = ui.a11y_tree_focused(root, '0.1')
+    testing.assert(focused_tree.children[0].focused == false)
+    testing.assert(focused_tree.children[1].focused == true)
+    var focused_json = ui.a11y_json_focused(root, '0.0')
+    testing.assert(focused_json.contains('"focused":true'))
+    testing.assert(focused_json.contains('"focused":false'))
+    var extra = ui.column().with_children([
+        ui.button('off').set_disabled(true),
+        ui.progress(42),
+    ])
+    var extra_tree = ui.a11y_tree(extra)
+    testing.assert(extra_tree.children[0].enabled == false)
+    testing.assert(extra_tree.children[1].role == 'progressbar')
+    testing.assert(extra_tree.children[1].value == '42')
+    var bounds_box = ui.layout_width(extra, 320)
+    var bounded = ui.a11y_json_with_bounds(extra, bounds_box)
+    testing.assert(bounded.contains('"x":'))
+    testing.assert(bounded.contains('"enabled":false'))
+    testing.assert(ui.a11y_json_with_bounds_focused(extra, bounds_box, '0.1').contains('"focused":true'))
+    var json = ui.a11y_json(root)
+    testing.assert(json.contains('"role":"list"'))
+    testing.assert(json.contains('"actionable":true'))
+    testing.assert(json.contains('"focused":false'))
+    testing.assert(json.contains('"hint":"支持中文输入"'))
+}
+
+test 'open select popup exposes an accessible menu' {
+    var root = ui.select_menu(['Apple', 'Banana', 'Cherry'], 0).label('Fruit')
+    var box = ui.layout(root, 0, 0, 320)
+    var json = ui.a11y_json_with_bounds_focused_popup(
+        root, box, '0', '0', '', 1, 10, 40, 200, 32,
+    )
+    testing.assert(json.contains('"role":"menu"'))
+    testing.assert(json.contains('"role":"menuitem"'))
+    testing.assert(json.contains('"label":"Banana"'))
+    testing.assert(json.contains('"focused":true'))
+    testing.assert(json.contains('"expanded":true'))
+}
+
+test 'html emits advanced layout css' {
+    var root = ui.column().with_children([
+        ui.grid(2).with_children([
+            ui.button('a'),
+            ui.button('b'),
+        ]),
+        ui.row().wrap().with_children([
+            ui.text('x').basis(120),
+        ]),
+        ui.column().scroll().scroll_to(30).with_children([
+            ui.text('body'),
+        ]),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('display:grid'))
+    testing.assert(out.contains('grid-template-columns:repeat(2,minmax(0,1fr))'))
+    testing.assert(out.contains('flex-wrap:wrap'))
+    testing.assert(out.contains('flex-basis:120px'))
+    testing.assert(out.contains('data-scroll="1"'))
+    testing.assert(out.contains('data-scroll-y="30"'))
+    testing.assert(out.contains('overflow:auto'))
+}
+
+test 'html exposes aria role and description' {
+    var root = ui.column().with_children([
+        ui.input('名字').label('姓名').hint('请输入中文'),
+        ui.button('打开').label('打开详情'),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('role="textbox"'))
+    testing.assert(out.contains('aria-label="姓名"'))
+    testing.assert(out.contains('aria-description="请输入中文"'))
+    testing.assert(out.contains('aria-label="打开详情"'))
+}
+
+test 'html restores selection on live input' {
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string value) {}),
+    ])
+    var full = html.page('Form', root)
+    testing.assert(full.contains('selectionEnd'))
+    testing.assert(full.contains('data-scroll-y'))
+}
+
+test 'style lookup and int parsing' {
+    var root = ui.column().with_children([
+        ui.text('a').basis(44).role('status'),
+    ])
+    var s = ui.style_at(root, '0.0')
+    testing.assert(s.basis == 44)
+    testing.assert(ui.int_value('360') == 360)
+    testing.assert(ui.default_role(root) == 'group')
+}
+
+test 'multiline input layout and line helpers' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'a\nb', 3),
+    ])
+    var b = ui.layout(root, 0, 0, 360)
+    testing.assert(b.children[0].h == ui.line_height(14) * 3 + 2 + 12)
+    testing.assert(ui.split_lines('a\nb\n').len() == 3)
+    testing.assert(ui.line_index_at('a\nb\nc', 0) == 0)
+    testing.assert(ui.line_index_at('a\nb\nc', 3) == 1)
+    testing.assert(ui.line_start_at('a\nb\nc', 4) == 4)
+    testing.assert(ui.line_end_at('a\nb\nc', 3) == 3)
+}
+
+test 'multiline input renders textarea in html' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'line 1\nline 2', 4).on_input(fn(string v) {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('<textarea'))
+    testing.assert(out.contains('rows="4"'))
+    testing.assert(out.contains('data-input="1"'))
+    testing.assert(out.contains('line 1\nline 2'))
+}
+
+test 'paint multiline editing through canvas' {
+    var root = ui.column().with_children([
+        ui.input_multiline('notes', 'ab\ncd', 3),
+    ])
+    var b = ui.layout(root, 0, 0, 320)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_editing_rows(b, canvas, '0.0', 'ab\ncd', 16, 10, 10, 1, 4, 3, 400)
+    testing.assert(fake.rects >= 1)
+    testing.assert(fake.lines == 1)
+}
+
+
+fn main() {
+}
