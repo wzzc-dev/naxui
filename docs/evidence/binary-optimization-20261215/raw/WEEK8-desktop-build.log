@@ -1,0 +1,11 @@
+compiled shim.o
+compiled gl.o
+compiled image.o
+compiled text.o
+compiled platform.o
+compiled diagnostics.o
+== link desktop-proxy2 ==
+1797382120661 INFO  /tmp/nax-src-week8.cP4NEK/src/build/build.c:1656: [nax.fndef_liveness] live=1293 dead=1115 total=2408
+1797382120776 INFO  /tmp/nax-src-week8.cP4NEK/src/build/build.c:1659: [nax.global_liveness] live=597 dead=707 total=1304 dead_bytes=10025
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker

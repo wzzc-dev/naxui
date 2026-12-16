@@ -1,0 +1,51 @@
+NaxUI Week 8 toolchain and switch state
+Measured 2026-12-16 on Linux x86_64
+
+Host
+  Linux ubunutu2404 6.8.0-147-generic
+  GNU ld (GNU Binutils for Ubuntu) 2.42
+  cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+  cmake 3.28.3
+
+Compiler
+  Nax Programming Language Compiler v0.7.4
+  Pin: weekly.2026.50
+  Pin commit: f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+  Canonical source (never modified):
+    /home/chuang/Code/NaxUI/.toolchain/nax-src
+  Experimental copy:
+    /tmp/nax-src-week8.cP4NEK
+  Compiler binary:
+    /tmp/nax-src-week8.cP4NEK/build/nax
+    size 2,709,568 B
+    sha256 4b2ba0cf4b0f7bf2adf3c2a9f65693b74add4d3f6fcc8dbfb776013781cbacba
+  Build:
+    cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+    cmake --build build --target nax -- -j8
+
+Runtime archive used by the final link
+  /tmp/nax-src-week8.cP4NEK/lib/linux_amd64/libruntime.a
+  size 2,604,296 B
+  sha256 fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e
+  Identical to the Week 7 rebuilt runtime archive. The canonical prebuilt
+  archive differs (2,445,164 B, sha256 1aaa7543...); it was not used in the
+  Week 7 or Week 8 compared links.
+
+Experimental switches, all default off
+  NAX_ELF_FUNCTION_SECTIONS=1   Week 4, one .text.<linkident> per closure
+  NAX_ELF_METADATA_DEDUP=1      Week 4, .nstrtable string dedup
+  NAX_FNDEF_LIVENESS=1          Week 5, live fndef/caller records only
+  NAX_RTYPE_LIVENESS=1          Week 6, rtype-owned transient .ndata liveness
+  NAX_GLOBAL_LIVENESS=1         Week 7, mutual closure/global fixed point
+  NAX_ELF_GLOBAL_SECTIONS=1     Week 7, one .data.global.* section per global
+  NAX_SIZE_PEEPHOLE=1           Week 8, 64-bit-to-32-bit immediate moves
+
+NAX_GLOBAL_LIVENESS forces the fndef machinery on because its fixed point
+replaces the Week 5 all-global-roots closure rule. Every other switch is
+independent. Unsetting any switch restores the original compiler behaviour for
+that feature.
+
+Formatting
+  clang-format was not installed on this host. The Week 8 edit follows the
+  repository .clang-format style manually (LLVM base, 4-space indent, no
+  column limit); no formatting-only rewrite was made.
