@@ -16,18 +16,21 @@ xcrun clang -fobjc-arc -fblocks -O2 -Wall -Wextra -Wno-unused-parameter \
     -I "$ROOT/benchmarks/ui" -c "$NATIVE_SOURCE" -o "$OBJ_DIR/macos.o"
 xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/glyph_atlas.c" \
     -o "$OBJ_DIR/glyph_atlas.o"
+xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/image.c" \
+    -o "$OBJ_DIR/image.o"
 xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/platform.c" \
     -o "$OBJ_DIR/platform.o"
 xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/diagnostics.c" \
     -o "$OBJ_DIR/diagnostics.o"
 
-LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
 if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
     python3 "$ROOT/scripts/ci/check-native-closure-roots.py" \
         --nax-source "$ROOT/benchmarks/ui/ui.n" \
         --native-input "$OBJ_DIR/diagnostics.o" \
         --native-input "$OBJ_DIR/macos.o" \
         --native-input "$OBJ_DIR/glyph_atlas.o" \
+        --native-input "$OBJ_DIR/image.o" \
         --native-input "$OBJ_DIR/platform.o" \
         --nax-bin "$NAX_BIN" \
         --nax-root "$NAX_ROOT" \
