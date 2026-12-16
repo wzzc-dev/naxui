@@ -17,6 +17,10 @@
 #include <locale.h>
 #include <time.h>
 
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
+
 #include "image.h"
 #include "diagnostics.h"
 #include "platform.h"
@@ -71,6 +75,8 @@ void ntx_draw_text_styled(cairo_t *cr, const char *text, int x, int y, int size,
 int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int size,
                             int bold, int italic, int rgb, int alpha,
                             const char *family, int spacing);
+int ntx_release_idle_text_caches(void);
+int ntx_idle_text_cache_releases(void);
 
 #define CAIRO_FORMAT_ARGB32 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
@@ -148,6 +154,7 @@ static unsigned long g_last_key = 0;
 static int g_last_key_down = 0;
 static XIM g_im = NULL;
 static XIC g_ic = NULL;
+static int g_xim_attempted = 0;
 
 #define TEXT_MAX 65536
 static char g_clipboard[TEXT_MAX];
@@ -1900,6 +1907,68 @@ static void status_done_cb(XIC ic, XPointer client, XPointer call) {
     (void) call;
 }
 
+// XIM locale tables are hundreds of KiB and are only needed once the X11
+// window can receive input. Opening the IM lazily on focus/key avoids loading
+// them for an idle window without removing XIM or changing its callbacks.
+static int open_xim(void) {
+    if (g_ic) return 1;
+    if (!g_dpy || !g_win || g_xim_attempted) return 0;
+    g_xim_attempted = 1;
+    g_im = XOpenIM(g_dpy, NULL, NULL, NULL);
+    if (!g_im) return 0;
+    XIMCallback draw_cb;
+    XIMCallback caret_cb;
+    XIMCallback start_cb;
+    XIMCallback done_cb;
+    XIMCallback status_start;
+    XIMCallback status_done;
+    memset(&draw_cb, 0, sizeof(draw_cb));
+    memset(&caret_cb, 0, sizeof(caret_cb));
+    memset(&start_cb, 0, sizeof(start_cb));
+    memset(&done_cb, 0, sizeof(done_cb));
+    memset(&status_start, 0, sizeof(status_start));
+    memset(&status_done, 0, sizeof(status_done));
+    draw_cb.callback = (XIMProc) preedit_draw_cb;
+    caret_cb.callback = (XIMProc) preedit_caret_cb;
+    start_cb.callback = (XIMProc) preedit_start_cb;
+    done_cb.callback = (XIMProc) preedit_done_cb;
+    status_start.callback = (XIMProc) status_start_cb;
+    status_done.callback = (XIMProc) status_done_cb;
+    XVaNestedList preedit_attrs = XVaCreateNestedList(0,
+        XNPreeditDrawCallback, &draw_cb,
+        XNPreeditCaretCallback, &caret_cb,
+        XNPreeditStartCallback, &start_cb,
+        XNPreeditDoneCallback, &done_cb,
+        XNSpotLocation, &g_spot,
+        NULL);
+    XVaNestedList status_attrs = XVaCreateNestedList(0,
+        XNStatusStartCallback, &status_start,
+        XNStatusDoneCallback, &status_done,
+        NULL);
+    if (preedit_attrs) {
+        g_ic = XCreateIC(g_im,
+                         XNInputStyle, XIMPreeditCallbacks | XIMStatusCallbacks,
+                         XNClientWindow, g_win,
+                         XNFocusWindow, g_win,
+                         XNPreeditAttributes, preedit_attrs,
+                         XNStatusAttributes, status_attrs,
+                         (void *) 0);
+        XFree(preedit_attrs);
+    }
+    if (status_attrs) XFree(status_attrs);
+    if (!g_ic) {
+        // Older/minimal XIM servers may reject callback preedit; keep input
+        // usable with the server-side preedit window instead.
+        g_ic = XCreateIC(g_im,
+                         XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
+                         XNClientWindow, g_win,
+                         XNFocusWindow, g_win,
+                         (void *) 0);
+    }
+    if (g_ic) XSetICFocus(g_ic);
+    return g_ic ? 1 : 0;
+}
+
 static void update_spot(void) {
     if (!g_ic) return;
     XVaNestedList attrs = XVaCreateNestedList(0, XNSpotLocation, &g_spot, NULL);
@@ -1963,6 +2032,11 @@ const char *nu_linux_active_backend_name(void) {
         return "linux-x11-cairo";
     }
     return "linux-unopened";
+}
+
+// Text-cache release must not finalize fontconfig while GTK shares it.
+int nu_gtk_backend_active(void) {
+    return g_use_gtk;
 }
 
 int nu_linux_backend_runtime_verified(void) {
@@ -2245,57 +2319,10 @@ int nu_open(int w, int h, const char *title) {
     a_targets = XInternAtom(g_dpy, "TARGETS", False);
     a_prop = XInternAtom(g_dpy, "NAXUI_CLIPBOARD", False);
     XSetLocaleModifiers("");
-    g_im = XOpenIM(g_dpy, NULL, NULL, NULL);
-    if (g_im) {
-        XIMCallback draw_cb;
-        XIMCallback caret_cb;
-        XIMCallback start_cb;
-        XIMCallback done_cb;
-        XIMCallback status_start;
-        XIMCallback status_done;
-        memset(&draw_cb, 0, sizeof(draw_cb));
-        memset(&caret_cb, 0, sizeof(caret_cb));
-        memset(&start_cb, 0, sizeof(start_cb));
-        memset(&done_cb, 0, sizeof(done_cb));
-        memset(&status_start, 0, sizeof(status_start));
-        memset(&status_done, 0, sizeof(status_done));
-        draw_cb.callback = (XIMProc) preedit_draw_cb;
-        caret_cb.callback = (XIMProc) preedit_caret_cb;
-        start_cb.callback = (XIMProc) preedit_start_cb;
-        done_cb.callback = (XIMProc) preedit_done_cb;
-        status_start.callback = (XIMProc) status_start_cb;
-        status_done.callback = (XIMProc) status_done_cb;
-        XVaNestedList preedit_attrs = XVaCreateNestedList(0,
-            XNPreeditDrawCallback, &draw_cb,
-            XNPreeditCaretCallback, &caret_cb,
-            XNPreeditStartCallback, &start_cb,
-            XNPreeditDoneCallback, &done_cb,
-            XNSpotLocation, &g_spot,
-            NULL);
-        XVaNestedList status_attrs = XVaCreateNestedList(0,
-            XNStatusStartCallback, &status_start,
-            XNStatusDoneCallback, &status_done,
-            NULL);
-        if (preedit_attrs) {
-            g_ic = XCreateIC(g_im,
-                             XNInputStyle, XIMPreeditCallbacks | XIMStatusCallbacks,
-                             XNClientWindow, g_win,
-                             XNFocusWindow, g_win,
-                             XNPreeditAttributes, preedit_attrs,
-                             XNStatusAttributes, status_attrs,
-                             (void *) 0);
-            XFree(preedit_attrs);
-        }
-        if (status_attrs) XFree(status_attrs);
-        if (!g_ic) {
-            // Older/minimal XIM servers may reject callback preedit; keep input
-            // usable with the server-side preedit window instead.
-            g_ic = XCreateIC(g_im,
-                             XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
-                             XNClientWindow, g_win,
-                             XNFocusWindow, g_win,
-                             (void *) 0);
-        }
+    // Measurement toggle: default is lazy XIM creation at first focus/key.
+    if (getenv("NAXUI_XIM_EAGER") &&
+        strcmp(getenv("NAXUI_XIM_EAGER"), "1") == 0) {
+        (void) open_xim();
     }
     XMapWindow(g_dpy, g_win);
     XFlush(g_dpy);
@@ -3317,12 +3344,51 @@ int nu_text_styled_ex(int x, int y, const char *text, int size, int bold,
                                    rgb, alpha, resolved_family, spacing);
 }
 
+int nu_image_cache_entries(void) {
+    naxui_image_cache_stats_t stats;
+    naxui_image_cache_stats(&stats);
+    return stats.entries;
+}
+
+int nu_image_cache_bytes(void) {
+    naxui_image_cache_stats_t stats;
+    naxui_image_cache_stats(&stats);
+    return (int) stats.bytes;
+}
+
 void nu_flush_text(void) {
     if (g_use_gl && !g_is_snapshot) {
         ng_flush_text();
         return;
     }
     // The Cairo fallback draws text immediately, so there is nothing queued.
+}
+
+int nu_release_idle_caches(void) {
+    int released = 0;
+    if (!g_is_snapshot && g_cr && g_surface && g_cairo_transform_depth == 0) {
+        cairo_t *fresh = cairo_create(g_surface);
+        if (fresh) {
+            cairo_t *old = g_cr;
+            g_cr = fresh;
+            cairo_destroy(old);
+            released = 1;
+        }
+    }
+    if (ntx_release_idle_text_caches()) released = 1;
+    // The path cache is lazy and pinned entries remain valid as retired
+    // objects until their final release.
+    naxui_image_cache_clear();
+#ifdef __GLIBC__
+    // The counter has no paint-time work left at this point. Return free
+    // brk/arena pages without changing allocator policy or live objects.
+    malloc_trim(0);
+#endif
+    return released;
+}
+
+int nu_idle_cache_releases(void) {
+    return ntx_idle_text_cache_releases();
 }
 
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
@@ -3513,6 +3579,7 @@ int nu_poll(void) {
             return g_event;
         }
         if (e.type == FocusIn) {
+            (void) open_xim();
             if (g_ic) XSetICFocus(g_ic);
             continue;
         }
@@ -3526,6 +3593,7 @@ int nu_poll(void) {
             return g_event;
         }
         if (e.type == KeyPress) {
+            (void) open_xim();
             if (g_ic && XFilterEvent(&e, g_win)) {
                 continue;
             }
@@ -3840,6 +3908,7 @@ void nu_close(void) {
     g_win = 0;
     g_ic = NULL;
     g_im = NULL;
+    g_xim_attempted = 0;
     g_windows[0].open = 0;
     g_windows[0].width = 0;
     g_windows[0].height = 0;

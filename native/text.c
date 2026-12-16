@@ -15,12 +15,18 @@ typedef struct _cairo_surface cairo_surface_t;
 typedef struct _PangoLayout PangoLayout;
 typedef struct _PangoLayoutLine PangoLayoutLine;
 typedef struct _PangoFontDescription PangoFontDescription;
+typedef struct _PangoFontMap PangoFontMap;
+typedef struct _PangoFcFontMap PangoFcFontMap;
 typedef struct _PangoAttribute PangoAttribute;
 typedef struct _PangoAttrList PangoAttrList;
 typedef struct _FcConfig FcConfig;
 typedef struct _FcPattern FcPattern;
 typedef struct _FcObjectSet FcObjectSet;
 typedef unsigned char FcChar8;
+
+// Set by the Linux shim. Weak so standalone text probes can still link;
+// an absent symbol means no GTK consumer is sharing fontconfig.
+extern int nu_gtk_backend_active(void) __attribute__((weak));
 
 typedef struct {
     int nfont;
@@ -91,8 +97,13 @@ typedef PangoAttrList *(*PFN_pango_attr_list_new)(void);
 typedef void (*PFN_pango_attr_list_insert)(PangoAttrList *, PangoAttribute *);
 typedef PangoAttribute *(*PFN_pango_attr_letter_spacing_new)(int);
 typedef void (*PFN_pango_attr_list_unref)(PangoAttrList *);
+typedef PangoFontMap *(*PFN_pango_cairo_font_map_get_default)(void);
+typedef void (*PFN_pango_fc_font_map_cache_clear)(PangoFcFontMap *);
+typedef void (*PFN_pango_fc_font_map_shutdown)(PangoFcFontMap *);
+typedef void (*PFN_pango_cairo_font_map_set_default)(void *);
 typedef void (*PFN_g_object_unref)(void *);
 typedef int (*PFN_FcInit)(void);
+typedef int (*PFN_FcFini)(void);
 typedef FcPattern *(*PFN_FcPatternCreate)(void);
 typedef int (*PFN_FcPatternAddBool)(FcPattern *, const char *, int);
 typedef FcObjectSet *(*PFN_FcObjectSetCreate)(void);
@@ -125,8 +136,13 @@ static PFN_pango_attr_list_new pango_attr_list_new;
 static PFN_pango_attr_list_insert pango_attr_list_insert;
 static PFN_pango_attr_letter_spacing_new pango_attr_letter_spacing_new;
 static PFN_pango_attr_list_unref pango_attr_list_unref;
+static PFN_pango_cairo_font_map_get_default pango_cairo_font_map_get_default;
+static PFN_pango_fc_font_map_cache_clear pango_fc_font_map_cache_clear;
+static PFN_pango_fc_font_map_shutdown pango_fc_font_map_shutdown;
+static PFN_pango_cairo_font_map_set_default pango_cairo_font_map_set_default;
 static PFN_g_object_unref g_object_unref;
 static PFN_FcInit fc_init;
+static PFN_FcFini fc_fini;
 static PFN_FcPatternCreate fc_pattern_create;
 static PFN_FcPatternAddBool fc_pattern_add_bool;
 static PFN_FcObjectSetCreate fc_object_set_create;
@@ -138,6 +154,8 @@ static PFN_FcObjectSetDestroy fc_object_set_destroy;
 static PFN_FcPatternDestroy fc_pattern_destroy;
 static int g_text_init_done = 0;
 static int g_pango_ready = 0;
+static int g_idle_cache_symbols_ready = 0;
+static int g_idle_cache_releases = 0;
 static int g_fontconfig_init_done = 0;
 static int g_fontconfig_ready = 0;
 static cairo_surface_t *g_measure_surface = NULL;
@@ -213,6 +231,7 @@ static int load_fontconfig(void) {
 #define LOAD_FC(var, sym) \
     do { *(void **) (&var) = dlsym(g_fontconfig_lib, sym); if (!var) return 0; } while (0)
     LOAD_FC(fc_init, "FcInit");
+    LOAD_FC(fc_fini, "FcFini");
     LOAD_FC(fc_pattern_create, "FcPatternCreate");
     LOAD_FC(fc_pattern_add_bool, "FcPatternAddBool");
     LOAD_FC(fc_object_set_create, "FcObjectSetCreate");
@@ -225,6 +244,24 @@ static int load_fontconfig(void) {
 #undef LOAD_FC
     if (!fc_init()) return 0;
     g_fontconfig_ready = 1;
+    return 1;
+}
+
+static int load_idle_cache_symbols(void) {
+    if (g_idle_cache_symbols_ready) return 1;
+    if (!load_pango()) return 0;
+    *(void **) (&pango_cairo_font_map_get_default) =
+        dlsym(g_pangocairo_lib, "pango_cairo_font_map_get_default");
+    *(void **) (&pango_fc_font_map_cache_clear) =
+        dlsym(g_pangocairo_lib, "pango_fc_font_map_cache_clear");
+    *(void **) (&pango_fc_font_map_shutdown) =
+        dlsym(g_pangocairo_lib, "pango_fc_font_map_shutdown");
+    *(void **) (&pango_cairo_font_map_set_default) =
+        dlsym(g_pangocairo_lib, "pango_cairo_font_map_set_default");
+    if (!pango_cairo_font_map_get_default || !pango_fc_font_map_cache_clear) {
+        return 0;
+    }
+    g_idle_cache_symbols_ready = 1;
     return 1;
 }
 
@@ -776,4 +813,71 @@ int ntx_render_text(const char *text, int size, int bold, int rgb, int alpha,
                     unsigned char **pixels, int *out_w, int *out_h) {
     return ntx_render_text_styled(text, size, bold, 0, rgb, alpha, pixels,
                                   out_w, out_h);
+}
+
+// Release text caches that are only useful while a paint is active. Callers
+// must first destroy Cairo contexts and Pango layouts that may still reference
+// the cached faces. The next measure or paint recreates them lazily.
+int ntx_release_idle_text_caches(void) {
+    int released = 0;
+    if (g_measure_cr) {
+        cairo_destroy(g_measure_cr);
+        g_measure_cr = NULL;
+        released = 1;
+    }
+    if (g_measure_surface) {
+        cairo_surface_destroy(g_measure_surface);
+        g_measure_surface = NULL;
+        released = 1;
+    }
+    if (load_idle_cache_symbols()) {
+        PangoFontMap *font_map = pango_cairo_font_map_get_default();
+        if (font_map) {
+            pango_fc_font_map_cache_clear((PangoFcFontMap *) font_map);
+            released = 1;
+            const char *shutdown = getenv("NAXUI_IDLE_PANGO_SHUTDOWN");
+            if (pango_fc_font_map_shutdown && shutdown &&
+                strcmp(shutdown, "1") == 0) {
+                // Measurement-only: Pango documents shutdown for finalize.
+                pango_fc_font_map_shutdown((PangoFcFontMap *) font_map);
+            }
+        }
+        const char *map_release = getenv("NAXUI_IDLE_PANGO_MAP_RELEASE");
+        if (pango_cairo_font_map_set_default && map_release &&
+            strcmp(map_release, "1") == 0) {
+            // Drop the default font map so face/stream caches are freed. The
+            // next measure or paint creates a fresh map lazily.
+            pango_cairo_font_map_set_default(NULL);
+            released = 1;
+        }
+        const char *fc_release = getenv("NAXUI_IDLE_FONTCONFIG_RELEASE");
+        int gtk_active = nu_gtk_backend_active && nu_gtk_backend_active();
+        int release_fontconfig = !gtk_active;
+        if (fc_release && strcmp(fc_release, "0") == 0) {
+            release_fontconfig = 0;
+        }
+        if (gtk_active) {
+            // GTK owns fontconfig's config and caches for its own Pango and
+            // icon paths; the shim may not finalize a shared global.
+            release_fontconfig = 0;
+        }
+        if (release_fontconfig && fc_fini) {
+            // Drop fontconfig's config and caches at idle. The next
+            // FcConfigGetCurrent() reinitializes fontconfig on demand;
+            // NAXUI_IDLE_FONTCONFIG_REINIT=1 forces that immediately so the
+            // rebuild cost and residency can be measured.
+            fc_fini();
+            const char *fc_reinit = getenv("NAXUI_IDLE_FONTCONFIG_REINIT");
+            if (fc_reinit && strcmp(fc_reinit, "1") == 0 && fc_init) {
+                fc_init();
+            }
+            released = 1;
+        }
+    }
+    if (released) g_idle_cache_releases += 1;
+    return released;
+}
+
+int ntx_idle_text_cache_releases(void) {
+    return g_idle_cache_releases;
 }

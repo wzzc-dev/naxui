@@ -3848,6 +3848,37 @@ fn new_node(kind_t kind):node_t {
     }
 }
 
+// Requested-byte view-tree accounting for the opt-in memory trace. It covers
+// retained node structs and children-vector slots; string payloads, vectors of
+// event handlers, and shared style tokens are not owned here.
+pub type node_tree_stats_t = struct {
+    int nodes
+    int child_slots
+    int bytes
+    int style_bytes
+}
+
+fn count_node_tree(node_t node):node_tree_stats_t {
+    var stats = node_tree_stats_t{nodes: 0, child_slots: 0, bytes: 0, style_bytes: 0}
+    stats.nodes += 1
+    var slots = node.children.cap()
+    stats.child_slots += slots
+    stats.bytes += (@sizeof(node_t) as int) + slots * (@sizeof(node_t) as int)
+    stats.style_bytes += @sizeof(style_t) as int
+    for child in node.children {
+        var sub = count_node_tree(child)
+        stats.nodes += sub.nodes
+        stats.child_slots += sub.child_slots
+        stats.bytes += sub.bytes
+        stats.style_bytes += sub.style_bytes
+    }
+    return stats
+}
+
+pub fn node_tree_stats(node_t root):node_tree_stats_t {
+    return count_node_tree(root)
+}
+
 pub fn column():node_t {
     var n = new_node(kind_t.COLUMN)
     n.style.gap = 0
@@ -11090,6 +11121,16 @@ pub fn text_cache_stats():text_cache_stats_t {
         size: cache.size,
         capacity: TEXT_CACHE_CAPACITY,
     }
+}
+
+// Requested vector storage for the text measure cache. String payloads are
+// shared with the view tree and are not counted here.
+pub fn text_cache_bytes():int {
+    if g_text_cache is null {
+        return 0
+    }
+    var cache = g_text_cache as ref<text_cache_t>
+    return cache.entries.cap() * (@sizeof(text_cache_entry_t) as int)
 }
 
 // Metric selector: 0 = width, 1 = ascent, 2 = descent, 3 = cap height,
