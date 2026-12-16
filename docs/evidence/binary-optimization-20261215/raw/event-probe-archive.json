@@ -1,0 +1,1473 @@
+{
+  "binary": "/home/chuang/orca/workspaces/NaxUI/binary-attribution/build-linux/event-probe",
+  "defined_function_count": 5290,
+  "elf_sections": [
+    {
+      "address": 4194872,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 0,
+      "link": 0,
+      "name": ".interp",
+      "offset": 568,
+      "size": 80,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 4194952,
+      "align": 8,
+      "entry_size": 4,
+      "flags": "A",
+      "info": 0,
+      "link": 4,
+      "name": ".hash",
+      "offset": 648,
+      "size": 2404,
+      "type": "HASH"
+    },
+    {
+      "address": 4197360,
+      "align": 8,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 0,
+      "link": 4,
+      "name": ".gnu.hash",
+      "offset": 3056,
+      "size": 56,
+      "type": "GNU_HASH"
+    },
+    {
+      "address": 4197416,
+      "align": 8,
+      "entry_size": 24,
+      "flags": "A",
+      "info": 1,
+      "link": 5,
+      "name": ".dynsym",
+      "offset": 3112,
+      "size": 8064,
+      "type": "DYNSYM"
+    },
+    {
+      "address": 4205480,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 0,
+      "link": 0,
+      "name": ".dynstr",
+      "offset": 11176,
+      "size": 4158,
+      "type": "STRTAB"
+    },
+    {
+      "address": 4209638,
+      "align": 2,
+      "entry_size": 2,
+      "flags": "A",
+      "info": 0,
+      "link": 4,
+      "name": ".gnu.version",
+      "offset": 15334,
+      "size": 672,
+      "type": "VERSYM"
+    },
+    {
+      "address": 4210312,
+      "align": 8,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 2,
+      "link": 5,
+      "name": ".gnu.version_r",
+      "offset": 16008,
+      "size": 288,
+      "type": "VERNEED"
+    },
+    {
+      "address": 4210600,
+      "align": 8,
+      "entry_size": 24,
+      "flags": "A",
+      "info": 0,
+      "link": 4,
+      "name": ".rela.dyn",
+      "offset": 16296,
+      "size": 192,
+      "type": "RELA"
+    },
+    {
+      "address": 4210792,
+      "align": 8,
+      "entry_size": 24,
+      "flags": "AI",
+      "info": 22,
+      "link": 4,
+      "name": ".rela.plt",
+      "offset": 16488,
+      "size": 7896,
+      "type": "RELA"
+    },
+    {
+      "address": 4218880,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "AX",
+      "info": 0,
+      "link": 0,
+      "name": ".init",
+      "offset": 24576,
+      "size": 3,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 4218896,
+      "align": 16,
+      "entry_size": 16,
+      "flags": "AX",
+      "info": 0,
+      "link": 0,
+      "name": ".plt",
+      "offset": 24592,
+      "size": 5280,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 4224176,
+      "align": 8,
+      "entry_size": 8,
+      "flags": "AX",
+      "info": 0,
+      "link": 0,
+      "name": ".plt.got",
+      "offset": 29872,
+      "size": 8,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 4224192,
+      "align": 16,
+      "entry_size": 0,
+      "flags": "AX",
+      "info": 0,
+      "link": 0,
+      "name": ".text",
+      "offset": 29888,
+      "size": 12742972,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 16967164,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "AX",
+      "info": 0,
+      "link": 0,
+      "name": ".fini",
+      "offset": 12772860,
+      "size": 3,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 16969728,
+      "align": 32,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 0,
+      "link": 0,
+      "name": ".rodata",
+      "offset": 12775424,
+      "size": 33860,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17003592,
+      "align": 8,
+      "entry_size": 0,
+      "flags": "A",
+      "info": 0,
+      "link": 0,
+      "name": ".eh_frame",
+      "offset": 12809288,
+      "size": 57476,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17066712,
+      "align": 8,
+      "entry_size": 8,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".init_array",
+      "offset": 12868312,
+      "size": 8,
+      "type": "INIT_ARRAY"
+    },
+    {
+      "address": 17066720,
+      "align": 8,
+      "entry_size": 8,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".fini_array",
+      "offset": 12868320,
+      "size": 32,
+      "type": "FINI_ARRAY"
+    },
+    {
+      "address": 17066752,
+      "align": 32,
+      "entry_size": 0,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".data.rel.ro",
+      "offset": 12868352,
+      "size": 656,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17067408,
+      "align": 8,
+      "entry_size": 16,
+      "flags": "WA",
+      "info": 0,
+      "link": 5,
+      "name": ".dynamic",
+      "offset": 12869008,
+      "size": 560,
+      "type": "DYNAMIC"
+    },
+    {
+      "address": 17067968,
+      "align": 8,
+      "entry_size": 8,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".got",
+      "offset": 12869568,
+      "size": 24,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17068008,
+      "align": 8,
+      "entry_size": 8,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".got.plt",
+      "offset": 12869608,
+      "size": 2656,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17070688,
+      "align": 32,
+      "entry_size": 0,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".data",
+      "offset": 12872288,
+      "size": 795496,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 17866184,
+      "align": 8,
+      "entry_size": 0,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".ndata",
+      "offset": 13667784,
+      "size": 3207112,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 21073296,
+      "align": 8,
+      "entry_size": 0,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".nstrtable",
+      "offset": 16874896,
+      "size": 2029018,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 23102336,
+      "align": 128,
+      "entry_size": 0,
+      "flags": "WA",
+      "info": 0,
+      "link": 0,
+      "name": ".bss",
+      "offset": 18903914,
+      "size": 31905680,
+      "type": "NOBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 1,
+      "flags": "MS",
+      "info": 0,
+      "link": 0,
+      "name": ".comment",
+      "offset": 18903914,
+      "size": 88,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_aranges",
+      "offset": 18904002,
+      "size": 1280,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_info",
+      "offset": 18905282,
+      "size": 281608,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_abbrev",
+      "offset": 19186890,
+      "size": 29776,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_line",
+      "offset": 19216666,
+      "size": 91446,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 1,
+      "flags": "MS",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_str",
+      "offset": 19308112,
+      "size": 26029,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 1,
+      "flags": "MS",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_line_str",
+      "offset": 19334141,
+      "size": 1124,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_loclists",
+      "offset": 19335265,
+      "size": 121023,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".debug_rnglists",
+      "offset": 19456288,
+      "size": 8397,
+      "type": "PROGBITS"
+    },
+    {
+      "address": 0,
+      "align": 8,
+      "entry_size": 24,
+      "flags": "",
+      "info": 3004,
+      "link": 37,
+      "name": ".symtab",
+      "offset": 19464688,
+      "size": 181536,
+      "type": "SYMTAB"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".strtab",
+      "offset": 19646224,
+      "size": 265370,
+      "type": "STRTAB"
+    },
+    {
+      "address": 0,
+      "align": 1,
+      "entry_size": 0,
+      "flags": "",
+      "info": 0,
+      "link": 0,
+      "name": ".shstrtab",
+      "offset": 19911594,
+      "size": 359,
+      "type": "STRTAB"
+    }
+  ],
+  "feature_groups": [
+    {
+      "bytes": 253765,
+      "count": 31,
+      "label": "markdown"
+    },
+    {
+      "bytes": 118330,
+      "count": 77,
+      "label": "svg"
+    },
+    {
+      "bytes": 3472957,
+      "count": 225,
+      "label": "node_t (core)"
+    },
+    {
+      "bytes": 3583724,
+      "count": 235,
+      "label": "node_any"
+    },
+    {
+      "bytes": 146974,
+      "count": 84,
+      "label": "rich"
+    },
+    {
+      "bytes": 83914,
+      "count": 66,
+      "label": "rich (core)"
+    },
+    {
+      "bytes": 218677,
+      "count": 90,
+      "label": "editor/rich-runs"
+    },
+    {
+      "bytes": 757933,
+      "count": 93,
+      "label": "layout (core)"
+    },
+    {
+      "bytes": 906647,
+      "count": 109,
+      "label": "layout (broad)"
+    },
+    {
+      "bytes": 944820,
+      "count": 91,
+      "label": "paint (core)"
+    },
+    {
+      "bytes": 1015706,
+      "count": 96,
+      "label": "paint (broad)"
+    },
+    {
+      "bytes": 0,
+      "count": 0,
+      "label": "web/html"
+    }
+  ],
+  "file": "ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2, with debug_info, not stripped",
+  "metadata": {
+    "rt_caller_data": 415000,
+    "rt_data": 3207112,
+    "rt_fndef_data": 113984,
+    "rt_rtype_data": 162720,
+    "rt_strtable_data": 2029018,
+    "rt_symdef_data": 39232
+  },
+  "metadata_adjustments": {
+    "rt_caller_data": 162720
+  },
+  "metadata_symbol_sizes": {
+    "rt_caller_data": 162720,
+    "rt_data": 3207112,
+    "rt_fndef_data": 113984,
+    "rt_rtype_data": 162720,
+    "rt_strtable_data": 2029018,
+    "rt_symdef_data": 39232
+  },
+  "metadata_total": 5967066,
+  "native_shims": {
+    "archive": "/tmp/naxui-binary-attribution-exp.dPWdFW/native/lib-normal/libnaxui_native.a",
+    "matched_addresses": 411,
+    "matched_bytes": 129576,
+    "matched_symbols": 411,
+    "object_text": 132403,
+    "object_text_extra": 288,
+    "objects": [
+      {
+        "archive_symbols": 188,
+        "matched_bytes": 39750,
+        "matched_symbols": 188,
+        "object": "shim.o",
+        "object_text": 41205,
+        "object_text_extra": 0
+      },
+      {
+        "archive_symbols": 44,
+        "matched_bytes": 26311,
+        "matched_symbols": 44,
+        "object": "gl.o",
+        "object_text": 26585,
+        "object_text_extra": 9
+      },
+      {
+        "archive_symbols": 108,
+        "matched_bytes": 51817,
+        "matched_symbols": 108,
+        "object": "image.o",
+        "object_text": 52412,
+        "object_text_extra": 261
+      },
+      {
+        "archive_symbols": 23,
+        "matched_bytes": 8041,
+        "matched_symbols": 23,
+        "object": "text.o",
+        "object_text": 8212,
+        "object_text_extra": 0
+      },
+      {
+        "archive_symbols": 31,
+        "matched_bytes": 606,
+        "matched_symbols": 31,
+        "object": "platform.o",
+        "object_text": 857,
+        "object_text_extra": 0
+      },
+      {
+        "archive_symbols": 17,
+        "matched_bytes": 3051,
+        "matched_symbols": 17,
+        "object": "diagnostics.o",
+        "object_text": 3132,
+        "object_text_extra": 18
+      }
+    ]
+  },
+  "nax_archive": {
+    "archive": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a",
+    "member_count": 45,
+    "members": [
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.builtin.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.builtin.x.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.chan.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.constraints.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.coroutine.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.coroutine.x.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.error.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.map.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 676
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.set.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 110
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.string.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.string.x.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 143
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.vec.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 8089
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.vec.x.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 23560
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.examples.event_probe.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 160188
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.utils.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_61d08ab666ba724e.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_351ca40c5d6d25c2.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_dcde81155a1c01ac.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 13291
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_f58b3a32d88104ef.types.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_efecb0df2ca3057b.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 2155
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_085930f11f477e79.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 17102
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.core.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 8614192
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.native.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 3398918
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_351ca40c5d6d25c2.cross.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_8e3b46b23a9a2cb3.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 2944
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_d456a8be9865b078.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 1095
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_085930f11f477e79.utils.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 31332
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.core.kernels.ascii.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 200
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.core.kernels.flex.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 3382
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.core.kernels.geometry.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 129
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.core.number.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 8634
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.mutex.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a249a55e33c3b89.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 1083
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a42aa55e3555448.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 5164
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.desktop.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 20446
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.native.model.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 2472
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a57b655e367c4b6.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 282
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_f58b3a32d88104ef.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 259
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.types.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_f9f8ff708f09918d.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 5996
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_351ca40c5d6d25c2.dirent.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.desktop.model.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 66819
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.cross.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      },
+      {
+        "member": "/tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(custom_links.n.o)",
+        "text_sections": [
+          {
+            "name": ".text",
+            "size": 0
+          }
+        ]
+      }
+    ],
+    "members_with_text_fragments": 0,
+    "single_text_members": 45
+  },
+  "nax_package_code": {
+    "buffer": {
+      "bytes": 240,
+      "count": 3
+    },
+    "core": {
+      "bytes": 8595166,
+      "count": 1211
+    },
+    "desktop": {
+      "bytes": 85735,
+      "count": 97
+    },
+    "examples": {
+      "bytes": 158064,
+      "count": 5
+    },
+    "heap_t": {
+      "bytes": 250,
+      "count": 2
+    },
+    "native": {
+      "bytes": 3393968,
+      "count": 158
+    },
+    "package-unknown": {
+      "bytes": 35012,
+      "count": 35
+    },
+    "std/non-package": {
+      "bytes": 45733,
+      "count": 238
+    },
+    "utils": {
+      "bytes": 30884,
+      "count": 30
+    }
+  },
+  "nax_span_bytes": 12345052,
+  "nax_span_count": 1779,
+  "other_text_estimate": 268344,
+  "rt_data_total": 5967226,
+  "rt_symbols": [
+    {
+      "name": "rt_data",
+      "size": 3207112,
+      "span_size": 3207112,
+      "type": "D"
+    },
+    {
+      "name": "rt_strtable_data",
+      "size": 2029018,
+      "span_size": 2029018,
+      "type": "D"
+    },
+    {
+      "name": "rt_caller_data",
+      "size": 162720,
+      "span_size": 415000,
+      "type": "D"
+    },
+    {
+      "name": "rt_rtype_data",
+      "size": 162720,
+      "span_size": 162720,
+      "type": "D"
+    },
+    {
+      "name": "rt_fndef_data",
+      "size": 113984,
+      "span_size": 113984,
+      "type": "D"
+    },
+    {
+      "name": "rt_symdef_data",
+      "size": 39232,
+      "span_size": 39232,
+      "type": "D"
+    },
+    {
+      "name": "rt_chan_select",
+      "size": 4043,
+      "span_size": 4043,
+      "type": "T"
+    },
+    {
+      "name": "rt_uv_fs_stat",
+      "size": 1012,
+      "span_size": 1012,
+      "type": "T"
+    },
+    {
+      "name": "rt_chan_send",
+      "size": 870,
+      "span_size": 870,
+      "type": "T"
+    },
+    {
+      "name": "rt_mutex_waiter_release",
+      "size": 704,
+      "span_size": 704,
+      "type": "T"
+    },
+    {
+      "name": "rt_recv",
+      "size": 698,
+      "span_size": 698,
+      "type": "t"
+    },
+    {
+      "name": "rt_set_add",
+      "size": 692,
+      "span_size": 692,
+      "type": "T"
+    },
+    {
+      "name": "rt_chan_recv",
+      "size": 651,
+      "span_size": 651,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_assign",
+      "size": 600,
+      "span_size": 600,
+      "type": "T"
+    },
+    {
+      "name": "rt_chan_close",
+      "size": 599,
+      "span_size": 599,
+      "type": "T"
+    },
+    {
+      "name": "rt_mutex_waiter_acquire",
+      "size": 538,
+      "span_size": 538,
+      "type": "T"
+    },
+    {
+      "name": "rt_vec_new",
+      "size": 529,
+      "span_size": 529,
+      "type": "T"
+    },
+    {
+      "name": "rt_coroutine_dispatch",
+      "size": 457,
+      "span_size": 457,
+      "type": "T"
+    },
+    {
+      "name": "rt_mutex_lock",
+      "size": 450,
+      "span_size": 450,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_delete",
+      "size": 437,
+      "span_size": 437,
+      "type": "T"
+    },
+    {
+      "name": "rt_coroutine_new",
+      "size": 429,
+      "span_size": 429,
+      "type": "T"
+    },
+    {
+      "name": "rt_coroutine_await",
+      "size": 410,
+      "span_size": 410,
+      "type": "T"
+    },
+    {
+      "name": "rt_shade_obj_with_barrier",
+      "size": 405,
+      "span_size": 405,
+      "type": "T"
+    },
+    {
+      "name": "rt_vec_concat",
+      "size": 344,
+      "span_size": 344,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_access",
+      "size": 282,
+      "span_size": 282,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_alloc",
+      "size": 276,
+      "span_size": 276,
+      "type": "T"
+    },
+    {
+      "name": "rt_vec_iterator",
+      "size": 255,
+      "span_size": 255,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_new",
+      "size": 252,
+      "span_size": 252,
+      "type": "T"
+    },
+    {
+      "name": "rt_map_new_out",
+      "size": 252,
+      "span_size": 252,
+      "type": "T"
+    },
+    {
+      "name": "rt_vec_append",
+      "size": 236,
+      "span_size": 236,
+      "type": "T"
+    }
+  ],
+  "sha256": "7eaad0950e557310539cbc5126d22f93be8220f16949976e29d468fd14911970",
+  "size": 19914456,
+  "size_columns": {
+    "bss": 31905680,
+    "data": 6035562,
+    "text": 12863412
+  },
+  "size_sections": {
+    ".bss": 31905680,
+    ".comment": 88,
+    ".data": 795496,
+    ".data.rel.ro": 656,
+    ".debug_abbrev": 29776,
+    ".debug_aranges": 1280,
+    ".debug_info": 281608,
+    ".debug_line": 91446,
+    ".debug_line_str": 1124,
+    ".debug_loclists": 121023,
+    ".debug_rnglists": 8397,
+    ".debug_str": 26029,
+    ".dynamic": 560,
+    ".dynstr": 4158,
+    ".dynsym": 8064,
+    ".eh_frame": 57476,
+    ".fini": 3,
+    ".fini_array": 32,
+    ".gnu.hash": 56,
+    ".gnu.version": 672,
+    ".gnu.version_r": 288,
+    ".got": 24,
+    ".got.plt": 2656,
+    ".hash": 2404,
+    ".init": 3,
+    ".init_array": 8,
+    ".interp": 80,
+    ".ndata": 3207112,
+    ".nstrtable": 2029018,
+    ".plt": 5280,
+    ".plt.got": 8,
+    ".rela.dyn": 192,
+    ".rela.plt": 7896,
+    ".rodata": 33860,
+    ".text": 12742972
+  },
+  "size_total": 51365425,
+  "strip_all": {
+    "sha256": "37735f4a0f14f6d67746add3891cb9a872d07d6e85f79fa7d09544a8879bd2a6",
+    "size": 18906096
+  },
+  "strip_delta": 1008360,
+  "symbol_count": 7125,
+  "top_nax_spans": [
+    {
+      "address": 15280399,
+      "end": 16001821,
+      "name": "__pkg_d0380e3b8ec8e07d.native.handle_window_key",
+      "size": 721422
+    },
+    {
+      "address": 12168834,
+      "end": 12587181,
+      "name": "__pkg_d0380e3b8ec8e07d.core.paint_alpha_body",
+      "size": 418347
+    },
+    {
+      "address": 14543933,
+      "end": 14961874,
+      "name": "__pkg_d0380e3b8ec8e07d.native.handle_window_event",
+      "size": 417941
+    },
+    {
+      "address": 14962355,
+      "end": 15263411,
+      "name": "__pkg_d0380e3b8ec8e07d.native.handle_window_pointer_press",
+      "size": 301056
+    },
+    {
+      "address": 13409601,
+      "end": 13577551,
+      "name": "__pkg_d0380e3b8ec8e07d.native.draw_state_ui",
+      "size": 167950
+    },
+    {
+      "address": 4259666,
+      "end": 4414951,
+      "name": "__pkg_d0380e3b8ec8e07d.examples.event_probe.lambda_3_closure_201",
+      "size": 155285
+    },
+    {
+      "address": 10914388,
+      "end": 11056882,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.collect_hits_at",
+      "size": 142494
+    },
+    {
+      "address": 9228525,
+      "end": 9357230,
+      "name": "__pkg_d0380e3b8ec8e07d.core.layout_fingerprint_result",
+      "size": 128705
+    },
+    {
+      "address": 14423427,
+      "end": 14543116,
+      "name": "__pkg_d0380e3b8ec8e07d.native.run_open_windows",
+      "size": 119689
+    },
+    {
+      "address": 16207136,
+      "end": 16318041,
+      "name": "__pkg_d0380e3b8ec8e07d.native.apply_binding_updates",
+      "size": 110905
+    },
+    {
+      "address": 9700532,
+      "end": 9805350,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.measure_text_content_at",
+      "size": 104818
+    },
+    {
+      "address": 9973030,
+      "end": 10075935,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.measure_table_content_at",
+      "size": 102905
+    },
+    {
+      "address": 16085373,
+      "end": 16181790,
+      "name": "__pkg_d0380e3b8ec8e07d.native.update_bound_node",
+      "size": 96417
+    },
+    {
+      "address": 11590231,
+      "end": 11681171,
+      "name": "__pkg_d0380e3b8ec8e07d.core.scroll_steps_for_key",
+      "size": 90940
+    },
+    {
+      "address": 6466038,
+      "end": 6554141,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.set_disabled",
+      "size": 88103
+    },
+    {
+      "address": 11057569,
+      "end": 11139109,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.collect_floating_hits_at",
+      "size": 81540
+    },
+    {
+      "address": 12869514,
+      "end": 12950354,
+      "name": "__pkg_d0380e3b8ec8e07d.core.take_virtual_scroll_frame",
+      "size": 80840
+    },
+    {
+      "address": 6076117,
+      "end": 6155185,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.selected",
+      "size": 79068
+    },
+    {
+      "address": 10249506,
+      "end": 10327270,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.arrange_row_wrap",
+      "size": 77764
+    },
+    {
+      "address": 5205189,
+      "end": 5280175,
+      "name": "__pkg_d0380e3b8ec8e07d.core.markdown_parse_blocks",
+      "size": 74986
+    },
+    {
+      "address": 13275045,
+      "end": 13344864,
+      "name": "__pkg_d0380e3b8ec8e07d.native.paint_select_popup",
+      "size": 69819
+    },
+    {
+      "address": 7078958,
+      "end": 7143058,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.on_select",
+      "size": 64100
+    },
+    {
+      "address": 11994707,
+      "end": 12058796,
+      "name": "__pkg_d0380e3b8ec8e07d.core.paint_tree_item",
+      "size": 64089
+    },
+    {
+      "address": 9490370,
+      "end": 9554028,
+      "name": "__pkg_d0380e3b8ec8e07d.core.layout_cache_prepare_incremental",
+      "size": 63658
+    },
+    {
+      "address": 7319435,
+      "end": 7381626,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.with_scroll_y_at",
+      "size": 62191
+    },
+    {
+      "address": 7811444,
+      "end": 7870529,
+      "name": "__pkg_d0380e3b8ec8e07d.core.dispatch_pointer",
+      "size": 59085
+    },
+    {
+      "address": 5146566,
+      "end": 5205070,
+      "name": "__pkg_d0380e3b8ec8e07d.core.markdown_parse_list",
+      "size": 58504
+    },
+    {
+      "address": 9901332,
+      "end": 9959189,
+      "name": "__pkg_d0380e3b8ec8e07d.core.node_t.measure_flow_stack_content_at",
+      "size": 57857
+    },
+    {
+      "address": 8904262,
+      "end": 8961941,
+      "name": "__pkg_d0380e3b8ec8e07d.core.a11y_json_with_bounds_focused_popup",
+      "size": 57679
+    },
+    {
+      "address": 4786972,
+      "end": 4842874,
+      "name": "__pkg_d0380e3b8ec8e07d.core.lambda_47_closure_211",
+      "size": 55902
+    }
+  ]
+}

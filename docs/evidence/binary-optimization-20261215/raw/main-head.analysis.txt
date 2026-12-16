@@ -1,0 +1,176 @@
+Binary: /home/chuang/orca/workspaces/NaxUI/binary-attribution/main
+Size: 29,504,744 bytes
+SHA-256: b9984d997baa3bc3f2dfdbb874209ccbaecd0197a8daf55a22f8f090355b1245
+ELF: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, not stripped
+strip --strip-all: 28,960,712 bytes (delta 544,032 bytes, 1.844%)
+strip --strip-all SHA-256: ccf81195739b14a425be7321b61062c2dab626efcccb4ef3f5d6b7ee63e4c00d
+
+size columns: text 19,090,837; data 9,862,337; bss 23,284
+
+Primary sections (size -A):
+  .text            19,019,455 bytes
+  .rodata              14,580 bytes
+  .data             1,126,224 bytes
+  .ndata            5,420,752 bytes
+  .nstrtable        3,314,593 bytes
+  .bss                 23,284 bytes
+  Total             28,976,588 bytes
+
+Section layout (readelf -SW):
+  name                    type            size       flags
+  .text                  PROGBITS          19019455 AX
+  .rodata                PROGBITS             14580 A
+  .rodata.__assert_fail.str1.1 PROGBITS                35 AMS
+  .rodata.__execvpe.str1.1 PROGBITS                34 AMS
+  .rodata.__fdopen.str1.1 PROGBITS                 4 AMS
+  .rodata.__fstat.str1.1 PROGBITS                 1 AMS
+  .rodata.__getgr_a.str1.1 PROGBITS                15 AMS
+  .rodata.__getpw_a.str1.1 PROGBITS                16 AMS
+  .rodata.__init_libc.str1.1 PROGBITS                11 AMS
+  .rodata.__mkostemps.str1.1 PROGBITS                 7 AMS
+  .rodata.__nl_langinfo_l.str1.1 PROGBITS                15 AMS
+  .rodata.__nscd_query.str1.1 PROGBITS                15 AMS
+  .rodata.__strftime_fmt_1.str1.1 PROGBITS                73 AMS
+  .rodata.__tm_to_tzname.str1.1 PROGBITS                 1 AMS
+  .rodata.cgt_init.str1.1 PROGBITS                31 AMS
+  .rodata.cst16          PROGBITS               224 AM
+  .rodata.cst4           PROGBITS                48 AM
+  .rodata.cst8           PROGBITS               112 AM
+  .rodata.dlerror.str1.1 PROGBITS                59 AMS
+  .rodata.do_tzset.str1.1 PROGBITS                31 AMS
+  .rodata.fmt_fp.str1.1  PROGBITS                37 AMS
+  .rodata.fopen.str1.1   PROGBITS                 4 AMS
+  .rodata.getcpu_init.str1.1 PROGBITS                24 AMS
+  .rodata.mkdtemp.str1.1 PROGBITS                 7 AMS
+  .rodata.printf_core.str1.1 PROGBITS                17 AMS
+  .rodata.str1.1         PROGBITS              4889 AMS
+  .rodata.str1.8         PROGBITS              3373 AMS
+  .rodata.stub_dlsym.str1.1 PROGBITS                21 AMS
+  .rodata.stub_invalid_handle.str1.1 PROGBITS                26 AMS
+  .eh_frame_hdr          PROGBITS              8116 A
+  .eh_frame              X86_64_UNWIND        39556 A
+  .fini_array            FINI_ARRAY               8 WA
+  .data.rel.ro           PROGBITS               720 WA
+  .got                   PROGBITS                40 WA
+  .data                  PROGBITS           1126224 WA
+  .ndata                 PROGBITS           5420752 WA
+  .nstrtable             PROGBITS           3314593 WA
+  .bss                   NOBITS               23284 WA
+  .comment               PROGBITS               130 MS
+  .symtab                SYMTAB              228096 
+  .strtab                STRTAB              315730 
+  .shstrtab              STRTAB                 782 
+
+Nax code spans: 1,831 functions, 18,671,365 bytes
+Feature spans (matchers overlap; not a partition):
+  markdown                39 spans    534,252 bytes
+  svg                     77 spans    118,330 bytes
+  node_t (core)          225 spans  3,472,957 bytes
+  node_any               235 spans  3,583,724 bytes
+  rich                    76 spans     93,205 bytes
+  rich (core)             63 spans     81,989 bytes
+  editor/rich-runs        80 spans    140,933 bytes
+  layout (core)           99 spans    809,862 bytes
+  layout (broad)         108 spans    885,478 bytes
+  paint (core)            90 spans    884,521 bytes
+  paint (broad)           93 spans    885,654 bytes
+  web/html               150 spans  2,853,931 bytes
+
+Nax package/module code:
+  core                          1188 spans  8,446,116 bytes
+  tests                          205 spans  7,080,466 bytes
+  web                            150 spans  2,853,931 bytes
+  std/non-package                221 spans    230,118 bytes
+  utils                           30 spans     30,884 bytes
+  package-unknown                 22 spans     22,662 bytes
+  url                              6 spans      6,113 bytes
+  time_t                           4 spans        585 bytes
+  heap_t                           2 spans        250 bytes
+  buffer                           3 spans        240 bytes
+
+Metadata spans:
+  rt_data               5,420,752 bytes
+  rt_strtable_data      3,314,593 bytes
+  rt_fndef_data           117,312 bytes
+  rt_rtype_data           145,360 bytes
+  rt_caller_data          573,840 bytes  (nm st_size 145,360)
+  rt_symdef_data           78,880 bytes
+  metadata total        9,650,737 bytes
+  all rt_* data         9,650,897 bytes
+  adjusted rt_caller_data: nm st_size 145,360 -> 573,840
+
+Largest rt_* symbols:
+   5,420,752 D       rt_data
+   3,314,593 D       rt_strtable_data
+     573,840 D       rt_caller_data
+     145,360 D       rt_rtype_data
+     117,312 D       rt_fndef_data
+      78,880 D       rt_symdef_data
+       4,043 T       rt_chan_select
+       1,012 T       rt_uv_fs_stat
+         870 T       rt_chan_send
+         704 T       rt_mutex_waiter_release
+         698 t       rt_recv
+         692 T       rt_set_add
+         651 T       rt_chan_recv
+         600 T       rt_map_assign
+         599 T       rt_chan_close
+         538 T       rt_mutex_waiter_acquire
+         529 T       rt_vec_new
+         457 T       rt_coroutine_dispatch
+         450 T       rt_mutex_lock
+         437 T       rt_map_delete
+         429 T       rt_coroutine_new
+         410 T       rt_coroutine_await
+         405 T       rt_shade_obj_with_barrier
+         344 T       rt_vec_concat
+         282 T       rt_map_access
+         276 T       rt_map_alloc
+         255 T       rt_vec_iterator
+         252 T       rt_map_new
+         252 T       rt_map_new_out
+         236 T       rt_vec_append
+
+C shim archive: /tmp/naxui-binary-attribution-exp.dPWdFW/native/lib-normal/libnaxui_native.a
+  matched 0 binary symbols, 0 bytes
+  shim.o           symbols   0/188 matched        0 object .text   41,205 text.*     0
+  gl.o             symbols   0/44  matched        0 object .text   26,585 text.*     9
+  image.o          symbols   0/108 matched        0 object .text   52,412 text.*   261
+  text.o           symbols   0/23  matched        0 object .text    8,212 text.*     0
+  platform.o       symbols   0/31  matched        0 object .text      857 text.*     0
+  diagnostics.o    symbols   0/17  matched        0 object .text    3,132 text.*    18
+  object .text total 132,403; additional .text.* 288
+Other .text estimate (runtime/CRT/padding): 348,090 bytes
+
+Top 30 Nax functions:
+     796,573 __pkg_d0380e3b8ec8e07d.web.html.render
+     418,347 __pkg_d0380e3b8ec8e07d.core.paint_alpha_body
+     223,586 __pkg_d0380e3b8ec8e07d.tests.__test_79
+     187,544 main.main
+     171,838 __pkg_d0380e3b8ec8e07d.tests.__test_88
+     161,378 __pkg_d0380e3b8ec8e07d.tests.__test_80
+     159,896 __pkg_d0380e3b8ec8e07d.web.html.markdown_container_open
+     150,251 __pkg_d0380e3b8ec8e07d.tests.__test_113
+     144,355 __pkg_d0380e3b8ec8e07d.tests.__test_22
+     142,494 __pkg_d0380e3b8ec8e07d.core.node_t.collect_hits_at
+     135,451 __pkg_d0380e3b8ec8e07d.tests.__test_86
+     130,964 __pkg_d0380e3b8ec8e07d.tests.__test_84
+     128,705 __pkg_d0380e3b8ec8e07d.core.layout_fingerprint_result
+     128,521 __pkg_d0380e3b8ec8e07d.tests.__test_60
+     127,720 __pkg_d0380e3b8ec8e07d.tests.__test_90
+     124,201 __pkg_d0380e3b8ec8e07d.core.decimal_grid_view
+     123,040 __pkg_d0380e3b8ec8e07d.tests.__test_83
+     119,604 __pkg_d0380e3b8ec8e07d.tests.__test_49
+     113,943 __pkg_d0380e3b8ec8e07d.tests.__test_51
+     112,660 __pkg_d0380e3b8ec8e07d.tests.__test_103
+     104,818 __pkg_d0380e3b8ec8e07d.core.node_t.measure_text_content_at
+     104,011 __pkg_d0380e3b8ec8e07d.tests.__test_74
+     104,011 __pkg_d0380e3b8ec8e07d.tests.__test_75
+     102,905 __pkg_d0380e3b8ec8e07d.core.node_t.measure_table_content_at
+      97,932 __pkg_d0380e3b8ec8e07d.web.html.render_table
+      96,577 __pkg_d0380e3b8ec8e07d.tests.__test_91
+      96,522 __pkg_d0380e3b8ec8e07d.tests.__test_67
+      92,795 __pkg_d0380e3b8ec8e07d.tests.__test_77
+      90,074 __pkg_d0380e3b8ec8e07d.tests.__test_108
+      88,103 __pkg_d0380e3b8ec8e07d.core.node_t.set_disabled
+

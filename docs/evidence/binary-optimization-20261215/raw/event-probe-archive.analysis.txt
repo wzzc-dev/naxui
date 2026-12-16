@@ -1,0 +1,194 @@
+Binary: /home/chuang/orca/workspaces/NaxUI/binary-attribution/build-linux/event-probe
+Size: 19,914,456 bytes
+SHA-256: 7eaad0950e557310539cbc5126d22f93be8220f16949976e29d468fd14911970
+ELF: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2, with debug_info, not stripped
+strip --strip-all: 18,906,096 bytes (delta 1,008,360 bytes, 5.063%)
+strip --strip-all SHA-256: 37735f4a0f14f6d67746add3891cb9a872d07d6e85f79fa7d09544a8879bd2a6
+
+size columns: text 12,863,412; data 6,035,562; bss 31,905,680
+
+Primary sections (size -A):
+  .text            12,742,972 bytes
+  .rodata              33,860 bytes
+  .data               795,496 bytes
+  .ndata            3,207,112 bytes
+  .nstrtable        2,029,018 bytes
+  .bss             31,905,680 bytes
+  .debug_info         281,608 bytes
+  Total             51,365,425 bytes
+
+Section layout (readelf -SW):
+  name                    type            size       flags
+  .interp                PROGBITS                80 A
+  .hash                  HASH                  2404 A
+  .gnu.hash              GNU_HASH                56 A
+  .dynsym                DYNSYM                8064 A
+  .dynstr                STRTAB                4158 A
+  .gnu.version           VERSYM                 672 A
+  .gnu.version_r         VERNEED                288 A
+  .rela.dyn              RELA                   192 A
+  .rela.plt              RELA                  7896 AI
+  .init                  PROGBITS                 3 AX
+  .plt                   PROGBITS              5280 AX
+  .plt.got               PROGBITS                 8 AX
+  .text                  PROGBITS          12742972 AX
+  .fini                  PROGBITS                 3 AX
+  .rodata                PROGBITS             33860 A
+  .eh_frame              PROGBITS             57476 A
+  .init_array            INIT_ARRAY               8 WA
+  .fini_array            FINI_ARRAY              32 WA
+  .data.rel.ro           PROGBITS               656 WA
+  .dynamic               DYNAMIC                560 WA
+  .got                   PROGBITS                24 WA
+  .got.plt               PROGBITS              2656 WA
+  .data                  PROGBITS            795496 WA
+  .ndata                 PROGBITS           3207112 WA
+  .nstrtable             PROGBITS           2029018 WA
+  .bss                   NOBITS            31905680 WA
+  .comment               PROGBITS                88 MS
+  .debug_aranges         PROGBITS              1280 
+  .debug_info            PROGBITS            281608 
+  .debug_abbrev          PROGBITS             29776 
+  .debug_line            PROGBITS             91446 
+  .debug_str             PROGBITS             26029 MS
+  .debug_line_str        PROGBITS              1124 MS
+  .debug_loclists        PROGBITS            121023 
+  .debug_rnglists        PROGBITS              8397 
+  .symtab                SYMTAB              181536 
+  .strtab                STRTAB              265370 
+  .shstrtab              STRTAB                 359 
+
+Nax code spans: 1,779 functions, 12,345,052 bytes
+Feature spans (matchers overlap; not a partition):
+  markdown                31 spans    253,765 bytes
+  svg                     77 spans    118,330 bytes
+  node_t (core)          225 spans  3,472,957 bytes
+  node_any               235 spans  3,583,724 bytes
+  rich                    84 spans    146,974 bytes
+  rich (core)             66 spans     83,914 bytes
+  editor/rich-runs        90 spans    218,677 bytes
+  layout (core)           93 spans    757,933 bytes
+  layout (broad)         109 spans    906,647 bytes
+  paint (core)            91 spans    944,820 bytes
+  paint (broad)           96 spans  1,015,706 bytes
+  web/html                 0 spans          0 bytes
+
+Nax package/module code:
+  core                          1211 spans  8,595,166 bytes
+  native                         158 spans  3,393,968 bytes
+  examples                         5 spans    158,064 bytes
+  desktop                         97 spans     85,735 bytes
+  std/non-package                238 spans     45,733 bytes
+  package-unknown                 35 spans     35,012 bytes
+  utils                           30 spans     30,884 bytes
+  heap_t                           2 spans        250 bytes
+  buffer                           3 spans        240 bytes
+
+Metadata spans:
+  rt_data               3,207,112 bytes
+  rt_strtable_data      2,029,018 bytes
+  rt_fndef_data           113,984 bytes
+  rt_rtype_data           162,720 bytes
+  rt_caller_data          415,000 bytes  (nm st_size 162,720)
+  rt_symdef_data           39,232 bytes
+  metadata total        5,967,066 bytes
+  all rt_* data         5,967,226 bytes
+  adjusted rt_caller_data: nm st_size 162,720 -> 415,000
+
+Largest rt_* symbols:
+   3,207,112 D       rt_data
+   2,029,018 D       rt_strtable_data
+     415,000 D       rt_caller_data
+     162,720 D       rt_rtype_data
+     113,984 D       rt_fndef_data
+      39,232 D       rt_symdef_data
+       4,043 T       rt_chan_select
+       1,012 T       rt_uv_fs_stat
+         870 T       rt_chan_send
+         704 T       rt_mutex_waiter_release
+         698 t       rt_recv
+         692 T       rt_set_add
+         651 T       rt_chan_recv
+         600 T       rt_map_assign
+         599 T       rt_chan_close
+         538 T       rt_mutex_waiter_acquire
+         529 T       rt_vec_new
+         457 T       rt_coroutine_dispatch
+         450 T       rt_mutex_lock
+         437 T       rt_map_delete
+         429 T       rt_coroutine_new
+         410 T       rt_coroutine_await
+         405 T       rt_shade_obj_with_barrier
+         344 T       rt_vec_concat
+         282 T       rt_map_access
+         276 T       rt_map_alloc
+         255 T       rt_vec_iterator
+         252 T       rt_map_new
+         252 T       rt_map_new_out
+         236 T       rt_vec_append
+
+C shim archive: /tmp/naxui-binary-attribution-exp.dPWdFW/native/lib-normal/libnaxui_native.a
+  matched 411 binary symbols, 129,576 bytes
+  shim.o           symbols 188/188 matched   39,750 object .text   41,205 text.*     0
+  gl.o             symbols  44/44  matched   26,311 object .text   26,585 text.*     9
+  image.o          symbols 108/108 matched   51,817 object .text   52,412 text.*   261
+  text.o           symbols  23/23  matched    8,041 object .text    8,212 text.*     0
+  platform.o       symbols  31/31  matched      606 object .text      857 text.*     0
+  diagnostics.o    symbols  17/17  matched    3,051 object .text    3,132 text.*    18
+  object .text total 132,403; additional .text.* 288
+Other .text estimate (runtime/CRT/padding): 268,344 bytes
+
+Top 30 Nax functions:
+     721,422 __pkg_d0380e3b8ec8e07d.native.handle_window_key
+     418,347 __pkg_d0380e3b8ec8e07d.core.paint_alpha_body
+     417,941 __pkg_d0380e3b8ec8e07d.native.handle_window_event
+     301,056 __pkg_d0380e3b8ec8e07d.native.handle_window_pointer_press
+     167,950 __pkg_d0380e3b8ec8e07d.native.draw_state_ui
+     155,285 __pkg_d0380e3b8ec8e07d.examples.event_probe.lambda_3_closure_201
+     142,494 __pkg_d0380e3b8ec8e07d.core.node_t.collect_hits_at
+     128,705 __pkg_d0380e3b8ec8e07d.core.layout_fingerprint_result
+     119,689 __pkg_d0380e3b8ec8e07d.native.run_open_windows
+     110,905 __pkg_d0380e3b8ec8e07d.native.apply_binding_updates
+     104,818 __pkg_d0380e3b8ec8e07d.core.node_t.measure_text_content_at
+     102,905 __pkg_d0380e3b8ec8e07d.core.node_t.measure_table_content_at
+      96,417 __pkg_d0380e3b8ec8e07d.native.update_bound_node
+      90,940 __pkg_d0380e3b8ec8e07d.core.scroll_steps_for_key
+      88,103 __pkg_d0380e3b8ec8e07d.core.node_t.set_disabled
+      81,540 __pkg_d0380e3b8ec8e07d.core.node_t.collect_floating_hits_at
+      80,840 __pkg_d0380e3b8ec8e07d.core.take_virtual_scroll_frame
+      79,068 __pkg_d0380e3b8ec8e07d.core.node_t.selected
+      77,764 __pkg_d0380e3b8ec8e07d.core.node_t.arrange_row_wrap
+      74,986 __pkg_d0380e3b8ec8e07d.core.markdown_parse_blocks
+      69,819 __pkg_d0380e3b8ec8e07d.native.paint_select_popup
+      64,100 __pkg_d0380e3b8ec8e07d.core.node_t.on_select
+      64,089 __pkg_d0380e3b8ec8e07d.core.paint_tree_item
+      63,658 __pkg_d0380e3b8ec8e07d.core.layout_cache_prepare_incremental
+      62,191 __pkg_d0380e3b8ec8e07d.core.node_t.with_scroll_y_at
+      59,085 __pkg_d0380e3b8ec8e07d.core.dispatch_pointer
+      58,504 __pkg_d0380e3b8ec8e07d.core.markdown_parse_list
+      57,857 __pkg_d0380e3b8ec8e07d.core.node_t.measure_flow_stack_content_at
+      57,679 __pkg_d0380e3b8ec8e07d.core.a11y_json_with_bounds_focused_popup
+      55,902 __pkg_d0380e3b8ec8e07d.core.lambda_47_closure_211
+
+Nax archive: /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a
+  45 members; 45 have exactly one .text; 0 have .text.* sections
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.builtin.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.builtin.x.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.chan.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.constraints.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.coroutine.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.coroutine.x.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.error.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.map.n.o): .text=676
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.set.n.o): .text=110
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.string.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.string.x.o): .text=143
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.vec.n.o): .text=8089
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(std.builtin.vec.x.o): .text=23560
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_b4eec3b2563a8061.examples.event_probe.n.o): .text=160188
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_3a35b655e34ade50.utils.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_61d08ab666ba724e.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_351ca40c5d6d25c2.n.o): .text=0
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_dcde81155a1c01ac.n.o): .text=13291
+  /tmp/naxui-binary-attribution-exp.dPWdFW/libmain.a(__pkg_f58b3a32d88104ef.types.n.o): .text=0

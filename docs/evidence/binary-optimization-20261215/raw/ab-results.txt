@@ -1,0 +1,74 @@
+# Verified controlled A/B artifacts (same preserved event-probe objects)
+# Variant definitions:
+# A  normal C objects, no linker -O1
+# B  normal C objects, linker -O1
+# C  normal C objects, linker -O1 + --gc-sections
+# D  -ffunction-sections -fdata-sections C objects, linker -O1
+# E  sectioned C objects, linker -O1 + --gc-sections
+# F  E + --build-id=none
+# G  F + scoped --as-needed around -lxcb
+# H  archive + --whole-archive + GC + scoped --as-needed
+
+variant                              unstripped       stripped  stripped_sha256
+A-normal-plain                         19939800       18931432  57d182facb60c820b92437b7717af47af1bb9b3e878815a758869126ca93b4c3
+B-normal-O1                            19943896       18935528  b24fadd00401ad345fd1e3ee8bccfb7c90e7cad024aa35bd68c5a189f3bf24dd
+C-normal-O1-gc                         19942632       18935528  90b19f8977b229c21d67e2cc7da35e624bcf72f7a0cedc3e9cac609b4c366cb0
+D-sectioned-O1                         19943896       18935528  d791794404917bee9f45f9eaa97c399490e7e68a053b106ba26188e52a1f4628
+E-sectioned-O1-gc                      19916576       18915016  2f8b1ed5ea861ef2513e055f9967aafdc9d5319d1b6a350a3f58571962d391bd
+F-sectioned-O1-gc-nobuildid            19916576       18915016  2f8b1ed5ea861ef2513e055f9967aafdc9d5319d1b6a350a3f58571962d391bd
+G-sectioned-O1-gc-asneeded             19916576       18915016  8d673c6b7e434728ab4c05a1d0114c6430e9b389767d38e06ea87b94b5362302
+H-archive-whole-gc                     19916576       18915016  8d673c6b7e434728ab4c05a1d0114c6430e9b389767d38e06ea87b94b5362302
+
+# Dynamic dependencies (readelf -d, stripped artifacts)
+== A-normal-plain
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== B-normal-O1
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== C-normal-O1-gc
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== D-sectioned-O1
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== E-sectioned-O1-gc
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== F-sectioned-O1-gc-nobuildid
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libxcb.so.1
+  NEEDED libX11-xcb.so.1
+  NEEDED libcairo.so.2
+== G-sectioned-O1-gc-asneeded
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libcairo.so.2
+== H-archive-whole-gc
+  NEEDED libc.so.6
+  NEEDED libm.so.6
+  NEEDED libX11.so.6
+  NEEDED libcairo.so.2

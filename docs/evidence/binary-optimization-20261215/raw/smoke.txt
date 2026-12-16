@@ -1,0 +1,16 @@
+# Event-probe smoke of stripped G artifact
+$ tests/smoke/event_linux_smoke.sh <stripped GC artifact>
+gtk-window=2097155
+gtk-event-propagation=PASS
+x11-window=2097153
+x11-event-propagation=PASS
+event-linux-smoke PASS
+artifacts=/tmp/naxui-binary-attribution-exp.dPWdFW/build-linux/experiments/smoke-gc-stripped
+
+# Desktop proxy smoke under Xvfb (GTK3 backend)
+$ <desktop-proxy GC artifact>
+stdout:
+stderr:
+native: GTK3 + GtkGLArea window backend (:368)
+native: color-emoji state=monochrome font="" file=""
+result: process stayed up; no crash observed
