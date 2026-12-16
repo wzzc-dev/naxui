@@ -41,6 +41,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The cache key includes the dedup patch so a stale compiler cannot be
+      # restored without rebuilding; bootstrap also verifies PATCH_SIGNATURE.
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+
       - name: Install Linux prerequisites
         run: |
           sudo bash scripts/ci/disable-unavailable-apt-repos.sh
@@ -236,6 +244,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+
       - name: Install Linux prerequisites
         run: |
           sudo bash scripts/ci/disable-unavailable-apt-repos.sh
@@ -254,6 +268,24 @@ jobs:
 
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh
+
+      - name: String-table dedup realloc test
+        run: ./tests/toolchain/strtable_dedup_test.sh
+
+      - name: Binary-size dedup gate
+        env:
+          NAXUI_FORCE_REBUILD: "1"
+          NAXUI_BUILD_SUPPORT_BINARIES: "0"
+        run: ./scripts/ci/check-binary-size.sh linux
+
+      - name: Upload binary-size evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-binary-size-evidence
+          path: test-results/binary-size/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Build Linux targets
         run: |

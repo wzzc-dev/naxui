@@ -13,6 +13,7 @@ FLOAT_CONSTANT_KEY_PATCH="scripts/patches/nax-float-constant-key.patch"
 WINDOWS_INT64_FOLD_PATCH="scripts/patches/nax-windows-int64-fold.patch"
 WINDOWS_RENAME_REPLACE_PATCH="scripts/patches/nax-windows-rename-replace.patch"
 WINDOWS_ARENA_CROSS_REGION_PATCH="scripts/patches/nax-windows-arena-cross-region.patch"
+NAX_STRTABLE_DEDUP_PATCH="scripts/patches/nax-strtable-dedup.patch"
 
 case "${HOST_OS}:${HOST_ARCH}" in
     Linux:x86_64)
@@ -21,14 +22,21 @@ case "${HOST_OS}:${HOST_ARCH}" in
     Darwin:arm64)
         NAX_PLATFORM="darwin-arm64"
         ;;
+    Darwin:x86_64)
+        if [[ "${NAX_CROSS_DARWIN_ARM64:-0}" != "1" ]]; then
+            echo "error: set NAX_CROSS_DARWIN_ARM64=1 to build the Darwin arm64 toolchain on an Intel host." >&2
+            exit 2
+        fi
+        NAX_PLATFORM="darwin-arm64"
+        ;;
     *)
-        echo "error: the pinned Nax toolchain is validated only on Linux x86_64 and macOS arm64." >&2
-        echo "       This host reports ${HOST_OS} ${HOST_ARCH}." >&2
+        echo "error: the pinned Nax toolchain supports Linux x86_64, macOS arm64, and macOS x86_64 cross-compilation." >&2
+        echo "       This host reports ${HOST_OS} ${HOST_ARCH}; set NAX_CROSS_DARWIN_ARM64=1 on macOS x86_64." >&2
         exit 2
         ;;
 esac
-PATCHES=("${FLOAT_CONSTANT_KEY_PATCH}" "${WINDOWS_INT64_FOLD_PATCH}" "${WINDOWS_RENAME_REPLACE_PATCH}" "${WINDOWS_ARENA_CROSS_REGION_PATCH}")
-PATCH_SIGNATURE="${FLOAT_CONSTANT_KEY_PATCH}+${WINDOWS_INT64_FOLD_PATCH}+${WINDOWS_RENAME_REPLACE_PATCH}+${WINDOWS_ARENA_CROSS_REGION_PATCH}"
+PATCHES=("${FLOAT_CONSTANT_KEY_PATCH}" "${WINDOWS_INT64_FOLD_PATCH}" "${WINDOWS_RENAME_REPLACE_PATCH}" "${WINDOWS_ARENA_CROSS_REGION_PATCH}" "${NAX_STRTABLE_DEDUP_PATCH}")
+PATCH_SIGNATURE="${FLOAT_CONSTANT_KEY_PATCH}+${WINDOWS_INT64_FOLD_PATCH}+${WINDOWS_RENAME_REPLACE_PATCH}+${WINDOWS_ARENA_CROSS_REGION_PATCH}+${NAX_STRTABLE_DEDUP_PATCH}"
 
 TOOLCHAIN_DIR="${NAX_TOOLCHAIN_DIR:-${ROOT}/.toolchain}"
 NAX_SRC="${TOOLCHAIN_DIR}/nax-src"

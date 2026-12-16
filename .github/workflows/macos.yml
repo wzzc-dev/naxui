@@ -18,6 +18,61 @@ permissions:
 # the freshness guards in scripts/build-native-macos.sh, so the Cocoa objects and
 # the shared snapshot/protocol drivers are compiled once per job and reused.
 jobs:
+  macos-binary-size:
+    name: binary size
+    # Keep the size measurement independent of the long native-apps build so
+    # it cannot lose its gate to that job's timeout. The Intel host
+    # cross-compiles the same arm64 Cocoa objects and link inputs so the gate
+    # does not wait behind constrained hosted arm64 capacity.
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      NAX_BUILD_JOBS: 2
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+
+      - name: Verify macOS runner
+        run: |
+          test "$(uname -s)" = "Darwin"
+          case "$(uname -m)" in
+            arm64|x86_64) ;;
+            *) echo "unsupported host arch: $(uname -m)" >&2; exit 1 ;;
+          esac
+          xcode-select -p
+          xcrun clang --version
+
+      - name: Install CMake and libuv
+        run: |
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+          brew list libuv >/dev/null 2>&1 || brew install libuv
+
+      - name: Bootstrap pinned Nax
+        env:
+          NAX_CROSS_DARWIN_ARM64: "1"
+        run: ./scripts/bootstrap-nax.sh
+
+      - name: Build benchmark suite and native counter with and without dedup
+        run: ./scripts/ci/build-macos-arm64-size.sh
+
+      - name: Enforce macOS benchmark binary-size gate
+        run: ./scripts/ci/check-binary-size.sh macos
+
+      - name: Upload binary-size evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-binary-size-evidence
+          path: test-results/binary-size/
+          if-no-files-found: warn
+          retention-days: 14
+
   macos-tests-a:
     name: tests and updater
     runs-on: macos-latest
@@ -164,13 +219,24 @@ jobs:
 
   macos-native-apps:
     name: native apps
-    runs-on: macos-latest
+    # Pin the older GA arm64 image because macos-latest now targets macOS 26
+    # and can spend longer than a job window waiting for an arm64 runner.
+    # Both labels are arm64; the job verifies that at runtime.
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       NAX_BUILD_JOBS: 2
 
     steps:
       - uses: actions/checkout@v4
+
+      # The cache key includes the dedup patch so a stale compiler cannot be
+      # restored without rebuilding; bootstrap also verifies PATCH_SIGNATURE.
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
 
       - name: Verify Apple Silicon macOS runner
         run: |
