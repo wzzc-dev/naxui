@@ -36,7 +36,7 @@ naxui_target_fresh() {
 #
 # Terminate a suite and every process it spawned. `nax test` compiles and runs
 # the suite as children, so signalling only the shell wrapper can leave the
-# compiler or the test binary writing into the captured pipe forever.
+# compiler or the test binary writing into the captured output forever.
 naxui_kill_tree() {
     local pid="$1" signal="$2" child
     if command -v pgrep >/dev/null 2>&1; then
@@ -47,18 +47,20 @@ naxui_kill_tree() {
     kill -s "$signal" "$pid" 2>/dev/null || true
 }
 
-# naxui_kill_group <pid> <signal>
+# naxui_collect_tree <pid>
 #
-# Suites are launched with job control enabled, so their PID is also the
-# process-group ID. Signal the whole group before falling back to the tree
-# walk: a wrapper that has already exited can no longer be used to find its
-# orphaned compiler or tee children, but the group ID remains valid.
-naxui_kill_group() {
-    local pid="$1" signal="$2"
-    if kill -s "$signal" -- "-${pid}" 2>/dev/null; then
-        return 0
+# Snapshot a suite's descendants before the grace period. A child that
+# ignores TERM can outlive its parent, and once it is reparented a later
+# `pgrep -P` walk can no longer find it. The captured PID list lets the KILL
+# phase reach those orphans.
+naxui_collect_tree() {
+    local pid="$1" child
+    if command -v pgrep >/dev/null 2>&1; then
+        for child in $(pgrep -P "$pid" 2>/dev/null || true); do
+            naxui_collect_tree "$child"
+        done
     fi
-    naxui_kill_tree "$pid" "$signal"
+    printf '%s\n' "$pid"
 }
 
 # naxui_report_suite_failure <output> <path> <reason>
@@ -126,17 +128,17 @@ naxui_suite_memory_note() {
 # NAXUI_TEST_SUITE_HEARTBEAT_SECONDS (default 30, 0 disables it) so a runner
 # that disappears mid-compile still leaves a last-known-progress timestamp.
 #
-# Keep the deadline in this foreground shell rather than a detached watchdog:
-# a runner can reap the watchdog while leaving the suite's pipe open, which
-# strands `wait` until the job-level timeout. Polling here bounds that path and
-# lets the cleanup remain observable in the suite log.
+# The suite writes to a capture file instead of a tee pipeline. A pipeline can
+# leave the step's log descriptor open when a writer survives a runner signal,
+# which strands `wait` even after the test process is gone. Keeping the
+# deadline in this foreground shell makes cleanup observable and bounds it.
 naxui_run_nax_test_suite() {
     if [[ $# -ne 1 ]]; then
         echo "error: naxui_run_nax_test_suite requires one test path" >&2
         return 2
     fi
     local path="$1"
-    local output status marker pid interrupted timed_out
+    local output status marker pid interrupted timed_out tree_pids child_pid
     local timeout_seconds="${NAXUI_TEST_SUITE_TIMEOUT_SECONDS:-600}"
     local heartbeat_seconds="${NAXUI_TEST_SUITE_HEARTBEAT_SECONDS:-30}"
     local kill_grace_seconds="${NAXUI_TEST_SUITE_KILL_GRACE_SECONDS:-15}"
@@ -163,16 +165,8 @@ naxui_run_nax_test_suite() {
 
     echo "== $path =="
     set +e
-    # A suite that is killed by the step timeout must not leave its compiler,
-    # test binary, or tee behind holding the step's log pipe open. Job control
-    # gives the pipeline a dedicated process group that survives wrapper exit.
-    set -m
-    (
-        set -o pipefail
-        NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1 | tee "$output"
-    ) &
+    NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" > "$output" 2>&1 &
     pid=$!
-    set +m
     interrupted=0
     timed_out=0
     # One shot: after the first TERM/INT the cleanup below runs, while a
@@ -182,8 +176,8 @@ naxui_run_nax_test_suite() {
 
     # Poll in the foreground. This is intentionally a shell loop rather than a
     # helper watchdog: the parent shell remains the owner of both the deadline
-    # and the process-group cleanup even when an unrelated child is reaped.
-    local elapsed=0 heartbeat_at=0 remaining interval memory_note
+    # and the process-tree cleanup even when an unrelated child is reaped.
+    local elapsed=0 heartbeat_at=0 remaining interval memory_note last_output
     while kill -0 "$pid" 2>/dev/null; do
         if [[ "$interrupted" -eq 1 ]]; then
             break
@@ -210,24 +204,31 @@ naxui_run_nax_test_suite() {
               "$elapsed" -ge $((heartbeat_at + heartbeat_seconds)) ]]; then
             heartbeat_at="$elapsed"
             memory_note="$(naxui_suite_memory_note "$pid")"
-            echo "nax test ${path} still running after ${elapsed}s${memory_note}" >&2
+            last_output="$(tail -n 1 "$output" 2>/dev/null || true)"
+            if [[ -n "$last_output" ]]; then
+                echo "nax test ${path} still running after ${elapsed}s${memory_note}; last output: ${last_output}" >&2
+            else
+                echo "nax test ${path} still running after ${elapsed}s${memory_note}" >&2
+            fi
         fi
     done
 
     if [[ "$timed_out" -eq 1 || "$interrupted" -eq 1 ]]; then
-        naxui_kill_group "$pid" TERM
+        tree_pids="$(naxui_collect_tree "$pid")"
+        naxui_kill_tree "$pid" TERM
         sleep "$kill_grace_seconds"
-        naxui_kill_group "$pid" KILL
+        for child_pid in $tree_pids; do
+            kill -s KILL "$child_pid" 2>/dev/null || true
+        done
     fi
     wait "$pid"
     status=$?
     trap - TERM INT
+    if [[ -s "$output" ]]; then
+        cat "$output" || true
+    fi
     local was_interrupted="$interrupted"
     if [[ "$was_interrupted" -eq 1 && "$status" -ge 128 ]]; then
-        naxui_kill_group "$pid" TERM
-        sleep "$kill_grace_seconds"
-        naxui_kill_group "$pid" KILL
-        wait "$pid" 2>/dev/null
         naxui_report_suite_failure "$output" "$path" \
             "nax test was interrupted by a signal"
         return 1
@@ -235,7 +236,6 @@ naxui_run_nax_test_suite() {
     set -e
 
     if [[ -s "$marker" ]]; then
-        naxui_kill_group "$pid" KILL
         rm -f "$marker"
         naxui_report_suite_failure "$output" "$path" \
             "nax test exceeded ${timeout_seconds}s; suite process tree killed"
