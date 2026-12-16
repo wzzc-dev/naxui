@@ -18,6 +18,50 @@ permissions:
 # the freshness guards in scripts/build-native-macos.sh, so the Cocoa objects and
 # the shared snapshot/protocol drivers are compiled once per job and reused.
 jobs:
+  # Keep the release artifact measurement first: GitHub serializes queued
+  # macOS jobs, and this gate should not wait behind the long native suites.
+  macos-ui-benchmark-size:
+    name: benchmarks/ui release size
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      NAX_BUILD_JOBS: 2
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache pinned Nax toolchain
+        uses: actions/cache@v4
+        with:
+          path: .toolchain
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
+
+      - name: Verify Apple Silicon macOS runner
+        run: |
+          test "$(uname -s)" = "Darwin"
+          test "$(uname -m)" = "arm64"
+          xcode-select -p
+          xcrun clang --version
+
+      - name: Install CMake, libuv, and OpenSSL 3
+        run: brew install cmake libuv openssl@3
+
+      - name: Bootstrap pinned Nax
+        run: ./scripts/bootstrap-nax.sh
+
+      - name: Measure benchmarks/ui with Apple strip -x
+        run: ./scripts/ci/measure-ui-benchmark-size.sh
+
+      - name: Upload benchmarks/ui size evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-ui-benchmark-size
+          path: |
+            test-results/ui-benchmark-size/
+          if-no-files-found: warn
+          retention-days: 14
+
   macos-tests-a:
     name: tests and updater
     runs-on: macos-latest
@@ -594,48 +638,6 @@ jobs:
           strings build-macos/desktop_lifecycle_smoke | grep -F "SMOKE control=%s" >/dev/null
           echo "CI covers arm64 build/static markers for single-instance handoff, application:openFile:/openURLs:, NSDocumentController, Dock menu, document APIs, and quit-cancel/relaunch."
           echo "Real Aqua lifecycle clicks, LaunchServices delivery, dirty quit dialogs, relaunch PID/window, and Dock screenshot are local-only."
-
-  macos-ui-benchmark-size:
-    name: benchmarks/ui release size
-    runs-on: macos-15
-    timeout-minutes: 45
-    env:
-      NAX_BUILD_JOBS: 2
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Cache pinned Nax toolchain
-        uses: actions/cache@v4
-        with:
-          path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
-
-      - name: Verify Apple Silicon macOS runner
-        run: |
-          test "$(uname -s)" = "Darwin"
-          test "$(uname -m)" = "arm64"
-          xcode-select -p
-          xcrun clang --version
-
-      - name: Install CMake, libuv, and OpenSSL 3
-        run: brew install cmake libuv openssl@3
-
-      - name: Bootstrap pinned Nax
-        run: ./scripts/bootstrap-nax.sh
-
-      - name: Measure benchmarks/ui with Apple strip -x
-        run: ./scripts/ci/measure-ui-benchmark-size.sh
-
-      - name: Upload benchmarks/ui size evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: macos-ui-benchmark-size
-          path: |
-            test-results/ui-benchmark-size/
-          if-no-files-found: warn
-          retention-days: 14
 
   macos-web-portable:
     name: web and portable
