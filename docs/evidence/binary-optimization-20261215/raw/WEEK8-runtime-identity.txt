@@ -1,0 +1,20 @@
+NaxUI Week 8 runtime archive identity
+
+Week 7 rebuilt runtime
+  /tmp/nax-src-week7.tXL1n9/lib/linux_amd64/libruntime.a
+  2,604,296 B
+  sha256 fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e
+
+Week 8 rebuilt runtime
+  /tmp/nax-src-week8.cP4NEK/lib/linux_amd64/libruntime.a
+  2,604,296 B
+  sha256 fa0ab40637d627cd51378561305c0b4ff486c7f5356491f33267b2937034e41e
+
+Canonical prebuilt runtime (not used in the compared links)
+  /home/chuang/Code/NaxUI/.toolchain/nax-src/lib/linux_amd64/libruntime.a
+  2,445,164 B
+  sha256 1aaa7543de785406181e8bf73f9c1b6d0efef3f5af041b6b2a6beef6a501102c
+
+Week 7 and Week 8 final links both used the rebuilt 2,604,296 B archive. They
+are byte-identical, so the Week 7 -> Week 8 size delta is attributable to the
+compiler output and not to a runtime rebuild.

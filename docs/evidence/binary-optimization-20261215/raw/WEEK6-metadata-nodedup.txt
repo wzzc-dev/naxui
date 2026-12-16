@@ -1,0 +1,11 @@
+binary event-probe.unstripped
+event-probe.unstripped: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2, with debug_info, not stripped
+bytes=12024208
+ed2244ba520d42bf213b63e53bc12d3c6110bdfaab2c698fc04102df6eb61d54  event-probe.unstripped
+053d72b558a7b34d2ca2c8b84d5d238d051ef64c3bbe80e55751e06319ee4042  event-probe.stripped
+--- section table (selected)
+.text 951859 00 AX 0 0
+.data 0a02c8 00 WA 0 0
+.ndata 025a68 00 WA 0 0
+.nstrtable 062dd1 00 WA 0 0
+.bss 1e6c6d0 00 WA 0 0

@@ -1,0 +1,96 @@
+NaxUI Week 7 combined runtime-valid binary: sections and metadata
+Binary: /tmp/nax-week7/combo-gc/event-probe.unstripped
+Switches: NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 NAX_RTYPE_LIVENESS=1
+          NAX_ELF_METADATA_DEDUP=1 NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1
+
+stat:
+  /tmp/nax-week7/combo-gc/event-probe.unstripped 11640168 B
+  /tmp/nax-week7/combo-gc/event-probe.stripped 10774168 B
+
+sha256:
+6ef69d616cdaec0757222514c736e81a4821065ac6713888c03f228248d30a07  /tmp/nax-week7/combo-gc/event-probe.unstripped
+e8bd1b1bd081f54efd74e51a085b2e61537d5b018a59587e1c37b8b6c3b238ba  /tmp/nax-week7/combo-gc/event-probe.stripped
+
+readelf -SW:
+There are 39 section headers, starting at offset 0xb193a8:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .interp           PROGBITS        0000000000400238 000238 000050 00   A  0   0  1
+  [ 2] .hash             HASH            0000000000400288 000288 000f68 04   A  4   0  8
+  [ 3] .gnu.hash         GNU_HASH        00000000004011f0 0011f0 000044 00   A  4   0  8
+  [ 4] .dynsym           DYNSYM          0000000000401238 001238 001ef0 18   A  5   1  8
+  [ 5] .dynstr           STRTAB          0000000000403128 003128 00100e 00   A  0   0  1
+  [ 6] .gnu.version      VERSYM          0000000000404136 004136 000294 02   A  4   0  2
+  [ 7] .gnu.version_r    VERNEED         00000000004043d0 0043d0 000120 00   A  5   2  8
+  [ 8] .rela.dyn         RELA            00000000004044f0 0044f0 0000c0 18   A  4   0  8
+  [ 9] .rela.plt         RELA            00000000004045b0 0045b0 001e48 18  AI  4  22  8
+  [10] .init             PROGBITS        0000000000407000 007000 000003 00  AX  0   0  1
+  [11] .plt              PROGBITS        0000000000407010 007010 001440 10  AX  0   0 16
+  [12] .plt.got          PROGBITS        0000000000408450 008450 000008 08  AX  0   0  8
+  [13] .text             PROGBITS        0000000000408460 008460 952d89 00  AX  0   0 16
+  [14] .fini             PROGBITS        0000000000d5b1e9 95b1e9 000003 00  AX  0   0  1
+  [15] .rodata           PROGBITS        0000000000d5c000 95c000 007bb4 00   A  0   0 32
+  [16] .eh_frame         PROGBITS        0000000000d63bb8 963bb8 00cc2c 00   A  0   0  8
+  [17] .init_array       INIT_ARRAY      0000000000d71ad8 970ad8 000008 08  WA  0   0  8
+  [18] .fini_array       FINI_ARRAY      0000000000d71ae0 970ae0 000020 08  WA  0   0  8
+  [19] .data.rel.ro      PROGBITS        0000000000d71b00 970b00 000290 00  WA  0   0 32
+  [20] .dynamic          DYNAMIC         0000000000d71d90 970d90 000230 10  WA  5   0  8
+  [21] .got              PROGBITS        0000000000d71fc0 970fc0 000018 08  WA  0   0  8
+  [22] .got.plt          PROGBITS        0000000000d71fe8 970fe8 000a30 08  WA  0   0  8
+  [23] .data             PROGBITS        0000000000d72a20 971a20 097c68 00  WA  0   0 32
+  [24] .ndata            PROGBITS        0000000000e0a688 a09688 025a78 00  WA  0   0  8
+  [25] .nstrtable        PROGBITS        0000000000e30100 a2f100 016d18 00  WA  0   0  8
+  [26] .bss              NOBITS          0000000000e46e80 a45e18 1e6c6d0 00  WA  0   0 128
+  [27] .comment          PROGBITS        0000000000000000 a45e18 000058 01  MS  0   0  1
+  [28] .debug_aranges    PROGBITS        0000000000000000 a45e70 000500 00      0   0  1
+  [29] .debug_info       PROGBITS        0000000000000000 a46370 044c08 00      0   0  1
+  [30] .debug_abbrev     PROGBITS        0000000000000000 a8af78 007450 00      0   0  1
+  [31] .debug_line       PROGBITS        0000000000000000 a923c8 016536 00      0   0  1
+  [32] .debug_str        PROGBITS        0000000000000000 aa88fe 0065ad 01  MS  0   0  1
+  [33] .debug_line_str   PROGBITS        0000000000000000 aaeeab 000464 01  MS  0   0  1
+  [34] .debug_loclists   PROGBITS        0000000000000000 aaf30f 01d8bf 00      0   0  1
+  [35] .debug_rnglists   PROGBITS        0000000000000000 accbce 0020cd 00      0   0  1
+  [36] .symtab           SYMTAB          0000000000000000 aceca0 01f4a0 18     37 2278  8
+  [37] .strtab           STRTAB          0000000000000000 aee140 02b0fa 00      0   0  1
+  [38] .shstrtab         STRTAB          0000000000000000 b1923a 000167 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), l (large), p (processor specific)
+
+rt metadata symbols:
+  2552: 0000000000e06b40 14272 OBJECT  GLOBAL DEFAULT   23 rt_symdef_data
+  2681: 0000000000d7fc80     8 OBJECT  GLOBAL DEFAULT   23 rt_caller_count
+  2882: 0000000000d7fc98     8 OBJECT  GLOBAL DEFAULT   23 rt_errset_count
+  2967: 0000000000d7fc70     8 OBJECT  GLOBAL DEFAULT   23 rt_rtype_count
+  3553: 0000000000d7fc88     8 OBJECT  GLOBAL DEFAULT   23 rt_symdef_count
+  3668: 0000000000da7850 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_caller_data
+  4470: 0000000000d7fcb0 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_rtype_data
+  5068: 0000000000df3d40 77312 OBJECT  GLOBAL DEFAULT   23 rt_fndef_data
+  5183: 0000000000d7fc78     8 OBJECT  GLOBAL DEFAULT   23 rt_fndef_count
+
+archive (/tmp/nax-week7/combo-archive/libmain.a):
+  members=45
+  Nax .text.* sections=1208, bytes=9440180
+  .data.global.* sections=450, bytes=52493
+  .rela.data.global.* sections=4, bytes=1080
+
+Week 6 comparison (docs/evidence/binary-optimization-20261215/WEEK6-RTYPE.md):
+  .text 9771097 -> 9776521 (delta +5424)
+  .data 656072 -> 621672 (delta -34400)
+  .ndata 154216 -> 154232 (delta +16)
+  .nstrtable 121233 -> 93464 (delta -27769)
+  .rodata 31636 -> 31668 (delta +32)
+  .eh_frame 51516 -> 52268 (delta +752)
+
+Final .data breakdown:
+  rt_rtype_data      162720 B
+  rt_symdef_data      14272 B (446 x 32)
+  rt_fndef_data       77312 B (1208 x 64)
+  rt_caller_data     312560 B logical (7814 x 40; symbol st_size is the known 162720 B bug)
+  metadata total     566864 B
+  other .data         54808 B
+  .data total        621672 B

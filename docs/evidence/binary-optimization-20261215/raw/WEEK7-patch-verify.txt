@@ -1,0 +1,17 @@
+NaxUI Week 7 cumulative patch verification
+patch_sha256=1a1000de719ecc3193533a6c903bd928c866effaa50190f6ae1d593fbf8abdf9
+patch_lines=927
+apply_dry_run: pass (patch -p1 --dry-run)
+full_apply_to_fresh_canonical_copy: pass
+diff applied src/ vs /tmp/nax-src-week7.tXL1n9/src/: empty
+diff applied utils/ vs /tmp/nax-src-week7.tXL1n9/utils/: empty
+
+patching file src/binary/arch/amd64.h
+patching file src/binary/linker.h
+patching file src/build/build.c
+patching file src/lir.c
+patching file src/lir.h
+patching file src/symbol/symbol.h
+patching file src/types.h
+patching file utils/custom_links.c
+patching file utils/custom_links.h

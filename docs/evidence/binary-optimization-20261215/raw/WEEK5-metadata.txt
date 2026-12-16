@@ -1,0 +1,39 @@
+Final runtime-valid event-probe metadata (liveness, no dedup):
+  /tmp/nax-week5/live-gc/event-probe.unstripped
+
+Counts read from .data (objdump -s --start-address=0xd80240):
+  rt_rtype_count  = 0x7f2 = 2,034
+  rt_fndef_count  = 0x4b7 = 1,207
+  rt_caller_count = 0x1e82 = 7,810
+  rt_symdef_count = 0x4ca = 1,226
+
+Symbols (readelf -sW):
+  rt_fndef_data     size 77,248 B
+  rt_caller_data    symbol st_size 0x27ba0 = 162,720 B
+  rt_rtype_data     size 0x27ba0 = 162,720 B
+  rt_symdef_data    size 39,232 B
+
+IMPORTANT: rt_caller_data's symbol st_size is the pre-existing compiler bug:
+build.c sets the caller symbol size from ct_rtype_size. The logical caller data
+is rt_caller_count * sizeof(caller_t) = 7,810 * 40 = 312,400 B, which matches
+the archive .data.caller section. Do not use the 162,720 B symbol size as the
+caller array size.
+
+No .rela.data.fndef section exists in the final executable.
+No named .data.fndef/.data.caller section header remains after linking; the
+bytes are merged into .data and the global symbols remain. 331 dynamic
+relocations were reported by readelf -r.
+
+Final executable section sizes:
+  .text       9,771,097 B
+  .data         656,072 B
+  .ndata      3,186,184 B
+  .nstrtable  1,914,259 B
+  .bss       31,901,392 B (NOBITS, not file bytes)
+
+Liveness + Week 4 string dedup:
+  .text       9,771,097 B
+  .data         656,072 B
+  .ndata      3,186,184 B
+  .nstrtable    121,233 B
+  .bss       31,901,392 B (NOBITS)

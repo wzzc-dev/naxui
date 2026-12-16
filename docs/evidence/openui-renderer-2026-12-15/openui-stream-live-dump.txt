@@ -1,0 +1,57 @@
+[openui] fixture: examples/openui_stream/fixtures/order_form.openui (1688 bytes)
+[openui] live model stream: http://127.0.0.1:3425/v1/chat/completions (model: group/deepseek-v4.1-flash-1017-local)
+
+OPENUI_STREAM_DUMP
+status: rendered 16 statement(s) · 18 component(s)
+source: live model SSE
+statements: 16
+components: 18
+incomplete: no
+has_root: yes
+diagnostics:
+
+tree:
+column
+  column
+    text 'Order review'
+    tabs
+      tab 'Order' [x]
+        column
+          column
+            text 'checkout'
+            column
+              text 'Customer'
+              input 'Ada'
+            column
+              text 'Plan'
+              select 1%
+            divider
+            row
+              primary-button 'Send to assistant'
+              button 'Use demo name'
+              button 'Reset'
+      tab 'Summary' 1%
+        column
+          card
+            table
+              table-row
+                table-cell 'License'
+                table-cell '99'
+              table-row 1%
+                table-cell 'Support'
+                table-cell '49'
+            card
+              text 'USD'
+              row
+                column
+                  text '99'
+                  column
+                column
+                  text '49'
+                  column
+              row
+                text 'License'
+                text 'Support'
+              text 'Item'
+
+wrote docs/evidence/openui-renderer-2026-12-15/openui-stream-live.png (1440x960)

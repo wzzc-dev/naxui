@@ -17,6 +17,8 @@ pub type state_t = struct {
     [string] var_values
     [string] field_names
     [string] field_values
+    [string] tab_keys
+    [int] tab_indices
     [string] event_log
     [string] runtime_errors
     string status
@@ -60,6 +62,7 @@ type render_ctx_t = struct {
     ref<state_t> state
     [lang.diagnostic_t] diagnostics
     int depth
+    bool incomplete
 }
 
 pub fn new_state(string source):ref<state_t> {
@@ -69,6 +72,8 @@ pub fn new_state(string source):ref<state_t> {
         var_values = vec<string>.cap_of(0),
         field_names = vec<string>.cap_of(0),
         field_values = vec<string>.cap_of(0),
+        tab_keys = vec<string>.cap_of(0),
+        tab_indices = vec<int>.cap_of(0),
         event_log = vec<string>.cap_of(0),
         runtime_errors = vec<string>.cap_of(0),
         status = '',
@@ -189,6 +194,35 @@ fn remove_field_value(ref<state_t> st, string name) {
     }
     st.field_names = names
     st.field_values = values
+}
+
+fn tab_index(ref<state_t> st, string key):int {
+    var i = 0
+    for k in st.tab_keys {
+        if k == key {
+            return i
+        }
+        i += 1
+    }
+    return -1
+}
+
+fn tab_selected(ref<state_t> st, string key):int {
+    var i = tab_index(st, key)
+    if i < 0 || i >= st.tab_indices.len() {
+        return 0
+    }
+    return st.tab_indices[i]
+}
+
+fn set_tab_selected(ref<state_t> st, string key, int selected) {
+    var i = tab_index(st, key)
+    if i >= 0 {
+        st.tab_indices[i] = selected
+        return
+    }
+    st.tab_keys.push(key)
+    st.tab_indices.push(selected)
 }
 
 fn push_event(ref<state_t> st, string event) {
@@ -523,6 +557,70 @@ fn render_buttons(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
         container = container.with_children(render_children(ctx, buttons.items))
     }
     return container
+}
+
+fn tabs_key(ref<lang.value_t> items):string {
+    var key = 'tabs'
+    if items.kind != 'array' {
+        return key
+    }
+    for item in items.items {
+        if item.kind == 'component' && item.text == 'TabItem' {
+            key += '|' + value_string(lang.positional(item, 0))
+        }
+    }
+    return key
+}
+
+fn render_tabs(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
+    var items = library.get(n, 'items')
+    if items.kind != 'array' || items.items.len() == 0 {
+        if ctx.incomplete {
+            return ui.column().gap(0)
+        }
+        return ui.muted_text('Tabs has no TabItem children.')
+    }
+    var key = tabs_key(items)
+    var tabs = vec<ui.node_t>.cap_of(items.items.len())
+    var labels = vec<string>.cap_of(items.items.len())
+    for item in items.items {
+        if item.kind == 'component' && item.text == 'TabItem' {
+            var tn = library.normalize(item)
+            for d in tn.diagnostics {
+                ctx.diagnostics.push(d)
+            }
+            var trigger = value_string(library.get(tn, 'trigger'))
+            var content = library.get(tn, 'content')
+            var panel = ui.column().gap(8).fill()
+            if content.kind == 'array' {
+                panel = panel.with_children(render_children(ctx, content.items))
+            }
+            tabs.push(ui.tab(trigger, panel))
+            labels.push(trigger)
+        } else {
+            ctx.diagnostics.push(lang.new_diagnostic('type-mismatch',
+                'Tabs items must be TabItem components',
+                item.line, item.col, 'Tabs', false))
+        }
+    }
+    if tabs.len() == 0 {
+        if ctx.incomplete {
+            return ui.column().gap(0)
+        }
+        return ui.muted_text('Tabs had no valid TabItem children.')
+    }
+    var selected = tab_selected(ctx.state, key)
+    var node = ui.tabs(tabs).selected(selected)
+    return node.on_select(fn(int next) {
+        set_tab_selected(ctx.state, key, next)
+        var label = fmt.sprintf('%d', next)
+        if next >= 0 && next < labels.len() {
+            label = labels[next]
+        }
+        push_event(ctx.state, fmt.sprintf('tab: %s selected', label))
+        ctx.state.status = fmt.sprintf('tab: %s selected', label)
+        ui.invalidate_view_all()
+    })
 }
 
 fn render_input(ref<render_ctx_t> ctx, library.normalized_t n):ui.node_t {
@@ -871,6 +969,13 @@ fn render_component(ref<render_ctx_t> ctx, ref<lang.value_t> node):ui.node_t {
         out = render_button(ctx, n)
     } else if n.name == 'Buttons' {
         out = render_buttons(ctx, n)
+    } else if n.name == 'Tabs' {
+        out = render_tabs(ctx, n)
+    } else if n.name == 'TabItem' {
+        out = ui.card().border(ui.danger_text_color(), 1).with_children([
+            ui.text('TabItem must be nested inside a Tabs(items) component')
+                .fg(ui.danger_text_color()),
+        ])
     } else if n.name == 'Input' {
         out = render_input(ctx, n)
     } else if n.name == 'Select' {
@@ -945,11 +1050,13 @@ pub fn render(ref<state_t> st):ref<render_result_t> {
     }
     var e = lang.evaluate(p, st.var_names, overrides)
     var diagnostics = vec<lang.diagnostic_t>.cap_of(p.diagnostics.len() + e.diagnostics.len())
-    for d in p.diagnostics {
-        diagnostics.push(d)
-    }
-    for d in e.diagnostics {
-        diagnostics.push(d)
+    if p.had_input {
+        for d in p.diagnostics {
+            diagnostics.push(d)
+        }
+        for d in e.diagnostics {
+            diagnostics.push(d)
+        }
     }
     for message in st.runtime_errors {
         diagnostics.push(lang.new_diagnostic('runtime-error', message, 0, 0, '', true))
@@ -958,12 +1065,15 @@ pub fn render(ref<state_t> st):ref<render_result_t> {
         state = st,
         diagnostics = diagnostics,
         depth = 0,
+        incomplete = p.incomplete_pos >= 0,
     )
     var root = ui.column().pad(16).gap(10).fill()
     if e.has_root {
         root = root.with_children([render_component(ctx, e.root)])
     } else {
-        if p.incomplete_pos >= 0 {
+        if !p.had_input {
+            root = root.with_children([placeholder('Waiting for the first OpenUI Lang response...')])
+        } else if p.incomplete_pos >= 0 {
             root = root.with_children([placeholder('Waiting for a complete OpenUI statement...')])
         } else {
             root = root.with_children([placeholder('No usable OpenUI root yet. Add `root = Stack([...])`.')])
@@ -978,6 +1088,8 @@ pub fn render(ref<state_t> st):ref<render_result_t> {
     } else if e.has_root {
         status = fmt.sprintf('rendered %d statement(s) · %d component(s)',
             p.statements.len(), count_components(e.root))
+    } else if !p.had_input {
+        status = 'waiting for an OpenUI response'
     } else {
         status = 'waiting for a root component'
     }

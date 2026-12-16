@@ -29,11 +29,6 @@ pub type retained_node_t = struct {
     int fingerprint_metrics_revision
     int fingerprint_fp_a
     int fingerprint_fp_b
-    bool motion_valid = false
-    int motion_serial
-    int motion_context_revision
-    bool motion_has = false
-    int motion_end_ms = 0
 }
 
 int g_layout_metrics_revision = 0
@@ -89,29 +84,10 @@ fn measure_text_lines(string text, int font, int width, int weight,
 fn invalidate_retained_fingerprint(ref<retained_node_t> state) {
     for true {
         state.fingerprint_valid = false
-        state.motion_valid = false
         if state.parent is ref<retained_node_t> {
             state = state.parent as ref<retained_node_t>
         } else {
             break
-        }
-    }
-}
-
-// Animation styles can change a settled motion horizon (pause/resume) without
-// changing the layout tree. Clear motion memoization up the mount chain while
-// keeping layout fingerprints reusable because transforms/opacity do not
-// affect measure or arrange.
-pub fn invalidate_retained_motion(node_t node) {
-    if node.retained is ref<retained_node_t> {
-        var state = node.retained as ref<retained_node_t>
-        for true {
-            state.motion_valid = false
-            if state.parent is ref<retained_node_t> {
-                state = state.parent as ref<retained_node_t>
-            } else {
-                break
-            }
         }
     }
 }

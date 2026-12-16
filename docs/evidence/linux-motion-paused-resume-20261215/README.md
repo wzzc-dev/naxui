@@ -1,5 +1,10 @@
 # Paused/resume motion memo invalidation evidence (2026-12-15)
 
+> Follow-up (2026-12-16): the motion memo was reverted in PR #152 because the
+> pinned Nax compiler OOMed Linux CI while compiling `tests/tests.n`. The
+> pause/resume behavior remains covered by the stateless timeline tests; this
+> directory records the original memo experiment only.
+
 Source commit under test:
 `e6695d51c43f42e47f268c94c6bbb55a7483050d`
 (`fix(core): invalidate motion memo on animation style edits`).

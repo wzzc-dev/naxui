@@ -129,6 +129,18 @@ pub fn schema_for(string name):ref<schema_t> {
         s.props.push(prop_default('direction', 'string', 'row'))
         return s
     }
+    if name == 'Tabs' {
+        var s = empty_schema('Tabs', 'tab_items')
+        s.props.push(prop('items', 'array', true))
+        return s
+    }
+    if name == 'TabItem' {
+        var s = empty_schema('TabItem', 'components')
+        s.props.push(prop('value', 'string', true))
+        s.props.push(prop('trigger', 'string', true))
+        s.props.push(prop('content', 'array', true))
+        return s
+    }
     if name == 'Input' {
         var s = empty_schema('Input', '')
         s.props.push(prop('name', 'string', true))
@@ -206,12 +218,14 @@ pub fn is_known(string name):bool {
 }
 
 pub fn component_names():[string] {
-    var out = vec<string>.cap_of(14)
+    var out = vec<string>.cap_of(16)
     out.push('Stack')
     out.push('Card')
     out.push('TextContent')
     out.push('Button')
     out.push('Buttons')
+    out.push('Tabs')
+    out.push('TabItem')
     out.push('Input')
     out.push('Select')
     out.push('Form')

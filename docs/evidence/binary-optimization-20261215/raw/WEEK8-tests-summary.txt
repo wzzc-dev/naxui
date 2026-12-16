@@ -1,0 +1,19 @@
+NaxUI Week 8 test summary
+
+Command:
+  NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src
+  NAX_BIN=/tmp/nax-src-week8.cP4NEK/build/nax
+  all seven experimental switches set to 1
+  timeout 1200 /tmp/nax-src-week8.cP4NEK/build/nax test tests/tests.n
+
+Result:
+  exit code 0
+  final line: All 122 tests passed.
+  122/122 tests passed, 0 failed
+  no crash, panic, segmentation fault, missing symbol, or relocation failure
+
+Log: raw/WEEK8-tests.log
+
+The log contains 115 lines ending in "... OK" because seven tests print a
+different success form; the runner's own final count and exit status are the
+authoritative 122/122 result.

@@ -1,0 +1,63 @@
+NaxUI Week 7 global-data consumers and soundness boundary
+Written before the pruning measurement, from the pinned compiler/runtime sources.
+
+1. Nax generated code -> module global
+   - LIR_OPERAND_SYMBOL_VAR names a global; emitted as a direct ELF relocation
+     or as an address (LEA) for address-taken values.
+   - fndef_liveness_scan_operations visits first/second/addend/output of every
+     op in both c->operations and every c->blocks[] operation list.
+   - Therefore a live closure naming a global marks that global live.
+
+2. Global data -> closure
+   - Interface vtables are emitted by src/linear.c:3386-3457 as
+     asm_global_symbol_t values with one STT_FUNC relocation per method.
+   - A relocation stored in a live global marks the target closure live.
+   - Measured event-probe: 41 closure relocations in 4 vtable globals.
+
+3. Global data -> global data
+   - The fixed point follows non-closure relocations to global symbols.
+   - Measured event-probe: 0 global-to-global relocations in module .data.
+
+4. Global data -> runtime symdef table
+   - src/binary/linker.h collect_symdef_list() emits one relocation to the
+     global for each symdef. That relocation is a GC root at runtime.
+   - NAX_GLOBAL_LIVENESS skips dead module vars before emitting the symdef;
+     live globals keep their relocations and rt_symdef_count stays consistent.
+   - runtime/collector.c:964-990 scan_global and runtime/memory.c:97-116
+     register_const_str_pool iterate contiguous rt_symdef_ptr[0..count).
+     There is no runtime name -> global address lookup; the map keyed by hash
+     is rtype metadata, not a global resolver.
+
+5. Native/C code -> Nax symbol
+   - #linkid closures are roots because native code can call them by linker
+     name. Week 7 marks every non-empty fndef->linkid live.
+   - Module globals have no #linkid source macro. Native code can only name
+     their mangled __pkg_<hash>.<name> ELF symbol directly.
+   - Measured native shim archive /tmp/nax-week4/native-sectioned/libnaxui_native.a:
+     undefined symbols=194; intersection with Nax-defined FUNC or OBJECT
+     symbols=0. So this artifact cannot strand native code by dropping globals.
+   - Boundary: an arbitrary future native object that references a dropped
+     mangled global fails at link time (undefined symbol), loudly; the compiler
+     does not parse native archives. This artifact is runtime-valid, but the
+     transformation is not a general native-whole-program analysis.
+
+6. Runtime metadata arrays
+   - rt_fndef_data, rt_caller_data, rt_rtype_data, rt_symdef_data, rt_*_count,
+     rt_errset_*, rt_data, rt_strtable_data, f32_neg_mask, f64_neg_mask and
+     main_is_fn are emitted by elf_custom_links()/elf_assembler_module(), not
+     by the per-module asm_global_symbols list; they are always retained.
+   - The defensive root rule retains any module symbol whose name starts rt_
+     or equals main_is_fn. No such module symbol was measured.
+
+7. Reflection boundary
+   - rt_rtype_map is keyed by rtype hash and can resolve arbitrary rtypes;
+     Week 6 therefore did not prune rtype records. Week 7 does not change that
+     boundary. Dropping a dead global removes only its symdef entry, not its
+     type; any rtype reachable from live metadata is unaffected.
+
+8. Closure contracts (unchanged from Week 5/6)
+   - callers_deserialize reads contiguous rt_caller_data[0..rt_caller_count)
+     and resolves caller.data as an index into rt_fndef_ptr[0..rt_fndef_count).
+   - fndefs_deserialize and find_fn keep the same contiguous-array contract.
+   - Week 7 skips dead fndef records and rewrites caller.data to the compact
+     fndef index; it does not introduce holes or change record size.

@@ -1,0 +1,42 @@
+NaxUI Week 7 remaining-gap accounting (stripped, Linux x86_64 event-probe)
+
+Stripped: 10774168 B; 9.5 MiB target: 9961472 B; gap: 812696 B.
+
+Pool                            Bytes
+.text                         9776521
+.data                          621672
+.ndata                         154232
+.nstrtable                      93464
+.rodata                         31668
+.eh_frame                       52268
+named-section sum            10729825
+ELF/other overhead              44343
+total                        10774168
+
+.data internal:
+  rt_rtype_data            162720
+  rt_symdef_data            14272
+  rt_fndef_data             77312
+  rt_caller_data           312560
+  metadata sum             566864
+  other globals             54808
+
+.ndata: Week 6 attribution remains the best available map: 135972 B owned
+(rtype GC bits 5040, rtype hashes/fields 71432, fndef GC bits 59212, errset 288)
+plus 18244 B unowned/alignment in Week 6; Week 7 is 154232 B, so the drift is
+16 B and is not separately re-attributed here. This slice does not prune .ndata.
+
+Interpretation:
+- 812696 B is 7.56% of the stripped artifact and 8.31% of .text.
+- The gap is larger than the complete .data metadata pool would be worth if all
+  of it could be removed (566864 B), and metadata cannot all be removed: fndef
+  and caller records are required for every live closure/backtrace, rtype and
+  symdef are rooted by reflection/hash lookup boundaries documented in Week 6.
+- rtype/symdef record arrays are only 162720 + 14272 = 176992 B. Even full
+  removal plus all .ndata (154232 B) and .nstrtable (93464 B) would leave
+  812696 - 424688 = 388008 B if these were free; they are not.
+- A Markdown package split has a claimed upper bound of about 0.25 MB
+  (262144 B). It cannot close 812696 B even at that unmeasured bound.
+- The remaining realistic lever is more dead .text (code liveness beyond this
+  slice) plus metadata compaction; code would need to supply most of the gap.
+- macOS and a final <=9.5 MiB result were not measured.

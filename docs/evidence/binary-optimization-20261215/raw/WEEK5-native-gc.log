@@ -1,0 +1,3 @@
+1797366370671 INFO  /tmp/nax-src-week5.EsyumY/src/build/build.c:1489: [nax.fndef_liveness] live=1256 dead=1148 total=2404
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker

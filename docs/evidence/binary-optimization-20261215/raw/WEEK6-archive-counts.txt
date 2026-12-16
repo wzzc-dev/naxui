@@ -1,0 +1,29 @@
+NaxUI Week 6 archive accounting (combined switches)
+archive=/tmp/nax-week6-rtype/combo-archive/libmain.a
+archive_members=45
+
+nax text sections:
+nax_text_sections=1207 nax_text_bytes=9439103
+
+metadata sections (raw hex sizes from readelf):
+.data.rtype 027ba0
+.data.caller 04c450
+.data.fndef 012dc0
+.data.symdef 009940
+.rela.data.fndef 007128
+.rela.data.symdef 0072f0
+
+metadata sections (decimal):
+.data.rtype 162720
+.data.caller 312400
+.data.fndef 77248
+.data.symdef 39232
+.rela.data.fndef 28968
+.rela.data.symdef 29424
+
+control text sections (Week 5 sectioned control, for comparison):
+nax_text_sections=1781 nax_text_bytes=12389879
+
+relocation entries:
+.rela.data.fndef=1207 entries (28968 B / 24)
+.rela.data.symdef=1226 entries (29424 B / 24)

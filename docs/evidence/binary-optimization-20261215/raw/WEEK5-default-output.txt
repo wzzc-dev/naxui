@@ -1,0 +1,18 @@
+Default-output preservation evidence:
+
+The Week 5 patch guards every pruning action behind NAX_FNDEF_LIVENESS=1 and
+keeps the original global-symbol registration path in the default branch.
+NAX_ELF_FUNCTION_SECTIONS remains a separate Week 4 default-off switch.
+
+Measured controls with both switches unset:
+  /tmp/nax-week5/base/event-probe       19,908,528 B  SHA-256 83949f27634d4cba0d04b0c37869dbc48882fe4b014e92f6f4b2c2724dfa26bb
+  /tmp/nax-week5/base2/event-probe      19,908,528 B  SHA-256 7f298156d6f9f56a5789a4a52638570aa50b8b34716cc5dd77a49704c45c7cef
+  /tmp/nax-week5/canonical/event-probe  19,908,472 B  SHA-256 2d31232a38c9572ec7f201b54ae7a4facd3cf1f61c4d68045e407bacad9ec67f
+  /tmp/nax-week5/week4compiler-now/event-probe
+                                         19,908,528 B  SHA-256 ee3a1fbde35399ea07ebca2755e96af38844147c566ae63b118be3abbebe11fa
+  stripped controls all 18,900,112 B, different SHA-256.
+
+Fresh default builds are not byte-identical across rebuilds/compilers. The
+report therefore claims mechanism/default-path preservation and the measured
+default sizes, not byte identity. The archived Week 4 baseline (19,901,512 /
+18,893,080 B) remains the authoritative baseline for size deltas.

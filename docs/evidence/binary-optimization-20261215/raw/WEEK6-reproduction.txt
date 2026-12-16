@@ -1,0 +1,87 @@
+NaxUI Week 6 reproduction commands
+Linux x86_64, Nax pin weekly.2026.50 (f19737caacc3a7aa270a74ae79ff0cd67fe79bce)
+Patched compiler: /tmp/nax-src-week6.WU97r4/build/nax
+
+1. Combined archive (function sections + fndef liveness + rtype transient
+   isolation + Week 4 metadata string dedup):
+
+NAX_ROOT=/tmp/nax-src-week6.WU97r4 \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+  /tmp/nax-src-week6.WU97r4/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week6-rtype/combo-archive/libmain.a
+
+2. Real runtime-valid link with sectioned C shims and ld -O1 --gc-sections:
+
+NAX_ROOT=/tmp/nax-src-week6.WU97r4 \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+  /tmp/nax-src-week6.WU97r4/build/nax build \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+  --ld "$(command -v ld)" \
+  --ldflags "-O1 --gc-sections --print-gc-sections -lc -ldl -lm -lX11 -lxcb \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libX11-xcb.so.1 \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libcairo.so.2 \
+    /tmp/nax-week4/native-sectioned/libnaxui_native.a \
+    /usr/lib/gcc/x86_64-linux-gnu/13/libgcc.a \
+    -dynamic-linker /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2"
+
+3. Strip:
+
+cp /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+   /tmp/nax-week6-rtype/combo-gc/event-probe.stripped
+strip --strip-all /tmp/nax-week6-rtype/combo-gc/event-probe.stripped
+
+4. No-dedup control: repeat steps 2-3 with NAX_ELF_METADATA_DEDUP unset
+   (keep the other three switches set), writing
+   /tmp/nax-week6-rtype/combo-nodedup/event-probe.unstripped and .stripped.
+
+5. Week 5 liveness binary for .ndata attribution:
+   /tmp/nax-week5/live-gc/event-probe.unstripped
+   (from Week 5: NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1)
+
+6. Exact .ndata byte map:
+
+python3 docs/evidence/binary-optimization-20261215/raw/WEEK6-ndata-map.py \
+  /tmp/nax-week5/live-gc/event-probe.unstripped \
+  /tmp/week6-week5-map
+
+python3 docs/evidence/binary-optimization-20261215/raw/WEEK6-ndata-map.py \
+  /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+  /tmp/week6-combo-map
+
+The parser writes <prefix>.rtypes.tsv, .ranges.tsv, .gaps.tsv, and .counts.tsv.
+The archived WEEK6-ndata-* files are the exact outputs used in the report. The
+ownership-by-kind and gaps-summary TSVs summarize the ranges/gaps TSVs.
+
+7. Size and metadata checks:
+
+stat -c '%n %s' /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+  /tmp/nax-week6-rtype/combo-gc/event-probe.stripped
+sha256sum /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+  /tmp/nax-week6-rtype/combo-gc/event-probe.stripped
+readelf -SW /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped
+readelf -sW /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped |
+  grep -E ' rt_(fndef|caller|rtype|symdef)_(count|data)$'
+
+8. Validation commands:
+
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_BIN=/tmp/nax-src-week6.WU97r4/build/nax \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+  timeout 900 /tmp/nax-src-week6.WU97r4/build/nax test tests/tests.n
+
+NAXUI_SMOKE_BIN=/tmp/nax-week6-rtype/combo-gc/event-probe.unstripped \
+  tests/smoke/event_linux_smoke.sh
+
+NAXUI_SMOKE_BIN=/tmp/nax-week6-rtype/native-gc/native_counter \
+  tests/smoke/native_smoke.sh
+
+timeout 8s xvfb-run -a /tmp/nax-week6-rtype/desktop-gc/desktop-proxy
+
+9. Default-output preservation: build examples/event_probe/event_probe.n with
+   all four experimental switches unset and a standard native archive, then
+   compare the switch-unset path and measured sizes.

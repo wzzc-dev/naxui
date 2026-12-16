@@ -1,0 +1,86 @@
+NaxUI Week 8 size evidence
+Measured 2026-12-16 on Linux x86_64
+
+Targets
+  9.5 MiB  = 9,961,472 B
+  11.5 MiB = 12,058,624 B
+
+Runtime-valid event-probe
+  Variant                              Unstripped    Stripped
+  Week 4 baseline                      19,901,512    18,893,080
+  Week 5 fndef liveness                16,565,360    15,653,128
+  Week 5 + string dedup                14,772,336    13,860,096
+  Week 6 fndef + rtype + dedup         11,740,496    10,828,128
+  Week 7 all six switches              11,640,168    10,774,168
+  Week 8 + NAX_SIZE_PEEPHOLE            11,615,592    10,749,592
+  Week 8 delta vs Week 7                  -24,576       -24,576
+
+Archive
+  Week 7 combo archive libmain.a        12,208,020 B
+  Week 8 combo archive libmain.a        12,183,860 B
+  Archive delta                            -24,160 B
+  Week 7 Nax .text.* sections 1,208 /    9,440,180 B
+  Week 8 Nax .text.* sections 1,208 /    9,416,438 B
+  Nax .text.* delta                        -23,742 B
+
+Final .text split
+  Week 7 final .text                     9,776,521 B
+  Week 8 final .text                     9,752,841 B
+  Week 8 final .text - Nax archive text    336,403 B (3.45%)
+  Week 7 final .text - Nax archive text    336,341 B (3.44%)
+
+Final section table, unstripped event-probe
+  Section          Week 7       Week 8        Delta
+  .text            9,776,521    9,752,841     -23,680
+  .rodata             31,668       31,668           0
+  .eh_frame           52,268       52,268           0
+  .data.rel.ro           656          656           0
+  .data              621,672      621,672           0
+  .ndata             154,232      154,232           0
+  .nstrtable          93,464       93,464           0
+
+Named sections in Week 8
+  .text               9,752,841
+  .rodata                31,668
+  .eh_frame              52,268
+  .data                 621,672
+  .ndata                154,232
+  .nstrtable             93,464
+  -----------------------------
+  named total        10,706,145
+  ELF/other overhead     43,447
+  -----------------------------
+  stripped total     10,749,592
+
+Runtime metadata symbol values in Week 8 link
+  rt_fndef_count          1,208
+  rt_caller_count         7,814
+  rt_rtype_count          2,034
+  rt_symdef_count           446
+  rt_errset_count            18
+  rt_rtype_data         162,720 B
+  rt_symdef_data         14,272 B
+  rt_fndef_data         77,312 B
+  rt_caller_data logical 7,814 * 40 = 312,560 B
+  rt_caller_data st_size 162,720 B (pre-existing symbol-size bug)
+
+Gap arithmetic
+  Week 8 stripped gap to 9,961,472 B          788,120 B
+  Week 7 gap                                 812,696 B
+  Gap closed by this slice                     24,576 B
+  Fraction of remaining gap                     3.12%
+  Week 8 stripped headroom to 11.5 MiB      1,309,032 B
+  Week 8 unstripped headroom to 11.5 MiB      443,032 B
+  Remaining gap / Week 8 .text                   8.08%
+  Remaining gap / live-stack MOV traffic         8.79%
+
+Artifact identities
+  libmain.a
+    12,183,860 B
+    sha256 50a1d79bc07dfbaf368ded7739ad999133ab2d6b3939a3189aecd9aa2556e57b
+  event-probe.unstripped
+    11,615,592 B
+    sha256 c40fd02321f8b2549282685f0081937e73b8e59f51c88fa5cd8a29b40af83e75
+  event-probe.stripped
+    10,749,592 B
+    sha256 f53de84206330c04b4d3ac1cd94f28feb14dd0a3ba02c7ac1a547233e4077dbd

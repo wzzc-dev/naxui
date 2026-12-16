@@ -1,0 +1,44 @@
+NaxUI Week 8 remaining gap and go/no-go
+
+Measured stripped event-probe: 10,749,592 B
+9.5 MiB target:                9,961,472 B
+Remaining gap:                   788,120 B
+
+Week 8 measured reduction: 24,576 B (23,680 B .text, 896 B layout/metadata)
+The measured slice closes 3.12% of the remaining gap.
+
+Safe or analyzed candidates still on the table
+  Immediate-width peephole (implemented)                 23,680 B .text measured
+  LIR move-elimination fold (experiment)                 +16 B probe regression; rejected
+  Branch relaxation, theoretical ceiling                 11,669 B (2,504 short
+                                                         conditional and 551
+                                                         short jmp candidates)
+  Frame setup removal ceiling                             8,960 B (high risk)
+  Frame teardown ceiling                                  5,160 B (high risk)
+  Per-closure 16-byte alignment padding                   8,828 B hypothetical
+  Per-closure 32-byte alignment padding                  18,700 B hypothetical
+  Constant/string duplication                             already covered by dedup;
+                                                          .rodata 31,668 B,
+                                                          .nstrtable 93,464 B
+
+Even adding the entire branch, frame and 32-byte-alignment ceilings to the
+measured result, the artifact would still be roughly 750 KB above 9.5 MiB.
+
+The real lever is stack traffic. Week 7 live Nax archive text contains
+8,963,202 B of base MOV instructions with a memory operand:
+  mem->reg 669,694 instructions / 4,491,317 B
+  reg->mem 667,867 instructions / 4,471,885 B
+This is 94.95% of Nax archive text and 91.90% of final .text. A register
+allocation/codegen redesign that eliminates 8.79% of this traffic would close
+the measured gap. That is a codegen redesign, not a peephole.
+
+Behavior-visible release mode removing unwind/backtrace metadata:
+  .eh_frame is only 52,268 B. Removing it alone is insufficient and is not
+  measured as a runtime-valid variant.
+
+Markdown package split upper bound (unmeasured): 262,144 B. Even at the full
+upper bound it cannot close 788,120 B.
+
+Conclusion: NO-GO for the 8-week 9.5 MiB target on this Linux x86_64
+event-probe. The 11.5 MiB target remains met with 1,309,032 B of stripped
+headroom. No <=9.5 MiB result is claimed.

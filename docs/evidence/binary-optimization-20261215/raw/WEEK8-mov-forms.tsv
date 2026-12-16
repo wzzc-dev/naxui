@@ -1,0 +1,5 @@
+form	instructions	bytes
+mem->reg	669694	4491317
+reg->mem	667867	4471885
+reg->reg	18437	55286
+imm->reg	15720	90773

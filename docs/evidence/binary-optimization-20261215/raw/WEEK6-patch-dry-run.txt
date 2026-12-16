@@ -1,0 +1,34 @@
+NaxUI Week 6 patch dry-run
+date_utc=2026-12-15T22:27:25Z
+patch=/home/chuang/orca/workspaces/NaxUI/fndef-liveness/docs/evidence/binary-optimization-20261215/patches/nax-rtype-liveness.patch
+patch_sha256=356e5e51d0707d81620873a84d5be2e860a39d40bb0d3f524230a6a39e987fed
+patch_lines=648
+clean_copy=/tmp/nax-week6-dryrun-check.JJxzDA/repo
+method=rsync canonical source excluding build/, build-runtime/, .git/; copy src/build back; git init; commit baseline; git apply --check; git apply; diff -rq against /tmp/nax-src-week6.WU97r4 excluding .git, build, build-runtime, libruntime.a
+
+git apply --check: PASS
+git apply: PASS
+post-apply diff lines vs experimental source (excluding build artifacts): 0
+
+diffstat:
+ src/binary/arch/amd64.h |  88 +++++++++++++++++---
+ src/binary/linker.h     |  10 +++
+ src/build/build.c       | 211 +++++++++++++++++++++++++++++++++++++++++++-----
+ src/lir.c               |   2 +
+ src/lir.h               |  33 +++++++-
+ src/types.h             |   6 ++
+ utils/custom_links.c    |   3 +
+ utils/custom_links.h    |  57 +++++++++++++
+ 8 files changed, 380 insertions(+), 30 deletions(-)
+
+changed files:
+src/binary/arch/amd64.h
+src/binary/linker.h
+src/build/build.c
+src/lir.c
+src/lir.h
+src/types.h
+utils/custom_links.c
+utils/custom_links.h
+
+note: /tmp/nax-src-week6.WU97r4/lib/linux_amd64/libruntime.a is a rebuilt build artifact and is excluded from the source comparison; it is not part of the patch.

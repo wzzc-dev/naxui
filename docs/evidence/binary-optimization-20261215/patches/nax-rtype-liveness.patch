@@ -1,0 +1,648 @@
+diff --git a/src/binary/arch/amd64.h b/src/binary/arch/amd64.h
+index ed53f19..7ae441b 100644
+--- a/src/binary/arch/amd64.h
++++ b/src/binary/arch/amd64.h
+@@ -25,6 +25,7 @@ typedef struct {
+     void *rel; // elf_rela, mach relacate_info
+     uint8_t *raw_bytes; // the machine code of an inst, a "raw" inst
+     uint64_t raw_count;
++    section_t *section; // ELF section this instruction belongs to
+ } amd64_build_temp_t;
+ 
+ 
+@@ -200,9 +201,40 @@ static inline amd64_build_temp_t *build_temp_new(amd64_asm_inst_t *operation) {
+     temp->rel_symbol = NULL;
+     temp->sym_index = 0;
+     temp->rel = NULL;
++    temp->section = NULL;
+     return temp;
+ }
+ 
++static inline bool elf_function_sections_enabled() {
++    char *value = getenv("NAX_ELF_FUNCTION_SECTIONS");
++    return value && str_equal(value, "1");
++}
++
++/**
++ * A stable, linker-safe section name for one Nax closure. The linkident is
++ * unique per closure; dots are kept so section listings remain attributable.
++ */
++static inline char *elf_function_section_name(char *linkident) {
++    static char name[1024];
++    snprintf(name, sizeof(name), ".text.%s", linkident);
++    for (char *p = name; *p; ++p) {
++        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
++            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' || *p == '$' || *p == '-') {
++            continue;
++        }
++        *p = '_';
++    }
++    return name;
++}
++
++static inline bool elf_sym_in_section(elf_context_t *ctx, Elf64_Sym *sym, section_t *section) {
++    if (sym->st_shndx == SHN_UNDEF || sym->st_shndx >= SHN_LORESERVE || !section) {
++        return false;
++    }
++    section_t *sym_section = SEC_TACK(sym->st_shndx);
++    return sym_section == section;
++}
++
+ static inline int amd64_gotplt_entry_type(uint64_t relocate_type) {
+     switch (relocate_type) {
+         case R_X86_64_GLOB_DAT:
+@@ -481,11 +513,22 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+ 
+     slice_t *build_temps = slice_new();
+     uint64_t section_offset = 0; // text section slot
++    bool fn_sections = elf_function_sections_enabled();
++    section_t *current_section = ctx->text_section;
+ 
+     // 一次遍历
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
+ 
++        if (fn_sections) {
++            current_section = elf_section_new(ctx, elf_function_section_name(c->linkident),
++                                              SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR);
++            section_offset = 0;
++        } else {
++            current_section = ctx->text_section;
++        }
++        c->text_section = current_section;
++
+         uint64_t fn_offset = 0;
+ 
+         for (int j = 0; j < c->asm_operations->count; ++j) {
+@@ -493,6 +536,7 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+             amd64_build_temp_t *temp = build_temp_new(operation);
+             slice_push(build_temps, temp);
+             slice_push(c->asm_build_temps, temp);
++            temp->section = current_section;
+ 
+             *temp->offset = section_offset;
+ 
+@@ -512,7 +556,7 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+                 // 之前的指令由于找不到相应的符号，所以暂时使用了 rel32 来填充
+                 // 一旦发现定义点,就需要反推  取消反推重写逻辑,实现太复杂
+                 Elf64_Sym sym = {
+-                        .st_shndx = ctx->text_section->sh_index,
++                        .st_shndx = current_section->sh_index,
+                         .st_size = 0,
+                         .st_info = ELF64_ST_INFO(!s->is_local, STT_FUNC),
+                         .st_other = 0,
+@@ -536,10 +580,17 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+                     // 标签符号
+                     uint64_t sym_index = (uint64_t) table_get(ctx->symtab_hash, symbol_operand->name);
+                     if (sym_index > 0) {
+-                        // 引用了已经存在的符号，直接计算相对位置即可
++                        // 引用了已经存在的符号。同一 section 内可以直接计算相对位置；
++                        // 跨 section 必须交给链接器，GC 之后两段未必保持当前间距。
+                         Elf64_Sym sym = ((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-                        int rel_diff = sym.st_value - section_offset;
+-                        amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        if (!fn_sections || elf_sym_in_section(ctx, &sym, current_section)) {
++                            int rel_diff = sym.st_value - section_offset;
++                            amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        } else {
++                            amd64_rewrite_rel_symbol(operation, rel_operand, 0);
++                            temp->rel_operand = rel_operand;
++                            temp->rel_symbol = symbol_operand->name;
++                        }
+                     } else {
+                         // 引用了 label 符号，但是符号目前不在符号表中(可能在后续 text 中，也可以能不在，所以需要二次扫描才能确定,这里仅仅占位)
+                         // 此时使用 rel32 占位，~~后续直接使用 rel32~~
+@@ -596,7 +647,7 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+                     }
+ 
+                     // addend = 下一条指令的起始位置 - rel_offset
+-                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, current_section,
+                                                  rel_offset, reloc_type, (int) sym_index, -addend);
+ 
+                     continue;
+@@ -645,6 +696,10 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+         if (temp->raw_bytes) {
+             assert(sym_index > 0);
+             Elf64_Sym *label = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
++            if (fn_sections && !elf_sym_in_section(ctx, label, temp->section)) {
++                assertf(false, "NAX_ELF_FUNCTION_SECTIONS cannot relocate raw label '%s' across sections",
++                        temp->rel_symbol);
++            }
+             int64_t offset = (int64_t) label->st_value - (int64_t) *temp->offset;
+             temp->raw_bytes = macro_encode(temp->operation->raw, offset, &temp->raw_count);
+             continue;
+@@ -666,7 +721,21 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+         // sym->st_value 表示符号定义的位置，基于符号所在的 section(.section)
+         // 如果是数据符号就是 .data 段的偏移，如果是函数符号就是 .text 段的偏移
+         Elf64_Sym *sym = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-        if (sym->st_value > 0) {
++        bool defined = fn_sections ? (sym->st_shndx != SHN_UNDEF) : (sym->st_value > 0);
++        if (defined) {
++            if (fn_sections && !elf_sym_in_section(ctx, sym, temp->section)) {
++                // 跨 section 的 call/jmp 必须保留重定位，不能写死相对距离。
++                amd64_rewrite_rel_symbol(temp->operation, temp->rel_operand, 0);
++                uint8_t old_count = temp->data_count;
++                temp->inst = amd64_asm_inst_encoding(*temp->operation, temp->data, &temp->data_count, NULL);
++                assertf(temp->data_count == old_count, "second traverse cannot update encoding data_count");
++
++                uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
++                temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
++                                             rel_offset, R_X86_64_PC32, (int) sym_index, -4);
++                continue;
++            }
++
+             // 相对偏移 = 当前指令的偏移 - (jmp)目标符号的偏移
+             uint64_t rel_diff = sym->st_value - *temp->offset;
+             // 仅仅重写了符号，data 长度不会再变了
+@@ -679,7 +748,7 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+             // st_value = 0 表示这是一个外部的符号， 需要添加重定位
+             // 外部符号添加重定位信息(temp->offset + 当前指令长度减去重定位的位置长度。 PC32 默认就是 4byte)
+             uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
+-            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
+                                          rel_offset, R_X86_64_PC32, (int) sym_index, -4);
+         }
+     }
+@@ -687,15 +756,16 @@ static inline void elf_amd64_operation_encodings(elf_context_t *ctx, module_t *m
+     // 代码段已经确定，生成 text 数据
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
++        section_t *emit_section = c->text_section ? c->text_section : ctx->text_section;
+         c->text_count = 0;
+         for (int j = 0; j < c->asm_build_temps->count; ++j) {
+             amd64_build_temp_t *temp = c->asm_build_temps->take[j];
+             if (temp->raw_bytes) {
+-                elf_put_data(ctx->text_section, temp->raw_bytes, temp->raw_count);
++                elf_put_data(emit_section, temp->raw_bytes, temp->raw_count);
+                 c->text_count += temp->raw_count;
+                 continue;
+             }
+-            elf_put_data(ctx->text_section, temp->data, temp->data_count);
++            elf_put_data(emit_section, temp->data, temp->data_count);
+             c->text_count += temp->data_count;
+         }
+     }
+diff --git a/src/binary/linker.h b/src/binary/linker.h
+index f26b1e9..471f776 100644
+--- a/src/binary/linker.h
++++ b/src/binary/linker.h
+@@ -182,6 +182,16 @@ static inline uint64_t collect_fndef_list(void *ctx) {
+             continue;
+         }
+ 
++        if (ct_fndef_liveness) {
++            if (!c->rt_live) {
++                continue;
++            }
++            // The same closure can be reachable through more than one symbol.
++            if (c->rt_fndef_index != UINT64_MAX) {
++                continue;
++            }
++        }
++
+         c->rt_fndef_index = count;
+ 
+         fndef_t *f = &ct_fndef_list[count++];
+diff --git a/src/build/build.c b/src/build/build.c
+index 2e8abc9..9f3c7d1 100644
+--- a/src/build/build.c
++++ b/src/build/build.c
+@@ -1299,6 +1299,10 @@ static void ld_mach_exe(slice_t *modules, char *ldflags) {
+ 
+ static void build_init(char *build_entry) {
+     env_init();
++    char *fndef_liveness = getenv("NAX_FNDEF_LIVENESS");
++    ct_fndef_liveness = fndef_liveness && str_equal(fndef_liveness, "1");
++    char *rtype_liveness = getenv("NAX_RTYPE_LIVENESS");
++    ct_rtype_liveness = rtype_liveness && str_equal(rtype_liveness, "1");
+     config_init();
+     symbol_init();
+     reg_init();
+@@ -1352,35 +1356,202 @@ static void config_print() {
+     log_debug("SOURCE_PATH: %s", SOURCE_PATH);
+ }
+ 
++static void fndef_liveness_enqueue(closure_t *c, slice_t *queue) {
++    if (!c || c->rt_live) {
++        return;
++    }
++    c->rt_live = true;
++    slice_push(queue, c);
++}
++
++static void fndef_liveness_operand(lir_operand_t *operand, table_t *closures, slice_t *queue) {
++    if (!operand) {
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_SYMBOL_LABEL) {
++        lir_symbol_label_t *label = operand->value;
++        closure_t *target = table_get(closures, label->ident);
++        fndef_liveness_enqueue(target, queue);
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_INDIRECT_ADDR) {
++        lir_indirect_addr_t *addr = operand->value;
++        fndef_liveness_operand(addr->base, closures, queue);
++        fndef_liveness_operand(addr->index, closures, queue);
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_ARGS) {
++        slice_t *args = operand->value;
++        for (int i = 0; i < args->count; ++i) {
++            fndef_liveness_operand(args->take[i], closures, queue);
++        }
++    }
++}
++
++static void fndef_liveness_scan_operations(linked_t *operations, table_t *closures, slice_t *queue) {
++    if (!operations) {
++        return;
++    }
++    for (linked_node *node = operations->front; node != operations->rear; node = node->succ) {
++        lir_op_t *op = node->value;
++        if (!op) {
++            continue;
++        }
++        fndef_liveness_operand(op->first, closures, queue);
++        fndef_liveness_operand(op->second, closures, queue);
++        fndef_liveness_operand(op->addend, closures, queue);
++        fndef_liveness_operand(op->output, closures, queue);
++    }
++}
++
++/**
++ * NAX_FNDEF_LIVENESS: conservative whole-program reachability.
++ *
++ * Roots: main, every function address written into global data (interface
++ * vtables), and all call/address-taken references from reachable code. There is
++ * no runtime name -> closure lookup, so a closure that has no path from these
++ * roots can never be entered. Native code can only obtain a closure through a
++ * fn value built from one of these address-taken references.
++ */
++static void fndef_liveness_analyze(slice_t *modules) {
++    table_t *closures = table_new();
++
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            c->rt_live = false;
++            if (c->linkident) {
++                table_set(closures, c->linkident, c);
++            }
++            if (c->fndef->symbol_name) {
++                table_set(closures, c->fndef->symbol_name, c);
++            }
++            if (c->fndef->linkid) {
++                table_set(closures, c->fndef->linkid, c);
++            }
++        }
++    }
++
++    slice_t *queue = slice_new();
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            if (str_equal(c->fndef->fn_name, FN_MAIN_NAME) ||
++                (c->fndef->symbol_name && str_equal(c->fndef->symbol_name, FN_MAIN_LINKID)) ||
++                (c->fndef->linkid && str_equal(c->fndef->linkid, FN_MAIN_LINKID))) {
++                fndef_liveness_enqueue(c, queue);
++            }
++        }
++
++        // A closure address stored in a global data symbol is an address-taken
++        // root. Interface vtables are the compiler-generated case today.
++        for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++            asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++            if (!symbol->relocs) {
++                continue;
++            }
++            for (int k = 0; k < symbol->relocs->count; ++k) {
++                asm_global_reloc_t *reloc = symbol->relocs->take[k];
++                fndef_liveness_enqueue(table_get(closures, reloc->name), queue);
++            }
++        }
++    }
++
++    uint64_t cursor = 0;
++    while (cursor < queue->count) {
++        closure_t *c = queue->take[cursor++];
++
++        // The linear operation list predates CFG pruning; the block lists are
++        // the post-pass form. Scanning both is conservative and cheap.
++        fndef_liveness_scan_operations(c->operations, closures, queue);
++        for (int i = 0; i < c->blocks->count; ++i) {
++            basic_block_t *block = c->blocks->take[i];
++            fndef_liveness_scan_operations(block->operations, closures, queue);
++        }
++    }
++
++    uint64_t total = 0;
++    uint64_t live = 0;
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++        total += m->closures->count;
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            if (c->rt_live) {
++                live += 1;
++            }
++        }
++    }
++    log_info("[nax.fndef_liveness] live=%lu dead=%lu total=%lu",
++             (unsigned long) live, (unsigned long) (total - live), (unsigned long) total);
++}
++
+ static void build_assembler(slice_t *modules) {
++    if (ct_fndef_liveness) {
++        // Register every closure's data symbols before the root analysis. A
++        // vtable may be created by one closure and referenced by another, so
++        // the symbols cannot be filtered by closure liveness.
++        for (int i = 0; i < modules->count; ++i) {
++            module_t *m = modules->take[i];
++
++            for (int j = 0; j < m->global_vardef->count; ++j) {
++                ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
++                assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
++                assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
++
++                ast_var_decl_t *var_decl = &vardef->var_decl;
++                asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
++                symbol->name = var_decl->ident;
++                symbol->size = var_decl->type.storage_size;
++                symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
++                symbol->value = vardef->global_data;
++                slice_push(m->asm_global_symbols, symbol);
++            }
++
++            for (int j = 0; j < m->closures->count; ++j) {
++                closure_t *c = m->closures->take[j];
++                slice_concat(m->asm_global_symbols, c->asm_symbols);
++            }
++        }
++
++        fndef_liveness_analyze(modules);
++    }
++
+     for (int i = 0; i < modules->count; ++i) {
+         module_t *m = modules->take[i];
+ 
+-        // symbol to var_decl(架构无关), assembler 会使用 var_decl
+-        // 由全局符号产生
+-        for (int j = 0; j < m->global_vardef->count; ++j) {
+-            ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
+-            assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
+-            assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
+-
+-            ast_var_decl_t *var_decl = &vardef->var_decl;
+-            asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
+-            symbol->name = var_decl->ident;
+-            symbol->size = var_decl->type.storage_size;
+-            symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
+-            symbol->value = vardef->global_data;
+-            slice_push(m->asm_global_symbols, symbol);
++        if (!ct_fndef_liveness) {
++            // Preserve the original default-output path exactly.
++            for (int j = 0; j < m->global_vardef->count; ++j) {
++                ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
++                assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
++                assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
++
++                ast_var_decl_t *var_decl = &vardef->var_decl;
++                asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
++                symbol->name = var_decl->ident;
++                symbol->size = var_decl->type.storage_size;
++                symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
++                symbol->value = vardef->global_data;
++                slice_push(m->asm_global_symbols, symbol);
++            }
+         }
+ 
+         log_debug("[build_assembler] module=%s", m->source_path);
+-        // native closure，如果遇到 c_string, 需要在 symtab + data 中注册一条记录，然后在 .text 引用，
+-        // 所以有了这里的临时 closure var decls, 原则上， var_decl = global var，其和 module 挂钩
+ 
+         slice_t *closures = slice_new();
+         for (int j = 0; j < m->closures->count; ++j) {
+             closure_t *c = m->closures->take[j];
+ 
+-            slice_concat(m->asm_global_symbols, c->asm_symbols);
++            if (!ct_fndef_liveness) {
++                slice_concat(m->asm_global_symbols, c->asm_symbols);
++            }
+ 
+             // 基于 symbol_name 读取引用次数, 如果没有被引用过则不做编译
+             symbol_t *s = symbol_table_get_noref(c->fndef->symbol_name);
+@@ -1388,7 +1559,11 @@ static void build_assembler(slice_t *modules) {
+             // the program entry has no caller, its link symbol is pinned by linkid
+             bool is_entry = str_equal(c->fndef->symbol_name, FN_MAIN_LINKID) ||
+                             (c->fndef->linkid && str_equal(c->fndef->linkid, FN_MAIN_LINKID));
+-            if (s->ref_count == 0 && !is_entry) {
++            if (ct_fndef_liveness) {
++                if (!c->rt_live) {
++                    continue;
++                }
++            } else if (s->ref_count == 0 && !is_entry) {
+                 continue;
+             }
+ 
+diff --git a/src/lir.c b/src/lir.c
+index 6b26d74..157309c 100644
+--- a/src/lir.c
++++ b/src/lir.c
+@@ -13,6 +13,8 @@ closure_t *lir_closure_new(ast_fndef_t *fndef) {
+ 
+     c->operations = linked_new();
+     c->text_count = 0;
++    c->rt_fndef_index = UINT64_MAX;
++    c->rt_live = false;
+     c->asm_operations = slice_new();
+     c->asm_build_temps = slice_new();
+     c->asm_symbols = slice_new();
+diff --git a/src/lir.h b/src/lir.h
+index 438d7b5..c78b03a 100644
+--- a/src/lir.h
++++ b/src/lir.h
+@@ -938,15 +938,34 @@ static inline lir_op_t *lir_stack_alloc(closure_t *c, type_t t, lir_operand_t *d
+     c->stack_offset += size;
+     c->stack_offset = align_up(c->stack_offset, POINTER_SIZE); // 按照 8byte 对齐
+ 
+-    rtype_t rtype = reflect_type(t);
+-    assert(rtype.gc_heap_size == size);
+-
+     // 16, 0, 1
+     uint64_t bit_index_end = (c->stack_offset - 1) / POINTER_SIZE;
+     uint64_t bit_index_count = size / POINTER_SIZE;
+     if (bit_index_count == 0) {
+         bit_index_count = 1;
+     }
++
++    bool transient = ct_rtype_liveness;
++    uint8_t *saved_data = NULL;
++    uint64_t saved_len = 0;
++    uint64_t saved_cap = 0;
++    if (transient) {
++        // reflect_type() allocates gc-bit and field-name arrays in ct_data.
++        // Stack allocation only needs the GC bits for this type; the
++        // reflection result itself is transient. Give it a scratch data image
++        // so dead reflection allocations never enter .ndata/.nstrtable.
++        saved_data = ct_data;
++        saved_len = ct_data_len;
++        saved_cap = ct_data_cap;
++        ct_data = NULL;
++        ct_data_len = 0;
++        ct_data_cap = 0;
++        ct_rtype_transient_build = true;
++    }
++
++    rtype_t rtype = reflect_type(t);
++    assert(rtype.gc_heap_size == size);
++
+     for (int i = 0; i < bit_index_count; ++i) {
+         // ct 阶段读取
+         uint8_t *malloc_gc_bits = CTDATA(rtype.malloc_gc_bits_offset);
+@@ -954,6 +973,14 @@ static inline lir_op_t *lir_stack_alloc(closure_t *c, type_t t, lir_operand_t *d
+         bitmap_grow_set(c->stack_gc_bits, bit_index_end - i, test);
+     }
+ 
++    if (transient) {
++        ct_rtype_transient_build = false;
++        free(ct_data);
++        ct_data = saved_data;
++        ct_data_len = saved_len;
++        ct_data_cap = saved_cap;
++    }
++
+     lir_operand_t *src_operand = lir_stack_operand(m, -c->stack_offset, size, t.map_imm_kind);
+     return lir_op_lea(dst_operand, src_operand);
+ }
+diff --git a/src/types.h b/src/types.h
+index 75feb51..48db7ae 100644
+--- a/src/types.h
++++ b/src/types.h
+@@ -654,10 +654,16 @@ typedef struct closure_t {
+     slice_t *asm_symbols; // asm_global_symbol_t
+     table_t *local_imm_table;
+ 
++    // ELF experiment: the section holding this closure's code. NULL means the
++    // shared .text section.
++    struct section_t *text_section;
++
+     linked_t *temp_ops; // MIR pass 中需要插入到 first_block 开头的指令
+     module_t *module;
+ 
+     uint64_t rt_fndef_index;
++    // NAX_FNDEF_LIVENESS: whether this closure is reachable from a live root.
++    bool rt_live;
+ 
+     bool exists_call;
+     bool exists_sp;
+diff --git a/utils/custom_links.c b/utils/custom_links.c
+index 1943885..b60250f 100644
+--- a/utils/custom_links.c
++++ b/utils/custom_links.c
+@@ -7,6 +7,9 @@ uint8_t *rt_data_ptr = NULL;
+ symdef_t *rt_symdef_ptr = NULL;
+ 
+ fndef_t *rt_fndef_ptr = NULL;
++bool ct_fndef_liveness = false;
++bool ct_rtype_liveness = false;
++bool ct_rtype_transient_build = false;
+ 
+ caller_t *rt_caller_ptr = NULL;
+ 
+diff --git a/utils/custom_links.h b/utils/custom_links.h
+index 638bfc1..a0a9bb9 100644
+--- a/utils/custom_links.h
++++ b/utils/custom_links.h
+@@ -81,6 +81,15 @@ extern uint64_t rt_fndef_count;
+ extern fndef_t rt_fndef_data;
+ extern fndef_t *rt_fndef_ptr;
+ 
++// NAX_FNDEF_LIVENESS: emit fndef/caller metadata only for closures reachable
++// from the live roots. Default-off so the original output is preserved.
++extern bool ct_fndef_liveness;
++
++// NAX_RTYPE_LIVENESS: keep transient reflection scratch data out of the final
++// metadata image. Final rtype/symdef records remain complete.
++extern bool ct_rtype_liveness;
++extern bool ct_rtype_transient_build;
++
+ extern uint64_t rt_caller_count;
+ extern caller_t rt_caller_data;
+ extern caller_t *rt_caller_ptr;
+@@ -157,6 +166,36 @@ static inline uint8_t *symdefs_serialize() {
+ 
+ // 定长数据，直接进行序列化
+ static inline uint8_t *callers_serialize() {
++    if (ct_fndef_liveness) {
++        // Only closures assembled as live can contribute call sites. Compact the
++        // list here as a guard and remap each owner closure to its compact
++        // fndef index.
++        uint64_t keep = 0;
++        uint64_t length = ct_caller_list->length;
++        for (uint64_t i = 0; i < length; i++) {
++            caller_t *caller = ct_list_value(ct_caller_list, i);
++            assert(caller->data);
++            closure_t *owner = caller->data;
++            if (!owner->rt_live || owner->rt_fndef_index == UINT64_MAX) {
++                continue;
++            }
++            caller->data = (void *) owner->rt_fndef_index;
++            if (keep != i) {
++                memmove(ct_list_value(ct_caller_list, keep), caller, sizeof(caller_t));
++            }
++            keep += 1;
++        }
++        ct_caller_list->length = keep;
++
++        uint64_t size = sizeof(caller_t) * keep;
++        if (size == 0) {
++            return NULL;
++        }
++        uint8_t *data = mallocz(size);
++        memmove(data, ct_caller_list->take, size);
++        return data;
++    }
++
+     // 更新 rt_fndef_index
+     for (int i = 0; i < ct_caller_list->length; i++) {
+         caller_t *caller = ct_list_value(ct_caller_list, i);
+@@ -191,6 +230,12 @@ static uint8_t *rtypes_serialize() {
+ }
+ 
+ static inline uint64_t strtable_put(char *str) {
++    if (ct_rtype_transient_build) {
++        // The temporary rtype is only used to read GC bits. Its names and field
++        // names must not become final metadata strings.
++        return 0;
++    }
++
+     // 首次初始化检查
+     if (ct_strtable_cap == 0) {
+         // 初始化字符串表数据
+@@ -229,6 +274,18 @@ static inline uint64_t strtable_put(char *str) {
+     // 更新字符串表长度
+     ct_strtable_len += str_len;
+ 
++    // Experimental: share identical metadata strings. The original lookup map
++    // is never populated, so every call appends a duplicate. Keep this
++    // default-off because it changes emitted metadata offsets.
++    char *dedup = getenv("NAX_ELF_METADATA_DEDUP");
++    if (dedup && strcmp(dedup, "1") == 0) {
++        // The map does not copy keys and ct_strtable_data can move on realloc,
++        // so use a stable heap copy as the key.
++        char *key = strdup(str);
++        assertf(key, "cannot allocate metadata string key");
++        sc_map_put_s64(&ct_startable_map, key, offset);
++    }
++
+     return offset;
+ }
+ 

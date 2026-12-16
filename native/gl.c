@@ -144,6 +144,10 @@ int ntx_render_text_styled_ex(const char *text, int size, int bold, int italic,
 #define MAX_TEXT_CACHE 256
 #define MAX_IMAGES 128
 #define MAX_IMAGE_CACHE 32
+#define NG_TEXT_CACHE_BUDGET 512
+#define NG_IMAGE_CACHE_BUDGET 64
+#define NG_TEXT_CACHE_INITIAL 32
+#define NG_IMAGE_CACHE_INITIAL 8
 #define NUX_TEXT_FAMILY_MAX 129
 
 typedef struct {
@@ -338,11 +342,11 @@ typedef struct {
     int ctm_overflow;
     int clear_pending;
     int clear_rgb;
-    rect_t clips[MAX_CLIPS];
-    naxui_affine_t ctm[MAX_CTM];
-    shape_t shapes[MAX_SHAPES];
-    text_cmd_t texts[MAX_TEXTS];
-    image_cmd_t images[MAX_IMAGES];
+    rect_t *clips;
+    naxui_affine_t *ctm;
+    shape_t *shapes;
+    text_cmd_t *texts;
+    image_cmd_t *images;
 
     EGLDisplay display;
     EGLSurface surface;
@@ -361,12 +365,14 @@ typedef struct {
     GLint text_uv;
     GLint text_sampler;
     GLint text_opacity;
-    text_cache_t text_cache[MAX_TEXT_CACHE];
+    text_cache_t *text_cache;
     int text_cache_count;
     int text_cache_next;
-    image_cache_t image_cache[MAX_IMAGE_CACHE];
+    int text_cache_capacity;
+    image_cache_t *image_cache;
     int image_cache_count;
     int image_cache_next;
+    int image_cache_capacity;
     GLuint image_placeholder;
 
     float *vertices;
@@ -375,6 +381,11 @@ typedef struct {
 
 static ng_window_t g_windows[NG_MAX_WINDOWS];
 static int g_current = 0;
+static int g_text_cache_slots_used = 0;
+static int g_image_cache_slots_used = 0;
+
+static void evict_text_cache(text_cache_t *entry);
+static void evict_image_cache(image_cache_t *entry);
 
 #define g_active (g_windows[g_current].active)
 #define g_external (g_windows[g_current].external)
@@ -414,12 +425,259 @@ static int g_current = 0;
 #define g_text_cache (g_windows[g_current].text_cache)
 #define g_text_cache_count (g_windows[g_current].text_cache_count)
 #define g_text_cache_next (g_windows[g_current].text_cache_next)
+#define g_text_cache_capacity (g_windows[g_current].text_cache_capacity)
 #define g_image_cache (g_windows[g_current].image_cache)
 #define g_image_cache_count (g_windows[g_current].image_cache_count)
 #define g_image_cache_next (g_windows[g_current].image_cache_next)
+#define g_image_cache_capacity (g_windows[g_current].image_cache_capacity)
 #define g_image_placeholder (g_windows[g_current].image_placeholder)
 #define g_vertices (g_windows[g_current].vertices)
 #define g_vertex_capacity (g_windows[g_current].vertex_capacity)
+
+static int ng_window_cache_bytes(const ng_window_t *window) {
+    return window->text_cache_capacity * (int) sizeof(text_cache_t) +
+           window->image_cache_capacity * (int) sizeof(image_cache_t);
+}
+
+static size_t ng_window_state_bytes(const ng_window_t *window) {
+    size_t bytes = 0;
+    if (!window->used) return 0;
+    if (window->shapes) bytes += (size_t) MAX_SHAPES * sizeof(shape_t);
+    if (window->texts) bytes += (size_t) MAX_TEXTS * sizeof(text_cmd_t);
+    if (window->images) bytes += (size_t) MAX_IMAGES * sizeof(image_cmd_t);
+    if (window->clips) bytes += (size_t) MAX_CLIPS * sizeof(rect_t);
+    if (window->ctm) bytes += (size_t) MAX_CTM * sizeof(naxui_affine_t);
+    bytes += (size_t) window->vertex_capacity * sizeof(float);
+    bytes += (size_t) window->text_cache_capacity * sizeof(text_cache_t);
+    bytes += (size_t) window->image_cache_capacity * sizeof(image_cache_t);
+    return bytes;
+}
+
+int nu_gl_cache_active(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].active;
+}
+
+int nu_gl_active_window_count(void) {
+    int count = 0;
+    for (int i = 0; i < NG_MAX_WINDOWS; ++i) {
+        if (g_windows[i].used && g_windows[i].active) count += 1;
+    }
+    return count;
+}
+
+int nu_gl_state_bytes(void) {
+    size_t bytes = 0;
+    for (int i = 0; i < NG_MAX_WINDOWS; ++i) {
+        bytes += ng_window_state_bytes(&g_windows[i]);
+    }
+    if (bytes > (size_t) 0x7fffffff) return 0x7fffffff;
+    return (int) bytes;
+}
+
+int nu_gl_text_cache_bytes(void) {
+    int bytes = 0;
+    for (int i = 0; i < NG_MAX_WINDOWS; ++i) {
+        bytes += g_windows[i].text_cache_capacity * (int) sizeof(text_cache_t);
+    }
+    return bytes;
+}
+
+int nu_gl_image_cache_bytes(void) {
+    int bytes = 0;
+    for (int i = 0; i < NG_MAX_WINDOWS; ++i) {
+        bytes += g_windows[i].image_cache_capacity * (int) sizeof(image_cache_t);
+    }
+    return bytes;
+}
+
+int nu_gl_text_cache_count(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].text_cache_count;
+}
+
+int nu_gl_text_cache_capacity(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].text_cache_capacity;
+}
+
+int nu_gl_image_cache_count(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].image_cache_count;
+}
+
+int nu_gl_image_cache_capacity(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].image_cache_capacity;
+}
+
+int nu_gl_cache_slot_bytes(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return ng_window_cache_bytes(&g_windows[g_current]);
+}
+
+int nu_gl_vertex_capacity_bytes(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].vertex_capacity * (int)sizeof(float);
+}
+
+static void ng_free_window_memory(ng_window_t *window) {
+    if (!window || !window->used) return;
+    if (window->texts) {
+        for (int i = 0; i < window->text_count; ++i) {
+            free(window->texts[i].text);
+            window->texts[i].text = NULL;
+        }
+    }
+    if (window->images) {
+        for (int i = 0; i < window->image_count; ++i) {
+            free(window->images[i].path);
+            window->images[i].path = NULL;
+        }
+    }
+    if (window->text_cache) {
+        for (int i = 0; i < window->text_cache_count; ++i) {
+            evict_text_cache(&window->text_cache[i]);
+        }
+        free(window->text_cache);
+    }
+    if (window->image_cache) {
+        for (int i = 0; i < window->image_cache_count; ++i) {
+            evict_image_cache(&window->image_cache[i]);
+        }
+        free(window->image_cache);
+    }
+    g_text_cache_slots_used -= window->text_cache_capacity;
+    if (g_text_cache_slots_used < 0) g_text_cache_slots_used = 0;
+    g_image_cache_slots_used -= window->image_cache_capacity;
+    if (g_image_cache_slots_used < 0) g_image_cache_slots_used = 0;
+    free(window->shapes);
+    free(window->texts);
+    free(window->images);
+    free(window->clips);
+    free(window->ctm);
+    free(window->vertices);
+    window->shapes = NULL;
+    window->texts = NULL;
+    window->images = NULL;
+    window->clips = NULL;
+    window->ctm = NULL;
+    window->vertices = NULL;
+    window->text_cache = NULL;
+    window->image_cache = NULL;
+    window->shape_count = 0;
+    window->text_count = 0;
+    window->image_count = 0;
+    window->clip_count = 0;
+    window->clip_overflow = 0;
+    window->ctm_count = 0;
+    window->ctm_overflow = 0;
+    window->text_cache_count = 0;
+    window->text_cache_next = 0;
+    window->text_cache_capacity = 0;
+    window->image_cache_count = 0;
+    window->image_cache_next = 0;
+    window->image_cache_capacity = 0;
+    window->vertex_capacity = 0;
+    window->used = 0;
+}
+
+static int ng_alloc_window_state(ng_window_t *window) {
+    if (window->used) {
+        if (window->active) return 1;
+        ng_free_window_memory(window);
+    }
+    shape_t *shapes = (shape_t *) calloc(MAX_SHAPES, sizeof(shape_t));
+    text_cmd_t *texts = (text_cmd_t *) calloc(MAX_TEXTS, sizeof(text_cmd_t));
+    image_cmd_t *images = (image_cmd_t *) calloc(MAX_IMAGES, sizeof(image_cmd_t));
+    rect_t *clips = (rect_t *) calloc(MAX_CLIPS, sizeof(rect_t));
+    naxui_affine_t *ctm = (naxui_affine_t *) calloc(MAX_CTM, sizeof(naxui_affine_t));
+    if (!shapes || !texts || !images || !clips || !ctm) {
+        free(shapes);
+        free(texts);
+        free(images);
+        free(clips);
+        free(ctm);
+        return 0;
+    }
+    window->shapes = shapes;
+    window->texts = texts;
+    window->images = images;
+    window->clips = clips;
+    window->ctm = ctm;
+    window->used = 1;
+    return 1;
+}
+
+static void ng_init_window(ng_window_t *window, int w, int h, int external,
+                           int desktop_gl) {
+    window->active = 0;
+    window->external = external;
+    window->desktop_gl = desktop_gl;
+    window->gl_ready = 0;
+    window->width = w;
+    window->height = h;
+    window->shape_count = 0;
+    window->text_count = 0;
+    window->image_count = 0;
+    window->clip_count = 0;
+    window->clip_overflow = 0;
+    window->ctm_count = 1;
+    window->ctm_overflow = 0;
+    window->ctm[0] = naxui_affine_identity();
+    window->clear_pending = 0;
+    window->clear_rgb = 0;
+    window->text_cache_count = 0;
+    window->text_cache_next = 0;
+    window->image_cache_count = 0;
+    window->image_cache_next = 0;
+    window->vertices = NULL;
+    window->vertex_capacity = 0;
+}
+
+static int ng_grow_text_cache(ng_window_t *window) {
+    int capacity = window->text_cache_capacity;
+    if (capacity >= MAX_TEXT_CACHE) return 0;
+    int target = capacity == 0 ? NG_TEXT_CACHE_INITIAL : capacity * 2;
+    if (target > MAX_TEXT_CACHE) target = MAX_TEXT_CACHE;
+    int available = NG_TEXT_CACHE_BUDGET - g_text_cache_slots_used;
+    if (available <= 0) return 0;
+    if (target > capacity + available) target = capacity + available;
+    if (target <= capacity) return 0;
+    text_cache_t *grown = (text_cache_t *) calloc((size_t) target, sizeof(text_cache_t));
+    if (!grown) return 0;
+    if (window->text_cache) {
+        memcpy(grown, window->text_cache,
+               (size_t) window->text_cache_count * sizeof(text_cache_t));
+        free(window->text_cache);
+    }
+    window->text_cache = grown;
+    window->text_cache_capacity = target;
+    g_text_cache_slots_used += target - capacity;
+    return 1;
+}
+
+static int ng_grow_image_cache(ng_window_t *window) {
+    int capacity = window->image_cache_capacity;
+    if (capacity >= MAX_IMAGE_CACHE) return 0;
+    int target = capacity == 0 ? NG_IMAGE_CACHE_INITIAL : capacity * 2;
+    if (target > MAX_IMAGE_CACHE) target = MAX_IMAGE_CACHE;
+    int available = NG_IMAGE_CACHE_BUDGET - g_image_cache_slots_used;
+    if (available <= 0) return 0;
+    if (target > capacity + available) target = capacity + available;
+    if (target <= capacity) return 0;
+    image_cache_t *grown = (image_cache_t *) calloc((size_t) target, sizeof(image_cache_t));
+    if (!grown) return 0;
+    if (window->image_cache) {
+        memcpy(grown, window->image_cache,
+               (size_t) window->image_cache_count * sizeof(image_cache_t));
+        free(window->image_cache);
+    }
+    window->image_cache = grown;
+    window->image_cache_capacity = target;
+    g_image_cache_slots_used += target - capacity;
+    return 1;
+}
 
 int ng_select_window(int id) {
     if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
@@ -705,31 +963,54 @@ static int init_text_program(void) {
     return 1;
 }
 
+static void ng_delete_window_gl(ng_window_t *window) {
+    if (window->solid_vbo && gl_delete_buffers) gl_delete_buffers(1, &window->solid_vbo);
+    if (window->text_vbo && gl_delete_buffers) gl_delete_buffers(1, &window->text_vbo);
+    if (window->solid_vao && gl_delete_vertex_arrays) {
+        gl_delete_vertex_arrays(1, &window->solid_vao);
+    }
+    if (window->text_vao && gl_delete_vertex_arrays) {
+        gl_delete_vertex_arrays(1, &window->text_vao);
+    }
+    if (window->image_placeholder && gl_delete_textures) {
+        gl_delete_textures(1, &window->image_placeholder);
+    }
+    if (window->solid_program && gl_delete_program) {
+        gl_delete_program(window->solid_program);
+    }
+    if (window->text_program && gl_delete_program) {
+        gl_delete_program(window->text_program);
+    }
+    window->solid_vbo = 0;
+    window->text_vbo = 0;
+    window->solid_vao = 0;
+    window->text_vao = 0;
+    window->image_placeholder = 0;
+    window->solid_program = 0;
+    window->text_program = 0;
+}
+
 static void release_gl(void) {
-    if (g_text_count > 0) {
-        for (int i = 0; i < g_text_count; ++i) {
-            free(g_texts[i].text);
-            g_texts[i].text = NULL;
+    ng_window_t *window = &g_windows[g_current];
+    ng_delete_window_gl(window);
+    ng_free_window_memory(window);
+    if (window->display) {
+        if (egl_make_current) egl_make_current(window->display, NULL, NULL, NULL);
+        if (window->surface && egl_destroy_surface) {
+            egl_destroy_surface(window->display, window->surface);
         }
-        g_text_count = 0;
-    }
-    if (g_image_count > 0) {
-        for (int i = 0; i < g_image_count; ++i) {
-            free(g_images[i].path);
-            g_images[i].path = NULL;
+        if (window->context && egl_destroy_context) {
+            egl_destroy_context(window->display, window->context);
         }
-        g_image_count = 0;
+        if (egl_terminate) egl_terminate(window->display);
     }
-    if (g_display) {
-        if (egl_make_current) egl_make_current(g_display, NULL, NULL, NULL);
-        if (g_surface && egl_destroy_surface) egl_destroy_surface(g_display, g_surface);
-        if (g_context && egl_destroy_context) egl_destroy_context(g_display, g_context);
-        if (egl_terminate) egl_terminate(g_display);
-    }
-    g_display = NULL;
-    g_surface = NULL;
-    g_context = NULL;
-    g_active = 0;
+    window->display = NULL;
+    window->surface = NULL;
+    window->context = NULL;
+    window->active = 0;
+    window->external = 0;
+    window->desktop_gl = 0;
+    window->gl_ready = 0;
 }
 
 static int open_display(void *native_display) {
@@ -755,27 +1036,26 @@ static int open_display(void *native_display) {
 
 int ng_open(void *display, unsigned long window, int w, int h) {
     if (g_active) return 1;
-    g_width = w;
-    g_height = h;
-    g_shape_count = 0;
-    g_text_count = 0;
-    g_image_count = 0;
-    g_clip_count = 0;
-    g_clip_overflow = 0;
-    g_ctm_count = 1;
-    g_ctm_overflow = 0;
-    g_ctm[0] = naxui_affine_identity();
-    g_clear_pending = 0;
-    g_vertex_capacity = 0;
+    ng_window_t *state = &g_windows[g_current];
+    if (!ng_alloc_window_state(state)) {
+        fprintf(stderr, "native: cannot allocate GL window state\n");
+        return 0;
+    }
+    ng_init_window(state, w, h, 0, 0);
     if (!load_egl()) {
         fprintf(stderr, "native: cannot load libEGL.so.1\n");
+        release_gl();
         return 0;
     }
     if (!load_gles()) {
         fprintf(stderr, "native: cannot load libGLESv2.so.2\n");
+        release_gl();
         return 0;
     }
-    if (!open_display(display)) return 0;
+    if (!open_display(display)) {
+        release_gl();
+        return 0;
+    }
 
     EGLint config_attrs[] = {
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
@@ -822,27 +1102,21 @@ int ng_open(void *display, unsigned long window, int w, int h) {
 // the context current before the first ng_present() call.
 int ng_open_external(int w, int h, int desktop_gl) {
     if (g_active) return 1;
-    g_external = 1;
-    g_desktop_gl = desktop_gl ? 1 : 0;
-    g_gl_ready = 0;
-    g_width = w;
-    g_height = h;
-    g_shape_count = 0;
-    g_text_count = 0;
-    g_image_count = 0;
-    g_clip_count = 0;
-    g_clip_overflow = 0;
-    g_ctm_count = 1;
-    g_ctm_overflow = 0;
-    g_ctm[0] = naxui_affine_identity();
-    g_clear_pending = 0;
-    g_vertex_capacity = 0;
+    ng_window_t *state = &g_windows[g_current];
+    if (!ng_alloc_window_state(state)) {
+        fprintf(stderr, "native: cannot allocate GL window state\n");
+        return 0;
+    }
+    ng_init_window(state, w, h, 1, desktop_gl ? 1 : 0);
     if (!load_gles()) {
         fprintf(stderr, "native: cannot load %s\n",
                 g_desktop_gl ? "libGL.so.1" : "libGLESv2.so.2");
+        ng_free_window_memory(state);
+        state->external = 0;
+        state->desktop_gl = 0;
         return 0;
     }
-    g_active = 1;
+    state->active = 1;
     return 1;
 }
 
@@ -1141,7 +1415,7 @@ static GLuint image_placeholder_texture(void) {
     return texture;
 }
 
-static image_cache_t *find_image_texture(const char *path) {
+static image_cache_t *find_image_texture(const char *path, image_cache_t *transient) {
     for (int i = 0; i < g_image_cache_count; ++i) {
         if (g_image_cache[i].texture && strcmp(g_image_cache[i].path, path) == 0) {
             return &g_image_cache[i];
@@ -1149,15 +1423,25 @@ static image_cache_t *find_image_texture(const char *path) {
     }
     naxui_image_t decoded;
     if (naxui_image_acquire(path, &decoded) != 1) return NULL;
+    ng_window_t *window = &g_windows[g_current];
     int slot = 0;
     int added = 0;
-    if (g_image_cache_count < MAX_IMAGE_CACHE) {
+    image_cache_t *entry = NULL;
+    if (g_image_cache_count >= g_image_cache_capacity) {
+        (void) ng_grow_image_cache(window);
+    }
+    if (g_image_cache_count < g_image_cache_capacity) {
         slot = g_image_cache_count++;
         added = 1;
-    } else {
+        entry = &g_image_cache[slot];
+    } else if (g_image_cache_capacity > 0) {
         slot = g_image_cache_next;
-        g_image_cache_next = (g_image_cache_next + 1) % MAX_IMAGE_CACHE;
+        g_image_cache_next = (g_image_cache_next + 1) % g_image_cache_capacity;
         evict_image_cache(&g_image_cache[slot]);
+        entry = &g_image_cache[slot];
+    } else {
+        entry = transient;
+        memset(entry, 0, sizeof(*entry));
     }
     size_t count = (size_t) decoded.width * (size_t) decoded.height;
     unsigned char *premultiplied = (unsigned char *) malloc(count * 4U);
@@ -1192,7 +1476,6 @@ static image_cache_t *find_image_texture(const char *path) {
     gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, decoded.width, decoded.height, 0,
                     GL_RGBA, GL_UNSIGNED_BYTE, premultiplied);
     free(premultiplied);
-    image_cache_t *entry = &g_image_cache[slot];
     snprintf(entry->path, sizeof(entry->path), "%s", path);
     entry->w = decoded.width;
     entry->h = decoded.height;
@@ -1201,7 +1484,7 @@ static image_cache_t *find_image_texture(const char *path) {
     return entry;
 }
 
-static text_cache_t *find_text_texture(text_cmd_t *cmd) {
+static text_cache_t *find_text_texture(text_cmd_t *cmd, text_cache_t *transient) {
     for (int i = 0; i < g_text_cache_count; ++i) {
         text_cache_t *c = &g_text_cache[i];
         if (c->size == cmd->size && c->bold == cmd->bold &&
@@ -1214,13 +1497,22 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
     }
     int slot = 0;
     int added = 0;
-    if (g_text_cache_count < MAX_TEXT_CACHE) {
+    text_cache_t *entry = NULL;
+    if (g_text_cache_count >= g_text_cache_capacity) {
+        (void) ng_grow_text_cache(&g_windows[g_current]);
+    }
+    if (g_text_cache_count < g_text_cache_capacity) {
         slot = g_text_cache_count++;
         added = 1;
-    } else {
+        entry = &g_text_cache[slot];
+    } else if (g_text_cache_capacity > 0) {
         slot = g_text_cache_next;
-        g_text_cache_next = (g_text_cache_next + 1) % MAX_TEXT_CACHE;
+        g_text_cache_next = (g_text_cache_next + 1) % g_text_cache_capacity;
         evict_text_cache(&g_text_cache[slot]);
+        entry = &g_text_cache[slot];
+    } else {
+        entry = transient;
+        memset(entry, 0, sizeof(*entry));
     }
     unsigned char *pixels = NULL;
     int width = 0;
@@ -1246,7 +1538,6 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
     gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0,
                     GL_RGBA, GL_UNSIGNED_BYTE, pixels);
     free(pixels);
-    text_cache_t *entry = &g_text_cache[slot];
     entry->text = strdup(cmd->text);
     entry->size = cmd->size;
     entry->bold = cmd->bold;
@@ -1263,6 +1554,8 @@ static text_cache_t *find_text_texture(text_cmd_t *cmd) {
 
 static void draw_text_overlay(void) {
     if (!g_active || g_text_count == 0) return;
+    text_cache_t transient;
+    memset(&transient, 0, sizeof(transient));
     gl_use_program(g_text_program);
     if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_text_vao);
     gl_uniform1i(g_text_sampler, 0);
@@ -1279,7 +1572,7 @@ static void draw_text_overlay(void) {
     for (int i = 0; i < g_text_count; ++i) {
         text_cmd_t *t = &g_texts[i];
         if (!t->text || t->clip_w <= 0 || t->clip_h <= 0) continue;
-        text_cache_t *cached = find_text_texture(t);
+        text_cache_t *cached = find_text_texture(t, &transient);
         if (!cached) continue;
         double x0 = t->x - 2;
         double y0 = t->y - 2;
@@ -1298,6 +1591,7 @@ static void draw_text_overlay(void) {
         gl_bind_texture(GL_TEXTURE_2D, cached->texture);
         gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
         gl_draw_arrays(GL_TRIANGLES, 0, 6);
+        if (cached == &transient) evict_text_cache(&transient);
     }
     gl_disable(GL_SCISSOR_TEST);
     gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1305,6 +1599,8 @@ static void draw_text_overlay(void) {
 
 static void draw_image_overlay(void) {
     if (!g_active || g_image_count == 0) return;
+    image_cache_t transient;
+    memset(&transient, 0, sizeof(transient));
     gl_use_program(g_text_program);
     if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_text_vao);
     gl_uniform1i(g_text_sampler, 0);
@@ -1320,7 +1616,7 @@ static void draw_image_overlay(void) {
     for (int i = 0; i < g_image_count; ++i) {
         image_cmd_t *img = &g_images[i];
         if (!img->path || img->clip_w <= 0 || img->clip_h <= 0) continue;
-        image_cache_t *cached = find_image_texture(img->path);
+        image_cache_t *cached = find_image_texture(img->path, &transient);
         GLuint texture = cached ? cached->texture : image_placeholder_texture();
         if (!texture) continue;
         double x0 = img->x;
@@ -1341,6 +1637,7 @@ static void draw_image_overlay(void) {
         gl_bind_texture(GL_TEXTURE_2D, texture);
         gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
         gl_draw_arrays(GL_TRIANGLES, 0, 6);
+        if (cached == &transient) evict_image_cache(&transient);
     }
     gl_disable(GL_SCISSOR_TEST);
     gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -1665,65 +1962,86 @@ void ng_present(void) {
 }
 
 void ng_close(void) {
-    if (!g_active) return;
-    if (g_text_count > 0) {
-        for (int i = 0; i < g_text_count; ++i) {
-            free(g_texts[i].text);
-            g_texts[i].text = NULL;
-        }
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return;
+    ng_window_t *window = &g_windows[g_current];
+    if (!window->used && !window->active && !window->display &&
+        !window->surface && !window->context) {
+        return;
     }
-    if (g_image_count > 0) {
-        for (int i = 0; i < g_image_count; ++i) {
-            free(g_images[i].path);
-            g_images[i].path = NULL;
-        }
-        g_image_count = 0;
-    }
-    if (g_solid_vbo && gl_delete_buffers) gl_delete_buffers(1, &g_solid_vbo);
-    if (g_text_vbo && gl_delete_buffers) gl_delete_buffers(1, &g_text_vbo);
-    if (g_solid_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_solid_vao);
-    if (g_text_vao && gl_delete_vertex_arrays) gl_delete_vertex_arrays(1, &g_text_vao);
-    for (int i = 0; i < g_text_cache_count; ++i) {
-        evict_text_cache(&g_text_cache[i]);
-    }
-    g_text_cache_count = 0;
-    g_text_cache_next = 0;
-    for (int i = 0; i < g_image_cache_count; ++i) {
-        evict_image_cache(&g_image_cache[i]);
-    }
-    g_image_cache_count = 0;
-    g_image_cache_next = 0;
-    if (g_image_placeholder && gl_delete_textures) {
-        gl_delete_textures(1, &g_image_placeholder);
-    }
-    g_image_placeholder = 0;
-    if (g_solid_program && gl_delete_program) gl_delete_program(g_solid_program);
-    if (g_text_program && gl_delete_program) gl_delete_program(g_text_program);
-    g_solid_vbo = 0;
-    g_text_vbo = 0;
-    g_solid_vao = 0;
-    g_text_vao = 0;
-    g_solid_program = 0;
-    g_text_program = 0;
-    free(g_vertices);
-    g_vertices = NULL;
-    g_vertex_capacity = 0;
-    g_external = 0;
-    g_gl_ready = 0;
     release_gl();
 }
 
 #ifdef NAXUI_TEST_HOOKS
 // Queue-only hooks for the capacity smoke test. They never create or make a
 // GL context current, so cap accounting can be tested without EGL/X11.
+int ng_test_open_window(int id, int w, int h) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    if (window->active) {
+        g_current = id;
+        return 1;
+    }
+    if (!ng_alloc_window_state(window)) return 0;
+    ng_init_window(window, w < 1 ? 1 : w, h < 1 ? 1 : h, 1, 0);
+    window->active = 1;
+    g_current = id;
+    return 1;
+}
+
+int ng_test_close_window(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_select_window(id);
+    ng_close();
+    return g_windows[id].used ? 0 : 1;
+}
+
+int ng_test_reserve_text_cache(int id, int slots) {
+    if (id < 0 || id >= NG_MAX_WINDOWS || !g_windows[id].used) return 0;
+    if (slots < 0) slots = 0;
+    if (slots > MAX_TEXT_CACHE) slots = MAX_TEXT_CACHE;
+    while (g_windows[id].text_cache_capacity < slots) {
+        if (!ng_grow_text_cache(&g_windows[id])) break;
+    }
+    return g_windows[id].text_cache_capacity;
+}
+
+int ng_test_reserve_image_cache(int id, int slots) {
+    if (id < 0 || id >= NG_MAX_WINDOWS || !g_windows[id].used) return 0;
+    if (slots < 0) slots = 0;
+    if (slots > MAX_IMAGE_CACHE) slots = MAX_IMAGE_CACHE;
+    while (g_windows[id].image_cache_capacity < slots) {
+        if (!ng_grow_image_cache(&g_windows[id])) break;
+    }
+    return g_windows[id].image_cache_capacity;
+}
+
+int ng_test_window_active(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return g_windows[id].active;
+}
+
+int ng_test_window_shape_count(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return g_windows[id].shape_count;
+}
+
+int ng_test_window_text_count(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return g_windows[id].text_count;
+}
+
+int ng_test_window_image_count(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return g_windows[id].image_count;
+}
+
+int ng_test_window_state_bytes(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return (int) ng_window_state_bytes(&g_windows[id]);
+}
+
 void ng_test_begin_queue(int w, int h) {
-    g_current = 0;
-    g_width = w < 1 ? 1 : w;
-    g_height = h < 1 ? 1 : h;
-    g_external = 1;
-    g_desktop_gl = 0;
-    g_gl_ready = 0;
-    g_active = 1;
+    if (!ng_test_open_window(0, w, h)) return;
     ng_clear(0);
     g_clear_pending = 0;
 }
@@ -1736,8 +2054,6 @@ void ng_test_reset_queue(void) {
 
 void ng_test_end_queue(void) {
     ng_test_reset_queue();
-    g_active = 0;
-    g_external = 0;
-    g_gl_ready = 0;
+    ng_test_close_window(0);
 }
 #endif

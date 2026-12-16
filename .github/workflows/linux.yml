@@ -175,6 +175,7 @@ jobs:
                       webview/shim.c tests/smoke/x11_ctl.c \
                       tests/smoke/x11_capture.c \
                       tests/smoke/gtk_ime_a11y_probe.c \
+                      tests/smoke/gl_state_smoke.c \
                       tests/smoke/egl_probe.c; do
             echo "checking ${file}"
             gcc -fsyntax-only -std=c11 -Iwebview "${file}"
@@ -197,6 +198,9 @@ jobs:
 
       - name: GL/GPU capacity diagnostics smoke
         run: ./tests/smoke/gpu_capacity_smoke.sh
+
+      - name: GL per-window state lifecycle smoke
+        run: ./tests/smoke/gl_state_smoke.sh
 
       - name: WebView typed bridge checks
         run: |

@@ -179,6 +179,26 @@ test 'streaming render never blanks a coherent prior tree' {
     expect_contains(ui.inspect(tree(partial)), 'hello', 'tree is not blanked on transient parse')
 }
 
+test 'empty render state waits without error diagnostics' {
+    var st = render.new_state('')
+    var result = render.render(st)
+    expect(!result.meta.has_root, 'empty state has no root')
+    expect(result.meta.diagnostics.len() == 0, 'empty startup state has no diagnostics')
+    expect_contains(result.meta.status, 'waiting for an OpenUI response', 'empty state status')
+    expect_contains(ui.inspect(tree(result)), 'Waiting for the first OpenUI Lang response', 'empty state placeholder')
+}
+
+test 'incomplete Tabs prefix hides the settled semantic placeholder' {
+    var streaming = render.render_source('root = Tabs([])\ntrailing = Stack([\n')
+    expect(streaming.meta.has_root, 'empty Tabs root survives an incomplete stream')
+    expect(streaming.meta.incomplete, 'renderer reports the incomplete stream')
+    expect(!ui.inspect(tree(streaming)).contains('Tabs has no TabItem children'), 'incomplete Tabs has no visible semantic error')
+
+    var settled = render.render_source('root = Tabs([])\n')
+    expect(!settled.meta.incomplete, 'settled Tabs source is complete')
+    expect_contains(ui.inspect(tree(settled)), 'Tabs has no TabItem children', 'settled semantic error remains visible')
+}
+
 test 'unknown component, missing required, type mismatch and unknown reference' {
     var unknown = render.render_source('root = Stack([Mystery("x"), TextContent("valid sibling")])\n')
     expect(find_diagnostic(unknown.meta.diagnostics, 'unknown-component'), 'unknown-component diagnostic')
@@ -213,6 +233,45 @@ test 'native render tree covers form, select, table and chart' {
     expect_contains(text, 'NaxUI license', 'table cell data')
     expect_contains(text, '240', 'second table column data')
     expect(find_diagnostic(result.meta.diagnostics, 'type-mismatch') == false, 'no type mismatch in valid fixture')
+}
+
+test 'Tabs and TabItem render natively and preserve selection' {
+    var source = 'root = Tabs([overview, details])\n' +
+        'overview = TabItem("overview", "Overview", [overview_card])\n' +
+        'overview_card = Card([TextContent("Overview panel"), Form("demo", [Button("Apply", @Set($name, "Ada"))], [FormControl("Name", Input("name", value: "Ada"))])])\n' +
+        'details = TabItem("details", "Details", [details_card])\n' +
+        'details_card = Card([TextContent("Details panel"), BarChart(["A"], [1])])\n'
+    var st = render.new_state(source)
+    var first = render.render(st)
+    var text = ui.inspect(tree(first))
+    expect(first.meta.has_root, 'Tabs root renders')
+    expect_contains(text, 'Overview panel', 'first TabItem content rendered')
+    expect_contains(text, 'Details panel', 'second TabItem content exists')
+    var tabs_path = find_kind_path(tree(first), ui.kind_t.TABS, '0')
+    expect(tabs_path.len() > 0, 'native TABS node found')
+    match ui.node_at_path(tree(first), tabs_path) {
+        is ui.node_t tabs_node -> {
+            expect(tabs_node.children.len() == 2, 'two native tabs')
+            expect(tabs_node.children[0].checked, 'first tab selected initially')
+            expect(!tabs_node.children[1].checked, 'second tab inactive initially')
+        }
+        is null -> {
+            expect(false, 'native TABS node path resolves')
+        }
+    }
+
+    ui.tap(tree(first), tabs_path + '.1')
+    expect_contains(render.event_log_text(st), 'tab: Details selected', 'tab click is observable')
+    var second = render.render(st)
+    match ui.node_at_path(tree(second), tabs_path) {
+        is ui.node_t tabs_node -> {
+            expect(!tabs_node.children[0].checked, 'first tab inactive after switch')
+            expect(tabs_node.children[1].checked, 'second tab selected after switch')
+        }
+        is null -> {
+            expect(false, 'native TABS node persists after re-render')
+        }
+    }
 }
 
 test 'input field state survives re-render' {

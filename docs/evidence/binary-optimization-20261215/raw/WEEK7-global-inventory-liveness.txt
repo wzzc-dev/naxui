@@ -1,0 +1,64 @@
+objects 45 global_data_symbols 459 unique_global_names 459 closure_symbols 1207 main main.main
+global bytes 52554
+data relocs 45 unassigned_data_relocs 0
+global reloc kinds Counter({'closure': 41, 'metadata': 4})
+globals with closure relocs 4
+closure reloc total 41
+function-valued globals 4
+vtable globals 4
+vtable with closure relocs 4
+closure targets unique 41
+global targets unique 0
+code refs: closures 3124 globals 1036 other 3072
+code owners 1165
+main code globals ['__pkg_1d69747c2243f15b.examples.event_probe.g_328', '__pkg_1d69747c2243f15b.examples.event_probe.g_352', '__pkg_1d69747c2243f15b.examples.event_probe.g_377']
+fixed all-global-roots: live closures 1206 live globals 459 closure text bytes 9438851
+fixed code-rooted:       live closures 1206 live globals 448 closure text bytes 9438851
+closures lost by global pruning 0 text bytes 0
+globals lost by global pruning 11 bytes 100
+closure symbols unreachable from main even with all globals 1
+global class counts {'plain data': 455, 'vtable': 4}
+global class bytes {'plain data': 0, 'vtable': 0}
+global class bytes {'plain data': 52194, 'vtable': 360}
+VTABLE_CODE_REFS
+__pkg_1d69747c2243f15b.core.kernels.flex.vtable_34 code_refs 1 ['__pkg_1d69747c2243f15b.core.kernels.flex.reserve'] targets [('rt_rtype_data', 'metadata'), ('__pkg_55fe916379cc898e.heap_t.alloc', 'closure'), ('__pkg_55fe916379cc898e.heap_t.dealloc', 'closure')]
+__pkg_1d69747c2243f15b.core.vtable_180619 code_refs 3 ['__pkg_1d69747c2243f15b.core.paint_display_list', '__pkg_1d69747c2243f15b.core.paint_record_image_cmd', '__pkg_1d69747c2243f15b.core.paint_record_svg_cmd'] targets [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.line', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.text', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.image', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_affine', 'closure')]
+__pkg_1d69747c2243f15b.core.vtable_194348 code_refs 1 ['__pkg_1d69747c2243f15b.core.virtual_row_commands'] targets [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.core.row_commands_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.line', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.text', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.image', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_affine', 'closure')]
+__pkg_1d69747c2243f15b.native.vtable_9827 code_refs 1 ['__pkg_1d69747c2243f15b.native.draw_state_ui'] targets [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.native.surface_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.line', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.text', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.image', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_affine', 'closure')]
+LIVE_GLOBALS_B 448 bytes 52454
+DEAD_GLOBALS_B 11 bytes 100
+LIVE_GLOBALS_A 459 bytes 52554
+DEAD_GLOBALS_A 0 bytes 0
+all global closure relocs 41
+TOP_GLOBALS
+13 __pkg_1d69747c2243f15b.native.vtable_9827 112
+13 __pkg_1d69747c2243f15b.core.vtable_194348 112
+13 __pkg_1d69747c2243f15b.core.vtable_180619 112
+2 __pkg_1d69747c2243f15b.core.kernels.flex.vtable_34 24
+0 std.builtin.vec.x.g_0 27
+0 rt_symdef_count 8
+0 rt_rtype_count 8
+0 rt_fndef_count 8
+0 rt_errset_offset 8
+0 rt_errset_count 8
+0 rt_caller_count 8
+0 main_is_fn 1
+0 f64_neg_mask 8
+0 f32_neg_mask 4
+0 __pkg_c8664fb0417546fd.g_984 1
+0 __pkg_c8664fb0417546fd.g_1824 2
+0 __pkg_c8664fb0417546fd.g_1778 2
+0 __pkg_c8664fb0417546fd.g_1769 2
+0 __pkg_55fe916379cc898e.heap 8
+0 __pkg_55fe916379cc898e.g_20 23
+0 __pkg_408d3dfdf2631a42.g_123 31
+0 __pkg_408d3dfdf2631a42.g_121 8
+0 __pkg_1d69747c2243f15b.native.model.g_126 1
+0 __pkg_1d69747c2243f15b.native.g_98257 53
+0 __pkg_1d69747c2243f15b.native.g_95801 39
+SAMPLE_VTABLES
+__pkg_1d69747c2243f15b.core.kernels.flex.vtable_34 __pkg_1d69747c2243f15b.core.kernels.flex.n.o 24 [('rt_rtype_data', 'metadata'), ('__pkg_55fe916379cc898e.heap_t.alloc', 'closure'), ('__pkg_55fe916379cc898e.heap_t.dealloc', 'closure')]
+__pkg_1d69747c2243f15b.core.vtable_180619 __pkg_1d69747c2243f15b.core.n.o 112 [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.line', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.text', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.image', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.core.paint_recorder_t.pop_affine', 'closure')]
+__pkg_1d69747c2243f15b.core.vtable_194348 __pkg_1d69747c2243f15b.core.n.o 112 [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.core.row_commands_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.line', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.text', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.image', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.core.row_commands_t.pop_affine', 'closure')]
+__pkg_1d69747c2243f15b.native.vtable_9827 __pkg_1d69747c2243f15b.native.n.o 112 [('rt_rtype_data', 'metadata'), ('__pkg_1d69747c2243f15b.native.surface_t.clear', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.rect', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.stroke', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.line', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.text', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.image', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.svg', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_clip', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_clip', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_transform', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_transform', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.push_affine', 'closure'), ('__pkg_1d69747c2243f15b.native.surface_t.pop_affine', 'closure')]
+wrote /tmp/nax-week7/globals.tsv

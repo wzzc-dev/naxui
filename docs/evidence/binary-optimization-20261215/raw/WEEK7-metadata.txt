@@ -1,0 +1,50 @@
+NaxUI Week 7 metadata and liveness counters
+
+Compiler liveness logs:
+1797376141148 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1656: [nax.fndef_liveness] live=1208 dead=1183 total=2391
+1797376141224 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1659: [nax.global_liveness] live=450 dead=780 total=1230 dead_bytes=10855
+1797376132660 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1656: [nax.fndef_liveness] live=1257 dead=1147 total=2404
+1797376132730 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1659: [nax.global_liveness] live=469 dead=769 total=1238 dead_bytes=10548
+1797376729012 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1656: [nax.fndef_liveness] live=1293 dead=1115 total=2408
+1797376729084 INFO  /tmp/nax-src-week7.tXL1n9/src/build/build.c:1659: [nax.global_liveness] live=597 dead=707 total=1304 dead_bytes=10025
+
+Event-probe final binary:
+  2552: 0000000000e06b40 14272 OBJECT  GLOBAL DEFAULT   23 rt_symdef_data
+  2681: 0000000000d7fc80     8 OBJECT  GLOBAL DEFAULT   23 rt_caller_count
+  2882: 0000000000d7fc98     8 OBJECT  GLOBAL DEFAULT   23 rt_errset_count
+  2967: 0000000000d7fc70     8 OBJECT  GLOBAL DEFAULT   23 rt_rtype_count
+  3553: 0000000000d7fc88     8 OBJECT  GLOBAL DEFAULT   23 rt_symdef_count
+  3668: 0000000000da7850 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_caller_data
+  4470: 0000000000d7fcb0 0x27ba0 OBJECT  GLOBAL DEFAULT   23 rt_rtype_data
+  5068: 0000000000df3d40 77312 OBJECT  GLOBAL DEFAULT   23 rt_fndef_data
+  5183: 0000000000d7fc78     8 OBJECT  GLOBAL DEFAULT   23 rt_fndef_count
+
+Archive section counts:
+  week7-combo: objects=45 text_sections=1208 text_bytes=9440180 global_sections=450 global_bytes=52493 rela_sections=4 rela_bytes=1080
+  week7-allglobals: objects=45 text_sections=1207 text_bytes=9439097 global_sections=1230 global_bytes=63348 rela_sections=4 rela_bytes=1080
+
+Week 6 all-globals object inventory (build without liveness):
+  objects=45 module_global_symbols=1230 module_global_bytes=63348 metadata_symbols=9 metadata_bytes=61 total_global_symbols=1239 total_global_bytes=63409
+  closure_symbols=1206 closure_text_bytes=9438857 global_closure_relocs=41 globals_with_closure_relocs=4
+  vtables=4 (360 B) plain_data_globals=1235 (63049 B) function_valued_non_vtable_globals=0
+  fixed point with every global rooted: live_closures=1206 live_globals=1239
+  fixed point from code roots:          live_closures=1206 live_globals=448
+  closures lost by dropping code-unreferenced globals: 0 (0 text bytes)
+  dead_globals=791 symbols / 10955 B (includes 9 always-retained metadata symbols / 61 B)
+  compiler fixed point: live=450 dead=780 dead_bytes=10855 module globals
+
+Week 7 liveness archive:
+  module globals=450 bytes=52493; metadata symbols=9 bytes=61; total=459 / 52554
+  4 live interface vtables: core.kernels.flex.vtable_34 (24 B, 2 relocs),
+    core.vtable_180619 (112 B, 13), core.vtable_194348 (112 B, 13), native.vtable_9827 (112 B, 13)
+
+Data arithmetic:
+  Week 6: rtype 162720 + symdef 39232 + fndef 77248 + caller 312400 = 591600; other .data 64472; total 656072
+  Week 7: rtype 162720 + symdef 14272 + fndef 77312 + caller 312560 = 566864; other .data 54808; total 621672
+  delta metadata: -24736; delta other .data: -9664; delta .data: -34400
+
+Linker --print-gc-sections removals (combined link):
+  total removing-unused lines: 171
+  Nax archive (libmain.a) sections removed: 0
+  native/C shim + runtime sections removed: 171
+  (The 150 .text.nax_*/nu_*/stb* removals are sectioned C shim functions, not Nax closures.)

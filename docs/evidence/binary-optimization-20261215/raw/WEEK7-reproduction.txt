@@ -1,0 +1,141 @@
+NaxUI Week 7 reproduction commands
+Linux x86_64, Nax pin weekly.2026.50 (f19737caacc3a7aa270a74ae79ff0cd67fe79bce)
+Patched compiler: /tmp/nax-src-week7.tXL1n9/build/nax
+Canonical compiler source is never modified.
+
+0. Experimental compiler copy and cumulative patch.
+
+rsync -a --exclude 'build/' --exclude 'build-runtime/' --exclude '.git/' \
+  /home/chuang/Code/NaxUI/.toolchain/nax-src/ /tmp/nax-src-week7.tXL1n9/
+cd /tmp/nax-src-week7.tXL1n9
+patch -p1 < /home/chuang/orca/workspaces/NaxUI/fndef-liveness/docs/evidence/binary-optimization-20261215/patches/nax-global-liveness.patch
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target nax -- -j8
+
+The patch is cumulative from the canonical pin and carries the Week 4
+function-section/dedup switches, the Week 5 fndef switch, the Week 6 rtype
+switch, and the Week 7 NAX_GLOBAL_LIVENESS / NAX_ELF_GLOBAL_SECTIONS switch.
+All of them default off.
+
+1. Combined archive (function sections + fndef + rtype + dedup + global
+   liveness + per-global sections):
+
+NAX_ROOT=/tmp/nax-src-week7.tXL1n9 \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+  /tmp/nax-src-week7.tXL1n9/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week7/combo-archive/libmain.a
+
+2. Real runtime-valid link with sectioned C shims and ld -O1 --gc-sections:
+
+NAX_ROOT=/tmp/nax-src-week7.tXL1n9 \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+  /tmp/nax-src-week7.tXL1n9/build/nax build \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week7/combo-gc/event-probe.unstripped \
+  --ld "$(command -v ld)" \
+  --ldflags "-O1 --gc-sections --print-gc-sections -lc -ldl -lm -lX11 -lxcb \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libX11-xcb.so.1 \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libcairo.so.2 \
+    /tmp/nax-week4/native-sectioned/libnaxui_native.a \
+    /usr/lib/gcc/x86_64-linux-gnu/13/libgcc.a \
+    -dynamic-linker /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2"
+
+3. Strip:
+
+cp /tmp/nax-week7/combo-gc/event-probe.unstripped \
+   /tmp/nax-week7/combo-gc/event-probe.stripped
+strip --strip-all /tmp/nax-week7/combo-gc/event-probe.stripped
+
+4. All-globals per-global-section control: same archive and link as steps 1-3,
+   but NAX_GLOBAL_LIVENESS unset. This measures what per-global sections alone
+   do when every symdef still roots its global:
+
+NAX_ROOT=/tmp/nax-src-week7.tXL1n9 \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_ELF_GLOBAL_SECTIONS=1 \
+  /tmp/nax-src-week7.tXL1n9/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week7/allglobals-archive/libmain.a
+
+Then repeat step 2 with the allglobals archive, writing
+/tmp/nax-week7/allglobals-gc/event-probe.unstripped, and repeat step 3.
+
+5. Week 6 all-globals object inventory (default output, no liveness switches):
+
+NAX_ROOT=/tmp/nax-src-week7.tXL1n9 \
+  /tmp/nax-src-week7.tXL1n9/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week7-inventory/week6-archive/libmain.a
+
+mkdir -p /tmp/nax-week7-inventory/week6-extract
+cd /tmp/nax-week7-inventory/week6-extract
+ar x ../week6-archive/libmain.a
+python3 docs/evidence/binary-optimization-20261215/raw/WEEK7-global-inventory.py \
+  /tmp/nax-week7-inventory/week6-extract \
+  > /tmp/nax-week7-inventory/inventory.out
+
+The Week 7 liveness archive was inventoried the same way after extracting
+/tmp/nax-week7/combo-archive/libmain.a to /tmp/nax-week7/arx-week7.
+
+6. Synthetic per-global GC proof (link-only, not a Nax runtime-valid result):
+
+cd /tmp/nax-week7/gc-proof
+cc -c globals.s -o globals.o
+ld -O1 --gc-sections --print-gc-sections globals.o -o linked
+nm linked | grep -E 'global_|fn_'
+
+7. Validation:
+
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_BIN=/tmp/nax-src-week7.tXL1n9/build/nax \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+  timeout 900 /tmp/nax-src-week7.tXL1n9/build/nax test tests/tests.n
+
+NAXUI_SMOKE_BIN=/tmp/nax-week7/combo-gc/event-probe.unstripped \
+  tests/smoke/event_linux_smoke.sh
+
+NAXUI_BUILD_SUPPORT_BINARIES=0 \
+NAXUI_LINUX_NATIVE_DIR=/tmp/nax-week7/native-gc/native2 \
+NAX_ROOT=/tmp/nax-src-week7.tXL1n9 \
+NAX_BIN=/tmp/nax-src-week7.tXL1n9/build/nax \
+NAX_LD="$(command -v ld)" \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+  scripts/build-native.sh examples/native_counter/native_counter.n \
+  /tmp/nax-week7/native-gc/native_counter2
+
+NAXUI_SMOKE_BIN=/tmp/nax-week7/native-gc/native_counter2 \
+  tests/smoke/native_smoke.sh
+
+Then rebuild the desktop proxy with the same environment and:
+
+  scripts/build-native.sh examples/desktop/desktop.n \
+    /tmp/nax-week7/desktop-gc/desktop-proxy2
+
+timeout 8s xvfb-run -a /tmp/nax-week7/desktop-gc/desktop-proxy2
+
+8. Default-output preservation: build examples/event_probe/event_probe.n with
+   every experimental switch unset, using the canonical compiler and then the
+   patched compiler, with the same sectioned native archive and linker flags.
+   Compare sizes, section tables, and sha256 after normalizing the embedded
+   /tmp/nax-build.XXXXXX path.
+
+9. Size/metadata checks:
+
+stat -c '%n %s' /tmp/nax-week7/combo-gc/event-probe.unstripped \
+  /tmp/nax-week7/combo-gc/event-probe.stripped
+sha256sum /tmp/nax-week7/combo-gc/event-probe.unstripped \
+  /tmp/nax-week7/combo-gc/event-probe.stripped
+readelf -SW /tmp/nax-week7/combo-gc/event-probe.unstripped
+readelf -sW /tmp/nax-week7/combo-gc/event-probe.unstripped |
+  grep -E ' rt_(fndef|caller|rtype|symdef|errset)_(count|data)$'
+

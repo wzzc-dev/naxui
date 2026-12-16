@@ -1,5 +1,10 @@
 # Settled motion horizon memo evidence (2026-12-15)
 
+> Follow-up (2026-12-16): this memo path was reverted in PR #152 after the
+> pinned Nax compiler reached roughly 15.6 GiB while compiling `tests/tests.n`
+> on Linux CI. The current tree uses the stateless recursive activity walk;
+> this directory records the original experiment only.
+
 Base: `main` / `b2482db923cfd381cdd52553085fc46eae9c504a`.
 Source commit under test:
 `a90de397acfdbb65d349558c2932f6e9ec78e1c1`

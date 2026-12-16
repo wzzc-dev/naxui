@@ -1,0 +1,11 @@
+reused shim.o (up to date)
+reused gl.o (up to date)
+reused image.o (up to date)
+reused text.o (up to date)
+reused platform.o (up to date)
+reused diagnostics.o (up to date)
+reused libnaxui_native.a (up to date)
+== link desktop-proxy ==
+1797372900534 INFO  /tmp/nax-src-week6.WU97r4/src/build/build.c:1491: [nax.fndef_liveness] live=1292 dead=1116 total=2408
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker

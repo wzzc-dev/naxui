@@ -1,0 +1,10 @@
+compiled shim.o
+compiled gl.o
+compiled image.o
+compiled text.o
+compiled platform.o
+compiled diagnostics.o
+== link native_counter ==
+1797373695915 INFO  /tmp/nax-src-week6.WU97r4/src/build/build.c:1491: [nax.fndef_liveness] live=1256 dead=1148 total=2404
+/usr/bin/ld: warning: acosw.S.o: missing .note.GNU-stack section implies executable stack
+/usr/bin/ld: NOTE: This behaviour is deprecated and will be removed in a future version of the linker
