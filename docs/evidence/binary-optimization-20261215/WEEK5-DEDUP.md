@@ -346,10 +346,10 @@ the measured benchmark artifact:
 ### 6.3 macOS measurement
 
 The measurement used `macos.yml` run
-[`49686247006`](https://github.com/wzzc-dev/naxui/actions/runs/49686247006),
-job `153048450639` (`macos-15-intel`), artifact `16950430193`
+[`49691061844`](https://github.com/wzzc-dev/naxui/actions/runs/49691061844),
+job `153064772682` (`macos-15-intel`), artifact `16951607661`
 (`macos-binary-size-evidence`). The checkout was the PR merge commit
-`af0098026c41cf67635972dfea04fe41376e9eff`; the compiler was the checksum-pinned
+`7282a99cb26cf65d4e4f31abe8382d063fed5edd`; the compiler was the checksum-pinned
 `weekly.2026.50` source build with all five bootstrap patches, and the runner
 cross-targeted arm64 from macOS x86_64. `file` and `otool -l` confirmed all
 four benchmark outputs are `Mach-O 64-bit executable arm64`.
@@ -387,6 +387,20 @@ for compat. The linked SHA-256 values are
 and
 `b1a6e3f25a42ede4b5afad6d42fd803230b3abf236c27bc2671e8aaeebf24f93`,
 respectively.
+
+The final gate output was:
+
+```text
+macOS benchmark linked ratchet PASS (delta=0 bytes)
+macOS benchmark stripped ratchet PASS (delta=0 bytes)
+macOS benchmark .nstrtable ratchet PASS (delta=0 bytes)
+macOS absolute 11.5 MiB gate not enforced by baseline; exact gap printed above
+macOS benchmark size gate PASS
+```
+
+An earlier recording run, `49686247006`, reproduced the same bytes and
+section metrics; its only failure was the expected fail-closed check while
+`macos_ui_benchmark` still had zero baseline fields.
 
 Section sizes from `otool -l`:
 
