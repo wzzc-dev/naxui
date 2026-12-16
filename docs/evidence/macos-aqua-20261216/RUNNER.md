@@ -154,3 +154,23 @@ cd "$HOME/actions-runner" && ./config.sh remove --token "$RUNNER_TOKEN"
 
 The ephemeral job normally removes itself after one run; the final `remove`
 command is for a runner that has not accepted a job yet.
+
+## Public-repository risk
+
+`wzzc-dev/naxui` is currently public, and a self-hosted runner on a public
+repository can be selected by a workflow file introduced by an untrusted pull
+request. Keep the runner registered only for the measurement window:
+
+- In **Settings > Actions > General**, set *Fork pull request workflows from
+  outside collaborators* to **Require approval for all outside collaborators**
+  (or disable fork pull-request workflows) for the whole window.
+- Do not leave the runner registered between campaigns. Use `--ephemeral`,
+  dispatch one trusted job, collect the artifacts, and remove the runner as
+  shown above.
+- Before dispatching, check that no untrusted PR workflow is queued and that
+  the repository has no pending `pull_request` run that could claim the
+  `macOS,aqua` labels.
+- Use a dedicated label set (`macOS,aqua`) and never add these labels to a
+  workflow that runs on `pull_request` or `pull_request_target`.
+- Prefer making the repository private before a long-lived runner is attached;
+  if it stays public, treat each measurement as a one-shot trusted operation.
