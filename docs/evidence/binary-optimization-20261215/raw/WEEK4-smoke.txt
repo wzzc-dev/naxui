@@ -1,0 +1,25 @@
+Runtime smoke, sectioned+GC binary (no dedup):
+command: NAXUI_SMOKE_BIN=/tmp/nax-week4/fnsec-link/event-probe.unstripped NAXUI_SMOKE_OUTDIR=/tmp/nax-week4/smoke/events tests/smoke/event_linux_smoke.sh
+gtk-window=2097155
+gtk-event-propagation=PASS
+x11-window=4194305
+x11-event-propagation=PASS
+event-linux-smoke PASS
+artifacts=/tmp/nax-week4/smoke/events
+
+Native smoke, sectioned+GC native_counter:
+command: NAXUI_SMOKE_BIN=/tmp/nax-week4/fnsec-link/native_counter tests/smoke/native_smoke.sh
+native: GTK3 + GtkGLArea window backend (:106)
+native: GL_VERSION=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.4 GLSL=4.50
+native-smoke initial=480x620 colors=2995 samples=148800 width=480 height=620
+native-smoke resized=560x360 colors=2405 samples=201600 width=560 height=360
+native-smoke expose=colors=2405 samples=201600 width=560 height=360 (non-empty framebuffer)
+
+Runtime smoke, sectioned+GC+dedup binary:
+command: NAXUI_SMOKE_BIN=/tmp/nax-week4/dedup-link/event-probe.unstripped NAXUI_SMOKE_OUTDIR=/tmp/nax-week4/smoke/dedup-events tests/smoke/event_linux_smoke.sh
+gtk-window=2097155
+gtk-event-propagation=PASS
+x11-window=4194305
+x11-event-propagation=PASS
+event-linux-smoke PASS
+artifacts=/tmp/nax-week4/smoke/dedup-events

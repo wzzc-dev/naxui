@@ -1,0 +1,58 @@
+Nax metadata liveness measurements (Linux x86_64, event-probe)
+
+Struct sizes from a compiled sizeof probe:
+  rtype_t=80 fndef_t=64 caller_t=40 symdef_t=32
+
+custom_links.n.o section sizes (fnsec and dedup archives):
+  .data.rtype   162,720 B  = 2,034 * 80
+  .data.caller  415,000 B  = 10,375 * 40
+  .data.fndef   113,984 B  = 1,781 * 64
+  .data.symdef   39,232 B  = 1,226 * 32
+  .ndata      3,207,112 B  (rt_data)
+  .nstrtable  2,020,199 B  (rt_strtable_data, without dedup)
+  .rela.data.fndef 1,781 relocations, one per fndef root
+
+rt_* total without dedup: 5,958,247 B (29.94% of the 19,901,512 B binary)
+rt_* total with dedup:    4,084,694 B
+
+String table (pre-dedup):
+  strings=145,253
+  distinct contents=4,354
+  duplicate instances=140,899
+  duplicate bytes=1,873,553
+  total bytes=2,020,199
+  referenced by live fndef/caller/rtype/symdef/errset metadata=510,885 B (18,009 offsets)
+  unreferenced by any parsed metadata=1,509,314 B (127,244 duplicate offsets)
+  strtable_put never called sc_map_put_s64 in the original source, so the
+  lookup always missed and every call appended a new copy.
+
+String table (NAX_ELF_METADATA_DEDUP=1):
+  strings=4,354, total bytes=146,646, duplicate instances=0
+  all 4,354 strings referenced by at least one metadata record
+  live references after removing 574 dead fndefs and their callers=121,210 B
+  dead-only strings=627 strings / 25,436 B
+
+Function-level dead set used for the projection:
+  574 of 1,781 fndefs map one-to-one to the 574 Nax .text.* sections removed
+  by the controlled no-fndef link; all 574 section names matched fndef names.
+  Dead fndef records:      574 * 64 = 36,736 B
+  Dead caller records:   2,565 * 40 = 102,600 B
+  Dead fndef gc_bits:                 18,879 B
+  Dead-only strings (dedup):          25,436 B
+  Total measured dead metadata (dedup): 183,651 B
+  Pre-dedup equivalent upper bound: 574*64 + 2,565*40 + 18,879 + 107,855 =
+  266,070 B (the 107,855 B is duplicate-offset dead-only string space).
+
+rt_data breakdown:
+  total .ndata=3,207,112 B
+  fndef gc_bits total=78,091 B
+  errset offset table=288 B (18 errsets * 2 offsets * 8 B)
+  remaining rtype gc_bits/hashes/struct-field arrays/padding=3,128,733 B
+  The remaining 3,128,733 B is not liveness-attributed without a whole-program
+  rtype/global liveness pass; no safe standalone filter was implemented.
+
+Runtime consumers (why post-link metadata stripping is unsafe):
+  runtime/memory.c callers_deserialize() indexes rt_fndef_ptr[caller->data]
+  runtime/collector.c find_fn() walks rt_fndef_ptr[0..rt_fndef_count)
+  runtime/memory.c rtypes_deserialize() walks rt_rtype_data[0..rt_rtype_count)
+  All arrays and counts are contiguous; compacting requires index/offset remap.

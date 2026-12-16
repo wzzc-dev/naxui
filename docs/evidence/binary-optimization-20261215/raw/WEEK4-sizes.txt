@@ -1,0 +1,57 @@
+Nax binary-size spike: artifact sizes and hashes (Linux x86_64, 2026-12-16)
+
+Event-probe baseline, /tmp/nax-week4/base/event-probe
+  unstripped 19,901,512 B sha256 994e0f2c43460fb10b561a89eefa5b11f4d62490ec5770e4da5058a428cc3be5
+  stripped   18,893,080 B sha256 59022627439c2badf92e8044d5be26184bc5fe19bd3bce366b8e8c522b9d58ff
+  .text 12,740,828 B; .data 795,400 B; .ndata 3,207,112 B; .nstrtable 2,020,199 B
+
+Patched compiler, default env (section hashes identical to baseline)
+  /tmp/nax-week4/default-check-final/event-probe
+  unstripped 19,901,512 B sha256 ee8c58247f6c58cc5e64dc43e09e6fb5edcf765443ba1ea1b346468f2613f78f
+  full hash differs only because Nax embeds randomized /tmp/nax-build.XXXX strings
+  .text sha256 87e96ba4e754858a5cbf50c86e8be536d742f35b847d3b8fac0729b1686cde69 (identical)
+  .data sha256 e03bb66b2a600a6fa2a00a3c8f1fc8c3add2f6ec6565597e04002a5a95349653 (identical)
+  .ndata sha256 05d78f7b834e2ad343d8fd2993fabc1b30080724df0d9262928cd6be3158ccda (identical)
+  .nstrtable sha256 c68035b61ed3809f5ed91425fd6db38efa8580bb609fc7aa478091c5a56d5fb7 (identical)
+  one .text section, zero .text.* sections
+
+Archives
+  /tmp/nax-week4/base/libmain.a        20,548,480 B sha256 1a0495d71c4e3f577b25fcdde40a98081524b1fc4490f5c69987e360541eaeb8
+    45 members, 396 section headers, 45 .text (19 empty), 0 .text.*, code 12,388,447 B
+    custom_links .nstrtable 2,020,199 B
+  /tmp/nax-week4/fnsec/libmain.a       21,068,408 B sha256 acd773c396368af1369695b4780b48e501107bba4de19cb4850137bda96564ae
+    45 members, 3,882 section headers, 45 empty .text, 1,781 .text.*, code 12,388,447 B
+    custom_links .nstrtable 2,020,199 B
+  /tmp/nax-week4/dedup/libmain.a       19,194,856 B sha256 4634b223d0e1575df98b6a6cd28f12436371cc430481ed972b1e35d23b9c32db
+    45 members, 3,882 section headers, 45 empty .text, 1,781 .text.*, code 12,388,447 B
+    custom_links .nstrtable 146,646 B
+  /tmp/nax-week4/native-sectioned/libnaxui_native.a 485,760 B sha256 cd2cf0bfab3a7bb5cf2d8626cd12387ad54a5ce05dac311e5a838824490fee20
+    .text.* in shim.o, gl.o, image.o, text.o, platform.o, diagnostics.o
+
+Linked binaries
+  real sectioned + ld -O1 --gc-sections
+    /tmp/nax-week4/fnsec-link/event-probe.unstripped 19,890,576 B sha256 27e97f4229efb60f323a1b7b424995ed04c4ef1843b839201a853856e055cbbe
+    /tmp/nax-week4/fnsec-link/event-probe.stripped   18,888,952 B sha256 776ac1a5de47107c2d2cbd7458100db1d9440de15cf39fca9b7ebfdddf1c24f7
+    .text 12,733,977 B (delta -6,851 B)
+    GC removed 120 sections: 119 native C/runtime + one runtime .bss; 0 Nax .text.*
+  sectioned + dedup + ld -O1 --gc-sections
+    /tmp/nax-week4/dedup-link/event-probe.unstripped 18,017,024 B sha256 4b1d74b6a2697a2dc6c4f30b84c9b813831d30d0803a5273a39fa74b67521d1e
+    /tmp/nax-week4/dedup-link/event-probe.stripped   17,015,400 B sha256 fa366a900f5c7084f33ac8dcf6f3b325b38ba7e5cfec7d2d509f7d95d569a47e
+    .text 12,733,977 B; .nstrtable 146,646 B (delta -1,873,553 B)
+    GC removed 120 sections: 119 native C/runtime + one runtime .bss; 0 Nax .text.*
+  controlled no-fndef proof, link-only, NOT runtime-valid
+    /tmp/nax-week4/proof/event-probe-nofndef          16,831,616 B sha256 b78d5c60c7a18fe3b59195c64684433ccb6c36f30c28286d6a2713a6c9fb521c
+    /tmp/nax-week4/proof/event-probe-nofndef.stripped 15,919,288 B sha256 90d1a1da9f72265af822aaa370c0a73dde99f111e9c415ab42f66b61c7048f4e
+    .text 9,770,057 B (delta -2,970,771 B)
+    GC removed 574 Nax .text.* sections / 2,950,341 B; 170 native sections / 24,536 B; 5 runtime sections / 5,115 B
+
+Delta table (base = 19,901,512 / 18,893,080)
+  real sectioned+GC:            -10,936 B / -4,128 B
+  sectioned+GC+dedup:        -1,884,488 B / -1,877,680 B
+  controlled no-fndef proof: -3,069,896 B / -2,973,792 B (NOT runtime-valid)
+  dedup alone vs real link:  -1,873,552 B / -1,873,552 B
+
+11.5 MiB = 12,058,624 B. The controlled proof still leaves a 3,860,664 B
+stripped gap. Arithmetic projection with dedup (not linked): 14,045,736 B
+stripped, gap 1,987,112 B. Subtracting measured dead fndef/caller/gc-bit
+metadata (183,651 B) leaves about 1,803,461 B to find.

@@ -1,0 +1,31 @@
+Nax binary-size spike: toolchain provenance
+Measured 2026-12-16, Linux x86_64 (Ubuntu 24.04, GCC 13.3.0, GNU ld 2.42).
+
+Pin: weekly.2026.50, commit f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+Canonical source (never modified in place): /home/chuang/Code/NaxUI/.toolchain/nax-src
+Temporary copy: /tmp/nax-src-week4.4cm3a0
+Copy command:
+  rsync -a --exclude 'build/' --exclude 'build-runtime/' --exclude '.git/' \
+    /home/chuang/Code/NaxUI/.toolchain/nax-src/ /tmp/nax-src-week4.4cm3a0/
+  # the unanchored build/ exclude also skipped src/build; it was copied afterward
+  rsync -a /home/chuang/Code/NaxUI/.toolchain/nax-src/src/build/ /tmp/nax-src-week4.4cm3a0/src/build/
+
+Configure:
+  cmake -B build -S . -DCMAKE_BUILD_TYPE=Release \
+    -DNAX_BUILD_NLS=OFF -DNAX_BUILD_NPKG=OFF \
+    -DNAX_VERSION_OVERRIDE=v0.7.4 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+Build:
+  cmake --build build --target runtime -- -j8
+  cmake --build build --target nax -- -j8
+
+Patched compiler: /tmp/nax-src-week4.4cm3a0/build/nax
+Version: nax v0.7.4 - release build 2026-12-16
+SHA-256: 2f368d87e2927252801dcd51d6a9850dc49c64aeb77dce57cfcaf57c85174322
+Canonical release compiler: /home/chuang/Code/NaxUI/.toolchain/nax-src/build/nax
+Version: nax v0.7.4 - release build 2026-12-14
+SHA-256: 6f7ec2c4410e6e1a756ff941fb9e1dde39c0260ad7bd2dc16787e7653b4dc433
+
+The rebuild is the same pinned source/version but is not byte-identical to the
+release binary because it was compiled on 2026-12-16 and embeds a different
+build date. It was used only for the experiments below.

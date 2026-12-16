@@ -1,0 +1,217 @@
+--- a/src/types.h
++++ b/src/types.h
+@@ -654,6 +654,10 @@
+     slice_t *asm_symbols; // asm_global_symbol_t
+     table_t *local_imm_table;
+ 
++    // ELF experiment: the section holding this closure's code. NULL means the
++    // shared .text section.
++    struct section_t *text_section;
++
+     linked_t *temp_ops; // MIR pass 中需要插入到 first_block 开头的指令
+     module_t *module;
+ 
+--- a/src/binary/arch/amd64.h
++++ b/src/binary/arch/amd64.h
+@@ -25,6 +25,7 @@
+     void *rel; // elf_rela, mach relacate_info
+     uint8_t *raw_bytes; // the machine code of an inst, a "raw" inst
+     uint64_t raw_count;
++    section_t *section; // ELF section this instruction belongs to
+ } amd64_build_temp_t;
+ 
+ 
+@@ -200,9 +201,40 @@
+     temp->rel_symbol = NULL;
+     temp->sym_index = 0;
+     temp->rel = NULL;
++    temp->section = NULL;
+     return temp;
+ }
+ 
++static inline bool elf_function_sections_enabled() {
++    char *value = getenv("NAX_ELF_FUNCTION_SECTIONS");
++    return value && str_equal(value, "1");
++}
++
++/**
++ * A stable, linker-safe section name for one Nax closure. The linkident is
++ * unique per closure; dots are kept so section listings remain attributable.
++ */
++static inline char *elf_function_section_name(char *linkident) {
++    static char name[1024];
++    snprintf(name, sizeof(name), ".text.%s", linkident);
++    for (char *p = name; *p; ++p) {
++        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
++            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' || *p == '$' || *p == '-') {
++            continue;
++        }
++        *p = '_';
++    }
++    return name;
++}
++
++static inline bool elf_sym_in_section(elf_context_t *ctx, Elf64_Sym *sym, section_t *section) {
++    if (sym->st_shndx == SHN_UNDEF || sym->st_shndx >= SHN_LORESERVE || !section) {
++        return false;
++    }
++    section_t *sym_section = SEC_TACK(sym->st_shndx);
++    return sym_section == section;
++}
++
+ static inline int amd64_gotplt_entry_type(uint64_t relocate_type) {
+     switch (relocate_type) {
+         case R_X86_64_GLOB_DAT:
+@@ -481,11 +513,22 @@
+ 
+     slice_t *build_temps = slice_new();
+     uint64_t section_offset = 0; // text section slot
++    bool fn_sections = elf_function_sections_enabled();
++    section_t *current_section = ctx->text_section;
+ 
+     // 一次遍历
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
+ 
++        if (fn_sections) {
++            current_section = elf_section_new(ctx, elf_function_section_name(c->linkident),
++                                              SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR);
++            section_offset = 0;
++        } else {
++            current_section = ctx->text_section;
++        }
++        c->text_section = current_section;
++
+         uint64_t fn_offset = 0;
+ 
+         for (int j = 0; j < c->asm_operations->count; ++j) {
+@@ -493,6 +536,7 @@
+             amd64_build_temp_t *temp = build_temp_new(operation);
+             slice_push(build_temps, temp);
+             slice_push(c->asm_build_temps, temp);
++            temp->section = current_section;
+ 
+             *temp->offset = section_offset;
+ 
+@@ -512,7 +556,7 @@
+                 // 之前的指令由于找不到相应的符号，所以暂时使用了 rel32 来填充
+                 // 一旦发现定义点,就需要反推  取消反推重写逻辑,实现太复杂
+                 Elf64_Sym sym = {
+-                        .st_shndx = ctx->text_section->sh_index,
++                        .st_shndx = current_section->sh_index,
+                         .st_size = 0,
+                         .st_info = ELF64_ST_INFO(!s->is_local, STT_FUNC),
+                         .st_other = 0,
+@@ -536,10 +580,17 @@
+                     // 标签符号
+                     uint64_t sym_index = (uint64_t) table_get(ctx->symtab_hash, symbol_operand->name);
+                     if (sym_index > 0) {
+-                        // 引用了已经存在的符号，直接计算相对位置即可
++                        // 引用了已经存在的符号。同一 section 内可以直接计算相对位置；
++                        // 跨 section 必须交给链接器，GC 之后两段未必保持当前间距。
+                         Elf64_Sym sym = ((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-                        int rel_diff = sym.st_value - section_offset;
+-                        amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        if (!fn_sections || elf_sym_in_section(ctx, &sym, current_section)) {
++                            int rel_diff = sym.st_value - section_offset;
++                            amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        } else {
++                            amd64_rewrite_rel_symbol(operation, rel_operand, 0);
++                            temp->rel_operand = rel_operand;
++                            temp->rel_symbol = symbol_operand->name;
++                        }
+                     } else {
+                         // 引用了 label 符号，但是符号目前不在符号表中(可能在后续 text 中，也可以能不在，所以需要二次扫描才能确定,这里仅仅占位)
+                         // 此时使用 rel32 占位，~~后续直接使用 rel32~~
+@@ -596,7 +647,7 @@
+                     }
+ 
+                     // addend = 下一条指令的起始位置 - rel_offset
+-                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, current_section,
+                                                  rel_offset, reloc_type, (int) sym_index, -addend);
+ 
+                     continue;
+@@ -645,6 +696,10 @@
+         if (temp->raw_bytes) {
+             assert(sym_index > 0);
+             Elf64_Sym *label = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
++            if (fn_sections && !elf_sym_in_section(ctx, label, temp->section)) {
++                assertf(false, "NAX_ELF_FUNCTION_SECTIONS cannot relocate raw label '%s' across sections",
++                        temp->rel_symbol);
++            }
+             int64_t offset = (int64_t) label->st_value - (int64_t) *temp->offset;
+             temp->raw_bytes = macro_encode(temp->operation->raw, offset, &temp->raw_count);
+             continue;
+@@ -666,7 +721,21 @@
+         // sym->st_value 表示符号定义的位置，基于符号所在的 section(.section)
+         // 如果是数据符号就是 .data 段的偏移，如果是函数符号就是 .text 段的偏移
+         Elf64_Sym *sym = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-        if (sym->st_value > 0) {
++        bool defined = fn_sections ? (sym->st_shndx != SHN_UNDEF) : (sym->st_value > 0);
++        if (defined) {
++            if (fn_sections && !elf_sym_in_section(ctx, sym, temp->section)) {
++                // 跨 section 的 call/jmp 必须保留重定位，不能写死相对距离。
++                amd64_rewrite_rel_symbol(temp->operation, temp->rel_operand, 0);
++                uint8_t old_count = temp->data_count;
++                temp->inst = amd64_asm_inst_encoding(*temp->operation, temp->data, &temp->data_count, NULL);
++                assertf(temp->data_count == old_count, "second traverse cannot update encoding data_count");
++
++                uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
++                temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
++                                             rel_offset, R_X86_64_PC32, (int) sym_index, -4);
++                continue;
++            }
++
+             // 相对偏移 = 当前指令的偏移 - (jmp)目标符号的偏移
+             uint64_t rel_diff = sym->st_value - *temp->offset;
+             // 仅仅重写了符号，data 长度不会再变了
+@@ -679,7 +748,7 @@
+             // st_value = 0 表示这是一个外部的符号， 需要添加重定位
+             // 外部符号添加重定位信息(temp->offset + 当前指令长度减去重定位的位置长度。 PC32 默认就是 4byte)
+             uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
+-            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
+                                          rel_offset, R_X86_64_PC32, (int) sym_index, -4);
+         }
+     }
+@@ -687,15 +756,16 @@
+     // 代码段已经确定，生成 text 数据
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
++        section_t *emit_section = c->text_section ? c->text_section : ctx->text_section;
+         c->text_count = 0;
+         for (int j = 0; j < c->asm_build_temps->count; ++j) {
+             amd64_build_temp_t *temp = c->asm_build_temps->take[j];
+             if (temp->raw_bytes) {
+-                elf_put_data(ctx->text_section, temp->raw_bytes, temp->raw_count);
++                elf_put_data(emit_section, temp->raw_bytes, temp->raw_count);
+                 c->text_count += temp->raw_count;
+                 continue;
+             }
+-            elf_put_data(ctx->text_section, temp->data, temp->data_count);
++            elf_put_data(emit_section, temp->data, temp->data_count);
+             c->text_count += temp->data_count;
+         }
+     }
+--- a/utils/custom_links.h
++++ b/utils/custom_links.h
+@@ -229,6 +229,18 @@
+     // 更新字符串表长度
+     ct_strtable_len += str_len;
+ 
++    // Experimental: share identical metadata strings. The original lookup map
++    // is never populated, so every call appends a duplicate. Keep this
++    // default-off because it changes emitted metadata offsets.
++    char *dedup = getenv("NAX_ELF_METADATA_DEDUP");
++    if (dedup && strcmp(dedup, "1") == 0) {
++        // The map does not copy keys and ct_strtable_data can move on realloc,
++        // so use a stable heap copy as the key.
++        char *key = strdup(str);
++        assertf(key, "cannot allocate metadata string key");
++        sc_map_put_s64(&ct_startable_map, key, offset);
++    }
++
+     return offset;
+ }
+ 
