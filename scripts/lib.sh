@@ -64,7 +64,7 @@ naxui_run_nax_test_suite() {
         return 2
     fi
     local path="$1"
-    local output status marker pid watchdog
+    local output status marker pid watchdog interrupted
     local timeout_seconds="${NAXUI_TEST_SUITE_TIMEOUT_SECONDS:-600}"
     case "$timeout_seconds" in
         ''|*[!0-9]*)
@@ -82,6 +82,8 @@ naxui_run_nax_test_suite() {
         NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1 | tee "$output"
     ) &
     pid=$!
+    interrupted=""
+    trap 'interrupted=1' TERM INT
     watchdog=""
     if [[ "$timeout_seconds" -gt 0 ]]; then
         (
@@ -97,6 +99,19 @@ naxui_run_nax_test_suite() {
     fi
     wait "$pid"
     status=$?
+    local was_interrupted="$interrupted"
+    trap - TERM INT
+    if [[ -n "$was_interrupted" && "$status" -ge 128 ]]; then
+        naxui_kill_tree "$pid" TERM
+        if [[ -n "$watchdog" ]]; then
+            naxui_kill_tree "$watchdog" TERM
+            wait "$watchdog" 2>/dev/null
+        fi
+        wait "$pid" 2>/dev/null
+        echo "error: nax test was interrupted by a signal for ${path}" >&2
+        echo "       captured output: ${output}" >&2
+        return 1
+    fi
     if [[ -n "$watchdog" ]]; then
         naxui_kill_tree "$watchdog" TERM
         wait "$watchdog" 2>/dev/null
