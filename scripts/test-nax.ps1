@@ -26,6 +26,9 @@ $msys = if ($gcc) { Split-Path $gcc.Source } elseif (Test-Path 'C:\msys64\ucrt64
 if (-not $msys) { throw 'MSYS2 UCRT64 is required for nax.exe; install it with: winget install MSYS2.MSYS2' }
 $env:PATH = "$msys;$env:PATH"
 $env:NAX_ROOT = (Resolve-Path $NaxSrc).Path
+# `nax test` validates canonical compiler behavior; release liveness defaults
+# stay off for the regression suites.
+$env:NAXUI_COMPILER_LIVENESS = '0'
 $nax = Join-Path $env:NAX_ROOT 'build-release\nax.exe'
 if (-not (Test-Path $nax)) { throw "missing $nax; run scripts/bootstrap-nax.ps1 first" }
 

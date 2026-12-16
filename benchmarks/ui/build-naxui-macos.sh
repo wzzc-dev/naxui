@@ -22,6 +22,19 @@ xcrun clang -O2 -Wall -Wextra -c "$ROOT/native/diagnostics.c" \
     -o "$OBJ_DIR/diagnostics.o"
 
 LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
+    python3 "$ROOT/scripts/ci/check-native-closure-roots.py" \
+        --nax-source "$ROOT/benchmarks/ui/ui.n" \
+        --native-input "$OBJ_DIR/diagnostics.o" \
+        --native-input "$OBJ_DIR/macos.o" \
+        --native-input "$OBJ_DIR/glyph_atlas.o" \
+        --native-input "$OBJ_DIR/platform.o" \
+        --nax-bin "$NAX_BIN" \
+        --nax-root "$NAX_ROOT" \
+        --project-root "$ROOT" \
+        --target darwin_arm64 \
+        --cache-dir "$ROOT/build-macos/closure-guard"
+fi
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 \
 	-o "$OUTPUT" --ldflags "$LINK_FLAGS" "$ROOT/benchmarks/ui/ui.n"
 STRIPPED_OUTPUT="$OUTPUT.stripped"

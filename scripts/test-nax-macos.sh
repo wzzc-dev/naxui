@@ -3,6 +3,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib.sh"
+# Keep `nax test` on the canonical compiler behavior; release liveness is
+# exercised by the native/benchmark builds, not by the regression suites.
+export NAXUI_COMPILER_LIVENESS=0
 naxui_init_macos_build
 
 cd "$ROOT"

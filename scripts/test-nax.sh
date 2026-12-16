@@ -3,6 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/scripts/lib.sh"
+# The suite validates the canonical compiler behavior. Release builds enable
+# liveness through NAXUI_COMPILER_LIVENESS=1 by default, but `nax test` must not
+# prune closures while running the regression corpus.
+export NAXUI_COMPILER_LIVENESS=0
 naxui_init_linux_build
 
 cd "$ROOT"

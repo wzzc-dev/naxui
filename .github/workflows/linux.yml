@@ -41,13 +41,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The cache key includes the dedup patch so a stale compiler cannot be
-      # restored without rebuilding; bootstrap also verifies PATCH_SIGNATURE.
+      # The cache key includes the cumulative compiler patch so a stale
+      # compiler cannot be restored without rebuilding; bootstrap also verifies
+      # PATCH_SIGNATURE.
       - name: Cache pinned Nax toolchain
         uses: actions/cache@v4
         with:
           path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
 
       - name: Install Linux prerequisites
         run: |
@@ -244,7 +245,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
 
       - name: Install Linux prerequisites
         run: |
@@ -267,6 +268,9 @@ jobs:
 
       - name: String-table dedup realloc test
         run: ./tests/toolchain/strtable_dedup_test.sh
+
+      - name: Native closure-root guard (positive and negative)
+        run: ./tests/toolchain/native_closure_guard_test.sh
 
       - name: Binary-size dedup gate
         env:

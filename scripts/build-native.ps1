@@ -82,7 +82,62 @@ if (-not (Test-Path $runtime)) {
     throw "Nax Windows runtime not found at $runtime. Run scripts/bootstrap-nax.ps1 first."
 }
 
+if ($env:NAXUI_COMPILER_LIVENESS -ne '0') {
+    $env:NAXUI_COMPILER_LIVENESS_ACTIVE = '1'
+    foreach ($switch in @('NAX_ELF_FUNCTION_SECTIONS', 'NAX_FNDEF_LIVENESS',
+                          'NAX_RTYPE_LIVENESS', 'NAX_GLOBAL_LIVENESS',
+                          'NAX_ELF_GLOBAL_SECTIONS', 'NAX_SIZE_PEEPHOLE')) {
+        if (-not [Environment]::GetEnvironmentVariable($switch)) {
+            [Environment]::SetEnvironmentVariable($switch, '1')
+        }
+    }
+} else {
+    $env:NAXUI_COMPILER_LIVENESS_ACTIVE = '0'
+    foreach ($switch in @('NAX_ELF_FUNCTION_SECTIONS', 'NAX_FNDEF_LIVENESS',
+                          'NAX_RTYPE_LIVENESS', 'NAX_GLOBAL_LIVENESS',
+                          'NAX_ELF_GLOBAL_SECTIONS', 'NAX_SIZE_PEEPHOLE')) {
+        [Environment]::SetEnvironmentVariable($switch, '0')
+    }
+}
+
+function Assert-NativeClosureRoots([string[]]$Arguments) {
+    if ($env:NAXUI_COMPILER_LIVENESS_ACTIVE -ne '1') { return }
+    $source = $null
+    $target = $null
+    $ldflags = $null
+    for ($index = 0; $index -lt $Arguments.Count; $index++) {
+        if ($Arguments[$index] -eq '--target' -and $index + 1 -lt $Arguments.Count) {
+            $target = $Arguments[$index + 1]
+        } elseif ($Arguments[$index] -eq '--ldflags' -and $index + 1 -lt $Arguments.Count) {
+            $ldflags = $Arguments[$index + 1]
+        } elseif ($Arguments[$index].EndsWith('.n')) {
+            $source = $Arguments[$index]
+        }
+    }
+    if (-not $source -or -not $ldflags) { return }
+    $nativeInputs = @($ldflags -split '\s+' | Where-Object { $_.EndsWith('.obj') })
+    if ($nativeInputs.Count -eq 0) { return }
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) { $python = Get-Command python3 -ErrorAction SilentlyContinue }
+    if (-not $python) { throw 'python is required for the native closure-root guard.' }
+    if (-not [System.IO.Path]::IsPathRooted($source)) {
+        $source = Join-Path $ProjectRoot $source
+    }
+    $guard = Join-Path $Root 'scripts\ci\check-native-closure-roots.py'
+    $arguments = @($guard, '--nax-source', $source,
+        '--nax-bin', $nax, '--nax-root', $env:NAX_ROOT,
+        '--project-root', $ProjectRoot, '--cache-dir',
+        (Join-Path $Root 'build-win\closure-guard'))
+    if ($target) { $arguments += @('--target', $target) }
+    foreach ($input in $nativeInputs) { $arguments += @('--native-input', $input) }
+    & $python.Source @arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "native closure-root guard failed for $source"
+    }
+}
+
 function Invoke-NaxBuild([string[]]$Arguments) {
+    Assert-NativeClosureRoots $Arguments
     $previous = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
