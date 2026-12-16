@@ -47,6 +47,37 @@ naxui_kill_tree() {
     kill -s "$signal" "$pid" 2>/dev/null || true
 }
 
+# naxui_kill_group <pid> <signal>
+#
+# Suites are launched with job control enabled, so their PID is also the
+# process-group ID. Signal the whole group before falling back to the tree
+# walk: a wrapper that has already exited can no longer be used to find its
+# orphaned compiler or tee children, but the group ID remains valid.
+naxui_kill_group() {
+    local pid="$1" signal="$2"
+    if kill -s "$signal" -- "-${pid}" 2>/dev/null; then
+        return 0
+    fi
+    naxui_kill_tree "$pid" "$signal"
+}
+
+# naxui_report_suite_failure <output> <path> <reason>
+#
+# CI logs must identify where a suite stopped even when the process never
+# returns a useful compiler message. Print the captured tail on every failure
+# path so a timed-out or interrupted suite is attributable from the job log.
+naxui_report_suite_failure() {
+    local output="$1" path="$2" reason="$3"
+    echo "error: ${reason} for ${path}" >&2
+    echo "       captured output: ${output}" >&2
+    if [[ -s "$output" ]]; then
+        echo "       last 40 captured output lines:" >&2
+        tail -n 40 "$output" >&2 || true
+    else
+        echo "       captured output is empty" >&2
+    fi
+}
+
 # naxui_run_nax_test_suite <path>
 #
 # The pinned compiler exits 0 even when a test assertion fails, so checking the
@@ -57,7 +88,9 @@ naxui_kill_tree() {
 # A suite that stops producing output must not consume the whole CI job timeout
 # with no attribution. The watchdog defaults to ten minutes per suite
 # (NAXUI_TEST_SUITE_TIMEOUT_SECONDS, 0 disables it), reports the suite path and
-# kills the complete process tree.
+# kills the complete process tree. It also emits a heartbeat every
+# NAXUI_TEST_SUITE_HEARTBEAT_SECONDS (default 30, 0 disables it) so a runner
+# that disappears mid-compile still leaves a last-known-progress timestamp.
 naxui_run_nax_test_suite() {
     if [[ $# -ne 1 ]]; then
         echo "error: naxui_run_nax_test_suite requires one test path" >&2
@@ -66,9 +99,23 @@ naxui_run_nax_test_suite() {
     local path="$1"
     local output status marker pid watchdog interrupted
     local timeout_seconds="${NAXUI_TEST_SUITE_TIMEOUT_SECONDS:-600}"
+    local heartbeat_seconds="${NAXUI_TEST_SUITE_HEARTBEAT_SECONDS:-30}"
+    local kill_grace_seconds="${NAXUI_TEST_SUITE_KILL_GRACE_SECONDS:-15}"
     case "$timeout_seconds" in
         ''|*[!0-9]*)
             echo "error: NAXUI_TEST_SUITE_TIMEOUT_SECONDS must be a non-negative integer" >&2
+            return 2
+            ;;
+    esac
+    case "$heartbeat_seconds" in
+        ''|*[!0-9]*)
+            echo "error: NAXUI_TEST_SUITE_HEARTBEAT_SECONDS must be a non-negative integer" >&2
+            return 2
+            ;;
+    esac
+    case "$kill_grace_seconds" in
+        ''|*[!0-9]*)
+            echo "error: NAXUI_TEST_SUITE_KILL_GRACE_SECONDS must be a non-negative integer" >&2
             return 2
             ;;
     esac
@@ -77,23 +124,50 @@ naxui_run_nax_test_suite() {
 
     echo "== $path =="
     set +e
+    # A suite that is killed by the step timeout must not leave its compiler,
+    # test binary, or tee behind holding the step's log pipe open. Job control
+    # gives the pipeline a dedicated process group that survives wrapper exit.
+    set -m
     (
         set -o pipefail
         NAX_ROOT="$NAX_ROOT" "$NAX_BIN" test "$path" 2>&1 | tee "$output"
     ) &
     pid=$!
+    set +m
     interrupted=""
-    trap 'interrupted=1' TERM INT
+    # One shot: after the first TERM/INT the cleanup below runs, while a
+    # second signal uses the shell default so CI can always terminate a
+    # wedged wrapper.
+    trap 'interrupted=1; trap - TERM INT' TERM INT
     watchdog=""
-    if [[ "$timeout_seconds" -gt 0 ]]; then
+    if [[ "$timeout_seconds" -gt 0 || "$heartbeat_seconds" -gt 0 ]]; then
         (
-            sleep "$timeout_seconds"
-            if kill -0 "$pid" 2>/dev/null; then
-                echo "timeout" > "$marker"
-                naxui_kill_tree "$pid" TERM
-                sleep 15
-                naxui_kill_tree "$pid" KILL
-            fi
+            elapsed=0
+            while kill -0 "$pid" 2>/dev/null; do
+                if [[ "$timeout_seconds" -gt 0 && "$elapsed" -ge "$timeout_seconds" ]]; then
+                    echo "timeout" > "$marker"
+                    echo "nax test ${path} exceeded ${timeout_seconds}s; terminating process tree" >&2
+                    naxui_kill_group "$pid" TERM
+                    sleep "$kill_grace_seconds"
+                    naxui_kill_group "$pid" KILL
+                    exit 0
+                fi
+                interval="$heartbeat_seconds"
+                if [[ "$timeout_seconds" -gt 0 ]]; then
+                    remaining=$((timeout_seconds - elapsed))
+                    if [[ "$interval" -eq 0 || "$interval" -gt "$remaining" ]]; then
+                        interval="$remaining"
+                    fi
+                fi
+                if [[ "$interval" -le 0 ]]; then
+                    interval=1
+                fi
+                sleep "$interval"
+                elapsed=$((elapsed + interval))
+                if kill -0 "$pid" 2>/dev/null; then
+                    echo "nax test ${path} still running after ${elapsed}s" >&2
+                fi
+            done
         ) &
         watchdog=$!
     fi
@@ -102,33 +176,42 @@ naxui_run_nax_test_suite() {
     local was_interrupted="$interrupted"
     trap - TERM INT
     if [[ -n "$was_interrupted" && "$status" -ge 128 ]]; then
-        naxui_kill_tree "$pid" TERM
+        naxui_kill_group "$pid" TERM
         if [[ -n "$watchdog" ]]; then
             naxui_kill_tree "$watchdog" TERM
             wait "$watchdog" 2>/dev/null
         fi
+        sleep "$kill_grace_seconds"
+        naxui_kill_group "$pid" KILL
         wait "$pid" 2>/dev/null
-        echo "error: nax test was interrupted by a signal for ${path}" >&2
-        echo "       captured output: ${output}" >&2
+        naxui_report_suite_failure "$output" "$path" \
+            "nax test was interrupted by a signal"
         return 1
     fi
     if [[ -n "$watchdog" ]]; then
-        naxui_kill_tree "$watchdog" TERM
-        wait "$watchdog" 2>/dev/null
+        # On timeout, let the watchdog finish its TERM->grace->KILL sequence;
+        # stopping it as soon as the wrapper exits leaves TERM-ignoring
+        # children alive and still holding the step's log pipe.
+        if [[ -s "$marker" ]]; then
+            wait "$watchdog" 2>/dev/null || true
+        else
+            naxui_kill_tree "$watchdog" TERM
+            wait "$watchdog" 2>/dev/null
+        fi
     fi
     set -e
 
     if [[ -s "$marker" ]]; then
+        naxui_kill_group "$pid" KILL
         rm -f "$marker"
-        echo "error: nax test exceeded ${timeout_seconds}s for ${path}; suite process tree killed" >&2
-        echo "       captured output: ${output}" >&2
+        naxui_report_suite_failure "$output" "$path" \
+            "nax test exceeded ${timeout_seconds}s; suite process tree killed"
         return 1
     fi
     rm -f "$marker"
 
     if [[ "$status" -ne 0 ]]; then
-        echo "error: nax test exited ${status} for ${path}" >&2
-        echo "       captured output: ${output}" >&2
+        naxui_report_suite_failure "$output" "$path" "nax test exited ${status}"
         return 1
     fi
 
@@ -146,8 +229,8 @@ naxui_run_nax_test_suite() {
     local summary_count summary_total test_lines last_index last_total
     summary_count="$(grep -Ec '^All [0-9][0-9]* tests passed\.$' "$output" || true)"
     if [[ "$summary_count" -ne 1 ]]; then
-        echo "error: expected exactly one final 'All N tests passed.' summary for ${path}; found ${summary_count}" >&2
-        echo "       captured output: ${output}" >&2
+        naxui_report_suite_failure "$output" "$path" \
+            "expected exactly one final 'All N tests passed.' summary; found ${summary_count}"
         return 1
     fi
     summary_total="$(sed -n 's/^All \([0-9][0-9]*\) tests passed\.$/\1/p' "$output" | tail -n 1)"
@@ -157,9 +240,8 @@ naxui_run_nax_test_suite() {
     if [[ "$test_lines" -ne "$summary_total" ||
           "$last_index" != "$summary_total" ||
           "$last_total" != "$summary_total" ]]; then
-        echo "error: nax test summary does not account for every test in ${path}" >&2
-        echo "       summary=${summary_total} test_lines=${test_lines} last=${last_index}/${last_total}" >&2
-        echo "       captured output: ${output}" >&2
+        naxui_report_suite_failure "$output" "$path" \
+            "nax test summary does not account for every test (summary=${summary_total} test_lines=${test_lines} last=${last_index}/${last_total})"
         return 1
     fi
 
