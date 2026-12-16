@@ -421,6 +421,38 @@ static int g_current = 0;
 #define g_vertices (g_windows[g_current].vertices)
 #define g_vertex_capacity (g_windows[g_current].vertex_capacity)
 
+int nu_gl_cache_active(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].active;
+}
+
+int nu_gl_text_cache_count(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].text_cache_count;
+}
+
+int nu_gl_text_cache_capacity(void) {
+    return MAX_TEXT_CACHE;
+}
+
+int nu_gl_image_cache_count(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].image_cache_count;
+}
+
+int nu_gl_image_cache_capacity(void) {
+    return MAX_IMAGE_CACHE;
+}
+
+int nu_gl_cache_slot_bytes(void) {
+    return (int)(sizeof(g_windows[0].text_cache) + sizeof(g_windows[0].image_cache));
+}
+
+int nu_gl_vertex_capacity_bytes(void) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    return g_windows[g_current].vertex_capacity * (int)sizeof(float);
+}
+
 int ng_select_window(int id) {
     if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
     g_current = id;
