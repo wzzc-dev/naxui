@@ -34,12 +34,20 @@ of appending another copy.
 - `nax test tests/tests.n` passed 122/122. `event_linux_smoke.sh`,
   `native_smoke.sh`, the desktop proxy, and the realloc stress test passed.
 - The Linux stripped artifact is still 4,965,056 B above the 11.5 MiB
-  (12,058,624 B) target. That Linux delta is informational only; the gate is
-  defined on the macOS arm64 artifact and is not substituted with Linux.
-- macOS arm64 `native_counter` was measured through the same patched compiler:
-  compatibility 27,062,544 B, dedup 23,479,424 B, a 3,583,120 B (-13.24%)
-  reduction. The dedup artifact is 22.392 MiB, so the 11.5 MiB target is not
-  met; the measured gap is 11,420,800 B (10.892 MiB).
+  (12,058,624 B) target. That Linux number is informational only; the owner's
+  gate is the macOS arm64 same-suite benchmark artifact and is never
+  substituted with Linux.
+- The macOS arm64 gate now measures the complete 16-scenario
+  `benchmarks/ui/ui.n` suite built by `benchmarks/ui/build-naxui-macos.sh`.
+  With dedup, the linked artifact is 25,322,008 B and the `Apple strip -x`
+  artifact is 25,200,504 B (24.033 MiB). The `NAX_STRTABLE_DEDUP=0`
+  compatibility pair is 29,235,352 B linked / 29,113,856 B stripped, so dedup
+  removes 3,913,352 B (-13.44%) from the stripped benchmark. The 11.5 MiB
+  target is not met: the exact measured gap is 13,141,880 B (12.533 MiB).
+- macOS arm64 `native_counter` is retained only as a clearly labeled optional
+  metric: compatibility 27,062,544 B, dedup 23,479,424 B, a 3,583,120 B
+  (-13.24%) reduction. It is not the owner's gate and its 11,420,800 B target
+  gap is not used to claim or reject the benchmark target.
 
 ## 2. Patch and realloc safety
 
@@ -295,52 +303,144 @@ CI placement: `.github/workflows/linux.yml`, job `linux-native`, steps
 ### 6.2 macOS gate
 
 `.github/workflows/macos.yml`, job `macos-binary-size`, step
-`Measure native counter with and without dedup`, runs on `macos-15-intel`.
+`Build benchmark suite and native counter with and without dedup`, followed by
+`Enforce macOS benchmark binary-size gate`, runs on `macos-15-intel`.
 `scripts/ci/build-macos-arm64-size.sh` cross-compiles the Cocoa support
-objects with `xcrun clang -arch arm64`, then invokes Nax with
-`--target darwin_arm64` twice: default dedup and `NAX_STRTABLE_DEDUP=0`.
-It verifies both outputs are `Mach-O 64-bit executable arm64`, then
-`scripts/ci/check-binary-size.sh macos` prints the bytes, MiB value, and exact
-gap to 12,058,624 B, writes `test-results/binary-size/macos.json`, and the
-following step uploads the `macos-binary-size-evidence` artifact.
+objects with `xcrun clang -arch arm64`, then builds two complete
+`benchmarks/ui/ui.n` artifacts with `benchmarks/ui/build-naxui-macos.sh`:
+default dedup and `NAX_STRTABLE_DEDUP=0`. It also builds the optional
+`native_counter` pair. Every output is checked with `file` for
+`Mach-O 64-bit executable arm64`.
+
+The size gate requires `NAXUI_BENCH_REQUIRE_STRIP=1`, so a build is never
+silently measured as the linked executable when Apple `strip -x` fails. The
+pinned `weekly.2026.50` bundled Darwin linker emits a Mach-O layout that Apple
+`strip -x` rejects (`benchmarks/ui/issues/nax-weekly-2026-50-darwin-strip.md`),
+so the size evidence sets `NAXUI_BENCH_SYSTEM_LD=1`. That option links the
+unchanged Nax compiler output with Apple's `ld`, the same workaround documented
+in the issue, and does not change compiler code or features. The normal
+benchmark path remains on the bundled linker.
+
+`scripts/ci/check-binary-size.sh macos` measures `macos_ui_benchmark`, not
+`native_counter`. It uses `otool -l` plus `scripts/ci/macho_size_evidence.py`
+to record the linked and stripped bytes, SHA-256, section sizes, and
+`.nstrtable` instance metrics, then writes
+`test-results/binary-size/macos.json` and raw `macho/` evidence for the
+following `Upload binary-size evidence` step.
 
 The absolute 11.5 MiB gate is enforced only when the recorded baseline has
 `target_met: true`; otherwise the job fails closed on any ratchet regression
-and prints the gap without claiming the target. The baseline now records
-`bytes: 23,479,424` and `target_met: false`, so a regression over the recorded
-artifact fails while the unmet absolute target is reported explicitly.
+and prints the exact gap without claiming the target. The baseline now records
+the measured benchmark artifact:
+
+| `macos_ui_benchmark` field | Value |
+|---|---:|
+| linked bytes | 25,322,008 |
+| `Apple strip -x` bytes | 25,200,504 |
+| `.nstrtable` bytes | 151,315 |
+| tolerance | 131,072 |
+| historical bytes | 13,673,431 |
+| target bytes | 12,058,624 |
+| `target_met` | false |
 
 ### 6.3 macOS measurement
 
-The measurement used a temporary push-triggered workflow on a
-`macos-15-intel` hosted runner (run `49672593391`, job `153000600598`) because
-the arm64 hosted job was not acquired: GitHub reported
-“The job was not acquired by Runner of type hosted even after multiple
-attempts” and warned that macOS arm64 runners had capacity constraints. The
-patched bootstrap compiler was built on the Intel host, while every Cocoa
-object and the Nax output targeted arm64; `file` confirmed both binaries were
-`Mach-O 64-bit executable arm64`.
+The measurement used `macos.yml` run
+[`49686247006`](https://github.com/wzzc-dev/naxui/actions/runs/49686247006),
+job `153048450639` (`macos-15-intel`), artifact `16950430193`
+(`macos-binary-size-evidence`). The checkout was the PR merge commit
+`af0098026c41cf67635972dfea04fe41376e9eff`; the compiler was the checksum-pinned
+`weekly.2026.50` source build with all five bootstrap patches, and the runner
+cross-targeted arm64 from macOS x86_64. `file` and `otool -l` confirmed all
+four benchmark outputs are `Mach-O 64-bit executable arm64`.
+
+Exact build commands (the artifact's `build-commands.txt` records the expanded
+runner paths):
+
+```sh
+NAXUI_BENCH_SYSTEM_LD=1 \
+NAXUI_BENCH_LINKED_OUTPUT=build-macos/binary-size/ui-benchmark.linked \
+NAXUI_BENCH_REQUIRE_STRIP=1 \
+./benchmarks/ui/build-naxui-macos.sh build-macos/binary-size/ui-benchmark
+
+NAX_STRTABLE_DEDUP=0 \
+NAXUI_BENCH_SYSTEM_LD=1 \
+NAXUI_BENCH_LINKED_OUTPUT=build-macos/binary-size/ui-benchmark-nodedup.linked \
+NAXUI_BENCH_REQUIRE_STRIP=1 \
+./benchmarks/ui/build-naxui-macos.sh build-macos/binary-size/ui-benchmark-nodedup
+```
+
+Artifact: complete 16-scenario `benchmarks/ui/ui.n` suite; build script
+`benchmarks/ui/build-naxui-macos.sh`; stripped state is Apple `strip -x`.
 
 | Artifact | Compat (`NAX_STRTABLE_DEDUP=0`) | Dedup (default) | Delta |
 |---|---:|---:|---:|
-| `native_counter`, arm64 | 27,062,544 B (25.809 MiB) | 23,479,424 B (22.392 MiB) | -3,583,120 B (-3.417 MiB, -13.24%) |
+| benchmark suite, linked | 29,235,352 B (27.881 MiB) | 25,322,008 B (24.149 MiB) | -3,913,344 B (-13.39%) |
+| benchmark suite, `strip -x` | 29,113,856 B (27.765 MiB) | 25,200,504 B (24.033 MiB) | -3,913,352 B (-13.44%) |
 
-The cross-built dedup size, 23,479,424 B, exactly matched the native arm64 CI
-build of `build-macos/native_counter` in run `49670037626`, job
-`152991401327`. That equality validates the cross-host measurement for size
-comparison even though the compiler binary itself ran on x86_64.
+The stripped artifact's SHA-256 values are
+`c544520ebb20d155db3cac0e2ac322d83c8062a85e92a11dc74dc4ad97006acc`
+for dedup and
+`41d949d918060a0b358baa6b843254661da03de966700dd20f1d1ee7df5e4a4b`
+for compat. The linked SHA-256 values are
+`74b29524180571a60a05dde447e39487213798ab084518668a713b3c17c5291a`
+and
+`b1a6e3f25a42ede4b5afad6d42fd803230b3abf236c27bc2671e8aaeebf24f93`,
+respectively.
 
-The absolute target was not met:
+Section sizes from `otool -l`:
+
+| Section | Dedup | Compat | Observation |
+|---|---:|---:|---|
+| `.text` | 16,191,584 | 16,191,584 | same size; SHA differs because offsets are embedded in generated code |
+| `.data` | 65,493 | 65,493 | same size and SHA |
+| `.ndata` | 7,329,840 | 7,329,840 | same size; SHA differs because string offsets change |
+| `.nstrtable` | 151,315 | 4,037,622 | dedup removes 3,886,307 B |
+
+`.nstrtable` contents:
+
+| Metric | Compat | Dedup |
+|---|---:|---:|
+| Section bytes | 4,037,622 | 151,315 |
+| String instances | 314,052 | 4,470 |
+| Distinct strings | 4,470 | 4,470 |
+| Duplicate instances | 309,582 | 0 |
+| Duplicate bytes | 3,886,307 | 0 |
+
+The size difference from the historical baseline was:
 
 | Metric | Value |
 |---|---:|
-| macOS arm64 `native_counter`, dedup | 23,479,424 B / 22.392 MiB |
+| Historical 13.04 MiB baseline | 13,673,431 B |
+| Measured stripped benchmark | 25,200,504 B |
+| Measured minus historical | +11,527,073 B (+84.30%, +10.993 MiB) |
 | 11.5 MiB target | 12,058,624 B |
-| Measured gap | 11,420,800 B / 10.892 MiB |
+| Measured target gap | 13,141,880 B (12.533 MiB) |
 | `target_met` | false |
 
-No 11.5 MiB pass is claimed. The gate records the measured bytes and fails
-closed on any regression above the recorded baseline.
+The archived 2026-12-13 run log records 13,672,688 B for its artifact; the
+owner's exact 13.04 MiB conversion is 13,673,431 B. The 743 B difference is
+the report's MiB rounding and the gate uses the owner's exact value.
+
+The historical number came from `e0516db` plus local performance patches,
+Nax `weekly.2026.51`, and a Mac mini. The current measurement is the PR merge
+of this branch into current `main`, the pinned patched `weekly.2026.50` source
+build, and a cross-targeting Intel runner. That means the 11,527,073 B
+historical delta includes source and toolchain drift; only the dedup/compat
+pair isolates this patch. The gate baseline is the measured current artifact,
+so a future size regression fails the ratchet even though the absolute 11.5
+MiB target remains unmet and is reported, not passed.
+
+The optional `native_counter` metric was also measured and remains
+non-gating:
+
+| Artifact | Compat (`NAX_STRTABLE_DEDUP=0`) | Dedup (default) | Delta |
+|---|---:|---:|---:|
+| `native_counter`, arm64, linked | 27,062,544 B (25.809 MiB) | 23,479,424 B (22.392 MiB) | -3,583,120 B (-13.24%) |
+
+The native_counter dedup size exactly matched the native arm64 CI build in run
+`49670037626`, job `152991401327`, validating the cross-host size comparison.
+Its 11,420,800 B gap to 12,058,624 B is optional evidence only.
 
 Linux versus the macOS target, for bookkeeping only:
 
@@ -355,8 +455,9 @@ Linux versus the macOS target, for bookkeeping only:
 | Platform | Workflow/job | Step | Artifact | Enforcement |
 |---|---|---|---|---|
 | Linux | `linux.yml` / `linux-native` | `String-table dedup realloc test` | - | test failure |
-| Linux | `linux.yml` / `linux-native` | `Binary-size dedup gate` | `linux-binary-size-evidence` | duplicate/zero checks plus ratchet |
-| macOS | `macos.yml` / `macos-binary-size` | `Measure native counter with and without dedup` | `macos-binary-size-evidence` | arm64 identity, dedup-must-shrink, size ratchet; absolute target only when recorded as met |
+| Linux | `linux.yml` / `linux-native` | `Binary-size dedup gate` | `linux-binary-size-evidence` | event-probe duplicate/zero checks plus ratchet; explicitly not the macOS gate |
+| macOS | `macos.yml` / `macos-binary-size` | `Build benchmark suite and native counter with and without dedup` | `macos-binary-size-evidence` | benchmark artifact, arm64 identity, strip-required, dedup-must-shrink, size ratchet; absolute target only when recorded as met |
+| macOS | `macos.yml` / `macos-binary-size` | `Enforce macOS benchmark binary-size gate` | `macos-binary-size-evidence` | measures `macos_ui_benchmark`, not `native_counter`; prints exact 13,673,431 B and 12,058,624 B deltas |
 | Windows | `windows.yml` | bootstrap | - | patch and v5 cache key |
 
 The Linux, macOS, and Windows workflows rebuild the patched compiler on a cache
@@ -367,12 +468,14 @@ not accepted.
 
 ## 8. Remaining unmeasured work
 
-- Optional macOS `event-probe` before/after. The gate script accepts an
-  `event_probe`/`event_probe-nodedup` pair if CI or a local arm64 runner
-  builds one; it is not required for the native_counter ratchet.
-- Reducing the measured macOS arm64 `native_counter` by 11,420,800 B to meet
-  the 11.5 MiB absolute target. The current gate reports that gap but cannot
-  enforce a target the artifact does not meet.
+- Optional macOS arm64 `event-probe` before/after. It was not built in this
+  measurement and is not used for the benchmark gate.
+- Reducing the measured complete-suite benchmark by 13,141,880 B to meet the
+  11.5 MiB target. The current gate reports that gap but cannot enforce a
+  target the artifact does not meet.
+- Rebuilding the historical `e0516db` artifact on the current pinned compiler
+  to isolate source/toolchain drift from the dedup A/B. The historical
+  13.04 MiB value was not re-measured here.
 - Windows bootstrap execution. The PowerShell repair was reviewed but not
   run because `pwsh` is unavailable; the Linux bootstrap path, which shares
   the same patch file and signature, was executed.

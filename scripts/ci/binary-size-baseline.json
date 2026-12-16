@@ -6,9 +6,9 @@
     "tolerance_bytes": 262144
   },
   "macos_ui_benchmark": {
-    "linked_bytes": 0,
-    "stripped_bytes": 0,
-    "nstrtable_bytes": 0,
+    "linked_bytes": 25322008,
+    "stripped_bytes": 25200504,
+    "nstrtable_bytes": 151315,
     "tolerance_bytes": 131072,
     "historical_bytes": 13673431,
     "target_bytes": 12058624,
