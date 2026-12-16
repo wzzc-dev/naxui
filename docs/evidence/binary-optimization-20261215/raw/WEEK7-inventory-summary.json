@@ -1,0 +1,23 @@
+{
+  "objects": 45,
+  "globals": 459,
+  "global_bytes": 52554,
+  "closures": 1207,
+  "main": "main.main",
+  "global_relocs": 45,
+  "closure_relocs": 41,
+  "live_all": {
+    "closures": 1206,
+    "globals": 459,
+    "text_bytes": 9438851
+  },
+  "live_code": {
+    "closures": 1206,
+    "globals": 448,
+    "text_bytes": 9438851
+  },
+  "lost_closures": 0,
+  "lost_closure_text_bytes": 0,
+  "lost_globals": 11,
+  "lost_global_bytes": 100
+}

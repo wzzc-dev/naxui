@@ -1,0 +1,58 @@
+NaxUI Week 7 per-global section GC proof
+LABEL: link-only synthetic proof. NOT a Nax runtime-valid measurement.
+
+Source /tmp/nax-week7/gc-proof/globals.s:
+        .section .data.global.used,"aw"
+        .globl global_used
+global_used:
+        .quad fn_used
+        .section .data.global.unused,"aw"
+        .globl global_unused
+global_unused:
+        .quad fn_unused
+        .section .text.fn_used,"ax"
+        .globl fn_used
+        .type fn_used,@function
+fn_used:
+        ret
+        .section .text.fn_unused,"ax"
+        .globl fn_unused
+        .type fn_unused,@function
+fn_unused:
+        ret
+        .section .text.startup,"ax"
+        .globl _start
+        .type _start,@function
+_start:
+        lea global_used(%rip), %rsi
+        call fn_used
+        mov $60, %eax
+        xor %edi, %edi
+        syscall
+
+Assemble:
+  cc -c globals.s -o globals.o
+
+Link:
+  ld -O1 --gc-sections --print-gc-sections globals.o -o linked
+
+Linker log:
+ld: removing unused section '.data.global.unused' in file 'globals.o'
+ld: removing unused section '.text.fn_unused' in file 'globals.o'
+
+Object sections:
+  [ 4] .data.global.used PROGBITS        0000000000000000 000040 000008 00  WA  0   0  1
+  [ 5] .rela.data.global.used RELA            0000000000000000 000130 000018 18   I 12   4  8
+  [ 6] .data.global.unused PROGBITS        0000000000000000 000048 000008 00  WA  0   0  1
+  [ 7] .rela.data.global.unused RELA            0000000000000000 000148 000018 18   I 12   6  8
+  [ 8] .text.fn_used     PROGBITS        0000000000000000 000050 000001 00  AX  0   0  1
+  [ 9] .text.fn_unused   PROGBITS        0000000000000000 000051 000001 00  AX  0   0  1
+
+Final symbols (unused global and its target fn are absent):
+0000000000401015 T fn_used
+0000000000402000 D global_used
+
+Result: ld drops .data.global.unused and, because the only relocation to it
+disappears with the section, also drops .text.fn_unused. This proves the linker
+mechanism. Real Nax globals need NAX_GLOBAL_LIVENESS as well because the
+runtime symdef array otherwise roots every global with a relocation.

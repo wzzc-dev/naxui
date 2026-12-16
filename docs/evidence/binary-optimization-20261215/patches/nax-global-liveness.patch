@@ -1,0 +1,927 @@
+diff -ruN a/src/binary/arch/amd64.h b/src/binary/arch/amd64.h
+--- a/src/binary/arch/amd64.h	2026-12-08 19:52:42.000000000 +0800
++++ b/src/binary/arch/amd64.h	2026-12-16 06:49:25.220424214 +0800
+@@ -25,6 +25,7 @@
+     void *rel; // elf_rela, mach relacate_info
+     uint8_t *raw_bytes; // the machine code of an inst, a "raw" inst
+     uint64_t raw_count;
++    section_t *section; // ELF section this instruction belongs to
+ } amd64_build_temp_t;
+ 
+ 
+@@ -200,9 +201,57 @@
+     temp->rel_symbol = NULL;
+     temp->sym_index = 0;
+     temp->rel = NULL;
++    temp->section = NULL;
+     return temp;
+ }
+ 
++static inline bool elf_function_sections_enabled() {
++    char *value = getenv("NAX_ELF_FUNCTION_SECTIONS");
++    return value && str_equal(value, "1");
++}
++
++/**
++ * A stable, linker-safe section name for one Nax global. The module hash in
++ * every emitted global name keeps these unique across object files.
++ */
++static inline char *elf_global_section_name(char *linkident) {
++    static char name[1024];
++    snprintf(name, sizeof(name), ".data.global.%s", linkident);
++    for (char *p = name; *p; ++p) {
++        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
++            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' || *p == '$' || *p == '-') {
++            continue;
++        }
++        *p = '_';
++    }
++    return name;
++}
++
++/**
++ * A stable, linker-safe section name for one Nax closure. The linkident is
++ * unique per closure; dots are kept so section listings remain attributable.
++ */
++static inline char *elf_function_section_name(char *linkident) {
++    static char name[1024];
++    snprintf(name, sizeof(name), ".text.%s", linkident);
++    for (char *p = name; *p; ++p) {
++        if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
++            (*p >= '0' && *p <= '9') || *p == '.' || *p == '_' || *p == '$' || *p == '-') {
++            continue;
++        }
++        *p = '_';
++    }
++    return name;
++}
++
++static inline bool elf_sym_in_section(elf_context_t *ctx, Elf64_Sym *sym, section_t *section) {
++    if (sym->st_shndx == SHN_UNDEF || sym->st_shndx >= SHN_LORESERVE || !section) {
++        return false;
++    }
++    section_t *sym_section = SEC_TACK(sym->st_shndx);
++    return sym_section == section;
++}
++
+ static inline int amd64_gotplt_entry_type(uint64_t relocate_type) {
+     switch (relocate_type) {
+         case R_X86_64_GLOB_DAT:
+@@ -481,11 +530,22 @@
+ 
+     slice_t *build_temps = slice_new();
+     uint64_t section_offset = 0; // text section slot
++    bool fn_sections = elf_function_sections_enabled();
++    section_t *current_section = ctx->text_section;
+ 
+     // 一次遍历
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
+ 
++        if (fn_sections) {
++            current_section = elf_section_new(ctx, elf_function_section_name(c->linkident),
++                                              SHT_PROGBITS, SHF_ALLOC | SHF_EXECINSTR);
++            section_offset = 0;
++        } else {
++            current_section = ctx->text_section;
++        }
++        c->text_section = current_section;
++
+         uint64_t fn_offset = 0;
+ 
+         for (int j = 0; j < c->asm_operations->count; ++j) {
+@@ -493,6 +553,7 @@
+             amd64_build_temp_t *temp = build_temp_new(operation);
+             slice_push(build_temps, temp);
+             slice_push(c->asm_build_temps, temp);
++            temp->section = current_section;
+ 
+             *temp->offset = section_offset;
+ 
+@@ -512,7 +573,7 @@
+                 // 之前的指令由于找不到相应的符号，所以暂时使用了 rel32 来填充
+                 // 一旦发现定义点,就需要反推  取消反推重写逻辑,实现太复杂
+                 Elf64_Sym sym = {
+-                        .st_shndx = ctx->text_section->sh_index,
++                        .st_shndx = current_section->sh_index,
+                         .st_size = 0,
+                         .st_info = ELF64_ST_INFO(!s->is_local, STT_FUNC),
+                         .st_other = 0,
+@@ -536,10 +597,17 @@
+                     // 标签符号
+                     uint64_t sym_index = (uint64_t) table_get(ctx->symtab_hash, symbol_operand->name);
+                     if (sym_index > 0) {
+-                        // 引用了已经存在的符号，直接计算相对位置即可
++                        // 引用了已经存在的符号。同一 section 内可以直接计算相对位置；
++                        // 跨 section 必须交给链接器，GC 之后两段未必保持当前间距。
+                         Elf64_Sym sym = ((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-                        int rel_diff = sym.st_value - section_offset;
+-                        amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        if (!fn_sections || elf_sym_in_section(ctx, &sym, current_section)) {
++                            int rel_diff = sym.st_value - section_offset;
++                            amd64_rewrite_rel_symbol(operation, rel_operand, rel_diff);
++                        } else {
++                            amd64_rewrite_rel_symbol(operation, rel_operand, 0);
++                            temp->rel_operand = rel_operand;
++                            temp->rel_symbol = symbol_operand->name;
++                        }
+                     } else {
+                         // 引用了 label 符号，但是符号目前不在符号表中(可能在后续 text 中，也可以能不在，所以需要二次扫描才能确定,这里仅仅占位)
+                         // 此时使用 rel32 占位，~~后续直接使用 rel32~~
+@@ -596,7 +664,7 @@
+                     }
+ 
+                     // addend = 下一条指令的起始位置 - rel_offset
+-                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++                    temp->rel = elf_put_relocate(ctx, ctx->symtab_section, current_section,
+                                                  rel_offset, reloc_type, (int) sym_index, -addend);
+ 
+                     continue;
+@@ -645,6 +713,10 @@
+         if (temp->raw_bytes) {
+             assert(sym_index > 0);
+             Elf64_Sym *label = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
++            if (fn_sections && !elf_sym_in_section(ctx, label, temp->section)) {
++                assertf(false, "NAX_ELF_FUNCTION_SECTIONS cannot relocate raw label '%s' across sections",
++                        temp->rel_symbol);
++            }
+             int64_t offset = (int64_t) label->st_value - (int64_t) *temp->offset;
+             temp->raw_bytes = macro_encode(temp->operation->raw, offset, &temp->raw_count);
+             continue;
+@@ -666,7 +738,21 @@
+         // sym->st_value 表示符号定义的位置，基于符号所在的 section(.section)
+         // 如果是数据符号就是 .data 段的偏移，如果是函数符号就是 .text 段的偏移
+         Elf64_Sym *sym = &((Elf64_Sym *) ctx->symtab_section->data)[sym_index];
+-        if (sym->st_value > 0) {
++        bool defined = fn_sections ? (sym->st_shndx != SHN_UNDEF) : (sym->st_value > 0);
++        if (defined) {
++            if (fn_sections && !elf_sym_in_section(ctx, sym, temp->section)) {
++                // 跨 section 的 call/jmp 必须保留重定位，不能写死相对距离。
++                amd64_rewrite_rel_symbol(temp->operation, temp->rel_operand, 0);
++                uint8_t old_count = temp->data_count;
++                temp->inst = amd64_asm_inst_encoding(*temp->operation, temp->data, &temp->data_count, NULL);
++                assertf(temp->data_count == old_count, "second traverse cannot update encoding data_count");
++
++                uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
++                temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
++                                             rel_offset, R_X86_64_PC32, (int) sym_index, -4);
++                continue;
++            }
++
+             // 相对偏移 = 当前指令的偏移 - (jmp)目标符号的偏移
+             uint64_t rel_diff = sym->st_value - *temp->offset;
+             // 仅仅重写了符号，data 长度不会再变了
+@@ -679,7 +765,7 @@
+             // st_value = 0 表示这是一个外部的符号， 需要添加重定位
+             // 外部符号添加重定位信息(temp->offset + 当前指令长度减去重定位的位置长度。 PC32 默认就是 4byte)
+             uint64_t rel_offset = *temp->offset + rip_offset(temp->data_count, temp->operation);
+-            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, ctx->text_section,
++            temp->rel = elf_put_relocate(ctx, ctx->symtab_section, temp->section,
+                                          rel_offset, R_X86_64_PC32, (int) sym_index, -4);
+         }
+     }
+@@ -687,15 +773,16 @@
+     // 代码段已经确定，生成 text 数据
+     for (int i = 0; i < m->closures->count; ++i) {
+         closure_t *c = m->closures->take[i];
++        section_t *emit_section = c->text_section ? c->text_section : ctx->text_section;
+         c->text_count = 0;
+         for (int j = 0; j < c->asm_build_temps->count; ++j) {
+             amd64_build_temp_t *temp = c->asm_build_temps->take[j];
+             if (temp->raw_bytes) {
+-                elf_put_data(ctx->text_section, temp->raw_bytes, temp->raw_count);
++                elf_put_data(emit_section, temp->raw_bytes, temp->raw_count);
+                 c->text_count += temp->raw_count;
+                 continue;
+             }
+-            elf_put_data(ctx->text_section, temp->data, temp->data_count);
++            elf_put_data(emit_section, temp->data, temp->data_count);
+             c->text_count += temp->data_count;
+         }
+     }
+diff -ruN a/src/binary/linker.h b/src/binary/linker.h
+--- a/src/binary/linker.h	2026-12-08 19:52:42.000000000 +0800
++++ b/src/binary/linker.h	2026-12-16 06:55:07.312085609 +0800
+@@ -182,6 +182,16 @@
+             continue;
+         }
+ 
++        if (ct_fndef_liveness) {
++            if (!c->rt_live) {
++                continue;
++            }
++            // The same closure can be reachable through more than one symbol.
++            if (c->rt_fndef_index != UINT64_MAX) {
++                continue;
++            }
++        }
++
+         c->rt_fndef_index = count;
+ 
+         fndef_t *f = &ct_fndef_list[count++];
+@@ -243,6 +253,13 @@
+             continue;
+         }
+ 
++        // NAX_GLOBAL_LIVENESS: a dead module global keeps neither data nor a
++        // GC root. Every other symbol in this list (runtime metadata, compiler
++        // internals, builtins) is marked live by the analysis and is kept.
++        if (ct_global_liveness && BUILD_OS == OS_LINUX && !s->rt_live) {
++            continue;
++        }
++
+         ast_var_decl_t *var_decl = s->ast_value;
+         symdef_t *symdef = &ct_symdef_list[count++];
+         symdef->hash = type_hash(var_decl->type);
+diff -ruN a/src/build/build.c b/src/build/build.c
+--- a/src/build/build.c	2026-12-08 19:52:42.000000000 +0800
++++ b/src/build/build.c	2026-12-16 06:55:28.900726955 +0800
+@@ -52,6 +52,13 @@
+ static slice_t *linker_libs;
+ static uint8_t build_main_is_fn = 1;
+ 
++// The global-liveness/section experiment is ELF-only. On other targets the
++// switch falls back to the Week 5 all-global-roots analysis so default
++// behavior and the fndef contract stay unchanged there.
++static bool global_liveness_active() {
++    return ct_global_liveness && BUILD_OS == OS_LINUX;
++}
++
+ static void ld_diagnostic(void *context, ld_diag_level_t level,
+                           const char *message);
+ 
+@@ -527,12 +534,33 @@
+     elf_context_t *ctx = elf_context_new(output, OUTPUT_OBJ);
+ 
+     // 将全局变量写入到数据段或者符号表 (这里应该叫 global var)
++    bool prune_globals = global_liveness_active();
+     uint64_t *data_offsets = mallocz(sizeof(uint64_t) * (m->asm_global_symbols->count + 1));
++    section_t **data_sections = mallocz(sizeof(section_t *) * (m->asm_global_symbols->count + 1));
+     for (int i = 0; i < m->asm_global_symbols->count; ++i) {
+         asm_global_symbol_t *symbol = m->asm_global_symbols->take[i];
++        if (prune_globals && !symbol->rt_live) {
++            // NAX_GLOBAL_LIVENESS: no live code or live global references this
++            // symbol. Omitting it also removes its .data.symdef GC root, which
++            // lets the linker drop the section and any closure it pointed to.
++            data_sections[i] = NULL;
++            continue;
++        }
++
++        section_t *data_section = ctx->data_section;
++        if (ct_global_sections) {
++            // NAX_ELF_GLOBAL_SECTIONS: one SHF_ALLOC section per global, so
++            // ld --gc-sections can discard it when nothing references it.
++            data_section = elf_section_new(ctx, elf_global_section_name(symbol->name),
++                                           SHT_PROGBITS, SHF_ALLOC | SHF_WRITE);
++            if ((uint64_t) symbol->alignment > data_section->sh_addralign) {
++                data_section->sh_addralign = symbol->alignment;
++            }
++        }
++        data_sections[i] = data_section;
++
+         // 写入到数据段
+-        uint64_t offset =
+-                elf_put_data_aligned(ctx->data_section, symbol->value, symbol->size, symbol->alignment);
++        uint64_t offset = elf_put_data_aligned(data_section, symbol->value, symbol->size, symbol->alignment);
+         data_offsets[i] = offset;
+ 
+         // 写入符号表
+@@ -540,7 +568,7 @@
+                 .st_size = symbol->size,
+                 .st_info = ELF64_ST_INFO(STB_GLOBAL, STT_OBJECT),
+                 .st_other = 0,
+-                .st_shndx = ctx->data_section->sh_index, // 定义符号的段
++                .st_shndx = data_section->sh_index, // 定义符号的段
+                 .st_value = offset, // 定义符号的位置，基于段的偏移
+         };
+         elf_put_sym(ctx->symtab_section, ctx->symtab_hash, &sym, symbol->name);
+@@ -559,17 +587,20 @@
+     // the addresses in global symbols, such as a vtable's. the fns of the module are defined by now
+     for (int i = 0; i < m->asm_global_symbols->count; ++i) {
+         asm_global_symbol_t *symbol = m->asm_global_symbols->take[i];
+-        if (!symbol->relocs) {
++        if (!data_sections[i] || !symbol->relocs) {
+             continue;
+         }
+ 
+         for (int j = 0; j < symbol->relocs->count; ++j) {
+             asm_global_reloc_t *reloc = symbol->relocs->take[j];
+-            elf_put_rel_data(ctx, ctx->data_section, data_offsets[i] + reloc->offset, reloc->name,
++            elf_put_rel_data(ctx, data_sections[i], data_offsets[i] + reloc->offset, reloc->name,
+                              reloc->is_fn ? STT_FUNC : STT_OBJECT, reloc->addend);
+         }
+     }
+ 
++    free(data_offsets);
++    free(data_sections);
++
+ 
+     // 可链接文件格式化
+     elf_file_format(ctx);
+@@ -1299,6 +1330,19 @@
+ 
+ static void build_init(char *build_entry) {
+     env_init();
++    char *fndef_liveness = getenv("NAX_FNDEF_LIVENESS");
++    ct_fndef_liveness = fndef_liveness && str_equal(fndef_liveness, "1");
++    char *rtype_liveness = getenv("NAX_RTYPE_LIVENESS");
++    ct_rtype_liveness = rtype_liveness && str_equal(rtype_liveness, "1");
++    char *global_liveness = getenv("NAX_GLOBAL_LIVENESS");
++    ct_global_liveness = global_liveness && str_equal(global_liveness, "1");
++    char *global_sections = getenv("NAX_ELF_GLOBAL_SECTIONS");
++    ct_global_sections = global_sections && str_equal(global_sections, "1");
++    // The mutual fixed point replaces the Week 5 all-global-roots closure
++    // analysis, so it always needs the fndef liveness machinery.
++    if (ct_global_liveness) {
++        ct_fndef_liveness = true;
++    }
+     config_init();
+     symbol_init();
+     reg_init();
+@@ -1352,35 +1396,334 @@
+     log_debug("SOURCE_PATH: %s", SOURCE_PATH);
+ }
+ 
++static void fndef_liveness_enqueue(closure_t *c, slice_t *queue) {
++    if (!c || c->rt_live) {
++        return;
++    }
++    c->rt_live = true;
++    slice_push(queue, c);
++}
++
++typedef struct {
++    table_t *closures; // name -> closure_t
++    // NAX_GLOBAL_LIVENESS: name -> asm_global_symbol_t. NULL keeps the Week 5
++    // analysis where every global data symbol is a closure root.
++    table_t *globals;
++    slice_t *closure_queue; // closure_t*
++    slice_t *global_queue; // asm_global_symbol_t*
++} fndef_liveness_state_t;
++
++static void fndef_liveness_mark_global(asm_global_symbol_t *g, slice_t *queue) {
++    if (!g || g->rt_live) {
++        return;
++    }
++    g->rt_live = true;
++    slice_push(queue, g);
++}
++
++static void fndef_liveness_operand(lir_operand_t *operand, fndef_liveness_state_t *state) {
++    if (!operand) {
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_SYMBOL_LABEL) {
++        lir_symbol_label_t *label = operand->value;
++        closure_t *target = table_get(state->closures, label->ident);
++        fndef_liveness_enqueue(target, state->closure_queue);
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_SYMBOL_VAR && state->globals) {
++        lir_symbol_var_t *var = operand->value;
++        fndef_liveness_mark_global(table_get(state->globals, var->ident), state->global_queue);
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_INDIRECT_ADDR) {
++        lir_indirect_addr_t *addr = operand->value;
++        fndef_liveness_operand(addr->base, state);
++        fndef_liveness_operand(addr->index, state);
++        return;
++    }
++
++    if (operand->assert_type == LIR_OPERAND_ARGS) {
++        slice_t *args = operand->value;
++        for (int i = 0; i < args->count; ++i) {
++            fndef_liveness_operand(args->take[i], state);
++        }
++    }
++}
++
++static void fndef_liveness_scan_operations(linked_t *operations, fndef_liveness_state_t *state) {
++    if (!operations) {
++        return;
++    }
++    for (linked_node *node = operations->front; node != operations->rear; node = node->succ) {
++        lir_op_t *op = node->value;
++        if (!op) {
++            continue;
++        }
++        fndef_liveness_operand(op->first, state);
++        fndef_liveness_operand(op->second, state);
++        fndef_liveness_operand(op->addend, state);
++        fndef_liveness_operand(op->output, state);
++    }
++}
++
++/**
++ * NAX_FNDEF_LIVENESS: conservative whole-program reachability.
++ *
++ * Roots: main, every function address written into global data (interface
++ * vtables), and all call/address-taken references from reachable code. There is
++ * no runtime name -> closure lookup, so a closure that has no path from these
++ * roots can never be entered. Native code can only obtain a closure through a
++ * fn value built from one of these address-taken references.
++ *
++ * NAX_GLOBAL_LIVENESS replaces the unconditional "every global is a closure
++ * root" rule with a mutual fixed point:
++ *   - roots: main, every #linkid closure (a native/C-visible entry), and the
++ *     explicitly retained runtime globals;
++ *   - closure -> global: any symbol-var operand named by a live closure;
++ *   - closure -> closure: labels/address-taken references in live code;
++ *   - global -> closure/global: a relocation stored in a live global.
++ * A global that no live closure or live global references cannot be read or
++ * have its address taken by the linked program, so it is not a root. Native
++ * code that references a dropped global by its linker name fails the link with
++ * an undefined-symbol error instead of silently misbehaving; the measured
++ * native archives have zero such references (see WEEK7 evidence).
++ */
++static void fndef_liveness_analyze(slice_t *modules) {
++    table_t *closures = table_new();
++    table_t *globals = global_liveness_active() ? table_new() : NULL;
++
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            c->rt_live = false;
++            if (c->linkident) {
++                table_set(closures, c->linkident, c);
++            }
++            if (c->fndef->symbol_name) {
++                table_set(closures, c->fndef->symbol_name, c);
++            }
++            if (c->fndef->linkid) {
++                table_set(closures, c->fndef->linkid, c);
++            }
++        }
++
++        if (globals) {
++            for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++                asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++                symbol->rt_live = false;
++                table_set(globals, symbol->name, symbol);
++            }
++        }
++    }
++
++    fndef_liveness_state_t state = {
++            .closures = closures,
++            .globals = globals,
++            .closure_queue = slice_new(),
++            .global_queue = slice_new(),
++    };
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            if (str_equal(c->fndef->fn_name, FN_MAIN_NAME) ||
++                (c->fndef->symbol_name && str_equal(c->fndef->symbol_name, FN_MAIN_LINKID)) ||
++                (c->fndef->linkid && str_equal(c->fndef->linkid, FN_MAIN_LINKID))) {
++                fndef_liveness_enqueue(c, state.closure_queue);
++            } else if (globals && c->fndef->linkid && c->fndef->linkid[0]) {
++                // #linkid makes the closure externally visible: native code may
++                // call it directly by that linker name.
++                fndef_liveness_enqueue(c, state.closure_queue);
++            }
++        }
++
++        if (!globals) {
++            // Week 5: a closure address stored in a global data symbol is an
++            // address-taken root. Interface vtables are the compiler-generated
++            // case today.
++            for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++                asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++                if (!symbol->relocs) {
++                    continue;
++                }
++                for (int k = 0; k < symbol->relocs->count; ++k) {
++                    asm_global_reloc_t *reloc = symbol->relocs->take[k];
++                    fndef_liveness_enqueue(table_get(closures, reloc->name), state.closure_queue);
++                }
++            }
++        } else {
++            // Runtime-required module globals. The runtime metadata arrays
++            // (rt_fndef_data, rt_rtype_data, ...), main_is_fn and the error-set
++            // table are emitted by the custom-links object, not through this
++            // symbol list, so today this list is empty. Keep a defensive rule
++            // for any rt_-prefixed global that ever appears here.
++            for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++                asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++                if (starts_with(symbol->name, "rt_") || str_equal(symbol->name, SYMBOL_MAIN_IS_FN)) {
++                    fndef_liveness_mark_global(symbol, state.global_queue);
++                }
++            }
++        }
++    }
++
++    uint64_t closure_cursor = 0;
++    uint64_t global_cursor = 0;
++    while (closure_cursor < state.closure_queue->count || global_cursor < state.global_queue->count) {
++        while (closure_cursor < state.closure_queue->count) {
++            closure_t *c = state.closure_queue->take[closure_cursor++];
++
++            // The linear operation list predates CFG pruning; the block lists
++            // are the post-pass form. Scanning both is conservative and cheap.
++            fndef_liveness_scan_operations(c->operations, &state);
++            for (int i = 0; i < c->blocks->count; ++i) {
++                basic_block_t *block = c->blocks->take[i];
++                fndef_liveness_scan_operations(block->operations, &state);
++            }
++        }
++
++        while (global_cursor < state.global_queue->count) {
++            asm_global_symbol_t *symbol = state.global_queue->take[global_cursor++];
++            if (!symbol->relocs) {
++                continue;
++            }
++            for (int k = 0; k < symbol->relocs->count; ++k) {
++                asm_global_reloc_t *reloc = symbol->relocs->take[k];
++                closure_t *callee = table_get(closures, reloc->name);
++                if (callee) {
++                    fndef_liveness_enqueue(callee, state.closure_queue);
++                } else if (globals) {
++                    // A pointer between globals keeps the target global alive.
++                    fndef_liveness_mark_global(table_get(globals, reloc->name), state.global_queue);
++                }
++            }
++        }
++    }
++
++    uint64_t total = 0;
++    uint64_t live = 0;
++    uint64_t global_total = 0;
++    uint64_t global_live = 0;
++    uint64_t global_dead_bytes = 0;
++    for (int i = 0; i < modules->count; ++i) {
++        module_t *m = modules->take[i];
++        total += m->closures->count;
++        for (int j = 0; j < m->closures->count; ++j) {
++            closure_t *c = m->closures->take[j];
++            if (c->rt_live) {
++                live += 1;
++            }
++        }
++
++        if (globals) {
++            for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++                asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++                global_total += 1;
++                if (symbol->rt_live) {
++                    global_live += 1;
++                } else {
++                    global_dead_bytes += symbol->size;
++                }
++            }
++        }
++    }
++
++    if (globals) {
++        // Only a module global that exists in this symbol list can be pruned
++        // from .data.symdef. Everything else (runtime metadata and compiler
++        // internal variables) has no prunable image and stays live.
++        SLICE_FOR(symbol_var_list) {
++            symbol_t *s = SLICE_VALUE(symbol_var_list);
++            s->rt_live = true;
++        }
++        for (int i = 0; i < modules->count; ++i) {
++            module_t *m = modules->take[i];
++            for (int j = 0; j < m->asm_global_symbols->count; ++j) {
++                asm_global_symbol_t *symbol = m->asm_global_symbols->take[j];
++                symbol_t *s = symbol_table_get_noref(symbol->name);
++                if (s && s->type == SYMBOL_VAR) {
++                    s->rt_live = symbol->rt_live;
++                }
++            }
++        }
++    }
++
++    log_info("[nax.fndef_liveness] live=%lu dead=%lu total=%lu",
++             (unsigned long) live, (unsigned long) (total - live), (unsigned long) total);
++    if (globals) {
++        log_info("[nax.global_liveness] live=%lu dead=%lu total=%lu dead_bytes=%lu",
++                 (unsigned long) global_live,
++                 (unsigned long) (global_total - global_live),
++                 (unsigned long) global_total,
++                 (unsigned long) global_dead_bytes);
++    }
++}
++
+ static void build_assembler(slice_t *modules) {
++    if (ct_fndef_liveness) {
++        // Register every closure's data symbols before the root analysis. A
++        // vtable may be created by one closure and referenced by another, so
++        // the symbols cannot be filtered by closure liveness.
++        for (int i = 0; i < modules->count; ++i) {
++            module_t *m = modules->take[i];
++
++            for (int j = 0; j < m->global_vardef->count; ++j) {
++                ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
++                assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
++                assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
++
++                ast_var_decl_t *var_decl = &vardef->var_decl;
++                asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
++                symbol->name = var_decl->ident;
++                symbol->size = var_decl->type.storage_size;
++                symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
++                symbol->value = vardef->global_data;
++                slice_push(m->asm_global_symbols, symbol);
++            }
++
++            for (int j = 0; j < m->closures->count; ++j) {
++                closure_t *c = m->closures->take[j];
++                slice_concat(m->asm_global_symbols, c->asm_symbols);
++            }
++        }
++
++        fndef_liveness_analyze(modules);
++    }
++
+     for (int i = 0; i < modules->count; ++i) {
+         module_t *m = modules->take[i];
+ 
+-        // symbol to var_decl(架构无关), assembler 会使用 var_decl
+-        // 由全局符号产生
+-        for (int j = 0; j < m->global_vardef->count; ++j) {
+-            ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
+-            assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
+-            assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
+-
+-            ast_var_decl_t *var_decl = &vardef->var_decl;
+-            asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
+-            symbol->name = var_decl->ident;
+-            symbol->size = var_decl->type.storage_size;
+-            symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
+-            symbol->value = vardef->global_data;
+-            slice_push(m->asm_global_symbols, symbol);
++        if (!ct_fndef_liveness) {
++            // Preserve the original default-output path exactly.
++            for (int j = 0; j < m->global_vardef->count; ++j) {
++                ast_vardef_stmt_t *vardef = m->global_vardef->take[j];
++                assert(vardef->var_decl.type.status == REDUCTION_STATUS_DONE);
++                assert(vardef->var_decl.type.kind != TYPE_UNKNOWN);
++
++                ast_var_decl_t *var_decl = &vardef->var_decl;
++                asm_global_symbol_t *symbol = NEW(asm_global_symbol_t);
++                symbol->name = var_decl->ident;
++                symbol->size = var_decl->type.storage_size;
++                symbol->alignment = var_decl->type.align > 0 ? var_decl->type.align : 1;
++                symbol->value = vardef->global_data;
++                slice_push(m->asm_global_symbols, symbol);
++            }
+         }
+ 
+         log_debug("[build_assembler] module=%s", m->source_path);
+-        // native closure，如果遇到 c_string, 需要在 symtab + data 中注册一条记录，然后在 .text 引用，
+-        // 所以有了这里的临时 closure var decls, 原则上， var_decl = global var，其和 module 挂钩
+ 
+         slice_t *closures = slice_new();
+         for (int j = 0; j < m->closures->count; ++j) {
+             closure_t *c = m->closures->take[j];
+ 
+-            slice_concat(m->asm_global_symbols, c->asm_symbols);
++            if (!ct_fndef_liveness) {
++                slice_concat(m->asm_global_symbols, c->asm_symbols);
++            }
+ 
+             // 基于 symbol_name 读取引用次数, 如果没有被引用过则不做编译
+             symbol_t *s = symbol_table_get_noref(c->fndef->symbol_name);
+@@ -1388,7 +1731,11 @@
+             // the program entry has no caller, its link symbol is pinned by linkid
+             bool is_entry = str_equal(c->fndef->symbol_name, FN_MAIN_LINKID) ||
+                             (c->fndef->linkid && str_equal(c->fndef->linkid, FN_MAIN_LINKID));
+-            if (s->ref_count == 0 && !is_entry) {
++            if (ct_fndef_liveness) {
++                if (!c->rt_live) {
++                    continue;
++                }
++            } else if (s->ref_count == 0 && !is_entry) {
+                 continue;
+             }
+ 
+diff -ruN a/src/lir.c b/src/lir.c
+--- a/src/lir.c	2026-12-08 19:52:42.000000000 +0800
++++ b/src/lir.c	2026-12-16 05:34:32.445173442 +0800
+@@ -13,6 +13,8 @@
+ 
+     c->operations = linked_new();
+     c->text_count = 0;
++    c->rt_fndef_index = UINT64_MAX;
++    c->rt_live = false;
+     c->asm_operations = slice_new();
+     c->asm_build_temps = slice_new();
+     c->asm_symbols = slice_new();
+diff -ruN a/src/lir.h b/src/lir.h
+--- a/src/lir.h	2026-12-08 19:52:42.000000000 +0800
++++ b/src/lir.h	2026-12-16 05:49:01.542850415 +0800
+@@ -938,15 +938,34 @@
+     c->stack_offset += size;
+     c->stack_offset = align_up(c->stack_offset, POINTER_SIZE); // 按照 8byte 对齐
+ 
+-    rtype_t rtype = reflect_type(t);
+-    assert(rtype.gc_heap_size == size);
+-
+     // 16, 0, 1
+     uint64_t bit_index_end = (c->stack_offset - 1) / POINTER_SIZE;
+     uint64_t bit_index_count = size / POINTER_SIZE;
+     if (bit_index_count == 0) {
+         bit_index_count = 1;
+     }
++
++    bool transient = ct_rtype_liveness;
++    uint8_t *saved_data = NULL;
++    uint64_t saved_len = 0;
++    uint64_t saved_cap = 0;
++    if (transient) {
++        // reflect_type() allocates gc-bit and field-name arrays in ct_data.
++        // Stack allocation only needs the GC bits for this type; the
++        // reflection result itself is transient. Give it a scratch data image
++        // so dead reflection allocations never enter .ndata/.nstrtable.
++        saved_data = ct_data;
++        saved_len = ct_data_len;
++        saved_cap = ct_data_cap;
++        ct_data = NULL;
++        ct_data_len = 0;
++        ct_data_cap = 0;
++        ct_rtype_transient_build = true;
++    }
++
++    rtype_t rtype = reflect_type(t);
++    assert(rtype.gc_heap_size == size);
++
+     for (int i = 0; i < bit_index_count; ++i) {
+         // ct 阶段读取
+         uint8_t *malloc_gc_bits = CTDATA(rtype.malloc_gc_bits_offset);
+@@ -954,6 +973,14 @@
+         bitmap_grow_set(c->stack_gc_bits, bit_index_end - i, test);
+     }
+ 
++    if (transient) {
++        ct_rtype_transient_build = false;
++        free(ct_data);
++        ct_data = saved_data;
++        ct_data_len = saved_len;
++        ct_data_cap = saved_cap;
++    }
++
+     lir_operand_t *src_operand = lir_stack_operand(m, -c->stack_offset, size, t.map_imm_kind);
+     return lir_op_lea(dst_operand, src_operand);
+ }
+diff -ruN a/src/symbol/symbol.h b/src/symbol/symbol.h
+--- a/src/symbol/symbol.h	2026-12-08 19:52:42.000000000 +0800
++++ b/src/symbol/symbol.h	2026-12-16 06:49:22.749459787 +0800
+@@ -72,6 +72,9 @@
+     bool is_pub; // owner 非 NULL 时表示能否被其他 module 访问
+     int64_t ref_count; // 引用计数
+     void *data;
++    // NAX_GLOBAL_LIVENESS: whether a global symbol is reachable. Ignored when
++    // the switch is off.
++    bool rt_live;
+ } symbol_t;
+ 
+ static inline bool is_builtin_call(char *ident) {
+diff -ruN a/src/types.h b/src/types.h
+--- a/src/types.h	2026-12-08 19:52:42.000000000 +0800
++++ b/src/types.h	2026-12-16 06:49:22.749459787 +0800
+@@ -84,6 +84,9 @@
+     uint32_t alignment; // 符号的自然对齐，单位 byte；0 等同于 1
+     uint8_t *value; // 符号值
+     slice_t *relocs; // asm_global_reloc_t, the addresses in value, NULL when it has none
++    // NAX_GLOBAL_LIVENESS: whether this global is reachable from a live root.
++    // Ignored when the switch is off.
++    bool rt_live;
+ } asm_global_symbol_t;
+ 
+ typedef struct {
+@@ -654,10 +657,16 @@
+     slice_t *asm_symbols; // asm_global_symbol_t
+     table_t *local_imm_table;
+ 
++    // ELF experiment: the section holding this closure's code. NULL means the
++    // shared .text section.
++    struct section_t *text_section;
++
+     linked_t *temp_ops; // MIR pass 中需要插入到 first_block 开头的指令
+     module_t *module;
+ 
+     uint64_t rt_fndef_index;
++    // NAX_FNDEF_LIVENESS: whether this closure is reachable from a live root.
++    bool rt_live;
+ 
+     bool exists_call;
+     bool exists_sp;
+diff -ruN a/utils/custom_links.c b/utils/custom_links.c
+--- a/utils/custom_links.c	2026-12-08 19:52:42.000000000 +0800
++++ b/utils/custom_links.c	2026-12-16 06:49:22.749459787 +0800
+@@ -7,6 +7,11 @@
+ symdef_t *rt_symdef_ptr = NULL;
+ 
+ fndef_t *rt_fndef_ptr = NULL;
++bool ct_fndef_liveness = false;
++bool ct_rtype_liveness = false;
++bool ct_rtype_transient_build = false;
++bool ct_global_liveness = false;
++bool ct_global_sections = false;
+ 
+ caller_t *rt_caller_ptr = NULL;
+ 
+diff -ruN a/utils/custom_links.h b/utils/custom_links.h
+--- a/utils/custom_links.h	2026-12-08 19:52:42.000000000 +0800
++++ b/utils/custom_links.h	2026-12-16 06:49:22.750459772 +0800
+@@ -81,6 +81,23 @@
+ extern fndef_t rt_fndef_data;
+ extern fndef_t *rt_fndef_ptr;
+ 
++// NAX_FNDEF_LIVENESS: emit fndef/caller metadata only for closures reachable
++// from the live roots. Default-off so the original output is preserved.
++extern bool ct_fndef_liveness;
++
++// NAX_RTYPE_LIVENESS: keep transient reflection scratch data out of the final
++// metadata image. Final rtype/symdef records remain complete.
++extern bool ct_rtype_liveness;
++extern bool ct_rtype_transient_build;
++
++// NAX_GLOBAL_LIVENESS: compute a mutual fixed point over closures and global
++// data, then keep only live fndefs/global sections/symdefs. Default-off.
++extern bool ct_global_liveness;
++
++// NAX_ELF_GLOBAL_SECTIONS: place each Nax global in its own SHF_ALLOC section
++// so an external --gc-sections link can discard unused globals. Default-off.
++extern bool ct_global_sections;
++
+ extern uint64_t rt_caller_count;
+ extern caller_t rt_caller_data;
+ extern caller_t *rt_caller_ptr;
+@@ -157,6 +174,36 @@
+ 
+ // 定长数据，直接进行序列化
+ static inline uint8_t *callers_serialize() {
++    if (ct_fndef_liveness) {
++        // Only closures assembled as live can contribute call sites. Compact the
++        // list here as a guard and remap each owner closure to its compact
++        // fndef index.
++        uint64_t keep = 0;
++        uint64_t length = ct_caller_list->length;
++        for (uint64_t i = 0; i < length; i++) {
++            caller_t *caller = ct_list_value(ct_caller_list, i);
++            assert(caller->data);
++            closure_t *owner = caller->data;
++            if (!owner->rt_live || owner->rt_fndef_index == UINT64_MAX) {
++                continue;
++            }
++            caller->data = (void *) owner->rt_fndef_index;
++            if (keep != i) {
++                memmove(ct_list_value(ct_caller_list, keep), caller, sizeof(caller_t));
++            }
++            keep += 1;
++        }
++        ct_caller_list->length = keep;
++
++        uint64_t size = sizeof(caller_t) * keep;
++        if (size == 0) {
++            return NULL;
++        }
++        uint8_t *data = mallocz(size);
++        memmove(data, ct_caller_list->take, size);
++        return data;
++    }
++
+     // 更新 rt_fndef_index
+     for (int i = 0; i < ct_caller_list->length; i++) {
+         caller_t *caller = ct_list_value(ct_caller_list, i);
+@@ -191,6 +238,12 @@
+ }
+ 
+ static inline uint64_t strtable_put(char *str) {
++    if (ct_rtype_transient_build) {
++        // The temporary rtype is only used to read GC bits. Its names and field
++        // names must not become final metadata strings.
++        return 0;
++    }
++
+     // 首次初始化检查
+     if (ct_strtable_cap == 0) {
+         // 初始化字符串表数据
+@@ -229,6 +282,18 @@
+     // 更新字符串表长度
+     ct_strtable_len += str_len;
+ 
++    // Experimental: share identical metadata strings. The original lookup map
++    // is never populated, so every call appends a duplicate. Keep this
++    // default-off because it changes emitted metadata offsets.
++    char *dedup = getenv("NAX_ELF_METADATA_DEDUP");
++    if (dedup && strcmp(dedup, "1") == 0) {
++        // The map does not copy keys and ct_strtable_data can move on realloc,
++        // so use a stable heap copy as the key.
++        char *key = strdup(str);
++        assertf(key, "cannot allocate metadata string key");
++        sc_map_put_s64(&ct_startable_map, key, offset);
++    }
++
+     return offset;
+ }
+ 

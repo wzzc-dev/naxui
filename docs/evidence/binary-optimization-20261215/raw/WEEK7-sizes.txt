@@ -1,0 +1,26 @@
+NaxUI Week 7 size table (Linux x86_64 event-probe)
+
+Variant                                            Unstripped       Stripped
+Week 4 baseline                                      19901512       18893080
+Week 5 liveness                                      16565360       15653128
+Week 5 liveness + dedup                              14772336       13860096
+Week 6 combo (fndef+rtype+dedup)                     11740496       10828128
+Week 7 all-globals section control                   11743632       10831264
+Week 7 combo (global liveness+sections)              11640168       10774168
+
+Week 7 deltas:
+  vs Week 4 baseline:  unstripped -8261344  stripped -8118912
+  vs Week 6 baseline:  unstripped -100328  stripped -53960
+  all-globals control vs Week 6: unstripped +3136  stripped +3136
+  all-globals control vs Week 7: unstripped +103464  stripped +57096
+  stripped gap to 9.5 MiB (9961472): 812696 B
+  stripped headroom below 11.5 MiB (12058624): 1284456 B
+  unstripped headroom below 11.5 MiB: 418456 B
+
+Artifacts:
+  /tmp/nax-week7/combo-gc/event-probe.unstripped 11640168 B
+  /tmp/nax-week7/combo-gc/event-probe.stripped 10774168 B
+  /tmp/nax-week7/allglobals-gc/event-probe.unstripped 11743632 B
+  /tmp/nax-week7/allglobals-gc/event-probe.stripped 10831264 B
+  /tmp/nax-week6-rtype/combo-gc/event-probe.unstripped 11740496 B
+  /tmp/nax-week6-rtype/combo-gc/event-probe.stripped 10828128 B

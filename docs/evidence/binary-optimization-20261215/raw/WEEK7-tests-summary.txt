@@ -1,0 +1,17 @@
+NaxUI Week 7 test summary
+
+Command (fully combined switches, canonical runtime root):
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_BIN=/tmp/nax-src-week7.tXL1n9/build/nax \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 NAX_RTYPE_LIVENESS=1 \
+NAX_ELF_METADATA_DEDUP=1 NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+timeout 900 /tmp/nax-src-week7.tXL1n9/build/nax test tests/tests.n
+
+Result: rc=0
+Final line: All 122 tests passed.
+Pass count: 122/122
+Fail count: 0
+
+The suite ran with all six switches, not only event smoke. The log is
+raw/WEEK7-tests.log. Test [19/122] "paint through canvas interface" exercises a
+used interface vtable (fake_canvas_t assigned to ui.canvas_t) and passes.
