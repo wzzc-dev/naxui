@@ -6,6 +6,8 @@ Base: `dc52869` (`ci(macos): use macos-15 arm64 for size gate`)
 
 Branch: `wzzc-dev/naxui-compiler-prod`
 
+Draft PR: https://github.com/wzzc-dev/naxui/pull/160
+
 This work productionizes the four runtime-valid compiler experiments from
 Weeks 4-7 as one cumulative toolchain patch and enables that stack only in
 NaxUI release build environments. The compiler source remains default-off. The
@@ -35,6 +37,10 @@ Verification on a pristine `weekly.2026.50` source copy:
 - `patch -p1` applies every hunk cleanly.
 - `git apply -p1` also applies cleanly, including outside a Git checkout, which
   is the path used by `scripts/bootstrap-nax.ps1`.
+- On Windows, `scripts/bootstrap-nax.ps1` normalizes the patch and its ten
+  target files to LF before the strict `git apply --check` and apply. This
+  keeps a CRLF checkout from failing on line endings; a genuine content
+  mismatch still aborts the bootstrap.
 - The patch still applies cleanly after the four existing Windows patches.
 
 The cumulative patch starts from the Week 8 combination at `e0776f0` but does
@@ -207,27 +213,66 @@ gate and none of these Linux numbers are substituted for that gate.
 
 ## benchmarks/ui gate status
 
-Historical benchmarks/ui artifact: 13,673,431 B = 13.04 MiB.
+The gate is the macOS `benchmarks/ui/ui.n` artifact measured by the
+`macos-ui-benchmark-size` job, built with the production switches and processed
+with Apple `strip -x`. It is not the Linux event-probe or native_counter
+artifact.
+
+CI run:
+https://github.com/wzzc-dev/naxui/actions/runs/49713181065/job/153138633302
+
+Host: macOS 15.8.3 on arm64, Xcode 16.4. Branch commit `3f26adc`.
+
+| Variant | Bytes | MiB | Strip status |
+| --- | ---: | ---: | --- |
+| production liveness switches | 14,833,720 | 14.147 | Apple `strip -x` succeeded |
+| canonical compiler behavior | 25,608,768 | 24.422 | Apple `strip -x` failed; value is the linked artifact |
+
+The liveness artifact is **10,775,048 B (10.276 MiB, 42.08%) smaller** than the
+canonical linked artifact. The canonical number is not a stripped-to-stripped
+baseline:
+Apple strip rejected it with
+`fatal error: file not in an order that can be processed (data in code info out of place)`.
+That is a Mach-O linkedit ordering failure when local symbols are present; it
+reproduces with every liveness switch off, so it is independent of the liveness
+switch values and is not a liveness runtime failure. No crash or relocation
+error occurred in the successful run.
+
+Historical benchmarks/ui artifact: 13,673,431 B = 13.04 MiB. The liveness
+artifact is **1,160,289 B (1.107 MiB, 8.49%) larger** than that historical
+stripped artifact, so the production stack does not beat the historical
+baseline on macOS.
 
 | Gate | Bytes | Status |
 | --- | ---: | --- |
-| 11.5 MiB | 12,058,624 | PENDING macOS CI artifact |
-| 9.5 MiB | 9,961,472 | PENDING macOS CI artifact |
+| 11.5 MiB | 12,058,624 | **not met**; 14,833,720 B, gap 2,775,096 B (2.647 MiB) |
+| 9.5 MiB | 9,961,472 | **not met**; 14,833,720 B, gap 4,872,248 B (4.647 MiB) |
+
+Both gates fail on the actual benchmark artifact. Neither gate is claimed.
 
 The gate is measured by the `macos-ui-benchmark-size` CI job, which builds
 `benchmarks/ui/ui.n` with the switches, applies Apple `strip -x`, uploads
 `test-results/ui-benchmark-size/macos.json`, and records the canonical build
 for comparison. No local macOS runner is available here, so no local macOS
-size is claimed.
+size is claimed. The next lever is Mach-O per-function/per-global sections
+plus `-dead_strip` or native archive dead stripping. The current liveness
+switches prune reachable closures, globals, and transient metadata, but the
+ELF-only section switches do not give the Mach-O linker one section per
+function/global, so unreachable machine code and read-only data remain. The
+Week 8 AMD64 peephole and ELF global-section work must not be credited as a
+macOS result.
 
 ## Unmeasured and blockers
 
 - Windows was not measured locally; no PowerShell runner is available in this
   environment. The Windows build script has the same opt-out and guard wiring,
-  but this branch does not claim Windows size or RSS.
-- The macOS benchmarks/ui artifact size, 11.5 MiB status, 9.5 MiB status, and
-  remaining gap are filled from CI in the final version of this document.
-- If the macOS artifact misses 9.5 MiB, the next lever is Mach-O
-  per-function/per-global sections plus `-dead_strip` or native archive dead
-  stripping. The global-section and AMD64 peephole work is Linux-oriented and
-  must not be credited as a macOS result.
+  but this branch does not claim Windows size or RSS. The Windows bootstrap
+  now applies the cumulative patch line-ending-safely; the bootstrap step
+  passed in CI after the CRLF fix.
+- The macOS benchmarks/ui artifact still misses both size gates. The remaining
+  gap is 2,775,096 B to 11.5 MiB and 4,872,248 B to 9.5 MiB.
+- The first macOS size attempt aborted with exit 134 because
+  `benchmarks/ui/build-naxui-macos.sh` omitted `native/image.c`, leaving
+  `_naxui_image_acquire` undefined. Commit `c45bb5f` links `image.o` and adds
+  it to the guard inputs; the successful rerun produced both benchmark
+  artifacts and showed no liveness crash or relocation failure.
