@@ -32,8 +32,7 @@ pub type retained_node_t = struct {
     bool motion_valid = false
     int motion_serial
     int motion_context_revision
-    bool motion_has = false
-    int motion_end_ms = 0
+    int motion_end_ms = -1
 }
 
 int g_layout_metrics_revision = 0

@@ -8443,16 +8443,16 @@ fn node_t.animations_active_at(self, int at_ms):bool {
     var serial = view_invalidation_serial()
     var revision = g_layout_context_revision
     var horizon = self.motion_horizon_at(serial, revision)
-    if !horizon.has || at_ms >= horizon.end_ms {
+    if at_ms >= horizon {
         return false
     }
     return self.animations_active_walk(at_ms, serial, revision)
 }
 
-type motion_horizon_t = struct {
-    bool has
-    int end_ms
-}
+// Encode a horizon as one int: -1 means no bounded animation and the
+// max-int sentinel means an unbounded skeleton. Keeping the memoized
+// recursive walk in int form avoids a pinned-compiler peak-RSS blow-up
+// when the same logic returns a struct by value.
 
 int g_motion_memo_hits = 0
 int g_motion_memo_misses = 0
@@ -8494,41 +8494,29 @@ fn motion_end_ms(int duration_ms, int start_ms, int delay_ms, int iterations):in
     return end
 }
 
-fn anim_t.motion_horizon(self):motion_horizon_t {
+fn anim_t.motion_horizon(self):int {
     if self.duration_ms <= 0 {
-        return motion_horizon_t{has: false, end_ms: 0}
+        return -1
     }
-    return motion_horizon_t{
-        has: true,
-        end_ms: motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations),
-    }
+    return motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations)
 }
 
-fn color_anim_t.motion_horizon(self):motion_horizon_t {
+fn color_anim_t.motion_horizon(self):int {
     if self.duration_ms <= 0 {
-        return motion_horizon_t{has: false, end_ms: 0}
+        return -1
     }
-    return motion_horizon_t{
-        has: true,
-        end_ms: motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations),
-    }
+    return motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations)
 }
 
-fn motion_horizon_union(motion_horizon_t a, motion_horizon_t b):motion_horizon_t {
-    if !a.has {
-        return b
-    }
-    if !b.has {
-        return a
-    }
-    if b.end_ms > a.end_ms {
+fn motion_horizon_union(int a, int b):int {
+    if b > a {
         return b
     }
     return a
 }
 
-fn style_motion_horizon(style_t s):motion_horizon_t {
-    var out = motion_horizon_t{has: false, end_ms: 0}
+fn style_motion_horizon(style_t s):int {
+    var out = -1
     match s.opacity_anim {
         is anim_t a -> {
             out = motion_horizon_union(out, a.motion_horizon())
@@ -8602,19 +8590,19 @@ fn style_motion_horizon(style_t s):motion_horizon_t {
     return out
 }
 
-fn node_t.motion_horizon_at(self, int serial, int revision):motion_horizon_t {
+fn node_t.motion_horizon_at(self, int serial, int revision):int {
     if self.retained is ref<retained_node_t> {
         var state = self.retained as ref<retained_node_t>
         if state.motion_valid && state.motion_serial == serial &&
            state.motion_context_revision == revision {
             g_motion_memo_hits += 1
-            return motion_horizon_t{has: state.motion_has, end_ms: state.motion_end_ms}
+            return state.motion_end_ms
         }
     }
     g_motion_memo_misses += 1
     var horizon = style_motion_horizon(self.style)
     if self.kind == kind_t.SKELETON {
-        horizon = motion_horizon_t{has: true, end_ms: motion_unbounded_ms()}
+        horizon = motion_unbounded_ms()
     }
     for child in self.children {
         horizon = motion_horizon_union(horizon, child.motion_horizon_at(serial, revision))
@@ -8624,8 +8612,7 @@ fn node_t.motion_horizon_at(self, int serial, int revision):motion_horizon_t {
         state.motion_valid = true
         state.motion_serial = serial
         state.motion_context_revision = revision
-        state.motion_has = horizon.has
-        state.motion_end_ms = horizon.end_ms
+        state.motion_end_ms = horizon
     }
     return horizon
 }
@@ -8639,7 +8626,7 @@ fn node_t.animations_active_walk(self, int at_ms, int serial, int revision):bool
     }
     for child in self.children {
         var horizon = child.motion_horizon_at(serial, revision)
-        if horizon.has && at_ms < horizon.end_ms {
+        if at_ms < horizon {
             if child.animations_active_walk(at_ms, serial, revision) {
                 return true
             }
