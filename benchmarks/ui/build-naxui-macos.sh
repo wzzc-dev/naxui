@@ -41,11 +41,25 @@ fi
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 \
 	-o "$OUTPUT" --ldflags "$LINK_FLAGS" "$ROOT/benchmarks/ui/ui.n"
 STRIPPED_OUTPUT="$OUTPUT.stripped"
-if cp "$OUTPUT" "$STRIPPED_OUTPUT" && strip -x "$STRIPPED_OUTPUT" >/dev/null 2>&1; then
-    mv "$STRIPPED_OUTPUT" "$OUTPUT"
+STRIP_ERR="$OBJ_DIR/strip.err"
+STRIP_STATUS=unstripped-fallback
+if cp "$OUTPUT" "$STRIPPED_OUTPUT"; then
+    if strip -x "$STRIPPED_OUTPUT" >/dev/null 2>"$STRIP_ERR"; then
+        mv "$STRIPPED_OUTPUT" "$OUTPUT"
+        STRIP_STATUS=stripped
+    else
+        rm -f "$STRIPPED_OUTPUT"
+        if [[ -s "$STRIP_ERR" ]]; then
+            printf 'Apple strip -x failed: %s\n' "$(cat "$STRIP_ERR")" >&2
+        fi
+        printf 'Apple strip could not process the Nax Mach-O output. The benchmark will use the release binary as linked.\n' >&2
+    fi
 else
     rm -f "$STRIPPED_OUTPUT"
-    printf 'Apple strip could not process the Nax Mach-O output. The benchmark will use the release binary as linked.\n' >&2
+    printf 'Could not copy the Nax Mach-O output for Apple strip; the benchmark will use the release binary as linked.\n' >&2
+fi
+if [[ -n "${NAXUI_STRIP_STATUS_FILE:-}" ]]; then
+    printf '%s\n' "$STRIP_STATUS" >"$NAXUI_STRIP_STATUS_FILE"
 fi
 
 file "$OUTPUT"
