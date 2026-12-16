@@ -7125,37 +7125,31 @@ pub fn node_t.transition(self, transition_t t):node_t {
 }
 
 pub fn node_t.animate_opacity(self, anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.opacity_anim = a
     return self
 }
 
 pub fn node_t.animate_offset_x(self, anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.offset_x_anim = a
     return self
 }
 
 pub fn node_t.animate_offset_y(self, anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.offset_y_anim = a
     return self
 }
 
 pub fn node_t.animate_bg(self, color_anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.bg_anim = a
     return self
 }
 
 pub fn node_t.animate_fg(self, color_anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.fg_anim = a
     return self
 }
 
 pub fn node_t.animate_border(self, color_anim_t a):node_t {
-    invalidate_retained_motion(self)
     self.style.border_anim = a
     return self
 }
@@ -8436,213 +8430,20 @@ fn style_motion_active(style_t s, int at_ms):bool {
     return false
 }
 
+// Keep this walk local to the animation check. The pinned Nax compiler
+// expands the retained-node horizon memo recursively and raises peak RSS
+// enough to OOM Linux CI while compiling tests/tests.n. Reintroduce a memo
+// only after measuring the pinned compiler on Linux.
 fn node_t.animations_active_at(self, int at_ms):bool {
-    if motion_reduced() {
-        return false
-    }
-    var serial = view_invalidation_serial()
-    var revision = g_layout_context_revision
-    var horizon = self.motion_horizon_at(serial, revision)
-    if !horizon.has || at_ms >= horizon.end_ms {
-        return false
-    }
-    return self.animations_active_walk(at_ms, serial, revision)
-}
-
-type motion_horizon_t = struct {
-    bool has
-    int end_ms
-}
-
-int g_motion_memo_hits = 0
-int g_motion_memo_misses = 0
-
-pub fn motion_memo_hits():int {
-    return g_motion_memo_hits
-}
-
-pub fn motion_memo_misses():int {
-    return g_motion_memo_misses
-}
-
-pub fn reset_motion_memo() {
-    g_motion_memo_hits = 0
-    g_motion_memo_misses = 0
-}
-
-fn motion_unbounded_ms():int {
-    return 9223372036854775807
-}
-
-fn motion_end_ms(int duration_ms, int start_ms, int delay_ms, int iterations):int {
-    if duration_ms <= 0 {
-        return -1
-    }
-    var repeat = clamp_anim_iterations(iterations)
-    var span = duration_ms * repeat
-    if span / repeat != duration_ms {
-        return motion_unbounded_ms()
-    }
-    var begin = start_ms + delay_ms
-    if delay_ms > 0 && begin < start_ms {
-        return motion_unbounded_ms()
-    }
-    var end = begin + span
-    if span > 0 && end < begin {
-        return motion_unbounded_ms()
-    }
-    return end
-}
-
-fn anim_t.motion_horizon(self):motion_horizon_t {
-    if self.duration_ms <= 0 {
-        return motion_horizon_t{has: false, end_ms: 0}
-    }
-    return motion_horizon_t{
-        has: true,
-        end_ms: motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations),
-    }
-}
-
-fn color_anim_t.motion_horizon(self):motion_horizon_t {
-    if self.duration_ms <= 0 {
-        return motion_horizon_t{has: false, end_ms: 0}
-    }
-    return motion_horizon_t{
-        has: true,
-        end_ms: motion_end_ms(self.duration_ms, self.start_ms, self.delay_ms, self.iterations),
-    }
-}
-
-fn motion_horizon_union(motion_horizon_t a, motion_horizon_t b):motion_horizon_t {
-    if !a.has {
-        return b
-    }
-    if !b.has {
-        return a
-    }
-    if b.end_ms > a.end_ms {
-        return b
-    }
-    return a
-}
-
-fn style_motion_horizon(style_t s):motion_horizon_t {
-    var out = motion_horizon_t{has: false, end_ms: 0}
-    match s.opacity_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.offset_x_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.offset_y_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.translate_x_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.translate_y_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.scale_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.rotate_anim {
-        is anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.bg_anim {
-        is color_anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.fg_anim {
-        is color_anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    match s.border_anim {
-        is color_anim_t a -> {
-            out = motion_horizon_union(out, a.motion_horizon())
-        }
-        is null -> {
-        }
-    }
-    return out
-}
-
-fn node_t.motion_horizon_at(self, int serial, int revision):motion_horizon_t {
-    if self.retained is ref<retained_node_t> {
-        var state = self.retained as ref<retained_node_t>
-        if state.motion_valid && state.motion_serial == serial &&
-           state.motion_context_revision == revision {
-            g_motion_memo_hits += 1
-            return motion_horizon_t{has: state.motion_has, end_ms: state.motion_end_ms}
-        }
-    }
-    g_motion_memo_misses += 1
-    var horizon = style_motion_horizon(self.style)
-    if self.kind == kind_t.SKELETON {
-        horizon = motion_horizon_t{has: true, end_ms: motion_unbounded_ms()}
-    }
-    for child in self.children {
-        horizon = motion_horizon_union(horizon, child.motion_horizon_at(serial, revision))
-    }
-    if self.retained is ref<retained_node_t> {
-        var state = self.retained as ref<retained_node_t>
-        state.motion_valid = true
-        state.motion_serial = serial
-        state.motion_context_revision = revision
-        state.motion_has = horizon.has
-        state.motion_end_ms = horizon.end_ms
-    }
-    return horizon
-}
-
-fn node_t.animations_active_walk(self, int at_ms, int serial, int revision):bool {
     if style_motion_active(self.style, at_ms) {
         return true
     }
-    if self.kind == kind_t.SKELETON {
+    if self.kind == kind_t.SKELETON && !motion_reduced() {
         return true
     }
     for child in self.children {
-        var horizon = child.motion_horizon_at(serial, revision)
-        if horizon.has && at_ms < horizon.end_ms {
-            if child.animations_active_walk(at_ms, serial, revision) {
-                return true
-            }
+        if child.animations_active_at(at_ms) {
+            return true
         }
     }
     return false

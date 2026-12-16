@@ -80,3 +80,15 @@ test 'request body carries model, prompt and stream flag' {
     expect_contains(body, 'Return only OpenUI Lang.', 'system prompt')
     expect_contains(body, 'Make a form.', 'user prompt')
 }
+
+test 'transient gateway failures are retryable with bounded backoff' {
+    expect(stream.retryable_status(429), 'rate limit retryable')
+    expect(stream.retryable_status(503), 'service unavailable retryable')
+    expect(!stream.retryable_status(401), 'auth failure not retryable')
+    expect(!stream.retryable_status(404), 'not found not retryable')
+    var cfg = stream.config_from_env()
+    cfg.retry_base_ms = 500
+    expect(stream.retry_delay_ms(cfg, 1) == 500, 'first retry delay')
+    expect(stream.retry_delay_ms(cfg, 2) == 1000, 'second retry delay')
+    expect(stream.retry_delay_ms(cfg, 8) == 4000, 'retry delay capped')
+}

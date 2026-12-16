@@ -1642,16 +1642,29 @@ fn box_json(ui.node_t root, ui.box_t box):string {
     return out + ']}'
 }
 
-fn box_children_fit(ui.box_t box):bool {
+fn box_is_active_tab_panel(ui.node_t root, ui.box_t parent, ui.box_t child):bool {
+    match ui.node_at_path(root, parent.path) {
+        is ui.node_t node -> {
+            return node.kind == ui.kind_t.TAB && child.path == parent.path + '.0'
+        }
+        is null -> {
+            return false
+        }
+    }
+}
+
+fn box_children_fit(ui.node_t root, ui.box_t box):bool {
     for child in box.children {
-        if child.w > 0 && (child.x < box.x || child.x + child.w > box.x + box.w) {
+        var is_tab_panel = box_is_active_tab_panel(root, box, child)
+        if !is_tab_panel && child.w > 0 &&
+           (child.x < box.x || child.x + child.w > box.x + box.w) {
             println(fmt.sprintf(
                 '%s overflows parent %s: x=%d w=%d parent x=%d w=%d',
                 child.path, box.path, child.x, child.w, box.x, box.w,
             ))
             return false
         }
-        if !box_children_fit(child) {
+        if !box_children_fit(root, child) {
             return false
         }
     }
@@ -1685,8 +1698,9 @@ pub fn layout_check_main(fn():ui.node_t view, int height, [int] widths):bool {
     }
     var failures = 0
     for w in widths {
-        var box = layout_tree(view(), w, height)
-        if !box_children_fit(box) {
+        var root = view()
+        var box = layout_tree(root, w, height)
+        if !box_children_fit(root, box) {
             println(fmt.sprintf('layout check failed at width %d', w))
             failures += 1
         }

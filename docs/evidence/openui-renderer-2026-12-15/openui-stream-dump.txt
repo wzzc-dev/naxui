@@ -1,0 +1,74 @@
+[openui] fixture: examples/openui_stream/fixtures/order_form.openui (1688 bytes)
+[openui] fixture mode: 36 lines, 1688 bytes
+
+OPENUI_STREAM_DUMP
+status: rendered 19 statement(s) · 28 component(s)
+source: offline fixture
+statements: 19
+components: 28
+incomplete: no
+has_root: yes
+diagnostics:
+
+tree:
+column
+  column
+    card
+      text 'NaxUI × OpenUI Lang'
+      text 'A native renderer: parse → evaluate → node_t. No WebView, no React.'
+    tabs
+      tab 'Order' [x]
+        column
+          card
+            text 'Checkout details'
+            column
+              text 'checkout'
+              column
+                text 'Customer'
+                input 'Ada'
+              column
+                text 'Plan'
+                select 1%
+              column
+                text 'Notes'
+                input 'Leave at reception'
+              divider
+              row
+                primary-button 'Send to assistant'
+                button 'Use demo name'
+                button 'Reset'
+      tab 'Summary' 1%
+        column
+          card
+            text 'Order summary'
+            table
+              table-row
+                table-cell 'NaxUI license'
+                table-cell '99'
+              table-row 1%
+                table-cell 'OpenUI renderer support'
+                table-cell '240'
+              table-row 2%
+                table-cell 'Priority review'
+                table-cell '60'
+            card
+              row
+                column
+                  text '99'
+                  column
+                column
+                  text '240'
+                  column
+                column
+                  text '60'
+                  column
+              row
+                text 'UI'
+                text 'Parser'
+                text 'Render'
+              text 'Component cost (USD)'
+    column
+      divider
+      text 'Tabs, forms and charts are native NaxUI nodes. Edit a field, switch tabs, and fire @Set/@Reset without reparsing away state.'
+
+wrote docs/evidence/openui-renderer-2026-12-15/openui-stream.png (1440x960)
