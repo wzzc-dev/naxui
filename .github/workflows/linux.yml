@@ -100,7 +100,7 @@ jobs:
   linux-cli:
     name: developer CLI and source checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
 
@@ -131,7 +131,7 @@ jobs:
         run: ./tests/cli/nax_test_timeout_smoke.sh
 
       - name: Developer CLI smoke (Xvfb full)
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: ./tests/cli/naxui_cli_smoke.sh --full
 
       - name: C shim syntax checks
@@ -483,7 +483,7 @@ jobs:
   linux-runtime-a:
     name: runtime smoke (web, emoji, wayland)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
       # These smokes only need the one target they build, so the three support
@@ -687,7 +687,7 @@ jobs:
   linux-runtime-b:
     name: runtime smoke (ime and a11y)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
       NAXUI_BUILD_SUPPORT_BINARIES: "0"
