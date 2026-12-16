@@ -130,8 +130,9 @@ function Assert-NativeClosureRoots([string[]]$Arguments) {
         (Join-Path $Root 'build-win\closure-guard'))
     if ($target) { $arguments += @('--target', $target) }
     foreach ($input in $nativeInputs) { $arguments += @('--native-input', $input) }
-    & $python.Source @arguments
-    if ($LASTEXITCODE -ne 0) {
+    & $python.Source @arguments | Write-Host
+    $guardExit = $LASTEXITCODE
+    if ($guardExit -ne 0) {
         throw "native closure-root guard failed for $source"
     }
 }
