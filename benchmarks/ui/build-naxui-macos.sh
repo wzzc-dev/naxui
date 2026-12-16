@@ -46,6 +46,20 @@ xcrun clang ${CLANG_ARCH_ARGS[@]+"${CLANG_ARCH_ARGS[@]}"} \
     -o "$OBJ_DIR/diagnostics.o"
 
 LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
+    python3 "$ROOT/scripts/ci/check-native-closure-roots.py" \
+        --nax-source "$ROOT/benchmarks/ui/ui.n" \
+        --native-input "$OBJ_DIR/diagnostics.o" \
+        --native-input "$OBJ_DIR/macos.o" \
+        --native-input "$OBJ_DIR/glyph_atlas.o" \
+        --native-input "$OBJ_DIR/image.o" \
+        --native-input "$OBJ_DIR/platform.o" \
+        --nax-bin "$NAX_BIN" \
+        --nax-root "$NAX_ROOT" \
+        --project-root "$ROOT" \
+        --target darwin_arm64 \
+        --cache-dir "$ROOT/build-macos/closure-guard"
+fi
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 \
 	"${LINKER_ARGS[@]+"${LINKER_ARGS[@]}"}" \
 	-o "$OUTPUT" --ldflags "$LINK_FLAGS" "$ROOT/benchmarks/ui/ui.n"
@@ -54,24 +68,35 @@ if [[ -n "$LINKED_OUTPUT" ]]; then
     cp "$OUTPUT" "$LINKED_OUTPUT"
 fi
 STRIPPED_OUTPUT="$OUTPUT.stripped"
-STRIP_LOG="${NAXUI_BENCH_STRIP_LOG:-$OUTPUT.strip.log}"
-if cp "$OUTPUT" "$STRIPPED_OUTPUT" && strip -x "$STRIPPED_OUTPUT" >"$STRIP_LOG" 2>&1; then
-    mv "$STRIPPED_OUTPUT" "$OUTPUT"
-    rm -f "$STRIP_LOG"
+STRIP_LOG="${NAXUI_BENCH_STRIP_LOG:-$OBJ_DIR/strip.err}"
+STRIP_STATUS=unstripped-fallback
+if cp "$OUTPUT" "$STRIPPED_OUTPUT"; then
+    if strip -x "$STRIPPED_OUTPUT" >/dev/null 2>"$STRIP_LOG"; then
+        mv "$STRIPPED_OUTPUT" "$OUTPUT"
+        STRIP_STATUS=stripped
+        rm -f "$STRIP_LOG"
+    else
+        rm -f "$STRIPPED_OUTPUT"
+        if [[ -s "$STRIP_LOG" ]]; then
+            printf 'Apple strip -x failed: %s\n' "$(cat "$STRIP_LOG")" >&2
+        fi
+        if [[ "${NAXUI_BENCH_REQUIRE_STRIP:-0}" == "1" ]]; then
+            echo "error: Apple strip -x failed; refusing to substitute the linked benchmark executable." >&2
+            exit 1
+        fi
+        printf 'Apple strip could not process the Nax Mach-O output. The benchmark will use the release binary as linked.\n' >&2
+        rm -f "$STRIP_LOG"
+    fi
 else
     rm -f "$STRIPPED_OUTPUT"
     if [[ "${NAXUI_BENCH_REQUIRE_STRIP:-0}" == "1" ]]; then
-        if [[ -s "$STRIP_LOG" ]]; then
-            cat "$STRIP_LOG" >&2
-        fi
-        echo "error: Apple strip -x failed; refusing to substitute the linked benchmark executable." >&2
+        echo "error: could not copy the Nax Mach-O output for Apple strip." >&2
         exit 1
     fi
-    printf 'Apple strip could not process the Nax Mach-O output. The benchmark will use the release binary as linked.\n' >&2
-    if [[ -s "$STRIP_LOG" ]]; then
-        cat "$STRIP_LOG" >&2
-    fi
-    rm -f "$STRIP_LOG"
+    printf 'Could not copy the Nax Mach-O output for Apple strip; the benchmark will use the release binary as linked.\n' >&2
+fi
+if [[ -n "${NAXUI_STRIP_STATUS_FILE:-}" ]]; then
+    printf '%s\n' "$STRIP_STATUS" >"$NAXUI_STRIP_STATUS_FILE"
 fi
 
 file "$OUTPUT"

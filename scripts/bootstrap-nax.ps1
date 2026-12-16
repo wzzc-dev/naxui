@@ -30,6 +30,7 @@ $NaxCommit = 'f19737caacc3a7aa270a74ae79ff0cd67fe79bce'
 $NaxTarballSha256 = 'ace4a973c21c4da4aa7fb7936f172cc9c17a7dd61217d46ba24436683aa01568'
 $NaxTarballUrl = "https://codeload.github.com/naxlang/nax/tar.gz/refs/tags/$NaxTag"
 $NaxGitUrl = 'https://github.com/naxlang/nax.git'
+$CompilerLivenessPatch = Join-Path $Root 'scripts\patches\nax-compiler-liveness.patch'
 $ZigVersion = '0.14.1'
 $ZigWindowsSha256 = '554f5378228923ffd558eac35e21af020c73789d87afeabf4bfd16f2e6feed2c'
 $ZigWindowsUrl = "https://ziglang.org/download/$ZigVersion/zig-x86_64-windows-$ZigVersion.zip"
@@ -358,53 +359,72 @@ static inline bool win_discard_range(void *addr, uint64_t size) {
     Write-Host 'patched Nax Windows arena commit/decommit across reservations'
 }
 
-function Repair-NaxStrtableDedup {
-    # Mirrors scripts/patches/nax-strtable-dedup.patch. The lookup map was
-    # never populated, so every metadata string was appended again. Keys must
-    # be stable copies because ct_strtable_data moves when it is reallocated.
+function Repair-NaxCompilerLiveness {
+    # Mirrors scripts/patches/nax-compiler-liveness.patch: string-table dedup,
+    # per-closure/per-global ELF sections, fndef/rtype/global liveness, and the
+    # optional code-size peephole. Applying the whole patch with git keeps the
+    # Windows source identical to the Unix bootstrap; `patch` is not shipped
+    # with Git for Windows.
+    if (-not (Test-Path -LiteralPath $CompilerLivenessPatch)) {
+        throw "missing Nax compiler patch: $CompilerLivenessPatch"
+    }
     $customLinksH = Join-Path $NaxSrc 'utils\custom_links.h'
     $source = [System.IO.File]::ReadAllText($customLinksH, [System.Text.Encoding]::UTF8)
-    if ($source.Contains('NAX_STRTABLE_DEDUP')) {
-        Write-Host 'Nax string-table dedup fix already applied'
+    if ($source.Contains('NAX_FNDEF_LIVENESS')) {
+        Write-Host 'Nax compiler liveness patch already applied'
         return
     }
-    $newline = if ($source.Contains("`r`n")) { "`r`n" } else { "`n" }
-    $source = $source.Replace("`r`n", "`n")
-
-    $oldBlock = @'
-    ct_strtable_len += str_len;
-
-    return offset;
-}
-'@
-    $newBlock = @'
-    ct_strtable_len += str_len;
-
-    // ct_startable_map does not copy string keys, and ct_strtable_data moves
-    // when it grows. Keep a stable heap copy of the contents so duplicate
-    // lookups return the first offset instead of appending another copy.
-    char *dedup = getenv("NAX_STRTABLE_DEDUP");
-    if (!dedup || strcmp(dedup, "0") != 0) {
-        char *stable_key = strdup(str);
-        assertf(stable_key, "cannot allocate metadata string key");
-        sc_map_put_s64(&ct_startable_map, stable_key, offset);
-        assertf(!sc_map_oom(&ct_startable_map), "cannot grow metadata string map");
+    $git = Get-Command git -ErrorAction SilentlyContinue
+    if (-not $git) {
+        throw 'git is required to apply scripts/patches/nax-compiler-liveness.patch on Windows.'
     }
-
-    return offset;
-}
-'@
-    $oldBlock = $oldBlock.Replace("`r`n", "`n")
-    $newBlock = $newBlock.Replace("`r`n", "`n")
-    if (([regex]::Matches($source, [regex]::Escape($oldBlock))).Count -ne 1) {
-        throw "could not apply the Nax string-table dedup fix to $customLinksH"
-    }
-    $source = $source.Replace($oldBlock, $newBlock)
-
-    $source = $source.Replace("`n", $newline)
+    # A Git checkout on Windows may materialize both the patch and the Nax
+    # sources with CRLF. Normalize the patch and every target file to LF so
+    # git applies the same bytes as on Linux/macOS; a genuine mismatch still
+    # fails the --check below.
+    $targets = @(
+        'src\binary\arch\amd64.h',
+        'src\binary\linker.h',
+        'src\build\build.c',
+        'src\lir.c',
+        'src\lir.h',
+        'src\native\amd64.c',
+        'src\symbol\symbol.h',
+        'src\types.h',
+        'utils\custom_links.c',
+        'utils\custom_links.h'
+    )
     $utf8 = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($customLinksH, $source, $utf8)
-    Write-Host 'patched Nax metadata string-table dedup'
+    foreach ($relative in $targets) {
+        $target = Join-Path $NaxSrc $relative
+        if (-not (Test-Path -LiteralPath $target)) {
+            throw "missing Nax source for compiler liveness patch: $target"
+        }
+        $text = [System.IO.File]::ReadAllText($target, [System.Text.Encoding]::UTF8)
+        $normalized = $text.Replace("`r`n", "`n").Replace("`r", "`n")
+        if ($normalized -ne $text) {
+            [System.IO.File]::WriteAllText($target, $normalized, $utf8)
+        }
+    }
+    $patchText = [System.IO.File]::ReadAllText($CompilerLivenessPatch, [System.Text.Encoding]::UTF8)
+    $lfPatch = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(),
+        "nax-compiler-liveness.$PID.lf.patch")
+    [System.IO.File]::WriteAllText($lfPatch, $patchText.Replace("`r`n", "`n").Replace("`r", "`n"), $utf8)
+    try {
+        & $git.Source -C $NaxSrc apply --check -p1 $lfPatch
+        if ($LASTEXITCODE -ne 0) {
+            throw "nax-compiler-liveness.patch does not apply cleanly to $NaxSrc"
+        }
+        & $git.Source -C $NaxSrc apply -p1 $lfPatch
+        if ($LASTEXITCODE -ne 0) {
+            throw "failed to apply nax-compiler-liveness.patch to $NaxSrc"
+        }
+    } finally {
+        if (Test-Path -LiteralPath $lfPatch) {
+            Remove-Item -LiteralPath $lfPatch -Force
+        }
+    }
+    Write-Host 'patched Nax compiler liveness, sections, and metadata dedup'
 }
 
 function Resolve-Zig {
@@ -436,7 +456,7 @@ Repair-NaxFloatConstantKey
 Repair-NaxInt64ConstantFold
 Repair-NaxWindowsRenameReplace
 Repair-NaxWindowsArenaCrossRegion
-Repair-NaxStrtableDedup
+Repair-NaxCompilerLiveness
 
 $zig = Resolve-Zig
 $gcc = Get-Command gcc -ErrorAction SilentlyContinue

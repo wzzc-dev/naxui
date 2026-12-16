@@ -41,13 +41,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The cache key includes the dedup patch so a stale compiler cannot be
-      # restored without rebuilding; bootstrap also verifies PATCH_SIGNATURE.
+      # The cache key includes the cumulative compiler patch so a stale
+      # compiler cannot be restored without rebuilding; bootstrap also verifies
+      # PATCH_SIGNATURE.
       - name: Cache pinned Nax toolchain
         uses: actions/cache@v4
         with:
           path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
 
       - name: Install Linux prerequisites
         run: |
@@ -135,6 +136,9 @@ jobs:
 
       - name: C shim syntax checks
         run: |
+          bash -n scripts/ci/measure-ui-benchmark-size.sh
+          bash -n scripts/ci/check-binary-size.sh
+          bash -n tests/toolchain/ui_size_ratchet_test.sh
           bash -n tests/smoke/macos_desktop_smoke.sh
           bash -n tests/smoke/color_emoji_linux_smoke.sh
           bash -n tests/smoke/event_linux_smoke.sh
@@ -180,6 +184,9 @@ jobs:
           gcc -fsyntax-only -std=c11 "${GTK_CFLAGS[@]}" native/atspi.c
           gcc -fsyntax-only -std=c11 -DNAXUI_TEST_HOOKS \
             -DNAXUI_TEST_NO_DSO_HANDLE native/shim.c
+
+      - name: UI size ratchet unit test
+        run: ./tests/toolchain/ui_size_ratchet_test.sh
 
       - name: Win32 transform math smoke
         run: |
@@ -248,7 +255,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .toolchain
-          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v5-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-strtable-dedup.patch') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-nax-toolchain-v6-${{ hashFiles('scripts/bootstrap-nax.sh', 'scripts/patches/nax-float-constant-key.patch', 'scripts/patches/nax-windows-int64-fold.patch', 'scripts/patches/nax-windows-rename-replace.patch', 'scripts/patches/nax-windows-arena-cross-region.patch', 'scripts/patches/nax-compiler-liveness.patch') }}
 
       - name: Install Linux prerequisites
         run: |
@@ -271,6 +278,9 @@ jobs:
 
       - name: String-table dedup realloc test
         run: ./tests/toolchain/strtable_dedup_test.sh
+
+      - name: Native closure-root guard (positive and negative)
+        run: ./tests/toolchain/native_closure_guard_test.sh
 
       - name: Binary-size dedup gate
         env:

@@ -341,6 +341,39 @@ naxui_resolve_library() {
     printf '%s\n' "${resolved}"
 }
 
+# naxui_configure_compiler_liveness
+#
+# NaxUI release builds turn on the productionized compiler size/liveness stack
+# through one shared opt-out. The compiler switches themselves stay default-off
+# in the Nax source; only the build environment enables them. Set
+# NAXUI_COMPILER_LIVENESS=0 to build with the canonical compiler behavior while
+# debugging. Individual switches can still be overridden per invocation.
+#
+# Dedup is not a liveness switch: the compiler patch makes it default-on
+# because it is already production behavior. NAX_STRTABLE_DEDUP=0 remains the
+# diagnostic A/B escape hatch. The opt-out forces every liveness switch to 0 so
+# an inherited per-switch value cannot silently re-enable pruning.
+naxui_configure_compiler_liveness() {
+    if [[ "${NAXUI_COMPILER_LIVENESS:-1}" == "0" ]]; then
+        NAXUI_COMPILER_LIVENESS_ACTIVE=0
+        export NAX_ELF_FUNCTION_SECTIONS=0
+        export NAX_FNDEF_LIVENESS=0
+        export NAX_RTYPE_LIVENESS=0
+        export NAX_GLOBAL_LIVENESS=0
+        export NAX_ELF_GLOBAL_SECTIONS=0
+        export NAX_SIZE_PEEPHOLE=0
+        return 0
+    fi
+
+    NAXUI_COMPILER_LIVENESS_ACTIVE=1
+    export NAX_ELF_FUNCTION_SECTIONS="${NAX_ELF_FUNCTION_SECTIONS:-1}"
+    export NAX_FNDEF_LIVENESS="${NAX_FNDEF_LIVENESS:-1}"
+    export NAX_RTYPE_LIVENESS="${NAX_RTYPE_LIVENESS:-1}"
+    export NAX_GLOBAL_LIVENESS="${NAX_GLOBAL_LIVENESS:-1}"
+    export NAX_ELF_GLOBAL_SECTIONS="${NAX_ELF_GLOBAL_SECTIONS:-1}"
+    export NAX_SIZE_PEEPHOLE="${NAX_SIZE_PEEPHOLE:-1}"
+}
+
 naxui_init_linux_build() {
     naxui_require_linux_x86_64
     if [[ -z "${NAX_ROOT:-}" ]]; then
@@ -364,6 +397,7 @@ naxui_init_linux_build() {
         echo "       Set NAX_DYNAMIC_LINKER to the host's dynamic linker." >&2
         exit 2
     fi
+    naxui_configure_compiler_liveness
 }
 
 naxui_init_macos_build() {
@@ -394,4 +428,5 @@ naxui_init_macos_build() {
             exit 2
         fi
     done
+    naxui_configure_compiler_liveness
 }

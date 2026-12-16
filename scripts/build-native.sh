@@ -94,6 +94,15 @@ LINK_FLAGS_LINUX="-lc -ldl -lm -lX11 -lxcb $LIBX11_XCB $LIBCAIRO${LINK_GTK} $NAT
 naxui_link_linux() {
     local target="$1"
     local source="$2"
+    if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
+        python3 "$ROOT/scripts/ci/check-native-closure-roots.py" \
+            --nax-source "$source" \
+            --native-input "$NATIVE_LIB" \
+            --nax-bin "$NAX_BIN" \
+            --nax-root "$NAX_ROOT" \
+            --project-root "$WORKDIR" \
+            --cache-dir "$ROOT/build-linux/closure-guard"
+    fi
     if naxui_target_fresh "$target" "$source" "$NATIVE_LIB"; then
         echo "reused $(basename "$target") (up to date)"
         return 0
