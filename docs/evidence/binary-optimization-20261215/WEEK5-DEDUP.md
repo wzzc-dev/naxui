@@ -233,13 +233,10 @@ NAX_ROOT=/tmp/nax-week5.hHU3Aj/bootstrap-test/nax-src \
   ./tests/toolchain/strtable_dedup_test.sh
 ```
 
-Result:
+Result (rerun on 2026-12-16 against the same isolated patched compiler):
 
 ```text
-strtable-dedup-test: reallocs=9 dedup_bytes=342785
-  dedup_instances=2174 dedup_distinct=2174
-  compat_bytes=809866 compat_instances=7946
-  compat_distinct=2174 compat_duplicates=5772
+strtable-dedup-test: reallocs=9 dedup_bytes=342784 dedup_instances=2174 dedup_distinct=2174 compat_bytes=809864 compat_instances=7946 compat_distinct=2174 compat_duplicates=5772
 strtable-dedup-test PASS (functions=1500 total=1125750)
 ```
 
