@@ -1,0 +1,166 @@
+name: macOS Aqua UI benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Repository ref to measure
+        required: false
+        default: main
+        type: string
+      runs:
+        description: Interleaved measurement rounds
+        required: false
+        default: "3"
+        type: string
+      warmup:
+        description: Warmup frames per scene
+        required: false
+        default: "20"
+        type: string
+      frames:
+        description: Measured frames per scene
+        required: false
+        default: "120"
+        type: string
+
+concurrency:
+  group: macos-aqua-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  naxui-aqua-gate:
+    name: NaxUI Aqua benchmark gate
+    runs-on: [self-hosted, macOS, aqua]
+    timeout-minutes: 120
+    env:
+      ARTIFACT_DIR: ${{ github.workspace }}/test-results/macos-aqua/${{ github.run_id }}-${{ github.run_attempt }}
+      BENCH_REF: ${{ inputs.ref }}
+      BENCH_RUNS: ${{ inputs.runs }}
+      BENCH_WARMUP: ${{ inputs.warmup }}
+      BENCH_FRAMES: ${{ inputs.frames }}
+
+    steps:
+      - name: Checkout requested ref
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Run NaxUI Aqua benchmark gate
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "$ARTIFACT_DIR"
+          {
+            set -euo pipefail
+
+            require_positive_integer() {
+              local name="$1"
+              local value="$2"
+              if [[ ! "$value" =~ ^[1-9][0-9]*$ ]]; then
+                echo "error: $name must be a positive integer; got '$value'" >&2
+                exit 2
+              fi
+            }
+
+            require_positive_integer runs "$BENCH_RUNS"
+            require_positive_integer warmup "$BENCH_WARMUP"
+            require_positive_integer frames "$BENCH_FRAMES"
+            if [[ -z "$BENCH_REF" ]]; then
+              echo "error: ref input is empty" >&2
+              exit 2
+            fi
+
+            host_os="$(uname -s)"
+            host_arch="$(uname -m)"
+            if [[ "$host_os" != "Darwin" ]]; then
+              echo "error: this gate requires Darwin; runner reports $host_os" >&2
+              exit 1
+            fi
+            if [[ "$host_arch" != "arm64" ]]; then
+              echo "error: this gate requires arm64; runner reports $host_arch" >&2
+              exit 1
+            fi
+
+            if ! command -v brew >/dev/null 2>&1; then
+              echo "error: Homebrew is required on the Aqua runner" >&2
+              exit 1
+            fi
+            if ! xcrun --find clang >/dev/null 2>&1; then
+              echo "error: Xcode command-line tools are required on the Aqua runner" >&2
+              exit 1
+            fi
+
+            {
+              date -u '+%Y-%m-%dT%H:%M:%SZ'
+              uname -a
+              sw_vers
+              sysctl hw.model hw.memsize machdep.cpu.brand_string
+              xcode-select -p
+              xcrun clang --version
+            } | tee "$ARTIFACT_DIR/machine-info.txt"
+
+            {
+              echo "launchctl managername: $(launchctl managername 2>/dev/null || echo unknown)"
+              echo "id -u: $(id -u)"
+              echo "WindowServer PID: $(pgrep -x WindowServer || echo missing)"
+            } | tee "$ARTIFACT_DIR/session-info.txt"
+
+            if ! launchctl print "gui/$(id -u)" > "$ARTIFACT_DIR/launchctl-gui.txt" 2>&1; then
+              echo "error: no logged-in Aqua GUI launchd domain at gui/$(id -u); run the self-hosted runner from a user LaunchAgent in the logged-in GUI session" >&2
+              exit 1
+            fi
+            if ! pgrep -x WindowServer >/dev/null 2>&1; then
+              echo "error: WindowServer is not running; the runner session is headless" >&2
+              exit 1
+            fi
+            manager_name="$(launchctl managername 2>/dev/null || true)"
+            if [[ "$manager_name" != "Aqua" && "$manager_name" != "AquaLogin" ]]; then
+              echo "error: runner launchd domain is '${manager_name:-unknown}', not Aqua; a system daemon or background session cannot measure native windows" >&2
+              exit 1
+            fi
+            if ! system_profiler SPDisplaysDataType > "$ARTIFACT_DIR/displays.txt" 2>&1; then
+              echo "error: system_profiler SPDisplaysDataType failed; cannot verify a display" >&2
+              exit 1
+            fi
+            cat "$ARTIFACT_DIR/displays.txt"
+            if ! grep -Eq '^[[:space:]]*Displays?:[[:space:]]*$' "$ARTIFACT_DIR/displays.txt"; then
+              echo "error: system_profiler SPDisplaysDataType reported no display; the runner is headless" >&2
+              exit 1
+            fi
+
+            export HOMEBREW_NO_AUTO_UPDATE=1
+            brew install cmake libuv openssl@3
+            ./benchmarks/ui/bootstrap-nax-macos.sh
+
+            NAXUI_BENCH_OUTPUT="$ARTIFACT_DIR/results.json" \
+              caffeinate -di ./benchmarks/ui/run.sh \
+                -only naxui \
+                -runs "$BENCH_RUNS" \
+                -warmup "$BENCH_WARMUP" \
+                -frames "$BENCH_FRAMES" \
+                2>&1 | tee "$ARTIFACT_DIR/naxui-benchmark.log"
+
+            python3 scripts/ci/check-ui-benchmark-regression.py \
+              "$ARTIFACT_DIR/results.json" \
+              --baseline benchmarks/ui/results/macmini-2026-12-13-weekly51-unified \
+              --summary "$ARTIFACT_DIR/summary.md" \
+              --json-summary "$ARTIFACT_DIR/summary.json" \
+              2>&1 | tee "$ARTIFACT_DIR/comparison.log"
+
+            echo "measured ref: $BENCH_REF" > "$ARTIFACT_DIR/run-info.txt"
+            echo "measured commit: $(git rev-parse HEAD)" >> "$ARTIFACT_DIR/run-info.txt"
+          } 2>&1 | tee -a "$ARTIFACT_DIR/runner-console.log"
+
+      - name: Upload macOS Aqua evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-aqua-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/macos-aqua/
+          if-no-files-found: warn
+          retention-days: 30
