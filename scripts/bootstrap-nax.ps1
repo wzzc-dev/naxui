@@ -378,13 +378,51 @@ function Repair-NaxCompilerLiveness {
     if (-not $git) {
         throw 'git is required to apply scripts/patches/nax-compiler-liveness.patch on Windows.'
     }
-    & $git.Source -C $NaxSrc apply --check -p1 $CompilerLivenessPatch
-    if ($LASTEXITCODE -ne 0) {
-        throw "nax-compiler-liveness.patch does not apply cleanly to $NaxSrc"
+    # A Git checkout on Windows may materialize both the patch and the Nax
+    # sources with CRLF. Normalize the patch and every target file to LF so
+    # git applies the same bytes as on Linux/macOS; a genuine mismatch still
+    # fails the --check below.
+    $targets = @(
+        'src\binary\arch\amd64.h',
+        'src\binary\linker.h',
+        'src\build\build.c',
+        'src\lir.c',
+        'src\lir.h',
+        'src\native\amd64.c',
+        'src\symbol\symbol.h',
+        'src\types.h',
+        'utils\custom_links.c',
+        'utils\custom_links.h'
+    )
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    foreach ($relative in $targets) {
+        $target = Join-Path $NaxSrc $relative
+        if (-not (Test-Path -LiteralPath $target)) {
+            throw "missing Nax source for compiler liveness patch: $target"
+        }
+        $text = [System.IO.File]::ReadAllText($target, [System.Text.Encoding]::UTF8)
+        $normalized = $text.Replace("`r`n", "`n").Replace("`r", "`n")
+        if ($normalized -ne $text) {
+            [System.IO.File]::WriteAllText($target, $normalized, $utf8)
+        }
     }
-    & $git.Source -C $NaxSrc apply -p1 $CompilerLivenessPatch
-    if ($LASTEXITCODE -ne 0) {
-        throw "failed to apply nax-compiler-liveness.patch to $NaxSrc"
+    $patchText = [System.IO.File]::ReadAllText($CompilerLivenessPatch, [System.Text.Encoding]::UTF8)
+    $lfPatch = [System.IO.Path]::Combine([System.IO.Path]::GetTempPath(),
+        "nax-compiler-liveness.$PID.lf.patch")
+    [System.IO.File]::WriteAllText($lfPatch, $patchText.Replace("`r`n", "`n").Replace("`r", "`n"), $utf8)
+    try {
+        & $git.Source -C $NaxSrc apply --check -p1 $lfPatch
+        if ($LASTEXITCODE -ne 0) {
+            throw "nax-compiler-liveness.patch does not apply cleanly to $NaxSrc"
+        }
+        & $git.Source -C $NaxSrc apply -p1 $lfPatch
+        if ($LASTEXITCODE -ne 0) {
+            throw "failed to apply nax-compiler-liveness.patch to $NaxSrc"
+        }
+    } finally {
+        if (Test-Path -LiteralPath $lfPatch) {
+            Remove-Item -LiteralPath $lfPatch -Force
+        }
     }
     Write-Host 'patched Nax compiler liveness, sections, and metadata dedup'
 }
