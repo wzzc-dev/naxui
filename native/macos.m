@@ -11781,3 +11781,23 @@ static void nui_test_pump(void) {
 #else
 static void nui_test_init(void) {}
 #endif
+
+// Cocoa/Metal does not expose the Linux GL state or the Cairo image-cache
+// implementation. Keep the memory-trace ABI linkable and report zero for
+// resources this backend does not own; the idle release is a no-op because
+// Cocoa owns its own font and image lifetimes.
+int nu_release_idle_caches(void) { return 0; }
+int nu_idle_cache_releases(void) { return 0; }
+int nu_image_cache_entries(void) { return 0; }
+int nu_image_cache_bytes(void) { return 0; }
+int nu_gl_cache_active(void) { return 0; }
+int nu_gl_active_window_count(void) { return 0; }
+int nu_gl_state_bytes(void) { return 0; }
+int nu_gl_text_cache_bytes(void) { return 0; }
+int nu_gl_image_cache_bytes(void) { return 0; }
+int nu_gl_text_cache_count(void) { return 0; }
+int nu_gl_text_cache_capacity(void) { return 0; }
+int nu_gl_image_cache_count(void) { return 0; }
+int nu_gl_image_cache_capacity(void) { return 0; }
+int nu_gl_cache_slot_bytes(void) { return 0; }
+int nu_gl_vertex_capacity_bytes(void) { return 0; }

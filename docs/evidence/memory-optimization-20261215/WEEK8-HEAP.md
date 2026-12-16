@@ -515,6 +515,12 @@ Defaults after this slice:
 | Regression limit | **32,715.9 KiB** |
 | Gate printed | 29,696 KiB (not pass/fail) |
 
+The GitHub Ubuntu 24.04 runner has a larger resident font/loader baseline
+than the local measurements above. Its first post-merge run measured
+35,268 / 35,648 / 35,188 KiB (mean **35,368.0**), so the workflow overrides
+`NAXUI_RSS_BASELINE_KIB=35400.0` for CI-only calibration while the local
+default remains 31,158.0 KiB.
+
 Fresh local 3-sample run (`/tmp/naxui-week8/ratchet`): 31,076 / 31,108 /
 31,072 KiB; mean **31,085.3**, median 31,076, worst 31,108; mean gap to
 29,696 **1,389.3 KiB**, worst gap **1,412.0 KiB**; **PASS** against
