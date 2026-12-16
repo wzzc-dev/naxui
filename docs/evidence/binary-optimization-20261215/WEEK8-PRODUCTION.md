@@ -210,6 +210,19 @@ gate and none of these Linux numbers are substituted for that gate.
 - Linux binary-size gate (`scripts/ci/check-binary-size.sh linux`): PASS.
   Event-probe stripped 10,774,176 B; `.nstrtable` 93,437 B, 2,951 instances,
   2,951 distinct, 0 duplicates.
+- Windows CI: bootstrap and `tests and CLI` passed in run 49718142225 after
+  the CRLF fix. `tests and CLI` includes the developer CLI `--build-only
+  counter` path that previously failed with the StrictMode error
+  `The property 'ExitCode' cannot be found on this object.` Commit `a66f18f`
+  keeps the guard's stdout on the host and captures the guard exit explicitly;
+  a local `pwsh` 7.4.6 parse plus strict-mode pipeline test passed. The Windows
+  native build job was cancelled before completion in that run, so Windows size
+  and RSS remain unmeasured and no Windows native-build pass is claimed.
+- Linux CI shard A was killed externally three times: exit 137 in run
+  49713180847, then exit 143 with `The runner has received a shutdown signal`
+  in both attempts of run 49718142224. None was a test assertion failure. The
+  failing `tests/tests.n` suite passed locally 122/122 with the patched compiler
+  and liveness forced off; all other Linux jobs in run 49718142224 passed.
 
 ## benchmarks/ui gate status
 
@@ -237,6 +250,14 @@ That is a Mach-O linkedit ordering failure when local symbols are present; it
 reproduces with every liveness switch off, so it is independent of the liveness
 switch values and is not a liveness runtime failure. No crash or relocation
 error occurred in the successful run.
+
+Canonical-strip caveat for the ratchet: the liveness artifact is stripped,
+while the canonical side is the linked artifact. A stripped-only comparison
+against the older canonical baseline figure of 25,200,504 B therefore does not
+use a consistent strip path. The baseline must be produced by the same Apple
+`strip -x` flow, or both sides must be left unstripped, before that comparison
+can drive a size ratchet. The liveness artifact's 14,833,720 B is still a valid
+measured stripped size.
 
 Historical benchmarks/ui artifact: 13,673,431 B = 13.04 MiB. The liveness
 artifact is **1,160,289 B (1.107 MiB, 8.49%) larger** than that historical
@@ -276,3 +297,17 @@ macOS result.
   `_naxui_image_acquire` undefined. Commit `c45bb5f` links `image.o` and adds
   it to the guard inputs; the successful rerun produced both benchmark
   artifacts and showed no liveness crash or relocation failure.
+
+## Owner decisions left
+
+- Decide whether to fund the Mach-O per-function/per-global section and
+  `-dead_strip` follow-up or accept the current macOS size result. The current
+  production stack does not meet either 11.5 MiB or 9.5 MiB.
+- Decide whether the release ratchet should use the 13.04 MiB historical
+  artifact or the 11.5/9.5 targets; the liveness artifact is 8.49% larger than
+  the historical stripped artifact.
+- Establish a consistent canonical strip path before using the 25,200,504 B
+  baseline as a ratchet; the measured canonical side is currently unstripped
+  because Apple `strip -x` rejects it.
+- Decide whether Windows size and RSS should become a gate. They remain
+  unmeasured, and the Windows native build job did not complete in this run.
