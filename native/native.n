@@ -344,6 +344,18 @@ fn nu_reduce_motion():int
 #linkid nu_gl_cache_active
 fn nu_gl_cache_active():int
 
+#linkid nu_gl_active_window_count
+fn nu_gl_active_window_count():int
+
+#linkid nu_gl_state_bytes
+fn nu_gl_state_bytes():int
+
+#linkid nu_gl_text_cache_bytes
+fn nu_gl_text_cache_bytes():int
+
+#linkid nu_gl_image_cache_bytes
+fn nu_gl_image_cache_bytes():int
+
 #linkid nu_gl_text_cache_count
 fn nu_gl_text_cache_count():int
 
@@ -446,7 +458,7 @@ fn memory_trace_stage(string stage, string mode) {
     var paint = ui.paint_cache_stats()
     var text = ui.text_cache_stats()
     println(fmt.sprintf(
-        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d',
+        '[memory] stage=%s mode=%s elapsed_ms=%d malloc_bytes=%d layout_root=%d/%d layout_path=%d/%d layout_measure=%d/%d layout_subtree=%d/%d layout_leaf=%d/%d paint=%d/%d paint_commands=%d/%d text=%d/%d gl_active=%d gl_windows=%d gl_text=%d/%d gl_image=%d/%d gl_cache_bytes=%d gl_vertex_bytes=%d gl_state_bytes=%d gl_text_cache_bytes=%d gl_image_cache_bytes=%d',
         stage,
         mode,
         native_now_ms() - g_memory_trace_started_ms,
@@ -468,12 +480,16 @@ fn memory_trace_stage(string stage, string mode) {
         text.size,
         text.capacity,
         nu_gl_cache_active(),
+        nu_gl_active_window_count(),
         nu_gl_text_cache_count(),
         nu_gl_text_cache_capacity(),
         nu_gl_image_cache_count(),
         nu_gl_image_cache_capacity(),
         nu_gl_cache_slot_bytes(),
         nu_gl_vertex_capacity_bytes(),
+        nu_gl_state_bytes(),
+        nu_gl_text_cache_bytes(),
+        nu_gl_image_cache_bytes(),
     ))
 }
 
