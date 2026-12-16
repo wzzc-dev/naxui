@@ -1,0 +1,40 @@
+Runtime-valid event-probe sizes, Linux x86_64.
+
+Baseline (Week 4 archived, authoritative for deltas):
+  unstripped 19,901,512 B  SHA-256 994e0f2c43460fb10b561a89eefa5b11f4d62490ec5770e4da5058a428cc3be5
+  stripped   18,893,080 B  SHA-256 59022627439c2badf92e8044d5be26184bc5fe19bd3bce366b8e8c522b9d58ff
+
+NAX_FNDEF_LIVENESS=1, sectioned C shims, ld -O1 --gc-sections:
+  /tmp/nax-week5/live-gc/event-probe.unstripped
+    16,565,360 B  SHA-256 5817eb989bece2cfc3ee3c21d5727d6ac1ae4b29daeaf147dd33cf791140a426
+    delta -3,336,152 B
+  /tmp/nax-week5/live-gc/event-probe.stripped
+    15,653,128 B  SHA-256 f0e3cb23ce98bb181042d48cccb98c0d4ebdd4049c2874205992750f6eee0a5a
+    delta -3,239,952 B
+    stripped gap to 11.5 MiB target (12,058,624 B): 3,594,504 B
+
+NAX_FNDEF_LIVENESS=1 + NAX_ELF_METADATA_DEDUP=1:
+  /tmp/nax-week5/live-dedup/event-probe.unstripped
+    14,772,336 B  SHA-256 8a45147f243af9f50039eec67cad07180f9780b4027992362d46c79b5055613e
+    delta -5,129,176 B
+  /tmp/nax-week5/live-dedup/event-probe.stripped
+    13,860,096 B  SHA-256 68069407be3e65877285afd1486a9dba641caf7dc57554f3421bbc567072b3db
+    delta -5,032,984 B
+    stripped gap to 11.5 MiB target: 1,801,472 B
+
+Other runtime-valid artifacts:
+  native_counter 17,160,392 B  SHA-256 05afb7d69ea0ff0460772e3543691e214d48180bc66e9b476ecf6a0699799bc9
+  desktop_proxy  16,968,872 B  SHA-256 ee9f065f6e6edab3e1d84c68a3ef5e6d7828aa0417d44b7d94e089471f5e1de7
+
+Week 4 controlled no-fndef proof (NOT runtime-valid):
+  unstripped 16,831,616 B, delta -3,069,896 B
+  stripped   15,919,288 B, delta -2,973,792 B
+  Label this as a link-only ceiling, never as a shippable result.
+
+Default-output controls (switch unset):
+  patched compiler, fresh build:      19,908,528 B
+  patched compiler, fresh repeat:     19,908,528 B
+  canonical release compiler:         19,908,472 B
+  Week 4 compiler fresh build:        19,908,528 B
+  stripped controls:                  18,900,112 B each, different SHA-256
+  Fresh default builds are not byte-identical; no byte-identity claim is made.

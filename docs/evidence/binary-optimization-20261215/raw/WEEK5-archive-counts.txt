@@ -1,0 +1,42 @@
+Event-probe archive measurements, Linux x86_64, 2026-12-16.
+
+Control archive with per-closure sections, no fndef liveness:
+  /tmp/nax-week5/fnsec-ref/libmain.a
+  archive size 21,072,614 B
+  members 45
+  .text.* sections 1,781
+  .text.* bytes 12,389,879
+  custom_links .data.fndef bytes 113,984 (0x1bd40)
+  custom_links .data.caller bytes 415,000 (0x65518)
+  .rela.data.fndef entries 1,781
+  unique relocation symbols 1,781
+
+Live archive with NAX_FNDEF_LIVENESS=1:
+  /tmp/nax-week5/live-archive/libmain.a
+  archive size 17,180,460 B
+  members 45
+  .text.* sections 1,207
+  .text.* bytes 9,439,103
+  custom_links .data.fndef bytes 77,248 (0x12dc0)
+  custom_links .data.caller bytes 312,400 (0x4c450)
+  .rela.data.fndef entries 1,207
+  unique relocation symbols 1,207
+
+Dead-only set (control section names minus live section names):
+  .text.* sections 574
+  .text.* bytes 2,950,776
+  Week 4 controlled no-fndef proof: 574 / 2,950,341 B
+  fresh-build/content drift: 435 B
+  The Week 4 proof is link-only and NOT runtime-valid. It removed
+  .rela.data.fndef but left unrelocated fndef bases in the binary.
+
+Liveness log counts:
+  event-probe: 1,207 live / 1,184 dead / 2,391 total
+  native_counter: 1,256 live / 1,148 dead / 2,404 total
+  desktop_proxy: 1,292 live / 1,116 dead / 2,408 total
+  tests.n: 1,377 live / 1,012 dead / 2,389 total
+
+Commands used for the count:
+  readelf -SW ARCHIVE | sed -E 's/^ *\[ *[0-9]+\] //' |
+    awk '$1 ~ /^\.text\./ {n++; b+=strtonum("0x"$5)} END{print n,b}'
+  comm -23 <sorted control name/size> <sorted live name/size>

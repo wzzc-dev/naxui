@@ -1,0 +1,5 @@
+native: GTK3 + GtkGLArea window backend (:109)
+native: GL_VERSION=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.4 GLSL=4.50
+native-smoke initial=480x620 colors=2995 samples=148800 width=480 height=620
+native-smoke resized=560x360 colors=2405 samples=201600 width=560 height=360
+native-smoke expose=colors=2405 samples=201600 width=560 height=360 (non-empty framebuffer)

@@ -1,0 +1,127 @@
+Consumer enumeration for fndef/caller metadata. Paths are in the pinned
+compiler copy /tmp/nax-src-week5.EsyumY unless marked NaxUI. This list was
+written before the pruning design.
+
+RUNTIME CONSUMERS
+1. runtime/memory.c:22-43 callers_deserialize
+   - initializes rt_caller_map with rt_caller_count
+   - treats rt_caller_ptr as a contiguous caller_t array [0, rt_caller_count)
+   - interprets caller->data as an fndef index, indexes rt_fndef_ptr[], adds
+     fndef->base to caller->offset, then replaces caller->data with the fndef
+     pointer
+   Contract: both arrays must be contiguous and every caller->data index must
+   name a valid live fndef record.
+
+2. runtime/memory.c:45-54 fndefs_deserialize
+   - rt_fndef_ptr = &rt_fndef_data
+   Contract: fndef records are contiguous from rt_fndef_data for
+   rt_fndef_count records.
+
+3. runtime/allocator.c:1258-1269 runtime_deserialize_init
+   - reads all counts, then calls nstrtable, ndata, fndefs, callers, rtypes,
+     symdefs deserializers in that order.
+
+4. runtime/collector.c:123-148 find_fn(addr, p)
+   - first checks p->caller_cache, then linearly scans
+     rt_fndef_ptr[0 .. rt_fndef_count)
+   - returns the fndef whose [base, base+size) contains addr
+   Consumers:
+   - runtime/collector.c:465 stack debug scan
+   - runtime/collector.c:496 frame return-address lookup
+   - runtime/collector.c:569 assert that a return address resolves
+   - runtime/collector.c:579 per-frame lookup during stack scanning
+   - runtime/processor.c:128 signal/preemption RIP lookup (amd64)
+   - runtime/processor.c:196 signal/preemption PC lookup (riscv64)
+   - runtime/nutils/nutils.c:159 backtrace frame lookup
+   Contract: every executable closure address that can appear as a PC/return
+   address must be represented in the fndef array.
+
+5. runtime/nutils/nutils.c:34-41 rt_windows_find_crash_fn
+   - Windows crash handler linearly scans rt_fndef_count and matches PC ranges.
+   Contract: same fndef range contract on Windows.
+
+6. runtime/nutils/nutils.c:177-204 caller_from_return_address and panic_dump
+   - looks up rt_caller_map by return address, falls back to scanning
+     rt_caller_ptr[0 .. rt_caller_count)
+   - panic_dump reads caller->data as fndef pointer and its relpath_offset
+   Call sites: runtime/nutils/nutils.c:670,676,867,874-875,917-919.
+   Contract: callers for live frames must be present; fndef pointers must be
+   valid.
+
+7. fndef name/relpath/line/column are debug/backtrace output only:
+   - runtime/memory.c:37-41
+   - runtime/collector.c:465,496,579
+   - runtime/nutils/nutils.c:47-54,159-170,188-204
+   There is no runtime map from a closure name or hash to a closure address.
+   rtype/symdef hash maps are type/global metadata, not closure resolution.
+   Fndef names are emitted via strtable_put(linkident) and read via STRTABLE.
+
+COMPILER EMISSION / GENERATED CODE
+8. src/binary/linker.h:163-239 collect_fndef_list
+   - walks symbol_fn_list, skips closures with text_count == 0
+   - emits one fndef_t per closure and one ELF relocation to c->linkident at
+     offsetof(fndef_t, base) (Linux) or mach equivalent
+   - sets c->rt_fndef_index and ct_fndef_count
+   This is the Week 4 root: one relocation per closure in .data.fndef.
+
+9. src/build/build.c:89-145 elf_custom_links
+   - serializes .data.rtype, .data.fndef, .data.caller, .data.symdef,
+     .ndata and .nstrtable
+   - emits rt_fndef_count/rt_caller_count globals
+   - caller symbol st_size uses ct_rtype_size (pre-existing bug); logical
+     caller array is ct_caller_list->length * sizeof(caller_t).
+
+10. utils/custom_links.h:141-205 fndefs_serialize / callers_serialize
+    - fndefs_serialize copies ct_fndef_count records
+    - callers_serialize rewrites caller->data from owner closure pointer to
+      rt_fndef_index; this is the index remap that must stay consistent.
+
+11. src/linear.c:1086-1107 a fn used as a value
+    - loads the closure address with LIR_OP_LEA on a symbol label and passes
+      it to runtime fn_new. Such an operand is an address-taken function value
+      and must be a liveness root.
+
+12. src/linear.c:3386-3457 interface vtables
+    - creates global asm_global_symbol_t data with one function relocation per
+      interface method. These globals are address-taken roots and are emitted
+      by the global relocation path.
+
+13. src/linear.c:4191-4322 closure/function values
+    - fn declaration / async path stores fn_addr via LIR_OP_LEA into n_fn_t or
+      fn_new; captures are env data, not a closure-name lookup.
+
+14. src/build/build.c:558-570 global data relocations
+    - for each m->asm_global_symbols reloc, emits an ELF relocation in .data
+      with reloc->name and STT_FUNC/STT_OBJECT. Vtables and function values in
+      global data become roots here.
+
+NAXUI DISPATCH / EXPORTED ENTRY POINTS (representative, NaxUI repo)
+15. core/core.n:3712-3744 node_t callback vectors
+    - vec<fn()> clicks/actions, vec<fn(string)> inputs, vec<fn(event_t,...)>
+      event_captures/event_bubbles, etc. These are function values stored in
+      data, not runtime name lookups.
+16. core/signal.n:57-90,126-127,484-492 global invalidation hooks
+    - g_view_invalidation/g_signal_invalidation are function values assigned
+      from user callbacks and called through the stored value.
+17. core/core.n:1933-1951 g_clock and motion hooks
+    - function-valued globals assigned by set_clock/set_* and invoked later.
+18. main/exported entry point: main is pinned by FN_MAIN_NAME or
+    FN_MAIN_LINKID in the liveness root scan. Tests inject a main fndef; the
+    same pin applies.
+19. NaxUI native event dispatch: native C callbacks are C function pointers
+    (GTK/X11/Win32/Cocoa/WebView shims), not Nax fndef values. The measured
+    native archive has no direct undefined Nax closure symbol; see
+    WEEK5-native-undef.txt. The stronger check is the native-undefined versus
+    unpruned-control-Nax-defined archive intersection: 188 vs 5,101 symbols,
+    zero overlap; see WEEK5-native-nax-intersection.txt.
+
+NEGATIVE FINDINGS
+- No runtime Nax dlsym/GetProcAddress path maps an arbitrary closure name to a
+  closure address. native image.c uses a native C wakeup callback
+  (nu_image_completed), not a Nax closure.
+- Native dlsym/dlopen calls are for system libraries and native code, not Nax
+  fndef lookup.
+- A hypothetical runtime arbitrary-name lookup would make whole-program
+  closure pruning unsound: every closure would have to be live. The current
+  measured runtime has no such path, and this evidence does not generalize to
+  a program that adds one.

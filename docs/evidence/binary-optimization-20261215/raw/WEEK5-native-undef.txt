@@ -1,0 +1,15 @@
+Native C archive undefined-symbol boundary check.
+
+Input: /tmp/nax-week4/native-sectioned/libnaxui_native.a
+Command: nm -u (one line per undefined symbol, archive members expanded)
+Result: no __pkg_* or main.main Nax closure symbol appears in the native
+archive's undefined set. The undefined symbols are system/native C symbols
+(for example X11, cairo, pthread, dlsym/dlopen) plus native helper names.
+
+The liveness implementation does not parse arbitrary native archive
+relocations. For this measured program that is safe because the native
+archive has no direct Nax closure relocation. A future native archive that
+takes a Nax closure address must be treated as a root (or the liveness pass
+must parse those relocations); otherwise the implementation would be
+unsound. This is an explicit boundary, not a general proof for arbitrary
+native code.

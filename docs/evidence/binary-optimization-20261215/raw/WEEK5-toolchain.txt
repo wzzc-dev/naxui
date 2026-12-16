@@ -1,0 +1,16 @@
+Repo worktree: /home/chuang/orca/workspaces/NaxUI/fndef-liveness
+Base commit: f652886 (docs(evidence): measure compiler per-closure sections and GC blocker)
+Branch: wzzc-dev/naxui-fndef-liveness
+Nax pin tag: weekly.2026.50
+Nax pin commit: f19737caacc3a7aa270a74ae79ff0cd67fe79bce
+Canonical compiler source: /home/chuang/Code/NaxUI/.toolchain/nax-src (never modified)
+Temporary compiler copy: /tmp/nax-src-week5.EsyumY (symlink /tmp/nax-src-week5)
+Patched compiler: /tmp/nax-src-week5/build/nax
+Patched compiler SHA-256: 1cc36835cf5507ce7f461778bbf2c12fd871153e179f65170fd2ce84a1683659
+Patched compiler version: nax v0.7.4 - release build 2026-12-16
+Canonical parent checkout HEAD (not the compiler pin): f18def3 on main
+Measured host: Linux x86_64
+Measurement time: 2026-12-16 Asia/Shanghai
+Patch: docs/evidence/binary-optimization-20261215/patches/nax-fndef-liveness.patch
+Patch scope: cumulative canonical -> Week 5 compiler copy; includes prerequisite Week 4
+function-section switch. All experimental switches are default-off.

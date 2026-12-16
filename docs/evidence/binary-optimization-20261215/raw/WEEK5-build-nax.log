@@ -1,0 +1,89 @@
+[  0%] Building C object CMakeFiles/nax.dir/main.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/binary/coff/coff_amd64.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/binary/coff/coff_amd64_test.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/ast.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/binary/elf/assembler.c.o
+[  0%] Building C object CMakeFiles/nax.dir/src/binary/elf/linker.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/binary/encoding/amd64/opcode.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/binary/mach/mach.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/binary/encoding/arm64/opcode.c.o
+[  8%] Building C object CMakeFiles/nax.dir/src/binary/encoding/riscv64/opcode.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/cfg.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/build/test_runner.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/build/build.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/debug/debug.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/comptime/eval.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/debug/debug_lir.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/debug/debug_asm.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/error.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/amd64_abi.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/arm64.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/linear.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lir.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/amd64.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/arm64_abi.c.o
+In file included from /tmp/nax-src-week5.EsyumY/cmd/fmt.h:4,
+                 from /tmp/nax-src-week5.EsyumY/main.c:1:
+/tmp/nax-src-week5.EsyumY/cmd/root.h: In function ‘cmd_entry’:
+/tmp/nax-src-week5.EsyumY/cmd/root.h:148:20: warning: passing argument 1 of ‘ends_with’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  148 |     if (!ends_with(build_file, ".n") && !ends_with(build_file, ".x")) {
+      |                    ^~~~~~~~~~
+In file included from /tmp/nax-src-week5.EsyumY/./src/build/config.h:4,
+                 from /tmp/nax-src-week5.EsyumY/./src/module.h:6,
+                 from /tmp/nax-src-week5.EsyumY/./src/build/build.h:4,
+                 from /tmp/nax-src-week5.EsyumY/cmd/root.h:5:
+/tmp/nax-src-week5.EsyumY/./utils/helper.h:637:36: note: expected ‘char *’ but argument is of type ‘const char *’
+  637 | static inline bool ends_with(char *str, char *suffix) {
+      |                              ~~~~~~^~~
+/tmp/nax-src-week5.EsyumY/cmd/root.h:148:52: warning: passing argument 1 of ‘ends_with’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  148 |     if (!ends_with(build_file, ".n") && !ends_with(build_file, ".x")) {
+      |                                                    ^~~~~~~~~~
+/tmp/nax-src-week5.EsyumY/./utils/helper.h:637:36: note: expected ‘char *’ but argument is of type ‘const char *’
+  637 | static inline bool ends_with(char *str, char *suffix) {
+      |                              ~~~~~~^~~
+/tmp/nax-src-week5.EsyumY/cmd/root.h:153:11: warning: passing argument 1 of ‘build’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+  153 |     build(build_file, is_archive);
+      |           ^~~~~~~~~~
+/tmp/nax-src-week5.EsyumY/./src/build/build.h:6:18: note: expected ‘char *’ but argument is of type ‘const char *’
+    6 | void build(char *build_entry, bool is_archive);
+      |            ~~~~~~^~~~~~~~~~~
+In file included from /tmp/nax-src-week5.EsyumY/main.c:4:
+/tmp/nax-src-week5.EsyumY/cmd/test.h: In function ‘cmd_test_entry’:
+/tmp/nax-src-week5.EsyumY/cmd/test.h:39:35: warning: passing argument 1 of ‘ends_with’ discards ‘const’ qualifier from pointer target type [-Wdiscarded-qualifiers]
+   39 |     if (!build_file || !ends_with(build_file, ".n")) {
+      |                                   ^~~~~~~~~~
+/tmp/nax-src-week5.EsyumY/./utils/helper.h:637:36: note: expected ‘char *’ but argument is of type ‘const char *’
+  637 | static inline bool ends_with(char *str, char *suffix) {
+      |                              ~~~~~~^~~
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/riscv64.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/lower/riscv64_abi.c.o
+[ 16%] Building C object CMakeFiles/nax.dir/src/macro/expand.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/module.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/module_index.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/native/amd64.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/native/arm64.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/native/riscv64.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/peephole/amd64.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/peephole/arm64.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/register/allocate.c.o
+[ 25%] Building C object CMakeFiles/nax.dir/src/register/arch/amd64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/register/arch/arm64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/register/arch/riscv64.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/register/interval.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/register/register.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/register/linearscan.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/schedule.c.o
+[ 33%] Building C object CMakeFiles/nax.dir/src/semantic/analyzer.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/semantic/infer.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/semantic/generics.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/semantic/global_eval.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/semantic/interface.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/ssa.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/simd.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/symbol/symbol.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/syntax/parser.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/src/syntax/scanner.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/utils/type.c.o
+[ 41%] Building C object CMakeFiles/nax.dir/utils/custom_links.c.o
+[ 41%] Linking C executable nax
+[100%] Built target nax
