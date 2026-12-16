@@ -26,6 +26,7 @@ if [[ "$(uname -m)" == "x86_64" ]]; then
 fi
 export NAX_ROOT NAX_BIN
 export NAXUI_BENCH_REQUIRE_STRIP=1
+export NAXUI_BENCH_SYSTEM_LD=1
 
 NAX_VERSION="$("$NAX_BIN" --version 2>&1)"
 cat > "$EVIDENCE_DIR/build-commands.txt" <<EOF
@@ -35,10 +36,13 @@ compiler_version=$NAX_VERSION
 git_commit=$(git -C "$ROOT" rev-parse HEAD)
 
 benchmark dedup:
-NAXUI_BENCH_LINKED_OUTPUT=$OUTPUT_DIR/ui-benchmark.linked NAXUI_BENCH_REQUIRE_STRIP=1 $ROOT/benchmarks/ui/build-naxui-macos.sh $OUTPUT_DIR/ui-benchmark
+NAXUI_BENCH_SYSTEM_LD=1 NAXUI_BENCH_LINKED_OUTPUT=$OUTPUT_DIR/ui-benchmark.linked NAXUI_BENCH_REQUIRE_STRIP=1 $ROOT/benchmarks/ui/build-naxui-macos.sh $OUTPUT_DIR/ui-benchmark
 
 benchmark compatibility:
-NAX_STRTABLE_DEDUP=0 NAXUI_BENCH_LINKED_OUTPUT=$OUTPUT_DIR/ui-benchmark-nodedup.linked NAXUI_BENCH_REQUIRE_STRIP=1 $ROOT/benchmarks/ui/build-naxui-macos.sh $OUTPUT_DIR/ui-benchmark-nodedup
+NAX_STRTABLE_DEDUP=0 NAXUI_BENCH_SYSTEM_LD=1 NAXUI_BENCH_LINKED_OUTPUT=$OUTPUT_DIR/ui-benchmark-nodedup.linked NAXUI_BENCH_REQUIRE_STRIP=1 $ROOT/benchmarks/ui/build-naxui-macos.sh $OUTPUT_DIR/ui-benchmark-nodedup
+
+system linker:
+APPLE_LD=$(xcrun --find ld) (used only to make the pinned toolchain's Mach-O output compatible with Apple strip -x)
 
 native_counter dedup:
 $NAX_BIN build --target darwin_arm64 -o $OUTPUT_DIR/native_counter --ldflags "<Cocoa shim objects and frameworks>" $ROOT/examples/native_counter/native_counter.n
