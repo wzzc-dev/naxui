@@ -23,8 +23,8 @@ permissions:
 # target they build themselves. The four example builds have their own two jobs
 # so the native job stays off the critical path.
 #
-# Every Nax suite links the whole core, so the 25-suite serial run exceeds the
-# job budget. linux-tests therefore has three matrix shards of 8-9 suites
+# Every Nax suite links the whole core, so the 29-suite serial run exceeds the
+# job budget. linux-tests therefore has three matrix shards of 9-10 suites
 # each; scripts/ci/linux-test-shard.sh owns the partition and validates it.
 jobs:
   linux-tests:
@@ -78,8 +78,8 @@ jobs:
           NAXUI_TEST_SUITE_TIMEOUT_SECONDS: "600"
         run: |
           mapfile -t suites < <(./scripts/ci/linux-test-shard.sh "${{ matrix.shard }}")
-          if [[ ${#suites[@]} -lt 8 || ${#suites[@]} -gt 9 ]]; then
-            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 8-9" >&2
+          if [[ ${#suites[@]} -lt 9 || ${#suites[@]} -gt 10 ]]; then
+            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 9-10" >&2
             exit 1
           fi
           ./scripts/test-nax.sh "${suites[@]}"
@@ -100,7 +100,7 @@ jobs:
   linux-cli:
     name: developer CLI and source checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
 
@@ -131,7 +131,7 @@ jobs:
         run: ./tests/cli/nax_test_timeout_smoke.sh
 
       - name: Developer CLI smoke (Xvfb full)
-        timeout-minutes: 20
+        timeout-minutes: 30
         run: ./tests/cli/naxui_cli_smoke.sh --full
 
       - name: C shim syntax checks
@@ -179,7 +179,7 @@ jobs:
                       tests/smoke/gl_state_smoke.c \
                       tests/smoke/egl_probe.c; do
             echo "checking ${file}"
-            gcc -fsyntax-only -std=c11 -Iwebview "${file}"
+            gcc -fsyntax-only -std=c11 -Iwebview -Inative "${file}"
           done
           read -r -a GTK_CFLAGS <<<"$(pkg-config --cflags gtk+-3.0 atk)"
           gcc -fsyntax-only -std=c11 "${GTK_CFLAGS[@]}" native/atspi.c
@@ -483,7 +483,7 @@ jobs:
   linux-runtime-a:
     name: runtime smoke (web, emoji, wayland)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
       # These smokes only need the one target they build, so the three support
@@ -516,6 +516,10 @@ jobs:
         run: ./scripts/build-native.sh
 
       - name: Linux/Cairo counter idle RSS ratchet
+        env:
+          # Ubuntu 24.04 CI has a larger resident font/loader baseline than the
+          # local Week 8 measurement; ratchet against the CI calibration.
+          NAXUI_RSS_BASELINE_KIB: "35400.0"
         run: ./scripts/ci/linux-rss-ratchet.sh native_counter
 
       - name: Upload Linux/Cairo RSS evidence
@@ -683,7 +687,7 @@ jobs:
   linux-runtime-b:
     name: runtime smoke (ime and a11y)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       NAX_BUILD_JOBS: 2
       NAXUI_BUILD_SUPPORT_BINARIES: "0"

@@ -18,16 +18,21 @@ fi
 
 mkdir -p "$OUTDIR"
 
+# The pinned Nax bundled Darwin linker emits a Mach-O layout that Apple
+# strip -x rejects (benchmarks/ui/issues/nax-weekly-2026-50-darwin-strip.md).
+# The ratchet baseline was measured on Apple ld output, so the gate must link
+# with Apple ld too; otherwise every run falls back to an unstripped artifact
+# and the ratchet refuses to pass.
 build_variant() {
     local label="$1"
     local output="$OUTDIR/ui-$label"
     local status_file="$OUTDIR/$label.strip-status"
     if [[ "$label" == "canonical" ]]; then
-        NAXUI_COMPILER_LIVENESS=0 NAX_STRTABLE_DEDUP=1 \
+        NAXUI_BENCH_SYSTEM_LD=1 NAXUI_COMPILER_LIVENESS=0 NAX_STRTABLE_DEDUP=1 \
             NAXUI_STRIP_STATUS_FILE="$status_file" \
             "$ROOT/benchmarks/ui/build-naxui-macos.sh" "$output"
     else
-        NAXUI_COMPILER_LIVENESS=1 NAX_STRTABLE_DEDUP=1 \
+        NAXUI_BENCH_SYSTEM_LD=1 NAXUI_COMPILER_LIVENESS=1 NAX_STRTABLE_DEDUP=1 \
             NAXUI_STRIP_STATUS_FILE="$status_file" \
             "$ROOT/benchmarks/ui/build-naxui-macos.sh" "$output"
     fi

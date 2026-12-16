@@ -613,7 +613,11 @@ if [[ "$MODE" == "full" ]]; then
         printf '\n// naxui-cli smoke rebuild\n' >>"$watch_project/main.n"
         rebuilt=0
         tries=0
-        while [[ "$tries" -lt 480 ]]; do
+        # The rebuild relinks the counter executable with the production
+        # compiler switches, which takes minutes on a two-core CI runner.
+        # Bound the wait at five minutes (1200 * 0.25s) so a slow link is not
+        # reported as a broken watch loop.
+        while [[ "$tries" -lt 1200 ]]; do
             launches="$(grep -c 'dev: watching for changes' "$watch_log" 2>/dev/null || true)"
             if [[ "$launches" -ge 2 ]]; then
                 rebuilt=1

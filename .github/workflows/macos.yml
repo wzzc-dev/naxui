@@ -91,11 +91,12 @@ jobs:
       - name: Nax test suites (shard a)
         run: |
           ./scripts/test-nax-macos.sh \
-            tests/tests.n \
+            tests/suite_core/suite_core.n \
+            tests/suite_ui/suite_ui.n \
+            tests/suite_layout/suite_layout.n \
             tests/keyboard/keyboard.n \
             tests/events/events.n \
             tests/markdown/markdown.n \
-            tests/alignment/alignment.n \
             tests/web_layout_primitives/serializer/serializer.n \
             tests/typography/typography.n \
             tests/float_constants/float_constants.n \
@@ -103,8 +104,7 @@ jobs:
             tests/web_widgets/controls_wave1/controls_wave1.n \
             tests/tooltip/tooltip.n \
             tests/accessibility_labels/accessibility_labels.n \
-            tests/multiwindow/multiwindow.n \
-            tests/desktop_lifecycle/desktop_lifecycle.n
+            tests/multiwindow/multiwindow.n
 
       - name: POSIX runtime updater tests
         run: ./tests/updater/test-naxui-update.sh
@@ -195,6 +195,10 @@ jobs:
       - name: Nax test suites (shard b)
         run: |
           ./scripts/test-nax-macos.sh \
+            tests/suite_paint/suite_paint.n \
+            tests/suite_paint2/suite_paint2.n \
+            tests/alignment/alignment.n \
+            tests/desktop_lifecycle/desktop_lifecycle.n \
             tests/rich_text/rich_text.n \
             tests/rich_editor/rich_editor.n \
             tests/layout_primitives/layout_primitives.n \

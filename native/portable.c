@@ -516,3 +516,22 @@ int nu_desktop_dock_menu_supported(void) {
 const char *nu_desktop_dock_menu_blocker(void) {
     return nu_desktop_blocker(NU_DESKTOP_SERVICE_DOCK_MENU);
 }
+
+// The portable scaffold has no renderer, image cache, or GL backend. Keep the
+// opt-in memory-trace link contract satisfied without pretending to report
+// backend resources it does not own.
+int nu_release_idle_caches(void) { return 0; }
+int nu_idle_cache_releases(void) { return 0; }
+int nu_image_cache_entries(void) { return 0; }
+int nu_image_cache_bytes(void) { return 0; }
+int nu_gl_cache_active(void) { return 0; }
+int nu_gl_active_window_count(void) { return 0; }
+int nu_gl_state_bytes(void) { return 0; }
+int nu_gl_text_cache_bytes(void) { return 0; }
+int nu_gl_image_cache_bytes(void) { return 0; }
+int nu_gl_text_cache_count(void) { return 0; }
+int nu_gl_text_cache_capacity(void) { return 0; }
+int nu_gl_image_cache_count(void) { return 0; }
+int nu_gl_image_cache_capacity(void) { return 0; }
+int nu_gl_cache_slot_bytes(void) { return 0; }
+int nu_gl_vertex_capacity_bytes(void) { return 0; }

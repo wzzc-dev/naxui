@@ -14,8 +14,14 @@ cd "$ROOT"
 # Every suite links the whole shared core, and the pinned Nax compiler has no
 # incremental mode, so CI runs this script once per shard and names the suites
 # that shard owns. With no arguments every suite runs, as documented locally.
+# The former monolithic tests/tests.n is split into five suites so no single
+# compile holds the whole 127-test AST and OOMs a 16 GB runner.
 NAX_TESTS=(
-    tests/tests.n
+    tests/suite_core/suite_core.n
+    tests/suite_ui/suite_ui.n
+    tests/suite_layout/suite_layout.n
+    tests/suite_paint/suite_paint.n
+    tests/suite_paint2/suite_paint2.n
     tests/keyboard/keyboard.n
     tests/events/events.n
     tests/rich_text/rich_text.n

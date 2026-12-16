@@ -1,0 +1,616 @@
+mod suite_ui
+
+import naxui.core as ui
+import naxui.web.html
+import fmt
+import time
+import testing
+
+int g_text_measure_calls = 0
+int g_text_metric_calls = 0
+int g_rich_metric_calls = 0
+int g_styled_draw_calls = 0
+string g_styled_draw_family = ''
+int g_styled_draw_spacing = 0
+int g_styled_draw_weight = 0
+
+fn counting_text_measure(string s, int size, int weight):int {
+    g_text_measure_calls += 1
+    return ui.char_count(s) * size + weight / 100
+}
+
+fn counting_text_metrics(string s, int size, int weight, int selector):int {
+    g_text_metric_calls += 1
+    return size + selector
+}
+
+fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
+    g_rich_metric_calls += 1
+    var extra = 0
+    if bold { extra += 1 }
+    if italic { extra += 2 }
+    return size + selector + extra
+}
+
+fn counting_styled_draw(int x, int y, string s, int size, int weight,
+                        string family, int spacing, ui.color_t c):int {
+    g_styled_draw_calls += 1
+    g_styled_draw_family = family
+    g_styled_draw_spacing = spacing
+    g_styled_draw_weight = weight
+    return 1
+}
+
+fn has_box(ui.box_t root, string path):bool {
+    match ui.box_at_path(root, path) {
+        is ui.box_t box -> { return true }
+        is null -> { return false }
+    }
+}
+
+fn has_hit([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return true }
+    }
+    return false
+}
+
+fn hit_clickable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.clickable }
+    }
+    return false
+}
+
+fn hit_focusable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.focusable }
+    }
+    return false
+}
+
+fn hit_editable([ui.hit_t] hits, string path):bool {
+    for hit in hits {
+        if hit.path == path { return hit.editable }
+    }
+    return false
+}
+fn other_coroutine_read(ref<ui.signal_t<int>> unrelated):int {
+    var value = unrelated.get()
+    var inner = ui.capture_signals<int>(fn():int { return unrelated.get() })
+    if inner.reads.len() != 1 { return -1 }
+    return value + inner.value
+}
+
+type fake_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int transforms
+    int transform_pops
+    string last_text
+    int last_text_x
+    int last_text_y
+    int last_rect_y
+    int last_translate_x
+    int last_scale_milli
+    int last_rotate_milli
+    ui.color_t last_rect_color
+    ui.color_t last_text_color
+    int clips
+    int pops
+    int images
+    bool image_ok
+    int last_clip_x
+    int last_clip_y
+    int last_clip_w
+    int last_clip_h
+}
+
+fn fake_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn fake_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+    self.last_rect_y = y
+    self.last_rect_color = c
+}
+
+fn fake_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn fake_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn fake_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+    self.last_text = s
+    self.last_text_x = x
+    self.last_text_y = y
+    self.last_text_color = c
+}
+
+fn fake_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return self.image_ok
+}
+
+fn fake_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    return false
+}
+
+fn fake_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+    self.last_clip_x = x
+    self.last_clip_y = y
+    self.last_clip_w = w
+    self.last_clip_h = h
+}
+
+fn fake_canvas_t.pop_clip(&self) {
+    self.pops += 1
+}
+
+fn fake_canvas_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
+                                int scale_milli, int rotate_milli) {
+    self.transforms += 1
+    self.last_translate_x = translate_x
+    self.last_scale_milli = scale_milli
+    self.last_rotate_milli = rotate_milli
+}
+
+fn fake_canvas_t.pop_transform(&self) {
+    self.transform_pops += 1
+}
+
+fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn fake_canvas_t.pop_affine(&self) {
+}
+
+test 'html escapes and wires events' {
+    var root = ui.column().with_children([
+        ui.text('<NaxUI & "friends">'),
+        ui.button('+1').on_click(fn() {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('&lt;NaxUI &amp; &quot;friends&quot;&gt;'))
+    testing.assert(out.contains('data-path="0.1"'))
+    testing.assert(out.contains('data-click="1"'))
+    var full = html.page('Counter', root)
+    testing.assert(full.contains('<!doctype html>'))
+    testing.assert(full.contains('<style>'))
+    testing.assert(full.contains('fetch("/event"'))
+}
+
+test 'html marks key down and key up handlers for focused dispatch' {
+    var with_keys = html.render_root(ui.button('key').on_key_down(fn(ui.key_ev_t k) {
+    }).on_key_up(fn(ui.key_ev_t k) {
+    }))
+    testing.assert(with_keys.contains('data-key-down="1"'))
+    testing.assert(with_keys.contains('data-key-up="1"'))
+
+    var down_only = html.render_root(ui.button('down').on_key_down(fn(ui.key_ev_t k) {
+    }))
+    testing.assert(down_only.contains('data-key-down="1"'))
+    testing.assert(!down_only.contains('data-key-up="1"'))
+
+    var plain = html.render_root(ui.button('plain'))
+    testing.assert(!plain.contains('data-key-down'))
+    testing.assert(!plain.contains('data-key-up'))
+}
+
+test 'html input and checkbox' {
+    var root = ui.column().with_children([
+        ui.input('type a name').on_input(fn(string s) {}),
+        ui.checkbox('done', true).on_change(fn(bool b) {}),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('placeholder="type a name"'))
+    testing.assert(out.contains('data-input="1"'))
+    testing.assert(out.contains('checked'))
+    testing.assert(out.contains('data-change="1"'))
+}
+
+test 'tap toggles checkbox and fires buttons' {
+    var checked = ui.signal<bool>(false)
+    var clicks = ui.signal<int>(0)
+    var root = ui.column().with_children([
+        ui.checkbox('done', false).on_change(fn(bool value) {
+            checked.set(value)
+        }),
+        ui.button('go').on_click(fn() {
+            clicks.set(clicks.get() + 1)
+        }),
+    ])
+    ui.tap(root, '0.0')
+    testing.assert(checked.get() == true)
+    ui.tap(root, '0.1')
+    testing.assert(clicks.get() == 1)
+}
+
+test 'text wrapping' {
+    var lines = ui.wrap_text('这是一段需要换行的中文文本，长度超过可用宽度。', 16, 120)
+    testing.assert(lines.len() > 1)
+    var explicit = ui.wrap_text('one\ntwo', 10, 100)
+    testing.assert(explicit.len() == 2)
+    testing.assert(explicit[0] == 'one')
+    testing.assert(explicit[1] == 'two')
+    var trailing = ui.wrap_text('one\n', 10, 100)
+    testing.assert(trailing.len() == 2)
+    testing.assert(trailing[1] == '')
+    var blank = ui.wrap_text('a\n\nb', 10, 100)
+    testing.assert(blank.len() == 3)
+    testing.assert(blank[1] == '')
+    var unbounded = ui.wrap_text('one\ntwo', 10, 0)
+    testing.assert(unbounded.len() == 2)
+    var root = ui.card().with_children([
+        ui.muted_text('这是一段需要换行的中文文本，长度超过可用宽度，用来验证原生布局不会溢出。'),
+    ])
+    var b = ui.layout(root, 0, 0, 240)
+    testing.assert(b.w <= 240)
+}
+
+test 'flex grow shares free height' {
+    var root = ui.column().pad(10).gap(10).h(300).with_children([
+        ui.text('header'),
+        ui.text('body').grow(1),
+        ui.text('footer').grow(2),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[1].h > b.children[0].h)
+    testing.assert(b.children[2].h > b.children[1].h)
+    testing.assert(b.children[0].h + b.children[1].h + b.children[2].h + 20 == 280)
+}
+
+test 'flex shrink respects min width' {
+    var root = ui.row().pad(10).w(200).with_children([
+        ui.button('A').w(150),
+        ui.button('B').w(150).shrink(1).min_w(20),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].w == 150)
+    testing.assert(b.children[1].w == 30)
+}
+
+test 'flex grow respects max width' {
+    var root = ui.row().pad(10).w(300).with_children([
+        ui.button('A').w(100).grow(1).max_w(120),
+        ui.button('B').w(100).grow(1),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 120)
+    testing.assert(b.children[1].w == 160)
+}
+
+test 'stretch fills the cross axis' {
+    var root = ui.column().pad(10).w(300).with_children([
+        ui.text('x').stretch(),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 280)
+}
+
+test 'controlled input and text helpers' {
+    var name = ui.signal<string>('Nax')
+    var root = ui.column().with_children([
+        ui.input_value('name', name.get()).on_input(fn(string value) {
+            name.set(value)
+        }),
+        ui.text(name.get()),
+    ])
+    testing.assert(ui.node_text_at(root, '0.0') == 'Nax')
+    ui.dispatch(root, ui.input_event('0.0', ui.node_text_at(root, '0.0') + 'UI'))
+    testing.assert(name.get() == 'NaxUI')
+    testing.assert(ui.drop_last_char('abc') == 'ab')
+    testing.assert(ui.drop_last_char('你好') == '你')
+}
+
+test 'html checkbox change is on the input' {
+    var root = ui.column().with_children([
+        ui.checkbox('done', true).on_change(fn(bool value) {}),
+        ui.progress(42),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('<input type="checkbox" data-path="0.0" data-change="1" checked'))
+    testing.assert(out.contains('role="progressbar"'))
+    testing.assert(out.contains('aria-valuenow="42"'))
+}
+
+test 'html emits disabled controls, native checkbox semantics, and favicon' {
+    var root = ui.column().with_children([
+        ui.input('disabled').set_disabled(true),
+        ui.checkbox('done', true).set_disabled(true).on_change(fn(bool value) {}),
+    ])
+    var full = html.page('Disabled', root)
+    testing.assert(full.contains('autocomplete="off" disabled value='))
+    testing.assert(full.contains('data-change="1" checked disabled aria-label="done"'))
+    testing.assert(full.contains('<label class="nax-checkbox" data-nax-style='))
+    testing.assert(full.contains('.nax-input:disabled{'))
+    testing.assert(full.contains('<link rel="icon" type="image/png" sizes="192x192" href="/asset?path=packaging/icons/naxui-192.png">'))
+}
+
+test 'html live input restores focus' {
+    var root = ui.column().with_children([
+        ui.input('name').on_input(fn(string value) {}),
+    ])
+    var full = html.page('Form', root)
+    testing.assert(full.contains('addEventListener("input"'))
+    testing.assert(full.contains('selectionStart'))
+    testing.assert(full.contains('focusBefore'))
+}
+
+test 'box lookup for focus' {
+    var root = ui.column().pad(20).with_children([
+        ui.input('name'),
+    ])
+    var b = ui.layout(root, 0, 0, 400)
+    match ui.box_at_path(b, '0.0') {
+        is ui.box_t bb -> {
+            testing.assert(bb.w == 260)
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+}
+
+test 'html emits flex constraints' {
+    var root = ui.row().w(300).with_children([
+        ui.button('A').grow(1).min_w(80).stretch(),
+    ])
+    var out = html.render_root(root)
+    testing.assert(out.contains('flex-grow:1'))
+    testing.assert(out.contains('min-width:80px'))
+    testing.assert(out.contains('align-self:stretch'))
+}
+
+test 'basis sets column main size' {
+    var root = ui.column().pad(10).gap(10).with_children([
+        ui.text('a').basis(40),
+        ui.text('b').basis(60),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].h == 40)
+    testing.assert(b.children[1].h == 60)
+    testing.assert(b.children[1].y == 60)
+}
+
+test 'basis sets row main size' {
+    var root = ui.row().pad(10).gap(5).w(300).with_children([
+        ui.text('a').basis(80),
+        ui.text('b').basis(120),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[0].w == 80)
+    testing.assert(b.children[1].w == 120)
+    testing.assert(b.children[1].x == 95)
+}
+
+test 'row text children keep intrinsic height' {
+    var root = ui.row().w(600).gap(8).with_children([
+        ui.text('signal<T>').font(12).pad(6),
+        ui.text('union event_t').font(12).pad(6),
+    ])
+    var b = ui.layout(root, 0, 0, 600)
+    testing.assert(b.children[0].h == 28)
+    testing.assert(b.children[1].h == 28)
+}
+
+test 'row wrap starts a second line' {
+    var root = ui.row().w(200).gap(10).wrap().with_children([
+        ui.button('a').w(80),
+        ui.button('b').w(80),
+        ui.button('c').w(80),
+        ui.button('d').w(80),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[1].y == b.children[0].y)
+    testing.assert(b.children[2].y > b.children[0].y)
+    testing.assert(b.children[2].x == 0)
+    testing.assert(b.children[3].y == b.children[2].y)
+}
+
+test 'grid places cells by column and row' {
+    var root = ui.grid(2).pad(10).gap(10).w(300).with_children([
+        ui.button('a').w(80),
+        ui.button('b').w(80),
+        ui.button('c').w(80),
+        ui.button('d').w(80),
+    ])
+    var b = ui.layout(root, 0, 0, 300)
+    testing.assert(b.children[1].x > b.children[0].x)
+    testing.assert(b.children[2].y > b.children[0].y)
+    testing.assert(b.children[2].x == b.children[0].x)
+    testing.assert(b.children[3].y == b.children[2].y)
+    testing.assert(ui.inspect(root).contains('grid'))
+}
+
+test 'scroll offset shifts column children' {
+    var root = ui.column().w(200).h(100).scroll().scroll_to(30).with_children([
+        ui.button('a').h(40),
+        ui.button('b').h(40),
+        ui.button('c').h(40),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    testing.assert(b.children[0].y == -30)
+    testing.assert(b.children[1].y == 10)
+    testing.assert(b.children[2].y == 50)
+}
+
+test 'scroll hit testing clips outside children' {
+    var root = ui.column().w(200).h(100).scroll().with_children([
+        ui.button('a').h(40).on_click(fn() {}),
+        ui.button('b').h(40).on_click(fn() {}),
+        ui.button('c').h(40).on_click(fn() {}),
+        ui.button('d').h(40).on_click(fn() {}),
+    ])
+    var b = ui.layout(root, 0, 0, 200)
+    var hits = ui.hit_test(root, b)
+    testing.assert(hits.len() == 5)
+    testing.assert(ui.scroll_at(hits, 10, 90) == '0')
+    testing.assert(ui.scroll_at(hits, 10, 150) == '')
+    match ui.hit_node_at(hits, 195, 10) {
+        is ui.hit_t sb -> {
+            testing.assert(sb.scrollbar)
+            testing.assert(sb.path == '0')
+        }
+        is null -> {
+            testing.assert(false)
+        }
+    }
+}
+
+test 'scroll event reaches the container' {
+    var got = ui.signal<int>(0)
+    var root = ui.column().scroll().on_scroll(fn(int delta) {
+        got.set(delta)
+    })
+    ui.dispatch(root, ui.scroll('0', 40))
+    testing.assert(got.get() == 40)
+}
+
+test 'window viewport scroll shifts the root and clips painting and hit testing' {
+    var root = ui.column().w(200).with_children([
+        ui.button('a').h(60).on_click(fn() {}),
+        ui.button('b').h(60).on_click(fn() {}),
+    ])
+    var base = ui.layout(root, 0, 0, 200)
+    var scrolled = ui.layout_scrolled(root, 0, 0, 200, 30)
+    testing.assert(scrolled.y == base.y - 30)
+    testing.assert(scrolled.h == base.h)
+    testing.assert(scrolled.children[0].y == base.children[0].y - 30)
+    var hits = ui.hit_test_viewport(root, scrolled, 0, 0, 200, 80)
+    testing.assert(ui.hit_at(hits, 10, 5) == '0.0')
+    testing.assert(ui.hit_at(hits, 10, 35) == '0.1')
+    testing.assert(ui.hit_at(hits, 10, 85) == '')
+    var card = ui.card().with_children([
+        ui.text('NaxUI'),
+    ])
+    var b = ui.layout(card, 24, 24, 320)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root_viewport(card, b, canvas, 400, 300, 24, 24, 352, 252)
+    testing.assert(fake.clips == 1)
+    testing.assert(fake.pops == 1)
+    testing.assert(fake.last_clip_x == 24)
+    testing.assert(fake.last_clip_y == 24)
+    testing.assert(fake.last_clip_w == 352)
+    testing.assert(fake.last_clip_h == 252)
+}
+
+test 'utf8 editing helpers stay on boundaries' {
+    testing.assert(ui.next_char('你好', 0) == 3)
+    testing.assert(ui.prev_char('你好', 6) == 3)
+    testing.assert(ui.char_count('你a好') == 3)
+    testing.assert(ui.slice_range('你好', 3, 6) == '好')
+    testing.assert(ui.insert_at('ab', 1, '你') == 'a你b')
+    testing.assert(ui.remove_range('a你b', 1, 4) == 'ab')
+    testing.assert('😀'.len() == 4)
+    testing.assert(ui.next_char('😀', 0) == 4)
+    testing.assert(ui.slice_range('a😀b', 1, 5) == '😀')
+    testing.assert(ui.insert_at('ab', 1, '😀') == 'a😀b')
+    testing.assert(ui.remove_range('a😀b', 1, 5) == 'ab')
+    testing.assert(ui.drop_last_char('a😀') == 'a')
+    testing.assert(ui.drop_last_char('a👨‍👩‍👧‍👦') == 'a')
+}
+
+test 'caret snapping uses utf8 boundaries' {
+    testing.assert(ui.caret_for_x('ab', 0, 16) == 0)
+    testing.assert(ui.caret_for_x('ab', 999, 16) == 2)
+    testing.assert(ui.caret_for_x('你好', 999, 16) == 6)
+    testing.assert(ui.x_for_caret('ab', 0, 16) == 0)
+    testing.assert(ui.x_for_caret('ab', 2, 16) == ui.text_width('ab', 16))
+    testing.assert(ui.caret_for_x('😀a', 1, 16) == 0)
+    testing.assert(ui.caret_for_x('😀a', 16, 16) == 4)
+    testing.assert(ui.caret_for_x('😀a', 999, 16) == 5)
+    testing.assert(ui.x_for_caret('😀a', 4, 16) == 16)
+}
+
+test 'injected text measure carries bold and drives wrapping' {
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        var width = ui.char_count(s) * size
+        if weight >= 500 {
+            width += size
+        }
+        return width
+    })
+    testing.assert(ui.text_width('ab', 10) == 20)
+    testing.assert(ui.text_width('你好', 10) == 20)
+    testing.assert(ui.text_width_weighted('ab', 10, 700) == 30)
+    var lines = ui.wrap_text('abcd', 10, 25)
+    testing.assert(lines.len() == 2)
+    testing.assert(lines[0] == 'ab')
+    testing.assert(lines[1] == 'cd')
+    var bold_lines = ui.wrap_text_weighted('abcd', 10, 25, 700)
+    testing.assert(bold_lines.len() == 4)
+    testing.assert(ui.caret_for_x('abcd', 15, 10) == 2)
+    testing.assert(ui.x_for_caret('abcd', 2, 10) == 20)
+    testing.assert(ui.x_for_caret_weighted('abcd', 1, 10, 700) == 20)
+    ui.clear_text_measure()
+    testing.assert(ui.text_width('ab', 10) == 11)
+    testing.assert(ui.emoji_run_end('😀', 0) == 4)
+    var family = '👨‍👩‍👧‍👦'
+    testing.assert(family.len() == 25)
+    testing.assert(ui.emoji_run_end(family, 0) == 25)
+    testing.assert(ui.text_cluster_count(family) == 1)
+    testing.assert(ui.emoji_run_end('❤️', 0) == 6)
+    testing.assert(ui.emoji_run_end('❤', 0) == 0)
+    testing.assert(ui.emoji_run_end('🇨🇳', 0) == 8)
+    testing.assert(ui.emoji_run_end('1️⃣', 0) == 7)
+    testing.assert(ui.emoji_run_end('x😀', 1) == 5)
+    testing.assert(ui.emoji_run_end('͸', 0) == 0)
+    testing.assert(ui.text_cluster_count('Hi 😀 👨‍👩‍👧‍👦 x') == 8)
+    testing.assert(ui.text_width('😀', 32) == 32)
+    testing.assert(ui.text_width(family, 32) == 32)
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return ui.text_cluster_count(s) * size
+    })
+    testing.assert(ui.text_width(family, 10) == 10)
+    var emoji_lines = ui.wrap_text('ab' + family + 'cd', 10, 15)
+    testing.assert(emoji_lines.len() == 5)
+    testing.assert(emoji_lines[0] == 'a')
+    testing.assert(emoji_lines[1] == 'b')
+    testing.assert(emoji_lines[2] == family)
+    testing.assert(emoji_lines[3] == 'c')
+    testing.assert(emoji_lines[4] == 'd')
+    ui.clear_text_measure()
+}
+
+test 'text width cache hits repeats and invalidates measurement hooks' {
+    ui.reset_text_cache()
+    g_text_measure_calls = 0
+    ui.set_text_measure(counting_text_measure)
+    var first = ui.text_width_weighted('cache-key', 14, 500)
+    var second = ui.text_width_weighted('cache-key', 14, 500)
+    testing.assert(first == second)
+    testing.assert(g_text_measure_calls == 1)
+    var stats = ui.text_cache_stats()
+    testing.assert(stats.hits == 1)
+    testing.assert(stats.misses == 1)
+    testing.assert(stats.size == 1)
+    testing.assert(stats.capacity == 512)
+
+    ui.text_width_weighted('cache-key', 14, 700)
+    stats = ui.text_cache_stats()
+    testing.assert(stats.hits == 1)
+    testing.assert(stats.misses == 2)
+    testing.assert(stats.size == 2)
+    testing.assert(g_text_measure_calls == 2)
+
+    g_text_measure_calls = 0
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        g_text_measure_calls += 1
+        return size * 2
+    })
+    testing.assert(ui.text_width_weighted('cache-key', 14, 500) == 28)
+    testing.assert(ui.text_width_weighted('cache-key', 14, 500) == 28)
+    testing.assert(g_text_measure_calls == 1)
+    ui.clear_text_measure()
+}
+
+
+fn main() {
+}
