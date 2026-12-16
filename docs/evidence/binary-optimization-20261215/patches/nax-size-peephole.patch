@@ -1,0 +1,86 @@
+--- a/src/native/amd64.c
++++ b/src/native/amd64.c
+@@ -3,6 +3,7 @@
+ #include "src/debug/debug.h"
+ #include "src/register/arch/amd64.h"
+ #include <assert.h>
++#include <stdlib.h>
+ 
+ static char *asm_setcc_integer_trans[] = {
+     [LIR_OPCODE_SLT] = "setl",
+@@ -105,11 +106,75 @@
+     return false;
+ }
+ 
++/**
++ * NAX_SIZE_PEEPHOLE: opt-in, default-off encoding-width peephole.
++ *
++ * A 32 bit move into a register zero-extends in x86-64. When the immediate is
++ * in [0, UINT32_MAX], that is bit-identical to the 64 bit encoding, but
++ * `mov r32, imm32` is 5 bytes (6 for r8..r15) instead of the 7 byte
++ * `mov r/m64, imm32` or the 10 byte `mov r64, imm64`. Negative values are not
++ * eligible: their 64 bit form is sign-extended and a 32 bit move would not
++ * preserve the upper bits.
++ */
++static bool size_peephole_active() {
++    static int active = -1;
++    if (active == -1) {
++        char *value = getenv("NAX_SIZE_PEEPHOLE");
++        active = value != NULL && str_equal(value, "1");
++    }
++    return active;
++}
++
++static bool amd64_narrow_imm_move(lir_op_t *op, amd64_asm_operand_t *dst, amd64_asm_operand_t *src,
++                                  amd64_asm_operand_t **narrow_dst, amd64_asm_operand_t **narrow_src) {
++    if (!size_peephole_active() || op->code != LIR_OPCODE_MOVE) {
++        return false;
++    }
++
++    if (dst->type != AMD64_ASM_OPERAND_TYPE_REG || dst->size != QWORD) {
++        return false;
++    }
++
++    uint64_t value;
++    if (src->type == AMD64_ASM_OPERAND_TYPE_UINT32) {
++        value = ((asm_uint32_t *) src->value)->value;
++        // A signed negative 32 bit immediate shares this operand type; its
++        // uint32 spelling is > INT32_MAX and must stay sign-extended.
++        if (value > INT32_MAX) {
++            return false;
++        }
++    } else if (src->type == AMD64_ASM_OPERAND_TYPE_UINT64) {
++        value = ((asm_uint64_t *) src->value)->value;
++        if (value > UINT32_MAX) {
++            return false;
++        }
++    } else {
++        return false;
++    }
++
++    reg_t *dst_reg = dst->value;
++    reg_t *dst32 = reg_select(dst_reg->index, TYPE_UINT32);
++    if (dst32 == NULL || dst32->size != DWORD) {
++        return false;
++    }
++
++    *narrow_dst = AMD64_REG(dst32);
++    *narrow_src = AMD64_UINT32((uint32_t) value);
++    return true;
++}
++
+ static void asm_mov(slice_t *operations, lir_op_t *op, amd64_asm_operand_t *dst, amd64_asm_operand_t *src) {
+     if (asm_operand_equal(dst, src)) {
+         return;
+     }
+ 
++    amd64_asm_operand_t *narrow_dst = NULL;
++    amd64_asm_operand_t *narrow_src = NULL;
++    if (amd64_narrow_imm_move(op, dst, src, &narrow_dst, &narrow_src)) {
++        dst = narrow_dst;
++        src = narrow_src;
++    }
++
+     // the remainder of an 8 bit division is in ah, and no instruction reads ah together with a register that needs a
+     // rex prefix (r8b..r15b, spl, bpl, sil, dil), the register field 4 would mean spl. rax is dead after the
+     // remainder is read, so it goes through al

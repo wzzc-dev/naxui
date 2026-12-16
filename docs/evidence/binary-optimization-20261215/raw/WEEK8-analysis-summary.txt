@@ -1,0 +1,28 @@
+nax_text_sections 1208
+nax_text_bytes 9440180
+parsed_instructions 1438431
+parsed_sections 1208
+missing_disassembly 0
+size_min 10
+size_median 473.5
+size_max 722548
+size_mean 7814.7
+size_p50 473.5
+size_p75 4786.0
+size_p90 17913.6
+size_p95 34958.0
+size_p99 96211.2
+size_p99.9 419305.4
+top30_bytes 4070199
+top30_share 0.431157
+exact_duplicate_groups 49
+exact_duplicate_redundant_bytes 64487
+normalized_duplicate_groups 101
+normalized_duplicate_redundant_bytes 276622
+repeated_8gram_windows 23956
+repeated_8gram_gross_overlapping_bytes 43343820
+alignment_8_padding_bytes 4268
+alignment_16_padding_bytes 8828
+alignment_32_padding_bytes 18700
+top_exact_duplicate_group 23501B x 2
+top_normalized_duplicate_group 31379B x 3

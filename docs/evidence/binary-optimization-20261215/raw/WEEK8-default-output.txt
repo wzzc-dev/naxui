@@ -1,0 +1,32 @@
+NaxUI Week 8 default-output preservation
+
+Compared:
+  /tmp/nax-week8/default-w7/libmain.a  (Week 7 compiler)
+  /tmp/nax-week8/default-w8/libmain.a  (Week 8 compiler)
+
+Both were built with every experimental switch unset, the same
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK, the same source, the same sectioned native
+archive, and the same linker flags.
+
+Archive size, both: 20,552,808 B
+Object members, both: 45
+
+Section payload comparison:
+  PROGBITS/NOBITS section payloads compared: 186
+  byte-identical payloads:                    186
+  differing payloads:                           0
+  all ELF sections equal (including names/types): 351
+
+Differing sections:
+  .strtab in all 45 objects. The only difference is the STT_FILE temporary
+  build path recorded by the compiler, for example
+    Week 7: /tmp/nax-build.gREzvI/std.builtin.builtin.n.o
+    Week 8: /tmp/nax-build.nj9kKY/std.builtin.builtin.n.o
+  This path is intentionally non-deterministic per build directory and is not
+  part of generated code or data.
+
+Raw archive sha256 values differ for the same reason (ar member metadata and
+embedded STT_FILE path); no code or data section differs.
+
+Result: default compiler output is preserved. The new switch is opt-in and has
+no effect when unset.

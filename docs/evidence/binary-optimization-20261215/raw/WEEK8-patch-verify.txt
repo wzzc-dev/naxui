@@ -1,0 +1,38 @@
+NaxUI Week 8 patch verification
+
+Cumulative patch
+  path: docs/evidence/binary-optimization-20261215/patches/nax-code-size.patch
+  sha256: 81e967764741c6194ef360d09a76819823f91ed8c21d537628bfa9ad1ecba00b
+  lines: 1014
+  files: 10
+    src/binary/arch/amd64.h
+    src/binary/linker.h
+    src/build/build.c
+    src/lir.c
+    src/lir.h
+    src/native/amd64.c
+    src/symbol/symbol.h
+    src/types.h
+    utils/custom_links.c
+    utils/custom_links.h
+  carries Week 4 function sections/dedup, Week 5 fndef liveness, Week 6 rtype
+  liveness, Week 7 global liveness/global sections, and Week 8 size peephole.
+  Every switch is default off.
+
+  patch -p1 --dry-run on a fresh canonical copy: pass
+  patch -p1 full apply on the same fresh copy: pass
+  diff of applied src/ and utils/ against /tmp/nax-src-week8.cP4NEK: empty
+  cmake -B build -S . -DCMAKE_BUILD_TYPE=Release: pass
+  cmake --build build --target nax -- -j8: pass
+
+Week 8 delta patch
+  path: docs/evidence/binary-optimization-20261215/patches/nax-size-peephole.patch
+  sha256: 1df5b66a2276ce9ae273215cab5fe72757c60a98932e04d72b93a1a5a98db960
+  lines: 86
+  applies on top of the Week 7 compiler source; it adds only the
+  NAX_SIZE_PEEPHOLE code in src/native/amd64.c.
+
+Measured compiler identity
+  /tmp/nax-src-week8.cP4NEK/build/nax
+  size 2,709,568 B
+  sha256 4b2ba0cf4b0f7bf2adf3c2a9f65693b74add4d3f6fcc8dbfb776013781cbacba

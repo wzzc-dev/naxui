@@ -1,0 +1,143 @@
+NaxUI Week 8 reproduction commands
+Linux x86_64, Nax pin weekly.2026.50 (f19737caacc3a7aa270a74ae79ff0cd67fe79bce)
+Patched compiler: /tmp/nax-src-week8.cP4NEK/build/nax
+Canonical source /home/chuang/Code/NaxUI/.toolchain/nax-src was never modified.
+
+0. Experimental compiler copy from the verified Week 8 cumulative patch.
+
+mkdir -p /tmp/nax-week8/patched-fresh
+rsync -a --exclude '/build' --exclude '/build-runtime' \
+  --exclude '/build.stale-week6' --exclude '/.git' --exclude '/lib' \
+  /home/chuang/Code/NaxUI/.toolchain/nax-src/ /tmp/nax-week8/patched-fresh/
+cd /tmp/nax-week8/patched-fresh
+patch -p1 < /home/chuang/orca/workspaces/NaxUI/fndef-liveness/docs/evidence/binary-optimization-20261215/patches/nax-code-size.patch
+cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target nax -- -j8
+
+The measured compiler /tmp/nax-src-week8.cP4NEK/build/nax has the same source
+as this patch-applied tree (diff of src/ and utils/ is empty).
+
+1. Combined archive, all seven switches.
+
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+NAX_SIZE_PEEPHOLE=1 \
+  /tmp/nax-src-week8.cP4NEK/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week8/combo-archive-final/libmain.a
+
+2. Real runtime-valid link with sectioned C shims and ld -O1 --gc-sections.
+
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+NAX_SIZE_PEEPHOLE=1 \
+  /tmp/nax-src-week8.cP4NEK/build/nax build \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week8/combo-gc-final/event-probe.unstripped \
+  --ld "$(command -v ld)" \
+  --ldflags "-O1 --gc-sections --print-gc-sections -lc -ldl -lm -lX11 -lxcb \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libX11-xcb.so.1 \
+    /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/libcairo.so.2 \
+    /tmp/nax-week4/native-sectioned/libnaxui_native.a \
+    /usr/lib/gcc/x86_64-linux-gnu/13/libgcc.a \
+    -dynamic-linker /usr/lib/gcc/x86_64-linux-gnu/13/../../../x86_64-linux-gnu/ld-linux-x86-64.so.2"
+
+3. Strip.
+
+cp /tmp/nax-week8/combo-gc-final/event-probe.unstripped \
+   /tmp/nax-week8/combo-gc-final/event-probe.stripped
+strip --strip-all /tmp/nax-week8/combo-gc-final/event-probe.stripped
+
+4. Full test suite, all seven switches.
+
+NAX_ROOT=/home/chuang/Code/NaxUI/.toolchain/nax-src \
+NAX_BIN=/tmp/nax-src-week8.cP4NEK/build/nax \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+NAX_SIZE_PEEPHOLE=1 \
+  timeout 1200 /tmp/nax-src-week8.cP4NEK/build/nax test tests/tests.n
+
+5. Event smoke on the final unstripped binary.
+
+NAXUI_SMOKE_BIN=/tmp/nax-week8/combo-gc-final/event-probe.unstripped \
+  timeout 300 tests/smoke/event_linux_smoke.sh
+
+6. Native counter build and smoke.
+
+mkdir -p /tmp/nax-week8/native-final
+NAXUI_BUILD_SUPPORT_BINARIES=0 \
+NAXUI_LINUX_NATIVE_DIR=/tmp/nax-week8/native-final/native2 \
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+NAX_BIN=/tmp/nax-src-week8.cP4NEK/build/nax \
+NAX_LD="$(command -v ld)" \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+NAX_SIZE_PEEPHOLE=1 \
+  timeout 900 scripts/build-native.sh \
+  examples/native_counter/native_counter.n \
+  /tmp/nax-week8/native-final/native_counter2
+
+NAXUI_SMOKE_BIN=/tmp/nax-week8/native-final/native_counter2 \
+  timeout 300 tests/smoke/native_smoke.sh
+
+7. Desktop proxy build and Xvfb startup.
+
+mkdir -p /tmp/nax-week8/desktop-final
+NAXUI_BUILD_SUPPORT_BINARIES=0 \
+NAXUI_LINUX_NATIVE_DIR=/tmp/nax-week8/desktop-final/native2 \
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+NAX_BIN=/tmp/nax-src-week8.cP4NEK/build/nax \
+NAX_LD="$(command -v ld)" \
+NAX_ELF_FUNCTION_SECTIONS=1 NAX_FNDEF_LIVENESS=1 \
+NAX_RTYPE_LIVENESS=1 NAX_ELF_METADATA_DEDUP=1 \
+NAX_GLOBAL_LIVENESS=1 NAX_ELF_GLOBAL_SECTIONS=1 \
+NAX_SIZE_PEEPHOLE=1 \
+  timeout 900 scripts/build-native.sh examples/desktop/desktop.n \
+  /tmp/nax-week8/desktop-final/desktop-proxy2
+
+timeout 8s xvfb-run -a /tmp/nax-week8/desktop-final/desktop-proxy2
+
+8. Default-output preservation: Week 7 compiler versus Week 8 compiler, every
+   experimental switch unset, same NAX_ROOT, same sectioned native archive and
+   linker flags.
+
+mkdir -p /tmp/nax-week8/default-w7 /tmp/nax-week8/default-w8
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+  /tmp/nax-src-week7.tXL1n9/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week8/default-w7/libmain.a
+NAX_ROOT=/tmp/nax-src-week8.cP4NEK \
+  /tmp/nax-src-week8.cP4NEK/build/nax build --archive \
+  examples/event_probe/event_probe.n \
+  -o /tmp/nax-week8/default-w8/libmain.a
+
+The archives are compared object-by-object. All 186 PROGBITS/NOBITS section
+payloads are identical. Only the 45 .strtab sections differ, and only in the
+STT_FILE temporary build path (/tmp/nax-build.XXXXXX/...).
+
+9. .text characterization and duplicate analysis.
+
+mkdir -p /tmp/nax-week8/arx /tmp/nax-week8/analysis
+cd /tmp/nax-week8/arx && ar x /tmp/nax-week7/combo-archive/libmain.a
+objdump -d /tmp/nax-week7/combo-archive/libmain.a \
+  > /tmp/nax-week8/analysis/nax.dis
+python3 docs/evidence/binary-optimization-20261215/raw/WEEK8-text-analysis.py
+python3 docs/evidence/binary-optimization-20261215/raw/WEEK8-encoding-analysis.py
+
+10. Size, section, symbol and GC checks.
+
+stat -c '%n %s' /tmp/nax-week8/combo-gc-final/event-probe.unstripped \
+  /tmp/nax-week8/combo-gc-final/event-probe.stripped
+sha256sum /tmp/nax-week8/combo-gc-final/event-probe.unstripped \
+  /tmp/nax-week8/combo-gc-final/event-probe.stripped
+readelf -SW /tmp/nax-week8/combo-gc-final/event-probe.unstripped
+readelf -sW /tmp/nax-week8/combo-gc-final/event-probe.unstripped |
+  grep -E ' rt_(fndef|caller|rtype|symdef|errset)_(count|data)$'
+grep 'removing unused section' /tmp/nax-week8/link-final.log | wc -l
+grep 'removing unused section' /tmp/nax-week8/link-final.log | grep -c libmain.a

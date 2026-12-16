@@ -1,0 +1,34 @@
+NaxUI Week 8 runtime smoke summary
+
+event_linux_smoke.sh
+  binary: /tmp/nax-week8/combo-gc-final/event-probe.unstripped
+  exit code 0
+  gtk-window=2097155
+  gtk-event-propagation=PASS
+  x11-window=4194305
+  x11-event-propagation=PASS
+  event-linux-smoke PASS
+  log: raw/WEEK8-event-smoke.log
+
+native_smoke.sh
+  binary: /tmp/nax-week8/native-final/native_counter2
+  exit code 0
+  backend: GTK3 + GtkGLArea
+  GL_VERSION=4.5 (Core Profile) Mesa 25.2.8-0ubuntu0.24.04.4 GLSL=4.50
+  initial 480x620 colors=2995 samples=148800
+  resized 560x360 colors=2405 samples=201600
+  expose colors=2405 samples=201600, non-empty framebuffer
+  log: raw/WEEK8-native-smoke.log
+
+desktop proxy under Xvfb
+  binary: /tmp/nax-week8/desktop-final/desktop-proxy2
+  command: timeout 8s xvfb-run -a ...
+  exit code 124 (expected watchdog timeout after startup)
+  stdout:
+    native: GTK3 + GtkGLArea window backend (:138)
+    native: color-emoji state=monochrome font="" file=""
+  stderr: 0 B
+  logs: raw/WEEK8-desktop-proxy.out, raw/WEEK8-desktop-proxy.err
+
+No crash or runtime relocation failure was observed. The only linker warning in
+every build is the pre-existing acosw.S.o missing .note.GNU-stack warning.
