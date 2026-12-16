@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Week 7 Linux/Cairo counter idle-RSS ratchet. The 29,696 KiB gate is printed
+# Week 8 Linux/Cairo counter idle-RSS ratchet. The 29,696 KiB gate is printed
 # for visibility but is deliberately not a passing threshold: the recorded
-# Week 7 candidate baseline is the regression ratchet.
+# Week 8 candidate baseline is the regression ratchet. The candidate includes
+# fontconfig release at the 2 s idle point (skipped when GTK shares
+# fontconfig); NAXUI_IDLE_FONTCONFIG_RELEASE=0 reproduces the prior behavior.
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BIN="${1:-${NAXUI_RSS_BIN:-$ROOT/native_counter}}"
 RUNS="${NAXUI_RSS_RUNS:-3}"
-BASELINE_KIB="${NAXUI_RSS_BASELINE_KIB:-31467.3}"
+BASELINE_KIB="${NAXUI_RSS_BASELINE_KIB:-31158.0}"
 TOLERANCE_PCT="${NAXUI_RSS_TOLERANCE_PCT:-5}"
 GATE_KIB=29696
 OUTDIR="${NAXUI_RSS_OUTDIR:-$ROOT/test-results/linux-rss}"
@@ -139,14 +141,14 @@ worst_gap_kib="$(awk -v worst="$worst_rss" -v gate="$GATE_KIB" \
     echo "| Mean Rss | $mean_rss KiB |"
     echo "| Median Rss | $median_rss KiB |"
     echo "| Worst Rss | $worst_rss KiB |"
-    echo "| Week 7 baseline | $BASELINE_KIB KiB |"
+    echo "| Week 8 baseline | $BASELINE_KIB KiB |"
     echo "| Regression limit (+${TOLERANCE_PCT}%) | $limit_kib KiB |"
     echo "| Gap to 29,696 KiB gate (mean) | $gap_kib KiB |"
     echo "| Gap to 29,696 KiB gate (worst) | $worst_gap_kib KiB |"
     echo
     echo "The 29,696 KiB gate is reported for visibility and is not a passing"
     echo "threshold. This job fails only on a mean regression above the recorded"
-    echo "Week 7 candidate baseline by more than ${TOLERANCE_PCT}%."
+    echo "Week 8 candidate baseline by more than ${TOLERANCE_PCT}%."
     echo
     cat "$OUTDIR/samples.tsv"
 } | tee "$OUTDIR/summary.txt"

@@ -2034,6 +2034,11 @@ const char *nu_linux_active_backend_name(void) {
     return "linux-unopened";
 }
 
+// Text-cache release must not finalize fontconfig while GTK shares it.
+int nu_gtk_backend_active(void) {
+    return g_use_gtk;
+}
+
 int nu_linux_backend_runtime_verified(void) {
     return g_linux_backend != NAXUI_LINUX_BACKEND_NONE;
 }
