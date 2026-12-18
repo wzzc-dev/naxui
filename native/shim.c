@@ -3496,6 +3496,14 @@ void nu_present(void) {
     if (g_dpy) XFlush(g_dpy);
 }
 
+void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    (void) rects;
+    (void) count;
+    // GTK/EGL swap the whole buffer; X11/Cairo already writes incrementally
+    // into the retained surface. Both paths use the same full-frame entry.
+    nu_present();
+}
+
 int nu_poll(void) {
     if (g_use_gtk) {
         if (g_event != 0) {

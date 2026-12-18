@@ -227,6 +227,9 @@ fn nu_replay_paint(anyptr commands, int count, anyptr text, int x, int y)
 #linkid nu_present
 fn nu_present()
 
+#linkid nu_present_region
+fn nu_present_region(anyptr rects, int count)
+
 #linkid nu_present_preserves_frame
 fn nu_present_preserves_frame():int
 
@@ -468,6 +471,7 @@ int g_trace_bindings = 0
 int g_trace_signal_pending = 0
 int g_trace_hits = 0
 int g_trace_scroll_offsets = 0
+ref<ui.damage_region_t>? g_present_damage = null
 
 fn memory_trace_begin(string mode) {
     if g_memory_trace_active {
@@ -1304,6 +1308,9 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
                  int hash_epoch, [ui.hit_t] hits, bool focus_ring,
                  ref<ui.present_state_t>? presenter):bool {
+    // Only a damaged plan may use the partial-present entry point. Every
+    // other path (including the C composited-list shortcut) presents whole.
+    g_present_damage = null
     if focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
        draw_composited_list(node, box, w, h, scrollbar) {
         if presenter is ref<ui.present_state_t> {
@@ -1365,6 +1372,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             node, box, canvas, w, h, inset, inset, width, height,
             hash_epoch, scrollbar, plan.region,
         )
+        g_present_damage = plan.region
     } else if hash_epoch == 0 {
         var previous = ui.set_paragraph_draw(native_draw_paragraph as ui.paragraph_draw_fn_t)
         ui.paint_retained_viewport(node, box, canvas, w, h, inset, inset, width, height,
@@ -3502,7 +3510,18 @@ fn run_open_windows([window_spec_t] specs):bool {
                         continue
                     }
                 }
-                nu_present()
+                if g_present_damage is ref<ui.damage_region_t> {
+                    var damage = g_present_damage as ref<ui.damage_region_t>
+                    var count = ui.damage_region_count(damage)
+                    if count > 0 {
+                        nu_present_region(damage.rects.ref(), count)
+                    } else {
+                        nu_present()
+                    }
+                } else {
+                    nu_present()
+                }
+                g_present_damage = null
                 if w.state.id == 0 {
                     memory_trace_capture_view(w)
                     memory_trace_after_window_paint()

@@ -6159,6 +6159,41 @@ static void paint_dib_to_dc(HDC dc, int width, int height) {
     BitBlt(dc, 0, 0, copy_w, copy_h, g_back.dc, 0, 0, SRCCOPY);
 }
 
+// GDI keeps the previous frame in the DIB, so a damaged frame can BitBlt only
+// the rectangles the core repainted instead of uploading the whole window.
+static void paint_dib_to_dc_region(HDC dc, int width, int height,
+                                   const nu_present_rect_t *rects, int count) {
+    int dpi;
+    if (!dc || !g_back.dc || !g_back.bits) return;
+    if (g_back.width < 1 || g_back.height < 1) return;
+    dpi = nui_render_dpi();
+    for (int i = 0; i < count; i++) {
+        int x;
+        int y;
+        int w;
+        int h;
+        if (rects[i].w <= 0 || rects[i].h <= 0) continue;
+        nui_logical_rect_to_physical(
+            (int) rects[i].x, (int) rects[i].y,
+            (int) rects[i].w, (int) rects[i].h,
+            dpi, &x, &y, &w, &h);
+        if (x < 0) {
+            w += x;
+            x = 0;
+        }
+        if (y < 0) {
+            h += y;
+            y = 0;
+        }
+        if (x + w > width) w = width - x;
+        if (y + h > height) h = height - y;
+        if (x + w > g_back.width) w = g_back.width - x;
+        if (y + h > g_back.height) h = g_back.height - y;
+        if (w <= 0 || h <= 0) continue;
+        BitBlt(dc, x, y, w, h, g_back.dc, x, y, SRCCOPY);
+    }
+}
+
 static int nui_window_dpi_value(nu_win32_window_t *window) {
     if (!window) return NAXUI_DPI_BASE;
     if (window->dpi <= 0) {
@@ -7732,7 +7767,7 @@ int nu_transform_supported(void) {
     return 1;
 }
 
-void nu_present(void) {
+static void nui_present_impl(const nu_present_rect_t *rects, int count) {
     RECT client;
     HDC dc;
     if (g_snapshot || !g_hwnd) return;
@@ -7756,8 +7791,26 @@ void nu_present(void) {
     }
     dc = GetDC(g_hwnd);
     if (!dc) return;
-    paint_dib_to_dc(dc, rect_width(&client), rect_height(&client));
+    if (rects && count > 0) {
+        paint_dib_to_dc_region(
+            dc, rect_width(&client), rect_height(&client), rects, count);
+    } else {
+        paint_dib_to_dc(dc, rect_width(&client), rect_height(&client));
+    }
     ReleaseDC(g_hwnd, dc);
+}
+
+void nu_present(void) {
+    nui_present_impl(NULL, 0);
+}
+
+void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    if (!rects || count <= 0) {
+        nui_present_impl(NULL, 0);
+        return;
+    }
+    if (count > 3) count = 3;
+    nui_present_impl(rects, (int) count);
 }
 
 int nu_poll(void) {

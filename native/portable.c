@@ -184,6 +184,10 @@ void nu_push_affine(int a, int b, int c, int d, int tx, int ty) {
 void nu_pop_affine(void) {}
 int nu_transform_supported(void) { return 0; }
 void nu_present(void) {}
+void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    (void) rects;
+    (void) count;
+}
 int nu_poll(void) { return 2; }
 
 int nu_event_x(void) { return 0; }
