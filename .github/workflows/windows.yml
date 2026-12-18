@@ -22,7 +22,7 @@ jobs:
   windows-tests:
     name: tests and CLI
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MSYSTEM: UCRT64
       NAX_BUILD_JOBS: 2
@@ -134,7 +134,7 @@ jobs:
   windows-native:
     name: native build, installer, and snapshots
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MSYSTEM: UCRT64
       NAX_BUILD_JOBS: 2
@@ -415,7 +415,7 @@ jobs:
   windows-web:
     name: web smoke and WebView2
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       MSYSTEM: UCRT64
       NAX_BUILD_JOBS: 2
