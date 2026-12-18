@@ -8396,6 +8396,11 @@ void nu_preedit_reset(void) {
     preedit_clear();
 }
 const char *nu_present_backend_name(void) { return backend_name(); }
+int nu_present_preserves_frame(void) {
+    // The DIB backing store is reused across frames; D3D uploads the same
+    // buffer, and GDI BitBlt reads it directly.
+    return 1;
+}
 const char *nu_present_backend_reason(void) {
     if (g_backend_d3d) return g_d3d.flip ? "d3d11-flip-model" : "d3d11-bitblt";
     return "gdi-dib";

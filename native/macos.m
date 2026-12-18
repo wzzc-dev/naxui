@@ -4416,6 +4416,12 @@ const char *nu_present_backend_name(void) {
     return "metal-pending";
 }
 
+int nu_present_preserves_frame(void) {
+    // The CoreGraphics bitmap survives between frames; the Metal path uploads
+    // from that same bitmap.
+    return 1;
+}
+
 const char *nu_present_backend_reason(void) {
     return g_present_reason;
 }

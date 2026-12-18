@@ -2745,7 +2745,7 @@ pub type paint_scene_t = struct {
     [paint_cmd_t] commands
 }
 
-fn paint_scene_invalid():paint_scene_t {
+pub fn paint_scene_invalid():paint_scene_t {
     return paint_scene_t{valid: false, commands: vec<paint_cmd_t>.cap_of(0)}
 }
 

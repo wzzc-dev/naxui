@@ -11,6 +11,12 @@ mod core
 // Two pixels cover AA edges and the conservative text margin.
 const PRESENT_REACH = 2
 
+// Presentation plans are explicit actions so a host can skip unchanged
+// frames, repaint the whole target, or replay only conservative damage.
+pub const PRESENT_SKIP = 0
+pub const PRESENT_FULL = 1
+pub const PRESENT_DAMAGE = 2
+
 pub type damage_frame_t = struct {
     // `full` is separate from "empty region": an empty region means nothing
     // changed, while full means the caller must repaint the whole target.
@@ -26,6 +32,77 @@ pub fn damage_frame_full():damage_frame_t {
     var frame = damage_frame()
     frame.full = true
     return frame
+}
+
+// A host-owned presentation state. It stores only the previous display list
+// and the epochs that can change resolved pixels without changing commands;
+// the target surface stays a backend concern.
+pub type present_state_t = struct {
+    int width
+    int height
+    [paint_cmd_t] commands
+    bool valid
+    int epoch
+    int input_epoch
+    int frames
+    int full_frames
+    int damaged_frames
+    int skipped_frames
+    int last_area
+    int last_rects
+}
+
+pub fn present_state(int width, int height):ref<present_state_t> {
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    return new present_state_t(
+        width = width,
+        height = height,
+        commands = vec<paint_cmd_t>.cap_of(0),
+        valid = false,
+        epoch = 0,
+        input_epoch = 0,
+        frames = 0,
+        full_frames = 0,
+        damaged_frames = 0,
+        skipped_frames = 0,
+        last_area = 0,
+        last_rects = 0,
+    )
+}
+
+pub type present_plan_t = struct {
+    int action
+    int epoch
+    ref<damage_region_t> region
+    int area
+    int rects
+}
+
+fn present_plan_action(int action, int epoch, ref<damage_region_t> region,
+                       int area, int rects):present_plan_t {
+    return present_plan_t{
+        action: action,
+        epoch: epoch,
+        region: region,
+        area: area,
+        rects: rects,
+    }
+}
+
+pub fn present_state_invalidate(ref<present_state_t> state) {
+    state.valid = false
+}
+
+pub fn present_state_resize(ref<present_state_t> state, int width, int height) {
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    state.width = width
+    state.height = height
+    state.commands = vec<paint_cmd_t>.cap_of(0)
+    state.valid = false
+    state.epoch = 0
+    state.input_epoch = 0
 }
 
 fn present_color_same(color_t a, color_t b):bool {
@@ -202,6 +279,78 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
     return frame
 }
 
+// Plan one frame against the retained command list. A viewport damage region
+// is clipped before the host replays it; empty damage means the frame can be
+// skipped entirely.
+pub fn present_plan(ref<present_state_t> state, paint_scene_t scene,
+                    int width, int height,
+                    int x, int y, int vw, int vh,
+                    int input_epoch):present_plan_t {
+    var epoch = paint_epoch()
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    if !scene.valid || !state.valid || state.width != width ||
+       state.height != height || state.epoch != epoch ||
+       state.input_epoch != input_epoch {
+        return present_plan_action(
+            PRESENT_FULL, epoch, damage_region(), width * height, 0,
+        )
+    }
+    var damage = scene_diff(state.commands, scene.commands, width, height)
+    if damage.full {
+        return present_plan_action(
+            PRESENT_FULL, epoch, damage_region(), width * height, 0,
+        )
+    }
+    damage_region_clip(damage.region, damage_rect(x, y, vw, vh))
+    var area = damage_region_area(damage.region)
+    if area == 0 {
+        return present_plan_action(
+            PRESENT_SKIP, epoch, damage.region, 0, 0,
+        )
+    }
+    // The same half-window policy as scene_diff, applied after viewport clip.
+    if vw > 0 && vh > 0 && area * 2 >= vw * vh {
+        return present_plan_action(
+            PRESENT_FULL, epoch, damage_region(), width * height, 0,
+        )
+    }
+    return present_plan_action(
+        PRESENT_DAMAGE, epoch, damage.region, area,
+        damage_region_count(damage.region),
+    )
+}
+
+// Commit the display list only when the frame was actually painted from a
+// valid capture. An invalid capture (animated tree or row replay) leaves the
+// state invalid so the next frame falls back to a whole paint.
+pub fn present_commit(ref<present_state_t> state, paint_scene_t scene,
+                      present_plan_t plan, int input_epoch,
+                      int width, int height) {
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    state.width = width
+    state.height = height
+    state.frames += 1
+    state.last_area = plan.area
+    state.last_rects = plan.rects
+    if plan.action == PRESENT_SKIP {
+        state.skipped_frames += 1
+    } else if plan.action == PRESENT_DAMAGE {
+        state.damaged_frames += 1
+    } else {
+        state.full_frames += 1
+    }
+    if !scene.valid {
+        state.valid = false
+        return
+    }
+    state.commands = scene.commands
+    state.epoch = plan.epoch
+    state.input_epoch = input_epoch
+    state.valid = true
+}
+
 // Theme, metrics and layout-context revisions change resolved colors and
 // text without necessarily changing any node record, so a frame that crosses
 // one cannot be diffed against the previous command list.
@@ -220,10 +369,7 @@ pub type soft_presenter_t = struct {
     ref<soft_surface_t> surface
     int width
     int height
-    [paint_cmd_t] commands
-    bool valid
-    int epoch
-    int input_epoch
+    ref<present_state_t> state
     int frames
     int full_frames
     int damaged_frames
@@ -239,10 +385,7 @@ pub fn soft_presenter(int width, int height):ref<soft_presenter_t> {
         surface = soft_surface(width, height, paper()),
         width = width,
         height = height,
-        commands = vec<paint_cmd_t>.cap_of(0),
-        valid = false,
-        epoch = 0,
-        input_epoch = 0,
+        state = present_state(width, height),
         frames = 0,
         full_frames = 0,
         damaged_frames = 0,
@@ -258,15 +401,14 @@ pub fn soft_presenter_resize(ref<soft_presenter_t> presenter, int width, int hei
     presenter.width = width
     presenter.height = height
     presenter.surface = soft_surface(width, height, paper())
-    presenter.commands = vec<paint_cmd_t>.cap_of(0)
-    presenter.valid = false
+    present_state_resize(presenter.state, width, height)
 }
 
 // Hover, pressed, scrollbar, focus, caret and tooltip state live outside the
 // root command list. The host publishes a revision for them; a change forces
 // a whole frame instead of a diff that cannot see it.
 pub fn soft_presenter_invalidate(ref<soft_presenter_t> presenter) {
-    presenter.valid = false
+    present_state_invalidate(presenter.state)
 }
 
 pub fn scrollbar_idle():scrollbar_paint_state_t {
@@ -297,52 +439,44 @@ pub fn soft_presenter_present_viewport(ref<soft_presenter_t> presenter,
     var scene = paint_scene_capture_viewport(
         n, b, x, y, vw, vh, hash_epoch, scrollbar,
     )
-    var epoch = paint_epoch()
-    var whole = !presenter.valid || epoch != presenter.epoch ||
-                input_epoch != presenter.input_epoch || !scene.valid
-    var damage = damage_frame()
-    if !whole {
-        damage = scene_diff(presenter.commands, scene.commands,
-                            presenter.width, presenter.height)
-        if damage.full {
-            whole = true
-        } else {
-            damage_region_clip(damage.region, damage_rect(x, y, vw, vh))
-        }
-    }
+    var plan = present_plan(
+        presenter.state, scene, presenter.width, presenter.height,
+        x, y, vw, vh, input_epoch,
+    )
     canvas_t canvas = presenter.surface
-    if whole {
+    if plan.action == PRESENT_FULL {
         paint_root_viewport_state_hashed(
             n, b, canvas, presenter.width, presenter.height,
             x, y, vw, vh, hash_epoch, scrollbar,
         )
-        presenter.full_frames += 1
-        presenter.last_area = presenter.width * presenter.height
-        presenter.last_rects = 0
-    } else if damage_region_is_empty(damage.region) {
-        presenter.skipped_frames += 1
-        presenter.last_area = 0
-        presenter.last_rects = 0
-        presenter.commands = scene.commands
-        presenter.epoch = epoch
-        presenter.input_epoch = input_epoch
-        presenter.frames += 1
+    } else if plan.action == PRESENT_SKIP {
+        present_commit(
+            presenter.state, scene, plan, input_epoch,
+            presenter.width, presenter.height,
+        )
+        presenter_sync_stats(presenter)
         return false
     } else {
         paint_root_viewport_damaged(
             n, b, canvas, presenter.width, presenter.height,
-            x, y, vw, vh, hash_epoch, scrollbar, damage.region,
+            x, y, vw, vh, hash_epoch, scrollbar, plan.region,
         )
-        presenter.damaged_frames += 1
-        presenter.last_area = damage_region_area(damage.region)
-        presenter.last_rects = damage_region_count(damage.region)
     }
-    presenter.commands = scene.commands
-    presenter.epoch = epoch
-    presenter.input_epoch = input_epoch
-    presenter.valid = true
-    presenter.frames += 1
+    present_commit(
+        presenter.state, scene, plan, input_epoch,
+        presenter.width, presenter.height,
+    )
+    presenter_sync_stats(presenter)
     return true
+}
+
+fn presenter_sync_stats(ref<soft_presenter_t> presenter) {
+    presenter.frames = presenter.state.frames
+    presenter.full_frames = presenter.state.full_frames
+    presenter.damaged_frames = presenter.state.damaged_frames
+    presenter.skipped_frames = presenter.state.skipped_frames
+    presenter.last_area = presenter.state.last_area
+    presenter.last_rects = presenter.state.last_rects
 }
 
 pub fn soft_presenter_surface(ref<soft_presenter_t> presenter):ref<soft_surface_t> {

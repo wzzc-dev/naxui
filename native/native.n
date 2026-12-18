@@ -227,6 +227,9 @@ fn nu_replay_paint(anyptr commands, int count, anyptr text, int x, int y)
 #linkid nu_present
 fn nu_present()
 
+#linkid nu_present_preserves_frame
+fn nu_present_preserves_frame():int
+
 #linkid nu_poll
 fn nu_poll():int
 
@@ -1293,10 +1296,14 @@ fn rating_preview_for([ui.hit_t] hits, ui.node_t root, ui.box_t box,
 fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int anchor, int caret,
                  string open_select, select_ui_state_t popup,
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
-                 int hash_epoch, [ui.hit_t] hits, bool focus_ring) {
+                 int hash_epoch, [ui.hit_t] hits, bool focus_ring,
+                 ref<ui.present_state_t>? presenter):bool {
     if focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
        draw_composited_list(node, box, w, h, scrollbar) {
-        return
+        if presenter is ref<ui.present_state_t> {
+            ui.present_state_invalidate(presenter as ref<ui.present_state_t>)
+        }
+        return true
     }
     var state_hits = hits
     if state_hits.len() == 0 && (focus.len() > 0 || tooltip_path.len() > 0) {
@@ -1312,7 +1319,46 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         width = viewport_width(w)
         height = viewport_height(h)
     }
-    if hash_epoch == 0 {
+    var overlay_active = focus.len() > 0 || caret >= 0 ||
+        open_select.len() > 0 || tooltip_path.len() > 0
+    var use_presenter = presenter is ref<ui.present_state_t> &&
+        !overlay_active && hash_epoch != 0
+    var scene = ui.paint_scene_invalid()
+    var plan = ui.present_plan_t{
+        action: ui.PRESENT_FULL,
+        epoch: 0,
+        region: ui.damage_region(),
+        area: w * h,
+        rects: 0,
+    }
+    if use_presenter {
+        scene = ui.paint_scene_capture_viewport(
+            node, box, inset, inset, width, height, hash_epoch, scrollbar,
+        )
+        plan = ui.present_plan(
+            presenter as ref<ui.present_state_t>, scene, w, h,
+            inset, inset, width, height, 0,
+        )
+        if plan.action == ui.PRESENT_DAMAGE &&
+           nu_present_preserves_frame() == 0 {
+            plan.action = ui.PRESENT_FULL
+            plan.region = ui.damage_region()
+            plan.area = w * h
+            plan.rects = 0
+        }
+    }
+    if plan.action == ui.PRESENT_SKIP {
+        ui.present_commit(
+            presenter as ref<ui.present_state_t>, scene, plan, 0, w, h,
+        )
+        return false
+    }
+    if plan.action == ui.PRESENT_DAMAGE {
+        ui.paint_root_viewport_damaged(
+            node, box, canvas, w, h, inset, inset, width, height,
+            hash_epoch, scrollbar, plan.region,
+        )
+    } else if hash_epoch == 0 {
         var previous = ui.set_paragraph_draw(native_draw_paragraph as ui.paragraph_draw_fn_t)
         ui.paint_retained_viewport(node, box, canvas, w, h, inset, inset, width, height,
                                    scrollbar, nu_replay_paint as ui.paint_replay_fn_t)
@@ -1516,6 +1562,14 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             }
         }
     }
+    if use_presenter {
+        ui.present_commit(
+            presenter as ref<ui.present_state_t>, scene, plan, 0, w, h,
+        )
+    } else if presenter is ref<ui.present_state_t> {
+        ui.present_state_invalidate(presenter as ref<ui.present_state_t>)
+    }
+    return true
 }
 
 fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret, int scroll_y) {
@@ -1534,7 +1588,8 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                   },
                   layout_epoch,
                   [],
-                  true)
+                  true,
+                  null)
     memory_trace_after_snapshot_paint()
 }
 
@@ -2291,6 +2346,7 @@ type run_window_t = struct {
     ui.box_t box
     int layout_epoch
     int painted_epoch
+    ref<ui.present_state_t> presenter = ui.present_state(1, 1)
     [ui.hit_t] hits
     bool hits_valid
     bool check_toasts
@@ -3254,6 +3310,9 @@ fn run_open_windows([window_spec_t] specs):bool {
                 continue
             }
             if images_changed {
+                // Image bytes can change without changing the display-list
+                // command, so a retained diff would otherwise skip the frame.
+                ui.present_state_invalidate(w.presenter)
                 w.state.dirty = true
             }
             var toast_changed = false
@@ -3381,13 +3440,18 @@ fn run_open_windows([window_spec_t] specs):bool {
                         drew_grid = draw_decimal_grid(grid)
                     }
                 }
+                if drew_grid {
+                    // The C composited-grid shortcut writes pixels that are
+                    // not in the core display list.
+                    ui.present_state_invalidate(w.presenter)
+                }
                 if !drew_grid {
                     if w.state.focus.len() > 0 || active_tooltip.len() > 0 { ensure_window_hits(w) }
                     // Paint a changing tree directly. Only record a display list when
                     // the same layout survives for another repaint (e.g. hover).
                     var hash_epoch = 0
                     if w.layout_epoch == w.painted_epoch { hash_epoch = w.layout_epoch }
-                    draw_state_ui(
+                    var painted = draw_state_ui(
                         w.root,
                         w.box,
                         w.state.width,
@@ -3412,8 +3476,14 @@ fn run_open_windows([window_spec_t] specs):bool {
                         hash_epoch,
                         w.hits,
                         w.focus_visible || w.state.focus_editable,
+                        w.presenter,
                     )
                     w.painted_epoch = w.layout_epoch
+                    if !painted {
+                        w.state.dirty = false
+                        w.state.was_animating = false
+                        continue
+                    }
                 }
                 nu_present()
                 if w.state.id == 0 {
@@ -3618,10 +3688,14 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         return
     }
     if ev == 8 {
+        // The compositor is asking for pixels even when the display list did
+        // not change; a retained diff must not turn this into a skipped frame.
+        ui.present_state_invalidate(w.presenter)
         w.state.dirty = true
         return
     }
     if ev == 7 {
+        ui.present_state_invalidate(w.presenter)
         var next_w = nu_event_width()
         var next_h = nu_event_height()
         if next_w > 0 && next_h > 0 &&
