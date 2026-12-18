@@ -173,15 +173,13 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
     var frame = damage_frame()
     if paint_transform_depth(previous, prefix) > 0 ||
        paint_transform_depth(next, prefix) > 0 {
-        frame.full = true
-        return frame
+        return damage_frame_full()
     }
     var previous_end = previous.len() - suffix
     var i = prefix
     for i < previous_end {
         if paint_cmd_structural(previous[i]) {
-            frame.full = true
-            return frame
+            return damage_frame_full()
         }
         present_add_bounds(frame.region, previous[i], w, h)
         i += 1
@@ -190,8 +188,7 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
     i = prefix
     for i < next_end {
         if paint_cmd_structural(next[i]) {
-            frame.full = true
-            return frame
+            return damage_frame_full()
         }
         present_add_bounds(frame.region, next[i], w, h)
         i += 1
@@ -200,7 +197,7 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
     // window; the same policy keeps a fragmented scene from costing more than
     // a full pass.
     if damage_region_area(frame.region) * 2 >= w * h {
-        frame.full = true
+        return damage_frame_full()
     }
     return frame
 }
