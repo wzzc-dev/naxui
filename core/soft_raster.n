@@ -1,0 +1,660 @@
+mod core
+
+// Software CPU rasterizer.
+//
+// This is a backend-contract implementation, not a platform adapter: the
+// display list and damage logic above it are unchanged, and every primitive is
+// rasterized here instead of being forwarded to CoreGraphics/Cairo/GDI. The
+// pixel format is premultiplied ARGB; opaque colors therefore read back with
+// the same RGB value exposed by color_t.pack().
+
+const SOFT_STACK_MAX = 64
+const SOFT_MATRIX_SCALE = 1000000
+const SOFT_MATRIX_SCALE_F = 1000000.0
+
+pub type soft_affine_t = struct {
+    i64 a
+    i64 b
+    i64 c
+    i64 d
+    i64 tx
+    i64 ty
+}
+
+pub type soft_float_affine_t = struct {
+    float a
+    float b
+    float c
+    float d
+    float tx
+    float ty
+    float det
+}
+
+pub type soft_clip_t = struct {
+    int x
+    int y
+    int w
+    int h
+    float a
+    float b
+    float c
+    float d
+    float tx
+    float ty
+    float det
+}
+
+pub type soft_surface_t:canvas_t = struct {
+    [u32] pixels
+    int width
+    int height
+    soft_affine_t transform
+    [soft_affine_t] transforms
+    int transform_depth
+    int transform_overflow
+    [soft_clip_t] clips
+    int clip_depth
+    int clip_overflow
+}
+
+fn soft_identity():soft_affine_t {
+    return soft_affine_t{
+        a: SOFT_MATRIX_SCALE,
+        b: 0,
+        c: 0,
+        d: SOFT_MATRIX_SCALE,
+        tx: 0,
+        ty: 0,
+    }
+}
+
+fn soft_empty_clip():soft_clip_t {
+    return soft_clip_t{
+        x: 0, y: 0, w: 0, h: 0,
+        a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0, det: 1.0,
+    }
+}
+
+fn soft_div(i64 numerator, i64 denominator):i64 {
+    if numerator >= 0 {
+        return numerator / denominator
+    }
+    return 0 - ((0 - numerator) / denominator)
+}
+
+fn soft_affine_from_transform(int center_x, int center_y,
+                             int translate_x, int translate_y,
+                             int scale_milli, int rotate_milli):soft_affine_t {
+    var scale = (scale_milli as i64) * 1000
+    if scale <= 0 {
+        scale = SOFT_MATRIX_SCALE
+    }
+    var cosine = cos_scaled_mdeg(rotate_milli) as i64
+    var sine = sin_scaled_mdeg(rotate_milli) as i64
+    var a = soft_div(cosine * scale, SOFT_MATRIX_SCALE)
+    var b = soft_div(sine * scale, SOFT_MATRIX_SCALE)
+    var c = 0 - b
+    var d = a
+    var scaled_center_x = soft_div(
+        a * (center_x as i64) + c * (center_y as i64), SOFT_MATRIX_SCALE)
+    var scaled_center_y = soft_div(
+        b * (center_x as i64) + d * (center_y as i64), SOFT_MATRIX_SCALE)
+    return soft_affine_t{
+        a: a,
+        b: b,
+        c: c,
+        d: d,
+        tx: (center_x as i64) + (translate_x as i64) - scaled_center_x,
+        ty: (center_y as i64) + (translate_y as i64) - scaled_center_y,
+    }
+}
+
+fn soft_compose(soft_affine_t parent, soft_affine_t local):soft_affine_t {
+    return soft_affine_t{
+        a: soft_div(parent.a * local.a + parent.c * local.b, SOFT_MATRIX_SCALE),
+        b: soft_div(parent.b * local.a + parent.d * local.b, SOFT_MATRIX_SCALE),
+        c: soft_div(parent.a * local.c + parent.c * local.d, SOFT_MATRIX_SCALE),
+        d: soft_div(parent.b * local.c + parent.d * local.d, SOFT_MATRIX_SCALE),
+        tx: soft_div(parent.a * local.tx + parent.c * local.ty, SOFT_MATRIX_SCALE) + parent.tx,
+        ty: soft_div(parent.b * local.tx + parent.d * local.ty, SOFT_MATRIX_SCALE) + parent.ty,
+    }
+}
+
+fn soft_float_affine(soft_affine_t m):soft_float_affine_t {
+    var a = (m.a as float) / SOFT_MATRIX_SCALE_F
+    var b = (m.b as float) / SOFT_MATRIX_SCALE_F
+    var c = (m.c as float) / SOFT_MATRIX_SCALE_F
+    var d = (m.d as float) / SOFT_MATRIX_SCALE_F
+    var det = a * d - b * c
+    return soft_float_affine_t{
+        a: a, b: b, c: c, d: d,
+        tx: (m.tx as float), ty: (m.ty as float), det: det,
+    }
+}
+
+fn soft_inverse_x(soft_float_affine_t m, float sx, float sy):float {
+    var dx = sx - m.tx
+    var dy = sy - m.ty
+    return (m.d * dx - m.c * dy) / m.det
+}
+
+fn soft_inverse_y(soft_float_affine_t m, float sx, float sy):float {
+    var dx = sx - m.tx
+    var dy = sy - m.ty
+    return (m.a * dy - m.b * dx) / m.det
+}
+
+fn soft_bounds_min(int a, int b):int {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+fn soft_bounds_max(int a, int b):int {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn soft_transform_bounds(soft_affine_t m,
+                         float x0, float y0, float x1, float y1):damage_rect_t {
+    var a = (m.a as float) / SOFT_MATRIX_SCALE_F
+    var b = (m.b as float) / SOFT_MATRIX_SCALE_F
+    var c = (m.c as float) / SOFT_MATRIX_SCALE_F
+    var d = (m.d as float) / SOFT_MATRIX_SCALE_F
+    var tx = m.tx as float
+    var ty = m.ty as float
+    var ax = a * x0 + c * y0 + tx
+    var ay = b * x0 + d * y0 + ty
+    var bx = a * x1 + c * y0 + tx
+    var by = b * x1 + d * y0 + ty
+    var cx = a * x1 + c * y1 + tx
+    var cy = b * x1 + d * y1 + ty
+    var dx = a * x0 + c * y1 + tx
+    var dy = b * x0 + d * y1 + ty
+    var min_x = ax
+    var max_x = ax
+    var min_y = ay
+    var max_y = ay
+    if bx < min_x { min_x = bx }
+    if bx > max_x { max_x = bx }
+    if by < min_y { min_y = by }
+    if by > max_y { max_y = by }
+    if cx < min_x { min_x = cx }
+    if cx > max_x { max_x = cx }
+    if cy < min_y { min_y = cy }
+    if cy > max_y { max_y = cy }
+    if dx < min_x { min_x = dx }
+    if dx > max_x { max_x = dx }
+    if dy < min_y { min_y = dy }
+    if dy > max_y { max_y = dy }
+    var left = (min_x as int) - 1
+    var top = (min_y as int) - 1
+    var right = (max_x as int) + 2
+    var bottom = (max_y as int) + 2
+    return damage_rect_t{x: left, y: top, w: right - left, h: bottom - top}
+}
+
+fn soft_clip_bounds(soft_clip_t clip):damage_rect_t {
+    if clip.w <= 0 || clip.h <= 0 {
+        return damage_empty_rect()
+    }
+    var x0 = clip.x as float
+    var y0 = clip.y as float
+    var x1 = (clip.x + clip.w) as float
+    var y1 = (clip.y + clip.h) as float
+    var ax = clip.a * x0 + clip.c * y0 + clip.tx
+    var ay = clip.b * x0 + clip.d * y0 + clip.ty
+    var bx = clip.a * x1 + clip.c * y0 + clip.tx
+    var by = clip.b * x1 + clip.d * y0 + clip.ty
+    var cx = clip.a * x1 + clip.c * y1 + clip.tx
+    var cy = clip.b * x1 + clip.d * y1 + clip.ty
+    var dx = clip.a * x0 + clip.c * y1 + clip.tx
+    var dy = clip.b * x0 + clip.d * y1 + clip.ty
+    var min_x = ax
+    var max_x = ax
+    var min_y = ay
+    var max_y = ay
+    if bx < min_x { min_x = bx }
+    if bx > max_x { max_x = bx }
+    if by < min_y { min_y = by }
+    if by > max_y { max_y = by }
+    if cx < min_x { min_x = cx }
+    if cx > max_x { max_x = cx }
+    if cy < min_y { min_y = cy }
+    if cy > max_y { max_y = cy }
+    if dx < min_x { min_x = dx }
+    if dx > max_x { max_x = dx }
+    if dy < min_y { min_y = dy }
+    if dy > max_y { max_y = dy }
+    var left = (min_x as int) - 1
+    var top = (min_y as int) - 1
+    var right = (max_x as int) + 2
+    var bottom = (max_y as int) + 2
+    return damage_rect_t{x: left, y: top, w: right - left, h: bottom - top}
+}
+
+fn soft_clip_make(soft_affine_t m, int x, int y, int w, int h):soft_clip_t {
+    var f = soft_float_affine(m)
+    return soft_clip_t{
+        x: x, y: y, w: w, h: h,
+        a: f.a, b: f.b, c: f.c, d: f.d,
+        tx: f.tx, ty: f.ty, det: f.det,
+    }
+}
+
+fn soft_pack(color_t c):u32 {
+    var alpha = c.a as int
+    var r = (c.r as int) * alpha / 255
+    var g = (c.g as int) * alpha / 255
+    var b = (c.b as int) * alpha / 255
+    return ((alpha as u32) << 24) | ((r as u32) << 16) |
+           ((g as u32) << 8) | (b as u32)
+}
+
+fn soft_blend(u32 dst, color_t c):u32 {
+    var sa = c.a as int
+    if sa <= 0 {
+        return dst
+    }
+    if sa >= 255 {
+        return soft_pack(c)
+    }
+    var inv = 255 - sa
+    var da = ((dst >> 24) & (255 as u32)) as int
+    var dr = ((dst >> 16) & (255 as u32)) as int
+    var dg = ((dst >> 8) & (255 as u32)) as int
+    var db = (dst & (255 as u32)) as int
+    var sr = (c.r as int) * sa / 255
+    var sg = (c.g as int) * sa / 255
+    var sb = (c.b as int) * sa / 255
+    var out_a = sa + da * inv / 255
+    var out_r = sr + dr * inv / 255
+    var out_g = sg + dg * inv / 255
+    var out_b = sb + db * inv / 255
+    if out_r > 255 { out_r = 255 }
+    if out_g > 255 { out_g = 255 }
+    if out_b > 255 { out_b = 255 }
+    return ((out_a as u32) << 24) | ((out_r as u32) << 16) |
+           ((out_g as u32) << 8) | (out_b as u32)
+}
+
+fn soft_inside_rounded(float px, float py,
+                       int x, int y, int w, int h, int radius):bool {
+    if w <= 0 || h <= 0 {
+        return false
+    }
+    var fx = x as float
+    var fy = y as float
+    var fw = w as float
+    var fh = h as float
+    if px < fx || px >= fx + fw || py < fy || py >= fy + fh {
+        return false
+    }
+    var r = radius
+    var max_radius = w
+    if h < max_radius {
+        max_radius = h
+    }
+    max_radius = max_radius / 2
+    if r <= 0 {
+        return true
+    }
+    if r > max_radius {
+        r = max_radius
+    }
+    var fr = r as float
+    var left = px - fx
+    var top = py - fy
+    var right = fx + fw - px
+    var bottom = fy + fh - py
+    if left < fr && top < fr {
+        var dx = fr - left
+        var dy = fr - top
+        return dx * dx + dy * dy <= fr * fr
+    }
+    if right < fr && top < fr {
+        var dx = fr - right
+        var dy = fr - top
+        return dx * dx + dy * dy <= fr * fr
+    }
+    if right < fr && bottom < fr {
+        var dx = fr - right
+        var dy = fr - bottom
+        return dx * dx + dy * dy <= fr * fr
+    }
+    if left < fr && bottom < fr {
+        var dx = fr - left
+        var dy = fr - bottom
+        return dx * dx + dy * dy <= fr * fr
+    }
+    return true
+}
+
+fn soft_inside_stroke(float px, float py,
+                      int x, int y, int w, int h, int radius, int width):bool {
+    if !soft_inside_rounded(px, py, x, y, w, h, radius) {
+        return false
+    }
+    var inset = width
+    if inset < 1 {
+        inset = 1
+    }
+    if inset * 2 >= w || inset * 2 >= h {
+        return true
+    }
+    var inner_radius = radius - inset
+    if inner_radius < 0 {
+        inner_radius = 0
+    }
+    if soft_inside_rounded(px, py, x + inset, y + inset,
+                           w - inset * 2, h - inset * 2, inner_radius) {
+        return false
+    }
+    return true
+}
+
+fn soft_inside_line(float px, float py,
+                    int x1, int y1, int x2, int y2, int width):bool {
+    var half = (width as float) / 2.0
+    if half < 0.5 {
+        half = 0.5
+    }
+    var ax = x1 as float
+    var ay = y1 as float
+    var dx = (x2 - x1) as float
+    var dy = (y2 - y1) as float
+    var len2 = dx * dx + dy * dy
+    var t = 0.0
+    if len2 > 0.0 {
+        t = ((px - ax) * dx + (py - ay) * dy) / len2
+        if t < 0.0 { t = 0.0 }
+        if t > 1.0 { t = 1.0 }
+    }
+    var qx = ax + t * dx
+    var qy = ay + t * dy
+    var ddx = px - qx
+    var ddy = py - qy
+    return ddx * ddx + ddy * ddy <= half * half
+}
+
+pub fn soft_surface(int width, int height, color_t background):ref<soft_surface_t> {
+    var w = width
+    var h = height
+    if w < 0 { w = 0 }
+    if h < 0 { h = 0 }
+    var surface = new soft_surface_t(
+        pixels = vec<u32>.new(0 as u32, w * h),
+        width = w,
+        height = h,
+        transform = soft_identity(),
+        transforms = vec<soft_affine_t>.new(soft_identity(), SOFT_STACK_MAX),
+        transform_depth = 0,
+        transform_overflow = 0,
+        clips = vec<soft_clip_t>.new(soft_empty_clip(), SOFT_STACK_MAX),
+        clip_depth = 0,
+        clip_overflow = 0,
+    )
+    surface.fill_all(background)
+    return surface
+}
+
+fn soft_surface_t.fill_all(&self, color_t c) {
+    var packed = soft_pack(c)
+    var i = 0
+    for i < self.pixels.len() {
+        self.pixels[i] = packed
+        i += 1
+    }
+}
+
+pub fn soft_surface_t.pixel(&self, int x, int y):u32 {
+    if x < 0 || y < 0 || x >= self.width || y >= self.height {
+        return 0 as u32
+    }
+    return self.pixels[y * self.width + x]
+}
+
+pub fn soft_surface_t.pixel_rgb(&self, int x, int y):int {
+    var p = self.pixel(x, y)
+    return (p & (16777215 as u32)) as int
+}
+
+pub fn soft_surface_t.pixel_alpha(&self, int x, int y):int {
+    var p = self.pixel(x, y)
+    return ((p >> 24) & (255 as u32)) as int
+}
+
+fn soft_surface_t.visible_bounds(&self):damage_rect_t {
+    var bounds = damage_rect(0, 0, self.width, self.height)
+    var i = 0
+    for i < self.clip_depth {
+        bounds = damage_intersection(bounds, soft_clip_bounds(self.clips[i]))
+        if damage_is_empty(bounds) {
+            return bounds
+        }
+        i += 1
+    }
+    return bounds
+}
+
+fn soft_surface_t.point_visible(&self, float sx, float sy):bool {
+    var i = 0
+    for i < self.clip_depth {
+        var clip = self.clips[i]
+        if clip.w <= 0 || clip.h <= 0 || clip.det == 0.0 {
+            return false
+        }
+        var dx = sx - clip.tx
+        var dy = sy - clip.ty
+        var lx = (clip.d * dx - clip.c * dy) / clip.det
+        var ly = (clip.a * dy - clip.b * dx) / clip.det
+        if lx < clip.x as float || lx >= (clip.x + clip.w) as float ||
+           ly < clip.y as float || ly >= (clip.y + clip.h) as float {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+fn soft_surface_t.blend_at(&self, int x, int y, color_t c) {
+    if x < 0 || y < 0 || x >= self.width || y >= self.height {
+        return
+    }
+    var at = y * self.width + x
+    self.pixels[at] = soft_blend(self.pixels[at], c)
+}
+
+fn soft_surface_t.fill_rect_local(&self, int x, int y, int w, int h,
+                                  int radius, color_t c, bool stroke, int stroke_width) {
+    if w <= 0 || h <= 0 || c.a == 0 {
+        return
+    }
+    var bounds = soft_transform_bounds(
+        self.transform, x as float, y as float,
+        (x + w) as float, (y + h) as float)
+    bounds = damage_intersection(bounds, self.visible_bounds())
+    if damage_is_empty(bounds) {
+        return
+    }
+    var inv = soft_float_affine(self.transform)
+    if inv.det == 0.0 {
+        return
+    }
+    var x0 = soft_bounds_max(0, bounds.x)
+    var y0 = soft_bounds_max(0, bounds.y)
+    var x1 = soft_bounds_min(self.width, bounds.x + bounds.w)
+    var y1 = soft_bounds_min(self.height, bounds.y + bounds.h)
+    var py = y0
+    for py < y1 {
+        var sy = (py as float) + 0.5
+        var px = x0
+        for px < x1 {
+            var sx = (px as float) + 0.5
+            var lx = soft_inverse_x(inv, sx, sy)
+            var ly = soft_inverse_y(inv, sx, sy)
+            var inside = false
+            if stroke {
+                inside = soft_inside_stroke(lx, ly, x, y, w, h, radius, stroke_width)
+            } else {
+                inside = soft_inside_rounded(lx, ly, x, y, w, h, radius)
+            }
+            if inside && self.point_visible(sx, sy) {
+                self.blend_at(px, py, c)
+            }
+            px += 1
+        }
+        py += 1
+    }
+}
+
+fn soft_surface_t.clear(&self, int w, int h, color_t bg) {
+    self.fill_all(bg)
+}
+
+fn soft_surface_t.rect(&self, int x, int y, int w, int h,
+                       int radius, color_t c) {
+    self.fill_rect_local(x, y, w, h, radius, c, false, 0)
+}
+
+fn soft_surface_t.stroke(&self, int x, int y, int w, int h,
+                         int radius, int width, color_t c) {
+    self.fill_rect_local(x, y, w, h, radius, c, true, width)
+}
+
+fn soft_surface_t.line(&self, int x1, int y1, int x2, int y2,
+                       int width, color_t c) {
+    if c.a == 0 || width <= 0 {
+        return
+    }
+    var pad = (width as float) / 2.0 + 1.0
+    var min_x = x1 as float
+    var max_x = x2 as float
+    if x2 < x1 {
+        min_x = x2 as float
+        max_x = x1 as float
+    }
+    var min_y = y1 as float
+    var max_y = y2 as float
+    if y2 < y1 {
+        min_y = y2 as float
+        max_y = y1 as float
+    }
+    var bounds = soft_transform_bounds(
+        self.transform, min_x - pad, min_y - pad, max_x + pad, max_y + pad)
+    bounds = damage_intersection(bounds, self.visible_bounds())
+    if damage_is_empty(bounds) {
+        return
+    }
+    var inv = soft_float_affine(self.transform)
+    if inv.det == 0.0 {
+        return
+    }
+    var x0 = soft_bounds_max(0, bounds.x)
+    var y0 = soft_bounds_max(0, bounds.y)
+    var x1b = soft_bounds_min(self.width, bounds.x + bounds.w)
+    var y1b = soft_bounds_min(self.height, bounds.y + bounds.h)
+    var py = y0
+    for py < y1b {
+        var sy = (py as float) + 0.5
+        var px = x0
+        for px < x1b {
+            var sx = (px as float) + 0.5
+            var lx = soft_inverse_x(inv, sx, sy)
+            var ly = soft_inverse_y(inv, sx, sy)
+            if soft_inside_line(lx, ly, x1, y1, x2, y2, width) &&
+               self.point_visible(sx, sy) {
+                self.blend_at(px, py, c)
+            }
+            px += 1
+        }
+        py += 1
+    }
+}
+
+fn soft_surface_t.text(&self, int x, int y, string s, int size,
+                       int weight, color_t c) {
+    // Text shaping and glyph rasterization stay in the platform text stack.
+    // The soft backend will composite a glyph atlas in a later stage.
+}
+
+fn soft_surface_t.image(&self, int x, int y, int w, int h,
+                        string path, int opacity):bool {
+    return false
+}
+
+fn soft_surface_t.svg(&self, int x, int y, int w, int h,
+                      string commands, int opacity):bool {
+    return false
+}
+
+fn soft_surface_t.push_clip(&self, int x, int y, int w, int h) {
+    if self.clip_depth >= SOFT_STACK_MAX {
+        self.clip_overflow += 1
+        return
+    }
+    var bounds = damage_rect(x, y, w, h)
+    self.clips[self.clip_depth] = soft_clip_make(
+        self.transform, bounds.x, bounds.y, bounds.w, bounds.h)
+    self.clip_depth += 1
+}
+
+fn soft_surface_t.pop_clip(&self) {
+    if self.clip_overflow > 0 {
+        self.clip_overflow -= 1
+        return
+    }
+    if self.clip_depth > 0 {
+        self.clip_depth -= 1
+    }
+}
+
+fn soft_surface_t.push_transform(&self, int center_x, int center_y,
+                                 int translate_x, int translate_y,
+                                 int scale_milli, int rotate_milli) {
+    if self.transform_depth >= SOFT_STACK_MAX {
+        self.transform_overflow += 1
+        return
+    }
+    self.transforms[self.transform_depth] = self.transform
+    self.transform_depth += 1
+    self.transform = soft_compose(
+        self.transform,
+        soft_affine_from_transform(
+            center_x, center_y, translate_x, translate_y,
+            scale_milli, rotate_milli),
+    )
+}
+
+fn soft_surface_t.pop_transform(&self) {
+    if self.transform_overflow > 0 {
+        self.transform_overflow -= 1
+        return
+    }
+    if self.transform_depth > 0 {
+        self.transform_depth -= 1
+        self.transform = self.transforms[self.transform_depth]
+    }
+}
+
+fn soft_surface_t.push_affine(&self, int a, int b, int c, int d,
+                              int tx, int ty) {
+    if self.transform_depth >= SOFT_STACK_MAX {
+        self.transform_overflow += 1
+        return
+    }
+    self.transforms[self.transform_depth] = self.transform
+    self.transform_depth += 1
+    self.transform = soft_compose(self.transform, soft_affine_t{
+        a: a as i64, b: b as i64, c: c as i64, d: d as i64,
+        tx: tx as i64, ty: ty as i64,
+    })
+}
+
+fn soft_surface_t.pop_affine(&self) {
+    self.pop_transform()
+}

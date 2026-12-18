@@ -704,6 +704,489 @@ test 'paint multiline editing through canvas' {
     testing.assert(fake.lines == 1)
 }
 
+test 'damage rect normalizes negative extents and ignores empty area' {
+    var rect = ui.damage_rect(10, 10, -4, -6)
+    testing.assert(rect.x == 6)
+    testing.assert(rect.y == 4)
+    testing.assert(rect.w == 4)
+    testing.assert(rect.h == 6)
+    testing.assert(ui.damage_area(rect) == 24)
+    testing.assert(ui.damage_is_empty(ui.damage_empty_rect()))
+    testing.assert(!ui.damage_is_empty(rect))
+}
+
+test 'damage region merges overlapping rectangles without double coverage' {
+    var region = ui.damage_region()
+    ui.damage_region_add(region, ui.damage_rect(0, 0, 10, 10))
+    ui.damage_region_add(region, ui.damage_rect(5, 5, 10, 10))
+    testing.assert(ui.damage_region_count(region) == 1)
+    testing.assert(ui.damage_region_rect(region, 0).w == 15)
+    testing.assert(ui.damage_region_rect(region, 0).h == 15)
+    testing.assert(ui.damage_region_area(region) == 225)
+    var sum = 0
+    var i = 0
+    for i < ui.damage_region_count(region) {
+        sum += ui.damage_area(ui.damage_region_rect(region, i))
+        i += 1
+    }
+    testing.assert(sum == ui.damage_region_area(region))
+}
+
+test 'damage region keeps disjoint rectangles separate' {
+    var region = ui.damage_region()
+    ui.damage_region_add(region, ui.damage_rect(0, 0, 10, 10))
+    ui.damage_region_add(region, ui.damage_rect(100, 0, 10, 10))
+    testing.assert(ui.damage_region_count(region) == 2)
+    testing.assert(ui.damage_region_area(region) == 200)
+    testing.assert(ui.damage_region_contains(region, 5, 5))
+    testing.assert(ui.damage_region_contains(region, 105, 5))
+    testing.assert(!ui.damage_region_contains(region, 50, 5))
+    var bounds = ui.damage_region_bounds(region)
+    testing.assert(bounds.x == 0)
+    testing.assert(bounds.w == 110)
+    testing.assert(bounds.h == 10)
+}
+
+test 'damage region caps at three rectangles with conservative merge' {
+    var region = ui.damage_region()
+    ui.damage_region_add(region, ui.damage_rect(0, 0, 10, 10))
+    ui.damage_region_add(region, ui.damage_rect(100, 0, 10, 10))
+    ui.damage_region_add(region, ui.damage_rect(0, 100, 10, 10))
+    testing.assert(ui.damage_region_count(region) == 3)
+
+    ui.damage_region_add(region, ui.damage_rect(100, 100, 10, 10))
+    testing.assert(ui.damage_region_count(region) == 3)
+    testing.assert(ui.damage_region_contains(region, 105, 105))
+    testing.assert(ui.damage_region_area(region) == 1300)
+    var i = 0
+    for i < ui.damage_region_count(region) {
+        var j = i + 1
+        for j < ui.damage_region_count(region) {
+            testing.assert(!ui.damage_intersects(
+                ui.damage_region_rect(region, i),
+                ui.damage_region_rect(region, j),
+            ))
+            j += 1
+        }
+        i += 1
+    }
+}
+
+test 'damage region clips away undamaged and empty parts' {
+    var region = ui.damage_region()
+    ui.damage_region_add(region, ui.damage_rect(0, 0, 10, 10))
+    ui.damage_region_add(region, ui.damage_rect(20, 20, 10, 10))
+    ui.damage_region_clip(region, ui.damage_rect(5, 5, 100, 5))
+    testing.assert(ui.damage_region_count(region) == 1)
+    var part = ui.damage_region_rect(region, 0)
+    testing.assert(part.x == 5)
+    testing.assert(part.y == 5)
+    testing.assert(part.w == 5)
+    testing.assert(part.h == 5)
+    testing.assert(ui.damage_region_area(region) == 25)
+
+    ui.damage_region_clip(region, ui.damage_rect(500, 500, 1, 1))
+    testing.assert(ui.damage_region_is_empty(region))
+    testing.assert(ui.damage_region_area(region) == 0)
+}
+
+test 'damage region merge unions and keeps the cap' {
+    var left = ui.damage_region()
+    ui.damage_region_add(left, ui.damage_rect(0, 0, 10, 10))
+    var right = ui.damage_region()
+    ui.damage_region_add(right, ui.damage_rect(5, 0, 10, 10))
+    ui.damage_region_add(right, ui.damage_rect(100, 0, 1, 1))
+    ui.damage_region_merge(left, right)
+    testing.assert(ui.damage_region_count(left) == 2)
+    testing.assert(ui.damage_region_rect(left, 0).w == 15)
+    testing.assert(ui.damage_region_area(left) == 151)
+}
+
+test 'damaged root culls display-list commands outside the region' {
+    ui.reset_paint_cache()
+    var root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+        ui.button('three'),
+    ])
+    var box = ui.layout(root, 0, 0, 200)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+
+    fake.rects = 0
+    ui.paint_root(root, box, canvas, 200, 160)
+    var full_rects = fake.rects
+    testing.assert(full_rects == 3)
+
+    var damage = ui.damage_region()
+    ui.damage_region_add(damage, ui.damage_rect(0, 0, 200, 10))
+    fake.rects = 0
+    ui.paint_root_damaged(root, box, canvas, 200, 160, 0, damage)
+    testing.assert(fake.rects == 2)
+    testing.assert(fake.rects < full_rects)
+
+    ui.damage_region_clear(damage)
+    fake.rects = 0
+    ui.paint_root_damaged(root, box, canvas, 200, 160, 0, damage)
+    testing.assert(fake.rects == 0)
+    ui.reset_paint_cache()
+}
+
+test 'soft surface clears pixels and fills an opaque rect' {
+    var surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.rect(2, 2, 4, 4, 0, ui.rgb(255, 0, 0))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(2, 2) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 5) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(6, 5) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_alpha(5, 5) == 255)
+}
+
+test 'soft surface rounds rect corners' {
+    var surface = ui.soft_surface(20, 20, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.rect(0, 0, 20, 20, 10, ui.rgb(0, 0, 255))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(3, 3) == ui.rgb(0, 0, 255).pack())
+    testing.assert(surface.pixel_rgb(10, 10) == ui.rgb(0, 0, 255).pack())
+}
+
+test 'soft surface honors nested clip rects' {
+    var surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.push_clip(0, 0, 5, 10)
+    canvas.rect(0, 0, 10, 10, 0, ui.rgb(255, 0, 0))
+    canvas.pop_clip()
+    testing.assert(surface.pixel_rgb(4, 2) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 2) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(9, 9) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft surface applies translate and scale transforms' {
+    var surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.push_transform(0, 0, 3, 2, 1000, 0)
+    canvas.rect(0, 0, 4, 4, 0, ui.rgb(255, 0, 0))
+    canvas.pop_transform()
+    testing.assert(surface.pixel_rgb(3, 2) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(2, 2) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(6, 5) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(7, 5) == ui.rgb(255, 255, 255).pack())
+
+    var scaled = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t scaled_canvas = scaled
+    scaled_canvas.push_transform(0, 0, 0, 0, 2000, 0)
+    scaled_canvas.rect(0, 0, 4, 4, 0, ui.rgb(0, 128, 0))
+    scaled_canvas.pop_transform()
+    testing.assert(scaled.pixel_rgb(7, 0) == ui.rgb(0, 128, 0).pack())
+    testing.assert(scaled.pixel_rgb(8, 0) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft surface rotates around the transform center' {
+    var surface = ui.soft_surface(12, 12, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.push_transform(5, 5, 0, 0, 1000, 90000)
+    canvas.rect(0, 0, 4, 10, 0, ui.rgb(255, 0, 0))
+    canvas.pop_transform()
+    testing.assert(surface.pixel_rgb(1, 1) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(1, 7) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft surface applies affine matrices and strokes rings' {
+    var surface = ui.soft_surface(12, 12, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.push_affine(1000000, 0, 0, 1000000, 2, 3)
+    canvas.rect(0, 0, 4, 4, 0, ui.rgb(255, 0, 0))
+    canvas.pop_affine()
+    testing.assert(surface.pixel_rgb(2, 3) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(1, 3) == ui.rgb(255, 255, 255).pack())
+
+    var ring = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t ring_canvas = ring
+    ring_canvas.stroke(0, 0, 10, 10, 0, 2, ui.rgb(0, 0, 255))
+    testing.assert(ring.pixel_rgb(0, 0) == ui.rgb(0, 0, 255).pack())
+    testing.assert(ring.pixel_rgb(2, 2) == ui.rgb(255, 255, 255).pack())
+    testing.assert(ring.pixel_rgb(5, 5) == ui.rgb(255, 255, 255).pack())
+    testing.assert(ring.pixel_rgb(9, 9) == ui.rgb(0, 0, 255).pack())
+}
+
+test 'soft surface draws a round-capped line' {
+    var surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    canvas.line(0, 5, 10, 5, 2, ui.rgb(255, 0, 0))
+    testing.assert(surface.pixel_rgb(5, 4) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 5) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 3) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft damage repaint matches full repaint inside the damaged strip' {
+    ui.reset_paint_cache()
+    var root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+        ui.button('three'),
+    ])
+    var box = ui.layout(root, 0, 0, 200)
+    var full = ui.soft_surface(200, 160, ui.paper())
+    var damaged = ui.soft_surface(200, 160, ui.paper())
+    ui.paint_root(root, box, full, 200, 160)
+
+    var damage = ui.damage_region()
+    ui.damage_region_add(damage, ui.damage_rect(0, 0, 200, 20))
+    ui.paint_root_damaged(root, box, damaged, 200, 160, 0, damage)
+    var y = 0
+    for y < 20 {
+        var x = 0
+        for x < 200 {
+            testing.assert(full.pixel_rgb(x, y) == damaged.pixel_rgb(x, y))
+            testing.assert(full.pixel_alpha(x, y) == damaged.pixel_alpha(x, y))
+            x += 1
+        }
+        y += 1
+    }
+    testing.assert(damaged.pixel_rgb(100, 100) == ui.paper().pack())
+    ui.reset_paint_cache()
+}
+
+test 'scene diff reports no damage for an unchanged frame' {
+    ui.reset_paint_cache()
+    var root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+    ])
+    var box = ui.layout(root, 0, 0, 200)
+    var first = ui.paint_scene_capture(root, box, 0)
+    var second = ui.paint_scene_capture(root, box, 0)
+    testing.assert(first.valid)
+    testing.assert(second.valid)
+    testing.assert(first.commands.len() == second.commands.len())
+    var diff = ui.scene_diff(first.commands, second.commands, 200, 160)
+    testing.assert(!diff.full)
+    testing.assert(ui.damage_region_is_empty(diff.region))
+    ui.reset_paint_cache()
+}
+
+test 'scene diff localizes a changed label to its own bounds' {
+    ui.reset_paint_cache()
+    var first_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+    ])
+    var second_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two!'),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    var first = ui.paint_scene_capture(first_root, first_box, 0)
+    var second = ui.paint_scene_capture(second_root, second_box, 0)
+    var diff = ui.scene_diff(first.commands, second.commands, 200, 160)
+    testing.assert(!diff.full)
+    testing.assert(!ui.damage_region_is_empty(diff.region))
+    var area = ui.damage_region_area(diff.region)
+    testing.assert(area > 0)
+    testing.assert(area < 200 * 160)
+    ui.reset_paint_cache()
+}
+
+test 'scene diff collapses oversized changes to a whole frame' {
+    ui.reset_paint_cache()
+    var first_root = ui.button('one')
+    var second_root = ui.button('two!')
+    var first_box = ui.layout(first_root, 0, 0, 60)
+    var second_box = ui.layout(second_root, 0, 0, 60)
+    var first = ui.paint_scene_capture(first_root, first_box, 0)
+    var second = ui.paint_scene_capture(second_root, second_box, 0)
+    var diff = ui.scene_diff(first.commands, second.commands, 60, 20)
+    testing.assert(diff.full)
+    ui.reset_paint_cache()
+}
+
+test 'scene diff falls back to full for a change under a transform' {
+    ui.reset_paint_cache()
+    var first_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two').translate(10, 4),
+    ])
+    var second_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two!').translate(10, 4),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    var first = ui.paint_scene_capture(first_root, first_box, 0)
+    var second = ui.paint_scene_capture(second_root, second_box, 0)
+    var diff = ui.scene_diff(first.commands, second.commands, 200, 160)
+    testing.assert(diff.full)
+    ui.reset_paint_cache()
+}
+
+test 'recorded text commands carry measured damage bounds' {
+    ui.reset_paint_cache()
+    var root = ui.button('abc')
+    var box = ui.layout(root, 0, 0, 200)
+    var scene = ui.paint_scene_capture(root, box, 0)
+    var found = false
+    for cmd in scene.commands {
+        if cmd.text == 'abc' {
+            found = true
+            testing.assert(cmd.bounds_w > 0)
+            testing.assert(cmd.bounds_h > 0)
+            testing.assert(cmd.bounds_x <= cmd.x && cmd.x < cmd.bounds_x + cmd.bounds_w)
+            testing.assert(cmd.bounds_y <= cmd.y && cmd.y < cmd.bounds_y + cmd.bounds_h)
+        }
+    }
+    testing.assert(found)
+    ui.reset_paint_cache()
+}
+
+test 'soft presenter diffs, skips and repaints only the changed frame' {
+    ui.reset_paint_cache()
+    var first_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var presenter = ui.soft_presenter(200, 160)
+    testing.assert(ui.soft_presenter_present(presenter, first_root, first_box, 0, 0))
+    testing.assert(presenter.full_frames == 1)
+
+    // A sentinel in the bottom-right corner must survive a localized repaint
+    // near the top of the frame.
+    var surface = ui.soft_presenter_surface(presenter)
+    ui.canvas_t live = surface
+    live.rect(190, 150, 6, 6, 0, ui.rgb(1, 2, 3))
+
+    var second_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two!'),
+    ])
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.damaged_frames == 1)
+    testing.assert(presenter.last_area > 0)
+    testing.assert(presenter.last_area < 200 * 160)
+    testing.assert(surface.pixel_rgb(192, 152) == ui.rgb(1, 2, 3).pack())
+
+    var fresh = ui.soft_surface(200, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root_hashed(second_root, second_box, fresh_canvas, 200, 160, 0)
+    var y = 0
+    for y < 160 {
+        var x = 0
+        for x < 200 {
+            var sentinel = x >= 190 && x < 196 && y >= 150 && y < 156
+            if !sentinel {
+                testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+                testing.assert(fresh.pixel_alpha(x, y) == surface.pixel_alpha(x, y))
+            }
+            x += 1
+        }
+        y += 1
+    }
+
+    testing.assert(!ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.skipped_frames == 1)
+    ui.soft_presenter_invalidate(presenter)
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.full_frames == 2)
+
+    ui.soft_presenter_resize(presenter, 120, 80)
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.full_frames == 3)
+    ui.reset_paint_cache()
+}
+
+test 'damaged root repaints disjoint rects without touching the gap' {
+    ui.reset_paint_cache()
+    var root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+    ])
+    var box = ui.layout(root, 0, 0, 200)
+    var surface = ui.soft_surface(200, 160, ui.paper())
+    ui.canvas_t canvas = surface
+    ui.paint_root(root, box, canvas, 200, 160)
+    canvas.rect(100, 0, 10, 10, 0, ui.rgb(1, 2, 3))
+
+    var damage = ui.damage_region()
+    ui.damage_region_add(damage, ui.damage_rect(0, 0, 40, 20))
+    ui.damage_region_add(damage, ui.damage_rect(160, 0, 40, 20))
+    ui.paint_root_damaged(root, box, canvas, 200, 160, 0, damage)
+    testing.assert(surface.pixel_rgb(105, 5) == ui.rgb(1, 2, 3).pack())
+
+    var fresh = ui.soft_surface(200, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root(root, box, fresh_canvas, 200, 160)
+    var i = 0
+    for i < ui.damage_region_count(damage) {
+        var rect = ui.damage_region_rect(damage, i)
+        var y = rect.y
+        for y < rect.y + rect.h {
+            var x = rect.x
+            for x < rect.x + rect.w {
+                testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+                x += 1
+            }
+            y += 1
+        }
+        i += 1
+    }
+    ui.reset_paint_cache()
+}
+
+test 'soft presenter viewport repaints only inside the viewport' {
+    ui.reset_paint_cache()
+    var first_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+        ui.button('three'),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var presenter = ui.soft_presenter(200, 160)
+    testing.assert(ui.soft_presenter_present_viewport(
+        presenter, first_root, first_box, 0, 0, 200, 120, 0, 0,
+        ui.scrollbar_idle(),
+    ))
+    testing.assert(presenter.full_frames == 1)
+
+    var surface = ui.soft_presenter_surface(presenter)
+    ui.canvas_t live = surface
+    live.rect(0, 140, 20, 10, 0, ui.rgb(9, 9, 9))
+
+    var second_root = ui.column().with_children([
+        ui.button('one'),
+        ui.button('two'),
+        ui.button('three!'),
+    ])
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    testing.assert(ui.soft_presenter_present_viewport(
+        presenter, second_root, second_box, 0, 0, 200, 120, 0, 0,
+        ui.scrollbar_idle(),
+    ))
+    testing.assert(presenter.damaged_frames == 1)
+    testing.assert(surface.pixel_rgb(5, 145) == ui.rgb(9, 9, 9).pack())
+
+    var fresh = ui.soft_surface(200, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root_viewport_state_hashed(
+        second_root, second_box, fresh_canvas, 200, 160,
+        0, 0, 200, 120, 0, ui.scrollbar_idle(),
+    )
+    var y = 0
+    for y < 120 {
+        var x = 0
+        for x < 200 {
+            testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+            x += 1
+        }
+        y += 1
+    }
+    testing.assert(surface.pixel_rgb(5, 145) == ui.rgb(9, 9, 9).pack())
+    ui.reset_paint_cache()
+}
+
 
 fn main() {
 }

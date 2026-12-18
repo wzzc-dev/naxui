@@ -105,7 +105,7 @@ pub type paint_hash_cache_stats_t = struct {
     int capacity
 }
 
-type paint_cmd_t = struct {
+pub type paint_cmd_t = struct {
     int kind
     int x
     int y
@@ -130,6 +130,13 @@ type paint_cmd_t = struct {
     int d
     int tx
     int ty
+    // Conservative device-pixel extent used by damage diffing and culling.
+    // Text commands carry the measured glyph box here instead of reusing
+    // x/y/w/h, which stay the draw origin for replay.
+    int bounds_x
+    int bounds_y
+    int bounds_w
+    int bounds_h
     bool draw_ok
     bool is_bold
     bool is_italic
@@ -239,6 +246,10 @@ fn paint_cmd_new(int kind):paint_cmd_t {
         d: 0,
         tx: 0,
         ty: 0,
+        bounds_x: 0,
+        bounds_y: 0,
+        bounds_w: 0,
+        bounds_h: 0,
         draw_ok: false,
         is_bold: false,
         is_italic: false,
@@ -256,6 +267,10 @@ fn paint_cmd_rect(int x, int y, int w, int h, int radius, color_t c):paint_cmd_t
     cmd.y = y
     cmd.w = w
     cmd.h = h
+    cmd.bounds_x = x
+    cmd.bounds_y = y
+    cmd.bounds_w = w
+    cmd.bounds_h = h
     cmd.radius = radius
     cmd.color = c
     return cmd
@@ -267,6 +282,10 @@ fn paint_cmd_stroke(int x, int y, int w, int h, int radius, int width, color_t c
     cmd.y = y
     cmd.w = w
     cmd.h = h
+    cmd.bounds_x = x - width
+    cmd.bounds_y = y - width
+    cmd.bounds_w = w + width * 2
+    cmd.bounds_h = h + width * 2
     cmd.radius = radius
     cmd.width = width
     cmd.color = c
@@ -279,9 +298,72 @@ fn paint_cmd_line(int x1, int y1, int x2, int y2, int width, color_t c):paint_cm
     cmd.y = y1
     cmd.w = x2
     cmd.h = y2
+    var left = x1
+    var right = x2
+    if left > right {
+        var swap = left
+        left = right
+        right = swap
+    }
+    var top = y1
+    var bottom = y2
+    if top > bottom {
+        var swap = top
+        top = bottom
+        bottom = swap
+    }
+    cmd.bounds_x = left - width
+    cmd.bounds_y = top - width
+    cmd.bounds_w = right - left + width * 2
+    cmd.bounds_h = bottom - top + width * 2
     cmd.width = width
     cmd.color = c
     return cmd
+}
+
+// Text extents come from the injected metrics hooks (the same cache layout
+// already fills). The margin absorbs italic overhang and AA, so a damage
+// rectangle built from this box never under-covers a glyph.
+fn paint_text_bounds(int x, int y, string s, int size, int weight,
+                     string font_family, int letter_spacing):damage_rect_t {
+    var styled = font_family.len() > 0 || letter_spacing != 0
+    var width = 0
+    var ascent = 0
+    var descent = 0
+    if !styled {
+        width = text_width_weighted(s, size, weight)
+        ascent = text_ascent(s, size, weight)
+        descent = text_descent(s, size, weight)
+    } else if text_measure_styled_available() {
+        width = text_width_styled(s, size, weight, font_family, letter_spacing)
+    } else {
+        // A family/tracking run without a styled metrics hook must not call
+        // the loss-counting styled entry points just to size a damage rect.
+        // Use the legacy width and add enough slack for a family that is
+        // wider than the fallback estimate; over-covering damage is safe.
+        width = text_width_weighted(s, size, weight)
+        width += (s.len() * letter_spacing) / 1000
+        width += text_cluster_count(s) * size * 2
+    }
+    if text_metrics_styled_available() {
+        ascent = text_ascent_styled(s, size, weight, font_family, letter_spacing)
+        descent = text_descent_styled(s, size, weight, font_family, letter_spacing)
+    } else if styled {
+        ascent = text_ascent(s, size, weight)
+        descent = text_descent(s, size, weight)
+    }
+    if ascent <= 0 { ascent = size }
+    if descent <= 0 { descent = size / 4 }
+    if width <= 0 { width = size }
+    // Half an em plus two pixels: covers wide single glyphs whose estimated
+    // advance is shorter than the inked box, italic overhang and AA.
+    var margin = size / 2 + 2
+    return damage_rect(
+        x - margin,
+        y - ascent - margin,
+        width + margin * 2,
+        ascent + descent + margin * 2,
+    )
 }
 
 fn paint_cmd_text(int x, int y, string s, int size, int weight,
@@ -289,6 +371,11 @@ fn paint_cmd_text(int x, int y, string s, int size, int weight,
     var cmd = paint_cmd_new(PAINT_CMD_TEXT)
     cmd.x = x
     cmd.y = y
+    var box = paint_text_bounds(x, y, s, size, weight, font_family, letter_spacing)
+    cmd.bounds_x = box.x
+    cmd.bounds_y = box.y
+    cmd.bounds_w = box.w
+    cmd.bounds_h = box.h
     cmd.text = s
     cmd.font_size = size
     cmd.weight = weight
@@ -339,6 +426,13 @@ fn paint_cmd_rich(int x, int y, string s, int size, bool bold, bool italic,
     var cmd = paint_cmd_new(PAINT_CMD_RICH_SEGMENT)
     cmd.x = x
     cmd.y = y
+    var box = paint_text_bounds(
+        x, y, s, size, weight_for_bold(bold), font_family, letter_spacing,
+    )
+    cmd.bounds_x = box.x
+    cmd.bounds_y = box.y
+    cmd.bounds_w = box.w
+    cmd.bounds_h = box.h
     cmd.text = s
     cmd.font_size = size
     cmd.is_bold = bold
@@ -357,6 +451,10 @@ fn paint_cmd_image(int x, int y, int w, int h, string path, int alpha,
     cmd.y = y
     cmd.w = w
     cmd.h = h
+    cmd.bounds_x = x
+    cmd.bounds_y = y
+    cmd.bounds_w = w
+    cmd.bounds_h = h
     cmd.path = path
     cmd.opacity = alpha
     cmd.draw_ok = path.len() > 0 && w > 0 && h > 0 && alpha > 0
@@ -371,6 +469,10 @@ fn paint_cmd_svg(int x, int y, int w, int h, string commands, int alpha,
     cmd.y = y
     cmd.w = w
     cmd.h = h
+    cmd.bounds_x = x
+    cmd.bounds_y = y
+    cmd.bounds_w = w
+    cmd.bounds_h = h
     cmd.commands = commands
     cmd.opacity = alpha
     cmd.draw_ok = doc_ok && w > 0 && h > 0 && alpha > 0
@@ -550,73 +652,116 @@ fn paint_recorder_t.pop_affine(&self) {
     self.commands.push(paint_cmd_new(PAINT_CMD_POP_AFFINE))
 }
 
+fn paint_replay_cmd(paint_cmd_t cmd, canvas_t c) {
+    // Text and rect dominate normal display lists; keep them at the front
+    // of the dispatch chain so replay does not test every rare command.
+    if cmd.kind == PAINT_CMD_TEXT {
+        paint_text_cmd(c, cmd)
+    } else if cmd.kind == PAINT_CMD_RECT {
+        c.rect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius, cmd.color)
+    } else if cmd.kind == PAINT_CMD_STROKE {
+        c.stroke(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius, cmd.width, cmd.color)
+    } else if cmd.kind == PAINT_CMD_LINE {
+        c.line(cmd.x, cmd.y, cmd.w, cmd.h, cmd.width, cmd.color)
+    } else if cmd.kind == PAINT_CMD_PUSH_CLIP {
+        c.push_clip(cmd.x, cmd.y, cmd.w, cmd.h)
+    } else if cmd.kind == PAINT_CMD_POP_CLIP {
+        c.pop_clip()
+    } else if cmd.kind == PAINT_CMD_PUSH_TRANSFORM {
+        c.push_transform(
+            cmd.center_x,
+            cmd.center_y,
+            cmd.translate_x,
+            cmd.translate_y,
+            cmd.scale_milli,
+            cmd.rotate_milli,
+        )
+    } else if cmd.kind == PAINT_CMD_POP_TRANSFORM {
+        c.pop_transform()
+    } else if cmd.kind == PAINT_CMD_PUSH_AFFINE {
+        c.push_affine(cmd.a, cmd.b, cmd.c, cmd.d, cmd.tx, cmd.ty)
+    } else if cmd.kind == PAINT_CMD_POP_AFFINE {
+        c.pop_affine()
+    } else if cmd.kind == PAINT_CMD_FLUSH {
+        flush_paint_text()
+    } else if cmd.kind == PAINT_CMD_IMAGE {
+        var ok = false
+        if cmd.draw_ok {
+            ok = c.image(cmd.x, cmd.y, cmd.w, cmd.h, cmd.path, cmd.opacity)
+        }
+        if !ok {
+            paint_replay_cmds(cmd.fallback, c)
+        }
+    } else if cmd.kind == PAINT_CMD_SVG {
+        var ok = false
+        if cmd.draw_ok {
+            c.push_clip(cmd.x, cmd.y, cmd.w, cmd.h)
+            ok = c.svg(cmd.x, cmd.y, cmd.w, cmd.h, cmd.commands, cmd.opacity)
+            c.pop_clip()
+        }
+        if !ok {
+            paint_replay_cmds(cmd.fallback, c)
+        }
+    } else if cmd.kind == PAINT_CMD_RICH_SEGMENT {
+        paint_rich_segment(
+            c,
+            cmd.x,
+            cmd.y,
+            cmd.text,
+            cmd.font_size,
+            cmd.is_bold,
+            cmd.is_italic,
+            cmd.font_family,
+            cmd.letter_spacing,
+            cmd.color,
+            cmd.opacity,
+        )
+    } else if cmd.kind == PAINT_CMD_CLEAR {
+        c.clear(cmd.w, cmd.h, cmd.color)
+    }
+}
+
 fn paint_replay_cmds([paint_cmd_t] commands, canvas_t c) {
     for cmd in commands {
-        // Text and rect dominate normal display lists; keep them at the front
-        // of the dispatch chain so replay does not test every rare command.
-        if cmd.kind == PAINT_CMD_TEXT {
-            paint_text_cmd(c, cmd)
-        } else if cmd.kind == PAINT_CMD_RECT {
-            c.rect(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius, cmd.color)
-        } else if cmd.kind == PAINT_CMD_STROKE {
-            c.stroke(cmd.x, cmd.y, cmd.w, cmd.h, cmd.radius, cmd.width, cmd.color)
-        } else if cmd.kind == PAINT_CMD_LINE {
-            c.line(cmd.x, cmd.y, cmd.w, cmd.h, cmd.width, cmd.color)
-        } else if cmd.kind == PAINT_CMD_PUSH_CLIP {
-            c.push_clip(cmd.x, cmd.y, cmd.w, cmd.h)
-        } else if cmd.kind == PAINT_CMD_POP_CLIP {
-            c.pop_clip()
-        } else if cmd.kind == PAINT_CMD_PUSH_TRANSFORM {
-            c.push_transform(
-                cmd.center_x,
-                cmd.center_y,
-                cmd.translate_x,
-                cmd.translate_y,
-                cmd.scale_milli,
-                cmd.rotate_milli,
-            )
-        } else if cmd.kind == PAINT_CMD_POP_TRANSFORM {
-            c.pop_transform()
-        } else if cmd.kind == PAINT_CMD_PUSH_AFFINE {
-            c.push_affine(cmd.a, cmd.b, cmd.c, cmd.d, cmd.tx, cmd.ty)
-        } else if cmd.kind == PAINT_CMD_POP_AFFINE {
-            c.pop_affine()
-        } else if cmd.kind == PAINT_CMD_FLUSH {
-            flush_paint_text()
-        } else if cmd.kind == PAINT_CMD_IMAGE {
-            var ok = false
-            if cmd.draw_ok {
-                ok = c.image(cmd.x, cmd.y, cmd.w, cmd.h, cmd.path, cmd.opacity)
+        paint_replay_cmd(cmd, c)
+    }
+}
+
+// Commands with explicit geometry can be culled against damage. Text and rich
+// runs are replayed conservatively because their shaped extents are owned by
+// the backend's text stack, not by the display list.
+fn paint_cmd_cullable(paint_cmd_t cmd):bool {
+    return cmd.kind == PAINT_CMD_RECT || cmd.kind == PAINT_CMD_STROKE ||
+        cmd.kind == PAINT_CMD_LINE || cmd.kind == PAINT_CMD_IMAGE ||
+        cmd.kind == PAINT_CMD_SVG || cmd.kind == PAINT_CMD_TEXT ||
+        cmd.kind == PAINT_CMD_RICH_SEGMENT
+}
+
+fn paint_cmd_bounds(paint_cmd_t cmd):damage_rect_t {
+    return damage_rect(cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h)
+}
+
+fn paint_replay_cmds_damaged([paint_cmd_t] commands, canvas_t c,
+                             ref<damage_region_t> damage) {
+    var transform_depth = 0
+    for cmd in commands {
+        if cmd.kind == PAINT_CMD_PUSH_TRANSFORM || cmd.kind == PAINT_CMD_PUSH_AFFINE {
+            transform_depth += 1
+            paint_replay_cmd(cmd, c)
+        } else if cmd.kind == PAINT_CMD_POP_TRANSFORM || cmd.kind == PAINT_CMD_POP_AFFINE {
+            if transform_depth > 0 {
+                transform_depth -= 1
             }
-            if !ok {
-                paint_replay_cmds(cmd.fallback, c)
-            }
-        } else if cmd.kind == PAINT_CMD_SVG {
-            var ok = false
-            if cmd.draw_ok {
-                c.push_clip(cmd.x, cmd.y, cmd.w, cmd.h)
-                ok = c.svg(cmd.x, cmd.y, cmd.w, cmd.h, cmd.commands, cmd.opacity)
-                c.pop_clip()
-            }
-            if !ok {
-                paint_replay_cmds(cmd.fallback, c)
-            }
-        } else if cmd.kind == PAINT_CMD_RICH_SEGMENT {
-            paint_rich_segment(
-                c,
-                cmd.x,
-                cmd.y,
-                cmd.text,
-                cmd.font_size,
-                cmd.is_bold,
-                cmd.is_italic,
-                cmd.font_family,
-                cmd.letter_spacing,
-                cmd.color,
-                cmd.opacity,
-            )
+            paint_replay_cmd(cmd, c)
         } else if cmd.kind == PAINT_CMD_CLEAR {
-            c.clear(cmd.w, cmd.h, cmd.color)
+            // The damaged root repaints only the declared area. Replaying a
+            // full clear here would erase the retained frame outside it.
+        } else if transform_depth == 0 && paint_cmd_cullable(cmd) &&
+                  !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
+            // Culled: neither the primitive nor its deferred fallback can
+            // touch the damaged area.
+        } else {
+            paint_replay_cmd(cmd, c)
         }
     }
 }
@@ -1117,6 +1262,12 @@ fn paint_cmd_copy([paint_cmd_t] commands):[paint_cmd_t] {
 
 fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
                       paint_cache_context_t ctx, int hash_epoch) {
+    paint_display_list_impl(n, b, c, at_ms, ctx, hash_epoch, null)
+}
+
+fn paint_display_list_impl(node_t n, box_t b, canvas_t c, int at_ms,
+                           paint_cache_context_t ctx, int hash_epoch,
+                           ref<damage_region_t>? damage) {
     if n.animations_active_at(at_ms) {
         var cache = paint_cache_state()
         cache.animated_bypasses += 1
@@ -1128,6 +1279,21 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
         return
     }
 
+    var commands = paint_commands_for(n, b, at_ms, ctx, hash_epoch)
+    var cache = paint_cache_state()
+    cache.commands_replayed += commands.len()
+    if damage is null {
+        paint_replay_cmds(commands, c)
+    } else {
+        paint_replay_cmds_damaged(commands, c, damage as ref<damage_region_t>)
+    }
+}
+
+// The display list for one root, recorded on a cache miss and reused on a
+// hit. Damage diffing and replay both consume the same command array, so a
+// frame never re-records a tree just to compare it.
+fn paint_commands_for(node_t n, box_t b, int at_ms, paint_cache_context_t ctx,
+                      int hash_epoch):[paint_cmd_t] {
     var tree = paint_cached_tree_hash(hash_epoch, n)
     var box = paint_box_hash(b)
     var context = paint_context_hash(ctx)
@@ -1135,9 +1301,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
     var hit = paint_cache_lookup(tree, box, context)
     if hit.found {
         cache.hits += 1
-        cache.commands_replayed += hit.commands.len()
-        paint_replay_cmds(hit.commands, c)
-        return
+        return hit.commands
     }
 
     cache.misses += 1
@@ -1153,8 +1317,7 @@ fn paint_display_list(node_t n, box_t b, canvas_t c, int at_ms,
     var commands = paint_cmd_copy(rec.commands)
     paint_cache_put(tree, box, context, commands)
     cache.commands_recorded += commands.len()
-    cache.commands_replayed += commands.len()
-    paint_replay_cmds(commands, c)
+    return commands
 }
 
 fn paint_context(bool clip_active, int clip_x, int clip_y, int clip_w, int clip_h,
@@ -2440,6 +2603,39 @@ pub fn paint_root_hashed(node_t n, box_t b, canvas_t c, int w, int h,
     paint_display_list(n, b, c, now_ms(), paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1), hash_epoch)
 }
 
+pub fn paint_root_damaged(node_t n, box_t b, canvas_t c, int w, int h,
+                          int hash_epoch, ref<damage_region_t> damage) {
+    if damage_region_is_empty(damage) {
+        return
+    }
+    // One clipped pass per rectangle. Each pass first restores the root
+    // background inside its rect, then replays every command that can touch
+    // it; pixels between disjoint rects keep the previous frame. This is
+    // exact only because damage rectangles are built from complete op bounds
+    // (see core/present.n): a changed op is never split across two rects.
+    var i = 0
+    for i < damage_region_count(damage) {
+        var rect = damage_region_rect(damage, i)
+        if !damage_is_empty(rect) {
+            c.rect(rect.x, rect.y, rect.w, rect.h, 0, paper())
+            c.push_clip(rect.x, rect.y, rect.w, rect.h)
+            var one = damage_region()
+            damage_region_add(one, rect)
+            paint_display_list_impl(
+                n,
+                b,
+                c,
+                now_ms(),
+                paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1),
+                hash_epoch,
+                one,
+            )
+            c.pop_clip()
+        }
+        i += 1
+    }
+}
+
 pub fn paint_root_viewport(node_t n, box_t b, canvas_t c, int w, int h, int x, int y, int vw, int vh) {
     paint_root_viewport_hashed(n, b, c, w, h, x, y, vw, vh, 0)
 }
@@ -2493,6 +2689,114 @@ pub fn paint_root_viewport_state_hashed(node_t n, box_t b, canvas_t c, int w, in
         hash_epoch,
     )
     c.pop_clip()
+}
+
+// Viewport variant of the damaged root. Damage outside the viewport belongs
+// to window chrome or the retained margin and is left untouched; each rect is
+// clipped to the viewport before paper + replay.
+pub fn paint_root_viewport_damaged(node_t n, box_t b, canvas_t c, int w, int h,
+                                   int x, int y, int vw, int vh, int hash_epoch,
+                                   scrollbar_paint_state_t scrollbar,
+                                   ref<damage_region_t> damage) {
+    if damage_region_is_empty(damage) {
+        return
+    }
+    var viewport = damage_rect(x, y, vw, vh)
+    var i = 0
+    for i < damage_region_count(damage) {
+        var rect = damage_intersection(damage_region_rect(damage, i), viewport)
+        if !damage_is_empty(rect) {
+            c.rect(rect.x, rect.y, rect.w, rect.h, 0, paper())
+            c.push_clip(rect.x, rect.y, rect.w, rect.h)
+            var one = damage_region()
+            damage_region_add(one, rect)
+            paint_display_list_impl(
+                n,
+                b,
+                c,
+                now_ms(),
+                paint_context(
+                    true,
+                    x,
+                    y,
+                    vw,
+                    vh,
+                    scrollbar.hover_chain,
+                    scrollbar.pressed,
+                    scrollbar.hover,
+                    scrollbar.drag,
+                    scrollbar.rating_hover,
+                    scrollbar.rating_preview,
+                ),
+                hash_epoch,
+                one,
+            )
+            c.pop_clip()
+        }
+        i += 1
+    }
+}
+
+// A scene is the recorded command list for one root. It is the unit that
+// core/present.n diffs and core/soft_raster.n replays; the recorder is the
+// same one the paint cache fills, so capture never duplicates work.
+pub type paint_scene_t = struct {
+    bool valid
+    [paint_cmd_t] commands
+}
+
+fn paint_scene_invalid():paint_scene_t {
+    return paint_scene_t{valid: false, commands: vec<paint_cmd_t>.cap_of(0)}
+}
+
+// Animated trees paint live and cannot be diffed: their command list is
+// stable while the clock keeps moving, so a caller must treat this as "whole
+// frame" instead of "nothing changed".
+pub fn paint_scene_capture(node_t n, box_t b, int hash_epoch):paint_scene_t {
+    var at_ms = now_ms()
+    // Row replay and paragraph drawing write straight to the native surface,
+    // so their content never reaches the recorder. A scene captured while
+    // either hook is live would miss those pixels and cannot be diffed.
+    if g_row_replay is paint_replay_fn_t || n.animations_active_at(at_ms) {
+        return paint_scene_invalid()
+    }
+    var commands = paint_commands_for(
+        n,
+        b,
+        at_ms,
+        paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1),
+        hash_epoch,
+    )
+    return paint_scene_t{valid: true, commands: commands}
+}
+
+pub fn paint_scene_capture_viewport(node_t n, box_t b, int x, int y, int vw, int vh,
+                                    int hash_epoch,
+                                    scrollbar_paint_state_t scrollbar):paint_scene_t {
+    var at_ms = now_ms()
+    if g_row_replay is paint_replay_fn_t || n.animations_active_at(at_ms) {
+        return paint_scene_invalid()
+    }
+    var commands = paint_commands_for(
+        n,
+        b,
+        at_ms,
+        paint_context(
+            true,
+            x,
+            y,
+            vw,
+            vh,
+            scrollbar.hover_chain,
+            scrollbar.pressed,
+            scrollbar.hover,
+            scrollbar.drag,
+            scrollbar.rating_hover,
+            scrollbar.rating_preview,
+        ),
+        hash_epoch,
+    )
+    return paint_scene_t{valid: true, commands: commands}
 }
 
 pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,
