@@ -1609,7 +1609,7 @@ pub fn rich_editor_layout_with_line_height_styled(rich_editor_t editor,
         var color = rich_resolve_color(run, inherited)
         var i = 0
         for i < run.text.len() {
-            var bytes = char_bytes(run.text[i] as int)
+            var bytes = next_text_cluster(run.text, i) - i
             var ch = run.text.slice(i, i + bytes)
             var glyph = rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing)
             if ch == '\n' {
@@ -11759,7 +11759,7 @@ fn rich_collect_glyphs([text_run_t] runs, int paragraph_size, bool paragraph_bol
         var color = rich_resolve_color(run, inherited)
         var i = 0
         for i < run.text.len() {
-            var width = char_bytes(run.text[i] as int)
+            var width = next_text_cluster(run.text, i) - i
             var ch = run.text.slice(i, i + width)
             out.push(rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing))
             i += width
@@ -11872,10 +11872,10 @@ fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size,
     }
 }
 
-// Greedy UTF-8 codepoint-boundary wrapping with explicit newlines. Spaces remain
-// in the stream and count toward the measured advance (pre-wrap semantics); an
-// overflowing codepoint starts a new line. Combining marks and emoji ZWJ
-// sequences are not merged into grapheme clusters in this primitive.
+// Greedy grapheme-cluster wrapping with explicit newlines. Spaces remain in the
+// stream and count toward the measured advance (pre-wrap semantics); an
+// overflowing cluster starts a new line. Emoji ZWJ sequences, flags and keycaps
+// stay intact, and combining marks remain attached to their base codepoint.
 pub fn wrap_rich_text([text_run_t] runs, int paragraph_size, bool paragraph_bold,
                       int avail, color_t inherited):[rich_line_t] {
     return wrap_rich_text_with_line_height(
@@ -12036,13 +12036,6 @@ pub fn text_descent_for_style(string s, int font_size, int weight, style_t style
         style.font_family, style.letter_spacing)
 }
 
-fn char_bytes(int b):int {
-    if b < 128 { return 1 }
-    if b < 224 { return 2 }
-    if b < 240 { return 3 }
-    return 4
-}
-
 fn utf8_valid_cont(int b):bool {
     return b >= 128 && b < 192
 }
@@ -12096,6 +12089,121 @@ fn is_keycap_base(int cp):bool {
 
 fn is_emoji_tag_char(int cp):bool {
     return cp >= 0xE0020 && cp <= 0xE007F
+}
+
+// Common combining-mark ranges. This is deliberately not a full Unicode
+// category table: it covers the scripts NaxUI's native text stacks shape most
+// often while keeping the fallback cluster walker small.
+fn is_combining_mark(int cp):bool {
+    return (cp >= 0x0300 && cp <= 0x036F) ||
+           (cp >= 0x0483 && cp <= 0x0489) ||
+           (cp >= 0x0591 && cp <= 0x05C7) ||
+           (cp >= 0x0610 && cp <= 0x061A) ||
+           (cp >= 0x064B && cp <= 0x065F) ||
+           (cp == 0x0670) ||
+           (cp >= 0x06D6 && cp <= 0x06ED) ||
+           (cp >= 0x0711 && cp <= 0x074A) ||
+           (cp >= 0x07A6 && cp <= 0x07F3) ||
+           (cp >= 0x0816 && cp <= 0x082D) ||
+           (cp >= 0x08D3 && cp <= 0x0903) ||
+           (cp >= 0x093A && cp <= 0x0957) ||
+           (cp >= 0x0962 && cp <= 0x0963) ||
+           (cp >= 0x0981 && cp <= 0x0983) ||
+           (cp >= 0x09BC && cp <= 0x09D7) ||
+           (cp >= 0x09E2 && cp <= 0x09E3) ||
+           (cp >= 0x0A01 && cp <= 0x0A03) ||
+           (cp >= 0x0A3C && cp <= 0x0A51) ||
+           (cp >= 0x0A70 && cp <= 0x0A75) ||
+           (cp >= 0x0A81 && cp <= 0x0A83) ||
+           (cp >= 0x0ABC && cp <= 0x0ACD) ||
+           (cp >= 0x0B01 && cp <= 0x0B03) ||
+           (cp >= 0x0B3C && cp <= 0x0B57) ||
+           (cp == 0x0B82) ||
+           (cp >= 0x0BBE && cp <= 0x0BCD) ||
+           (cp == 0x0BD7) ||
+           (cp >= 0x0C00 && cp <= 0x0C04) ||
+           (cp >= 0x0C3C && cp <= 0x0C56) ||
+           (cp >= 0x0C81 && cp <= 0x0C83) ||
+           (cp >= 0x0CBC && cp <= 0x0CD6) ||
+           (cp >= 0x0D00 && cp <= 0x0D03) ||
+           (cp >= 0x0D3B && cp <= 0x0D4D) ||
+           (cp == 0x0D57) ||
+           (cp >= 0x0D81 && cp <= 0x0D83) ||
+           (cp >= 0x0DCA && cp <= 0x0DDF) ||
+           (cp == 0x0E31) ||
+           (cp >= 0x0E34 && cp <= 0x0E3A) ||
+           (cp >= 0x0E47 && cp <= 0x0E4E) ||
+           (cp == 0x0EB1) ||
+           (cp >= 0x0EB4 && cp <= 0x0EBC) ||
+           (cp >= 0x0EC8 && cp <= 0x0ECD) ||
+           (cp >= 0x0F18 && cp <= 0x0F19) ||
+           (cp >= 0x0F35 && cp <= 0x0F39) ||
+           (cp >= 0x0F3E && cp <= 0x0F3F) ||
+           (cp >= 0x0F71 && cp <= 0x0F84) ||
+           (cp >= 0x0F86 && cp <= 0x0F87) ||
+           (cp >= 0x0F8D && cp <= 0x0FBC) ||
+           (cp == 0x0FC6) ||
+           (cp >= 0x102B && cp <= 0x103E) ||
+           (cp >= 0x1056 && cp <= 0x1059) ||
+           (cp >= 0x105E && cp <= 0x1060) ||
+           (cp >= 0x1062 && cp <= 0x1064) ||
+           (cp >= 0x1067 && cp <= 0x106D) ||
+           (cp >= 0x1071 && cp <= 0x1074) ||
+           (cp >= 0x1082 && cp <= 0x108D) ||
+           (cp == 0x108F) ||
+           (cp >= 0x109A && cp <= 0x109D) ||
+           (cp >= 0x135D && cp <= 0x135F) ||
+           (cp >= 0x1712 && cp <= 0x1714) ||
+           (cp >= 0x1732 && cp <= 0x1734) ||
+           (cp >= 0x1752 && cp <= 0x1753) ||
+           (cp >= 0x1772 && cp <= 0x1773) ||
+           (cp >= 0x17B4 && cp <= 0x17D3) ||
+           (cp == 0x17DD) ||
+           (cp == 0x18A9) ||
+           (cp >= 0x1920 && cp <= 0x193B) ||
+           (cp >= 0x1A17 && cp <= 0x1A1B) ||
+           (cp >= 0x1A55 && cp <= 0x1A7F) ||
+           (cp >= 0x1AB0 && cp <= 0x1AFF) ||
+           (cp >= 0x1B00 && cp <= 0x1B04) ||
+           (cp >= 0x1B34 && cp <= 0x1B44) ||
+           (cp >= 0x1B6B && cp <= 0x1B73) ||
+           (cp >= 0x1B80 && cp <= 0x1B82) ||
+           (cp >= 0x1BA1 && cp <= 0x1BAD) ||
+           (cp >= 0x1DC0 && cp <= 0x1DFF) ||
+           (cp >= 0x20D0 && cp <= 0x20FF) ||
+           (cp >= 0x2CEF && cp <= 0x2CF1) ||
+           (cp == 0x2D7F) ||
+           (cp >= 0x2DE0 && cp <= 0x2DFF) ||
+           (cp >= 0x302A && cp <= 0x302F) ||
+           (cp >= 0x3099 && cp <= 0x309A) ||
+           (cp >= 0xA66F && cp <= 0xA67D) ||
+           (cp >= 0xA69E && cp <= 0xA69F) ||
+           (cp >= 0xA6F0 && cp <= 0xA6F1) ||
+           (cp == 0xA802) ||
+           (cp == 0xA806) ||
+           (cp == 0xA80B) ||
+           (cp >= 0xA823 && cp <= 0xA827) ||
+           (cp >= 0xA880 && cp <= 0xA881) ||
+           (cp >= 0xA8B4 && cp <= 0xA8C5) ||
+           (cp >= 0xA8E0 && cp <= 0xA8F1) ||
+           (cp >= 0xA926 && cp <= 0xA92D) ||
+           (cp >= 0xA947 && cp <= 0xA953) ||
+           (cp >= 0xA980 && cp <= 0xA983) ||
+           (cp >= 0xA9B3 && cp <= 0xA9C0) ||
+           (cp == 0xA9E5) ||
+           (cp >= 0xAA29 && cp <= 0xAA36) ||
+           (cp == 0xAA43) ||
+           (cp >= 0xAA4C && cp <= 0xAA4D) ||
+           (cp >= 0xAA7B && cp <= 0xAA7D) ||
+           (cp >= 0xAAB0 && cp <= 0xAAC1) ||
+           (cp >= 0xAAEB && cp <= 0xAAEF) ||
+           (cp >= 0xAAF5 && cp <= 0xAAF6) ||
+           (cp >= 0xABE3 && cp <= 0xABEA) ||
+           (cp >= 0xABEC && cp <= 0xABED) ||
+           (cp == 0xFB1E) ||
+           (cp >= 0xFE00 && cp <= 0xFE0F) ||
+           (cp >= 0xFE20 && cp <= 0xFE2F) ||
+           (cp >= 0xE0100 && cp <= 0xE01EF)
 }
 
 // Codepoints with default emoji presentation. Regional indicators are
@@ -12209,12 +12317,25 @@ pub fn emoji_run_end(string s, int at):int {
 
 // One caret/wrap step. Emoji clusters move as a single unit while ordinary
 // text still advances one UTF-8 scalar at a time.
+fn combining_run_end(string s, int at):int {
+    var p = at
+    var guard = 0
+    for p < s.len() && guard < 32 {
+        if !is_combining_mark(utf8_code_at(s, p)) { break }
+        p = utf8_next_index(s, p)
+        guard += 1
+    }
+    return p
+}
+
 pub fn next_text_cluster(string s, int at):int {
     if at < 0 { return 0 }
     if at >= s.len() { return s.len() }
-    var end = emoji_run_end(s, at)
-    if end > at { return end }
-    return utf8_next_index(s, at)
+    var emoji_end = emoji_run_end(s, at)
+    if emoji_end > at {
+        return combining_run_end(s, emoji_end)
+    }
+    return combining_run_end(s, utf8_next_index(s, at))
 }
 
 pub fn text_cluster_count(string s):int {
@@ -12450,29 +12571,22 @@ fn utf8_next_index(string s, int at):int {
     return next
 }
 
-fn utf8_prev_index(string s, int at):int {
-    if at <= 0 { return 0 }
-    if at > s.len() { at = s.len() }
-    var i = at - 1
-    var guard = 0
-    for i > 0 && guard < 3 {
-        var b = s[i] as int
-        if b >= 128 && b < 192 {
-            i -= 1
-            guard += 1
-        } else {
-            break
-        }
-    }
-    return i
-}
-
 pub fn next_char(string s, int at):int {
-    return utf8_next_index(s, at)
+    return next_text_cluster(s, at)
 }
 
 pub fn prev_char(string s, int at):int {
-    return utf8_prev_index(s, at)
+    if at <= 0 { return 0 }
+    if at > s.len() { at = s.len() }
+    var i = 0
+    var previous = 0
+    for i < at {
+        var next = next_text_cluster(s, i)
+        if next >= at { return i }
+        previous = i
+        i = next
+    }
+    return previous
 }
 
 pub fn char_count(string s):int {

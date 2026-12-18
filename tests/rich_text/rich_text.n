@@ -280,6 +280,35 @@ test 'pre-wrap whitespace is preserved and measured' {
     ui.clear_rich_text_hooks()
 }
 
+test 'rich wrapping keeps emoji clusters intact' {
+    ui.set_rich_text_metrics(fake_rich_metrics)
+    var family = '👨‍👩‍👧‍👦'
+    var lines = ui.wrap_rich_text([ui.text_run(family)], 10, false, 40, ui.ink())
+    testing.assert(lines.len() == 1)
+    testing.assert(lines[0].segments.len() == 1)
+    testing.assert(lines[0].segments[0].text == family)
+    testing.assert(lines[0].width == 70)
+    ui.clear_rich_text_hooks()
+}
+
+test 'rich wrapping keeps combining marks attached' {
+    ui.set_rich_text_metrics(fake_rich_metrics)
+    var accented = 'é'
+    var lines = ui.wrap_rich_text([ui.text_run(accented)], 10, false, 10, ui.ink())
+    testing.assert(lines.len() == 1)
+    testing.assert(lines[0].segments.len() == 1)
+    testing.assert(lines[0].segments[0].text == accented)
+    var stacked = 'ẹ́'
+    var stacked_lines = ui.wrap_rich_text([ui.text_run(stacked)], 10, false, 10, ui.ink())
+    testing.assert(stacked_lines.len() == 1)
+    testing.assert(stacked_lines[0].segments[0].text == stacked)
+    var emoji_mark = '😀́'
+    var emoji_lines = ui.wrap_rich_text([ui.text_run(emoji_mark)], 10, false, 10, ui.ink())
+    testing.assert(emoji_lines.len() == 1)
+    testing.assert(emoji_lines[0].segments[0].text == emoji_mark)
+    ui.clear_rich_text_hooks()
+}
+
 test 'mixed sizes derive line height and layout from real metrics' {
     ui.set_rich_text_metrics(fake_rich_metrics)
     var node = ui.rich_text([

@@ -219,7 +219,7 @@ test 'caret-only style changes target the current run deterministically' {
     testing.assert(empty.runs.len() == 0)
 }
 
-test 'movement uses UTF-8 codepoint boundaries for CJK and emoji' {
+test 'movement uses grapheme cluster boundaries for CJK and emoji' {
     var editor = ui.rich_editor_value([ui.text_run('你a😀')], 0, 0)
     var one = ui.rich_editor_move_right(editor, false)
     check_int(one.caret, 3, 'utf8 first right')
@@ -235,6 +235,19 @@ test 'movement uses UTF-8 codepoint boundaries for CJK and emoji' {
     ], 0, 0), true)
     check_int(extended.anchor, 0, 'utf8 extend anchor')
     check_int(extended.caret, 3, 'utf8 extend caret')
+    var family = '👨‍👩‍👧‍👦'
+    var clustered = ui.rich_editor_value([ui.text_run('a' + family + 'b')], 1, 1)
+    var past_family = ui.rich_editor_move_right(clustered, false)
+    check_int(past_family.caret, 26, 'cluster right')
+    check_int(ui.rich_editor_move_left(past_family, false).caret, 1, 'cluster left')
+    var inside = ui.rich_editor_value([ui.text_run('a' + family + 'b')], 10, 10)
+    check_int(ui.rich_editor_move_left(inside, false).caret, 1, 'inside cluster left')
+    check_int(ui.rich_editor_move_right(inside, false).caret, 26, 'inside cluster right')
+    check_text(
+        ui.rich_editor_delete_backward(past_family).runs[0].text,
+        'ab',
+        'cluster backspace',
+    )
 }
 
 test 'home, end, vertical movement, and selection collapse are directional' {
@@ -404,6 +417,52 @@ test 'layout maps styled runs, wrapped lines, and carets to byte offsets' {
     var node = ui.rich_editor(editor).font(10)
     var box = ui.layout(node, 0, 0, 100)
     check_int(box.h, ui.line_height(10) * 2 + 20, 'editor box height')
+    ui.clear_rich_text_hooks()
+}
+
+test 'editor layout keeps emoji clusters in one segment' {
+    ui.set_rich_text_metrics(fake_editor_metrics)
+    var family = '👨‍👩‍👧‍👦'
+    var editor = ui.rich_editor_value([ui.text_run('a' + family + 'b')], 0, 0)
+    var lines = ui.rich_editor_layout(editor, 10, false, 40, ui.ink())
+    check_int(lines.len(), 3, 'cluster layout line count')
+    check_text(lines[1].segments[0].text, family, 'cluster text')
+    check_int(lines[1].start, 1, 'cluster start offset')
+    check_int(lines[1].end, 1 + family.len(), 'cluster end offset')
+    ui.clear_rich_text_hooks()
+}
+
+test 'movement and deletion keep combining marks atomic' {
+    var stacked = 'ẹ́'
+    var editor = ui.rich_editor_value([ui.text_run('x' + stacked + 'y')], 1, 1)
+    var moved = ui.rich_editor_move_right(editor, false)
+    check_int(moved.caret, 6, 'combining cluster right')
+    check_int(ui.rich_editor_move_left(moved, false).caret, 1, 'combining cluster left')
+    check_text(
+        ui.rich_editor_delete_backward(moved).runs[0].text,
+        'xy',
+        'combining cluster backspace',
+    )
+    var emoji_mark = '😀́'
+    var emoji_editor = ui.rich_editor_value([ui.text_run('a' + emoji_mark + 'b')], 1, 1)
+    var past_emoji_mark = ui.rich_editor_move_right(emoji_editor, false)
+    check_int(past_emoji_mark.caret, 7, 'emoji combining cluster right')
+    check_text(
+        ui.rich_editor_delete_backward(past_emoji_mark).runs[0].text,
+        'ab',
+        'emoji combining cluster backspace',
+    )
+}
+
+test 'editor layout keeps combining marks in one segment' {
+    ui.set_rich_text_metrics(fake_editor_metrics)
+    var accented = 'é'
+    var editor = ui.rich_editor_value([ui.text_run('a' + accented + 'b')], 0, 0)
+    var lines = ui.rich_editor_layout(editor, 10, false, 20, ui.ink())
+    check_int(lines.len(), 3, 'combining cluster layout line count')
+    check_text(lines[1].segments[0].text, accented, 'combining cluster text')
+    check_int(lines[1].start, 1, 'combining cluster start offset')
+    check_int(lines[1].end, 4, 'combining cluster end offset')
     ui.clear_rich_text_hooks()
 }
 
