@@ -582,6 +582,8 @@ static unsigned long long g_atlas_upload_count;
 #define NU_IMAGE_PATH 512
 static CGImageRef g_images[NU_IMAGE_CACHE];
 static char g_image_paths[NU_IMAGE_CACHE][NU_IMAGE_PATH];
+static naxui_image_identity_t g_image_identities[NU_IMAGE_CACHE];
+static uint64_t g_image_asset_version;
 static int g_image_count;
 static int g_image_next;
 
@@ -4414,6 +4416,12 @@ const char *nu_present_backend_name(void) {
     if (g_present_backend == NU_PRESENT_COMPOSITION) return "metal-composition";
     if (g_present_backend == NU_PRESENT_COREGRAPHICS) return "coregraphics";
     return "metal-pending";
+}
+
+int nu_present_preserves_frame(void) {
+    // The CoreGraphics bitmap survives between frames; the Metal path uploads
+    // from that same bitmap.
+    return 1;
 }
 
 const char *nu_present_backend_reason(void) {
@@ -9490,11 +9498,28 @@ static CGImageRef nui_load_image(const char *path, int *status_out) {
     CGImageRef image;
     naxui_image_t decoded;
     int status;
-    int slot;
+    int slot = -1;
+    uint64_t asset_version;
     if (status_out) *status_out = -1;
     if (!path || !path[0] || strlen(path) >= NU_IMAGE_PATH) return NULL;
-    for (int i = 0; i < g_image_count; ++i) {
-        if (strcmp(g_image_paths[i], path) == 0) {
+    asset_version = naxui_image_asset_version();
+    if (asset_version != g_image_asset_version) {
+        for (int i = 0; i < NU_IMAGE_CACHE; ++i) {
+            naxui_image_identity_t now;
+            if (!g_images[i]) continue;
+            if (!naxui_image_identity_read(g_image_paths[i], &now) ||
+                !naxui_image_identity_same(&g_image_identities[i], &now)) {
+                CGImageRelease(g_images[i]);
+                g_images[i] = NULL;
+                g_image_paths[i][0] = '\0';
+                memset(&g_image_identities[i], 0,
+                       sizeof(g_image_identities[i]));
+            }
+        }
+        g_image_asset_version = asset_version;
+    }
+    for (int i = 0; i < NU_IMAGE_CACHE; ++i) {
+        if (g_images[i] && strcmp(g_image_paths[i], path) == 0) {
             if (status_out) *status_out = 1;
             return g_images[i];
         }
@@ -9509,17 +9534,24 @@ static CGImageRef nui_load_image(const char *path, int *status_out) {
         return NULL;
     }
     image = nui_image_from_rgba(&decoded);
+    naxui_image_identity_t identity = decoded.identity;
     naxui_image_release(&decoded);
     if (!image) return NULL;
-    if (g_image_count < NU_IMAGE_CACHE) {
-        slot = g_image_count++;
-    } else {
+    for (int i = 0; i < NU_IMAGE_CACHE; ++i) {
+        if (!g_images[i]) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
         slot = g_image_next;
         g_image_next = (g_image_next + 1) % NU_IMAGE_CACHE;
         CGImageRelease(g_images[slot]);
     }
     snprintf(g_image_paths[slot], sizeof(g_image_paths[slot]), "%s", path);
     g_images[slot] = image;
+    g_image_identities[slot] = identity;
+    if (g_image_count <= slot) g_image_count = slot + 1;
     if (status_out) *status_out = 1;
     return image;
 }

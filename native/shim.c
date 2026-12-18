@@ -2056,6 +2056,13 @@ const char *nu_present_backend_name(void) {
     return "none";
 }
 
+int nu_present_preserves_frame(void) {
+    // GtkGLArea swaps buffers and has no guaranteed back-buffer retention;
+    // the X11/Cairo fallback does retain its surface.
+    if (!g_use_gtk && !g_use_gl && g_surface) return 1;
+    return 0;
+}
+
 const char *nu_present_backend_reason(void) {
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
         return "gl-pbuffer";

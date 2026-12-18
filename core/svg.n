@@ -61,6 +61,9 @@ pub type svg_doc_t = struct {
     bool ok
     string error
     string warnings
+    // One mixed stat identity keeps a file-backed SVG refreshable without
+    // growing every node by five u64 fields. The path lives on node.image_path.
+    u64 source_fingerprint
     float view_x
     float view_y
     float view_w
@@ -1560,6 +1563,7 @@ pub fn empty_svg_doc():svg_doc_t {
         ok: false,
         error: '',
         warnings: '',
+        source_fingerprint: 0,
         view_x: 0.0,
         view_y: 0.0,
         view_w: SVG_DEFAULT_WIDTH,
@@ -1636,13 +1640,70 @@ pub fn parse_svg_file(string path):svg_doc_t {
         doc.error = 'SVG file exceeds the size limit'
         return doc
     }
+    var fingerprint = svg_source_fingerprint(
+        stat.dev,
+        stat.ino,
+        stat.size,
+        stat.mtime.sec,
+        stat.mtime.nsec,
+    )
     var source = file.content() catch err {
         file.close()
         doc.error = 'SVG file could not be read'
         return doc
     }
     file.close()
-    return parse_svg(source)
+    var parsed = parse_svg(source)
+    parsed.source_fingerprint = fingerprint
+    return parsed
+}
+
+// Fold the five POSIX identity fields into one 64-bit value. A collision only
+// delays a reparse until the next stat change; it cannot corrupt geometry.
+const SVG_FNV_OFFSET = 1469598103934665603
+const SVG_FNV_PRIME = 1099511628211
+
+fn svg_fingerprint_mix(u64 h, u64 value):u64 {
+    return (h ^ value) * (SVG_FNV_PRIME as u64)
+}
+
+fn svg_source_fingerprint(u64 dev, u64 ino, u64 size, u64 mtime_sec,
+                          u64 mtime_nsec):u64 {
+    var h = SVG_FNV_OFFSET as u64
+    h = svg_fingerprint_mix(h, dev)
+    h = svg_fingerprint_mix(h, ino)
+    h = svg_fingerprint_mix(h, size)
+    h = svg_fingerprint_mix(h, mtime_sec)
+    h = svg_fingerprint_mix(h, mtime_nsec)
+    return h
+}
+
+pub fn svg_doc_stale(string path, svg_doc_t doc):bool {
+    if path.len() == 0 {
+        return false
+    }
+    var file = fs.open(path, syscall.O_RDONLY, 0) catch err {
+        return true
+    }
+    var stat = file.stat() catch err {
+        file.close()
+        return true
+    }
+    file.close()
+    return svg_source_fingerprint(
+        stat.dev,
+        stat.ino,
+        stat.size,
+        stat.mtime.sec,
+        stat.mtime.nsec,
+    ) != doc.source_fingerprint
+}
+
+pub fn refresh_svg_doc(string path, svg_doc_t doc):svg_doc_t {
+    if !svg_doc_stale(path, doc) {
+        return doc
+    }
+    return parse_svg_file(path)
 }
 
 pub fn svg_doc_t.fit(self, int box_w, int box_h):svg_fit_t {

@@ -94,6 +94,8 @@ int nu_snapshot_end(const char *path) {
     return 1;
 }
 
+int nu_present_preserves_frame(void) { return 0; }
+
 void nu_clear(int w, int h, int rgb) { (void) w; (void) h; (void) rgb; }
 void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
     (void) x; (void) y; (void) w; (void) h; (void) rgb; (void) alpha; (void) radius;

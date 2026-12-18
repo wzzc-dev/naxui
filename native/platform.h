@@ -11,6 +11,9 @@ extern "C" {
 
 const char *nu_backend_name(void);
 int nu_backend_runtime_verified(void);
+// Whether the backend's draw target keeps the previous frame between paints.
+// Callers may use this to decide between a damaged replay and a full clear.
+int nu_present_preserves_frame(void);
 
 // Installs the process-wide async-image completion hook exactly once after
 // worker startup succeeds. The hook advances nu_image_version() and, on macOS,

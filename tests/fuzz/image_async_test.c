@@ -409,6 +409,28 @@ int main(void) {
     }
     expect_int("ready drained", naxui_image_poll(&event), 0);
 
+    // Replacing the source file must reject the cached pixels and the stale
+    // READY/queued identity; the next acquire decodes the new contents.
+    if (!write_fixture(kPng3x2, path_a)) {
+        fprintf(stderr, "FAIL replacement fixture write\n");
+        g_failures += 1;
+    } else {
+        naxui_image_t image;
+        expect_int("replace acquire loading",
+                   naxui_image_acquire(path_a, &image), 0);
+        wait_idle();
+        expect_int("replace acquire new",
+                   naxui_image_acquire(path_a, &image), 1);
+        expect_int("replace acquire width", image.width, 3);
+        expect_int("replace acquire height", image.height, 2);
+        naxui_image_release(&image);
+    }
+    if (!write_fixture(kPng2x2, path_a)) {
+        fprintf(stderr, "FAIL replacement restore\n");
+        g_failures += 1;
+    }
+    naxui_image_cache_clear();
+
     // acquire() is the render-thread path: the first call requests work and
     // reports loading, then a later call consumes the decoded pixels and a
     // cache hit is usable without another decode.

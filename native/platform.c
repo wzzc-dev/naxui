@@ -81,6 +81,24 @@ uint64_t nu_image_version(void) {
     return atomic_load_explicit(&nu_image_revision, memory_order_acquire);
 }
 
+#if !defined(NAXUI_PORTABLE)
+uint64_t nu_asset_version(void) {
+    return naxui_image_asset_version();
+}
+
+int nu_asset_poll(void) {
+    return naxui_image_cache_check();
+}
+#else
+uint64_t nu_asset_version(void) {
+    return 0;
+}
+
+int nu_asset_poll(void) {
+    return 0;
+}
+#endif
+
 void nu_wake_views(void) {
     atomic_fetch_add_explicit(&nu_view_revision, 1, memory_order_release);
 #if defined(__APPLE__) && !defined(NAXUI_PORTABLE)

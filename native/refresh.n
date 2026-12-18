@@ -198,6 +198,7 @@ fn path_for_mount(ui.node_t root, ref<ui.retained_node_t>? mount):string {
     return '0' + suffix
 }
 
+
 fn apply_binding_updates(ref<run_window_t> w, ref<binding_updates_t> updates,
                          bool force_layout) {
     var previous = w.root
