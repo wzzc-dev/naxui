@@ -3272,7 +3272,6 @@ fn run_open_windows([window_spec_t] specs):bool {
     var version = nu_view_version()
     var image_version = nu_image_version()
     var asset_version = nu_asset_version()
-    var svg_asset_epoch = 0 as u64
     var asset_poll_ms = 0
     var windows = vec<ref<run_window_t>>.cap_of(specs.len())
     var i = 0
@@ -3309,17 +3308,15 @@ fn run_open_windows([window_spec_t] specs):bool {
         var next_image_version = nu_image_version()
         image_version = next_image_version
         var next_asset_version = nu_asset_version()
-        var asset_poll_due = false
         if now - asset_poll_ms >= 500 {
             asset_poll_ms = now
-            asset_poll_due = true
             if nu_asset_poll() > 0 {
                 next_asset_version = nu_asset_version()
             }
         }
         var assets_changed = next_asset_version != asset_version
         asset_version = next_asset_version
-        ui.set_asset_epoch(asset_version + svg_asset_epoch)
+        ui.set_asset_epoch(asset_version)
         var paint_frames = nu_take_paint_frames()
         var next_full_version = nu_full_view_version()
         var signal_changed = next_version != version
@@ -3331,14 +3328,9 @@ fn run_open_windows([window_spec_t] specs):bool {
                 continue
             }
             if assets_changed {
-                // The paint cache key includes the asset epoch, so image and
-                // SVG commands are re-recorded and only their bounds are
-                // damaged. Mark dirty to make the next capture happen.
+                // The scene carries the asset epoch, so retained present can
+                // damage only image bounds instead of skipping the frame.
                 w.state.dirty = true
-            }
-            if asset_poll_due && refresh_window_svgs(w) {
-                svg_asset_epoch += 1
-                ui.set_asset_epoch(asset_version + svg_asset_epoch)
             }
             var toast_changed = false
             if w.check_toasts {

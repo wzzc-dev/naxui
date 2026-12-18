@@ -44,6 +44,7 @@ pub type present_state_t = struct {
     bool valid
     int epoch
     int input_epoch
+    u64 asset_epoch
     int frames
     int full_frames
     int damaged_frames
@@ -62,6 +63,7 @@ pub fn present_state(int width, int height):ref<present_state_t> {
         valid = false,
         epoch = 0,
         input_epoch = 0,
+        asset_epoch = 0,
         frames = 0,
         full_frames = 0,
         damaged_frames = 0,
@@ -103,6 +105,7 @@ pub fn present_state_resize(ref<present_state_t> state, int width, int height) {
     state.valid = false
     state.epoch = 0
     state.input_epoch = 0
+    state.asset_epoch = 0
 }
 
 fn present_color_same(color_t a, color_t b):bool {
@@ -151,7 +154,7 @@ fn paint_cmd_same(paint_cmd_t a, paint_cmd_t b):bool {
         return false
     }
     if a.draw_ok != b.draw_ok || a.is_bold != b.is_bold ||
-       a.is_italic != b.is_italic || a.asset_epoch != b.asset_epoch {
+       a.is_italic != b.is_italic {
         return false
     }
     if !present_color_same(a.color, b.color) {
@@ -214,6 +217,24 @@ fn present_add_bounds(ref<damage_region_t> region, paint_cmd_t cmd,
         return
     }
     damage_region_add(region, visible)
+}
+
+// An asset revision can change image/SVG pixels without changing any command.
+// Add those bounds whenever the scene epoch moves; command diffing still
+// covers paths and geometry that changed at the same time.
+fn present_add_asset_bounds(ref<damage_region_t> region, [paint_cmd_t] commands,
+                            int w, int h) {
+    var i = 0
+    for i < commands.len() {
+        var cmd = commands[i]
+        if cmd.kind == PAINT_CMD_IMAGE || cmd.kind == PAINT_CMD_SVG {
+            present_add_bounds(region, cmd, w, h)
+        }
+        if cmd.fallback.len() > 0 {
+            present_add_asset_bounds(region, cmd.fallback, w, h)
+        }
+        i += 1
+    }
 }
 
 // Prefix/suffix matching over the recorded command lists, the same shape as
@@ -302,6 +323,10 @@ pub fn present_plan(ref<present_state_t> state, paint_scene_t scene,
             PRESENT_FULL, epoch, damage_region(), width * height, 0,
         )
     }
+    if scene.asset_epoch != state.asset_epoch {
+        present_add_asset_bounds(damage.region, state.commands, width, height)
+        present_add_asset_bounds(damage.region, scene.commands, width, height)
+    }
     damage_region_clip(damage.region, damage_rect(x, y, vw, vh))
     var area = damage_region_area(damage.region)
     if area == 0 {
@@ -348,6 +373,7 @@ pub fn present_commit(ref<present_state_t> state, paint_scene_t scene,
     state.commands = scene.commands
     state.epoch = plan.epoch
     state.input_epoch = input_epoch
+    state.asset_epoch = scene.asset_epoch
     state.valid = true
 }
 

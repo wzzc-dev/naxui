@@ -198,60 +198,6 @@ fn path_for_mount(ui.node_t root, ref<ui.retained_node_t>? mount):string {
     return '0' + suffix
 }
 
-type svg_refresh_result_t = struct {
-    ui.node_t node
-    bool changed
-}
-
-// Reparse only file-backed SVG nodes whose source identity changed. Node
-// values are copied; retained hooks and bindings stay attached because they
-// are references stored in the node itself.
-fn refresh_svg_tree(ui.node_t node):svg_refresh_result_t {
-    var current = node
-    var changed = false
-    if node.kind == ui.kind_t.SVG && node.svg_doc.source_path.len() > 0 &&
-       ui.svg_doc_stale(node.svg_doc) {
-        var doc = ui.refresh_svg_doc(node.svg_doc)
-        current.svg_doc = doc
-        if doc.ratio_w > 0 && doc.ratio_h > 0 {
-            current.style.aspect_w = doc.ratio_w
-            current.style.aspect_h = doc.ratio_h
-        }
-        changed = true
-    }
-    if node.children.len() > 0 {
-        var children = current.children
-        var copied = false
-        for int i = 0; i < node.children.len(); i += 1 {
-            var child = refresh_svg_tree(node.children[i])
-            if !child.changed { continue }
-            if !copied {
-                var next = vec<ui.node_t>.cap_of(children.len())
-                next.append(children)
-                children = next
-                copied = true
-            }
-            children[i] = child.node
-            changed = true
-        }
-        if copied { current.children = children }
-    }
-    return svg_refresh_result_t{node: current, changed: changed}
-}
-
-fn refresh_window_svgs(ref<run_window_t> w):bool {
-    var previous = w.root
-    var refreshed = refresh_svg_tree(w.root)
-    if !refreshed.changed { return false }
-    w.root = refreshed.node
-    w.layout_epoch = 0
-    w.hits_valid = false
-    w.accessibility_dirty = true
-    relayout_window(w)
-    settle_window_tree(w, previous)
-    w.state.dirty = true
-    return true
-}
 
 fn apply_binding_updates(ref<run_window_t> w, ref<binding_updates_t> updates,
                          bool force_layout) {

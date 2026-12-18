@@ -140,11 +140,6 @@ pub type paint_cmd_t = struct {
     bool draw_ok
     bool is_bold
     bool is_italic
-    // Asset commands carry the host-published resource revision. A new
-    // revision invalidates the paint cache key and makes a retained diff see
-    // the image/SVG command as changed even when its path and geometry are
-    // identical.
-    u64 asset_epoch
     color_t color
     string text
     string path
@@ -269,7 +264,6 @@ fn paint_cmd_new(int kind):paint_cmd_t {
         draw_ok: false,
         is_bold: false,
         is_italic: false,
-        asset_epoch: 0,
         color: rgba(0, 0, 0, 0),
         text: '',
         path: '',
@@ -474,7 +468,6 @@ fn paint_cmd_image(int x, int y, int w, int h, string path, int alpha,
     cmd.bounds_h = h
     cmd.path = path
     cmd.opacity = alpha
-    cmd.asset_epoch = g_asset_epoch
     cmd.draw_ok = path.len() > 0 && w > 0 && h > 0 && alpha > 0
     cmd.fallback = fallback
     return cmd
@@ -493,7 +486,6 @@ fn paint_cmd_svg(int x, int y, int w, int h, string commands, int alpha,
     cmd.bounds_h = h
     cmd.commands = commands
     cmd.opacity = alpha
-    cmd.asset_epoch = g_asset_epoch
     cmd.draw_ok = doc_ok && w > 0 && h > 0 && alpha > 0
     cmd.fallback = fallback
     return cmd
@@ -1165,8 +1157,6 @@ fn paint_hash_chain(layout_hash_t h, [string] chain):layout_hash_t {
 fn paint_context_hash(paint_cache_context_t ctx):layout_hash_t {
     var h = layout_hash_new()
     h = layout_hash_bool(h, motion_reduced())
-    h = layout_hash_int(h, (g_asset_epoch as int))
-    h = layout_hash_int(h, ((g_asset_epoch >> 32) as int))
     h = layout_hash_bool(h, ctx.clip_active)
     if ctx.clip_active {
         h = layout_hash_int(h, ctx.clip_x)
@@ -2763,11 +2753,18 @@ pub fn paint_root_viewport_damaged(node_t n, box_t b, canvas_t c, int w, int h,
 // same one the paint cache fills, so capture never duplicates work.
 pub type paint_scene_t = struct {
     bool valid
+    // One host-published revision covers every external paint asset in this
+    // capture. Keeping it at scene level keeps paint_cmd_t compact.
+    u64 asset_epoch
     [paint_cmd_t] commands
 }
 
 pub fn paint_scene_invalid():paint_scene_t {
-    return paint_scene_t{valid: false, commands: vec<paint_cmd_t>.cap_of(0)}
+    return paint_scene_t{
+        valid: false,
+        asset_epoch: 0,
+        commands: vec<paint_cmd_t>.cap_of(0),
+    }
 }
 
 // Animated trees paint live and cannot be diffed: their command list is
@@ -2788,7 +2785,7 @@ pub fn paint_scene_capture(node_t n, box_t b, int hash_epoch):paint_scene_t {
         paint_context(false, 0, 0, 0, 0, [], '', '', '', '', -1),
         hash_epoch,
     )
-    return paint_scene_t{valid: true, commands: commands}
+    return paint_scene_t{valid: true, asset_epoch: g_asset_epoch, commands: commands}
 }
 
 pub fn paint_scene_capture_viewport(node_t n, box_t b, int x, int y, int vw, int vh,
@@ -2817,7 +2814,7 @@ pub fn paint_scene_capture_viewport(node_t n, box_t b, int x, int y, int vw, int
         ),
         hash_epoch,
     )
-    return paint_scene_t{valid: true, commands: commands}
+    return paint_scene_t{valid: true, asset_epoch: g_asset_epoch, commands: commands}
 }
 
 pub fn paint_retained_viewport(node_t n, box_t b, canvas_t c, int w, int h,

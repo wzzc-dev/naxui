@@ -348,6 +348,8 @@ test 'embedded file loader uses the same bounded path' {
     var doc = ui.parse_svg_file('tests/svg/sample.svg')
     testing.assert(doc.ok)
     testing.assert(doc.shape_count == 2)
+    testing.assert(!ui.svg_doc_stale('tests/svg/sample.svg', doc))
+    testing.assert(ui.svg_doc_stale('tests/svg/does-not-exist.svg', doc))
     var missing = ui.svg_file('tests/svg/does-not-exist.svg')
     testing.assert(!missing.svg_doc.ok)
     testing.assert(missing.svg_error().contains('opened'))

@@ -5706,6 +5706,9 @@ pub fn svg(string markup):node_t {
 
 pub fn svg_file(string path):node_t {
     var n = new_node(kind_t.SVG)
+    // The source path lives on image_path so a host can reparse the file
+    // without adding another string field to every node.
+    n.image_path = path
     n.svg_doc = parse_svg_file(path)
     if n.svg_doc.ratio_w > 0 && n.svg_doc.ratio_h > 0 {
         n.style.aspect_w = n.svg_doc.ratio_w
@@ -10363,11 +10366,11 @@ pub fn default_label(node_t n):string {
     if n.image_alt.len() > 0 {
         return n.image_alt
     }
-    if n.image_path.len() > 0 {
-        return n.image_path
-    }
     if n.kind == kind_t.SVG {
         return 'SVG image'
+    }
+    if n.image_path.len() > 0 {
+        return n.image_path
     }
     if n.key.len() > 0 {
         return n.key
