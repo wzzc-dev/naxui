@@ -77,9 +77,14 @@ naxui_compile_c "$NATIVE_DIR/text.o" "$ROOT/native/text.c" -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/platform.o" "$ROOT/native/platform.c" -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/diagnostics.o" "$ROOT/native/diagnostics.c" \
     -O2 -fPIC
+naxui_compile_c "$NATIVE_DIR/clipboard.o" "$ROOT/native/clipboard.c" \
+    -O2 -fPIC -pthread
+naxui_compile_c "$NATIVE_DIR/clipboard_codec.o" "$ROOT/native/clipboard_codec.c" \
+    -O2 -fPIC
 
 NATIVE_OBJS=("$NATIVE_DIR/shim.o" "$NATIVE_DIR/gl.o" "$NATIVE_DIR/image.o" \
-    "$NATIVE_DIR/text.o" "$NATIVE_DIR/platform.o" "$NATIVE_DIR/diagnostics.o")
+    "$NATIVE_DIR/text.o" "$NATIVE_DIR/platform.o" "$NATIVE_DIR/diagnostics.o" \
+    "$NATIVE_DIR/clipboard.o" "$NATIVE_DIR/clipboard_codec.o")
 NATIVE_LIB="$NATIVE_DIR/libnaxui_native.a"
 if ! naxui_target_fresh "$NATIVE_LIB" \
     ${NATIVE_OBJS[@]+"${NATIVE_OBJS[@]}"} ${A11Y_OBJ[@]+"${A11Y_OBJ[@]}"}; then
@@ -89,7 +94,7 @@ else
     echo "reused $(basename "$NATIVE_LIB") (up to date)"
 fi
 
-LINK_FLAGS_LINUX="-lc -ldl -lm -lX11 -lxcb $LIBX11_XCB $LIBCAIRO${LINK_GTK} $NATIVE_LIB $LIBGCC -dynamic-linker $NAX_DYNAMIC_LINKER"
+LINK_FLAGS_LINUX="-lc -ldl -lm -lpthread -lX11 -lxcb $LIBX11_XCB $LIBCAIRO${LINK_GTK} $NATIVE_LIB $LIBGCC -dynamic-linker $NAX_DYNAMIC_LINKER"
 
 naxui_link_linux() {
     local target="$1"

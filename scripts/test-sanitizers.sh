@@ -85,6 +85,24 @@ echo "== build transform arithmetic smoke =="
     -fsanitize=address,undefined -g \
     -o "$BUILD_DIR/win_transform_smoke"
 
+echo "== build clipboard codec/transaction smoke =="
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/tests/fuzz/clipboard_codec_test.c" \
+    -o "$BUILD_DIR/clipboard_codec_test.o"
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/native/clipboard.c" \
+    -o "$BUILD_DIR/clipboard.o"
+"$CC" "${CFLAGS[@]}" -Werror -I"$ROOT/native" \
+    -c "$ROOT/native/clipboard_codec.c" \
+    -o "$BUILD_DIR/clipboard_codec.o"
+"$CC" "${CFLAGS[@]}" -w -DNAXUI_TEST_NO_DSO_HANDLE -I"$ROOT/native" \
+    -c "$ROOT/native/portable.c" \
+    -o "$BUILD_DIR/clipboard_portable.o"
+"$CC" -fsanitize=address,undefined -g \
+    "$BUILD_DIR/clipboard_codec_test.o" "$BUILD_DIR/clipboard.o" \
+    "$BUILD_DIR/clipboard_codec.o" "$BUILD_DIR/clipboard_portable.o" \
+    "${LINK_FLAGS[@]}" -o "$BUILD_DIR/clipboard_codec_test"
+
 export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1:strict_string_checks=1}"
 export UBSAN_OPTIONS="${UBSAN_OPTIONS:-halt_on_error=1:print_stacktrace=1}"
 
@@ -123,5 +141,7 @@ fi
 echo "crash-report-smoke: signal status=$CRASH_STATUS"
 echo "== run transform arithmetic smoke =="
 "$BUILD_DIR/win_transform_smoke"
+echo "== run clipboard codec/transaction smoke =="
+"$BUILD_DIR/clipboard_codec_test"
 
 echo "sanitizer checks passed"

@@ -6,6 +6,9 @@ changes.
 
 ## Unreleased
 
+- Added bounded rich clipboard transactions for UTF-8 text and HTML across
+  Linux, macOS and Windows, with deterministic HTML-to-text fallback and
+  strict transaction/snapshot validation.
 - Added native levelled diagnostics and crash reports, a deterministic
   parser/image fuzz corpus, and Linux ASan/UBSan CI.
 - Added runtime verification for Linux window state, position, borderless

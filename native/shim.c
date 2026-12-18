@@ -22,6 +22,7 @@
 #endif
 
 #include "image.h"
+#include "clipboard_backend.h"
 #include "diagnostics.h"
 #include "platform.h"
 #include "transform.h"
@@ -160,9 +161,15 @@ static int g_xim_attempted = 0;
 static char g_clipboard[TEXT_MAX];
 static int g_clipboard_set = 0;
 static int g_pending_paste = 0;
+static char *g_rich_text = NULL;
+static int g_rich_text_len = 0;
+static char *g_rich_html = NULL;
+static int g_rich_html_len = 0;
+static int g_rich_active = 0;
 static Atom a_clipboard = 0;
 static Atom a_utf8 = 0;
 static Atom a_targets = 0;
+static Atom a_html = 0;
 static Atom a_prop = 0;
 static Atom g_paste_target = 0;
 
@@ -254,6 +261,28 @@ typedef void (*PFN_gtk_im_context_get_preedit_string)(void *, char **, void **, 
 typedef void *(*PFN_gtk_clipboard_get)(GdkAtom);
 typedef void (*PFN_gtk_clipboard_set_text)(void *, const char *, int);
 typedef void (*PFN_gtk_clipboard_request_text)(void *, void *, void *);
+typedef struct {
+    char *target;
+    guint flags;
+    guint info;
+} NxGtkTargetEntry;
+typedef void (*PFN_gtk_clipboard_get_func)(void *, void *, guint, void *);
+typedef void (*PFN_gtk_clipboard_clear_func)(void *, void *);
+typedef gboolean (*PFN_gtk_clipboard_set_with_data)(void *,
+                                                    const NxGtkTargetEntry *,
+                                                    guint,
+                                                    PFN_gtk_clipboard_get_func,
+                                                    PFN_gtk_clipboard_clear_func,
+                                                    void *);
+typedef void (*PFN_gtk_clipboard_clear)(void *);
+typedef gboolean (*PFN_gtk_selection_data_set)(void *, GdkAtom, gint,
+                                               const unsigned char *, gint);
+typedef gboolean (*PFN_gtk_selection_data_set_text)(void *, const char *, gint);
+typedef void *(*PFN_gtk_clipboard_wait_for_contents)(void *, GdkAtom);
+typedef char *(*PFN_gtk_clipboard_wait_for_text)(void *);
+typedef const unsigned char *(*PFN_gtk_selection_data_get_data)(const void *);
+typedef gint (*PFN_gtk_selection_data_get_length)(const void *);
+typedef void (*PFN_gtk_selection_data_free)(void *);
 typedef GdkAtom (*PFN_gdk_atom_intern_static_string)(const char *);
 typedef gboolean (*PFN_gdk_event_get_keyval)(const void *, guint *);
 typedef gboolean (*PFN_gdk_event_get_state)(const void *, GdkModifierType *);
@@ -371,6 +400,15 @@ static PFN_gtk_im_context_get_preedit_string gtk_im_context_get_preedit_string;
 static PFN_gtk_clipboard_get gtk_clipboard_get;
 static PFN_gtk_clipboard_set_text gtk_clipboard_set_text;
 static PFN_gtk_clipboard_request_text gtk_clipboard_request_text;
+static PFN_gtk_clipboard_set_with_data gtk_clipboard_set_with_data;
+static PFN_gtk_clipboard_clear gtk_clipboard_clear;
+static PFN_gtk_selection_data_set gtk_selection_data_set;
+static PFN_gtk_selection_data_set_text gtk_selection_data_set_text;
+static PFN_gtk_clipboard_wait_for_contents gtk_clipboard_wait_for_contents;
+static PFN_gtk_clipboard_wait_for_text gtk_clipboard_wait_for_text;
+static PFN_gtk_selection_data_get_data gtk_selection_data_get_data;
+static PFN_gtk_selection_data_get_length gtk_selection_data_get_length;
+static PFN_gtk_selection_data_free gtk_selection_data_free;
 static PFN_gdk_atom_intern_static_string gdk_atom_intern_static_string;
 static PFN_gdk_event_get_keyval gdk_event_get_keyval;
 static PFN_gdk_event_get_state gdk_event_get_state;
@@ -569,6 +607,15 @@ static int gtk_load_libs(void) {
     GTK_SYM(g_gtk_lib, gtk_clipboard_get);
     GTK_SYM(g_gtk_lib, gtk_clipboard_set_text);
     GTK_SYM(g_gtk_lib, gtk_clipboard_request_text);
+    GTK_SYM(g_gtk_lib, gtk_clipboard_set_with_data);
+    GTK_SYM(g_gtk_lib, gtk_clipboard_clear);
+    GTK_SYM(g_gtk_lib, gtk_selection_data_set);
+    GTK_SYM(g_gtk_lib, gtk_selection_data_set_text);
+    GTK_SYM(g_gtk_lib, gtk_clipboard_wait_for_contents);
+    GTK_SYM(g_gtk_lib, gtk_clipboard_wait_for_text);
+    GTK_SYM(g_gtk_lib, gtk_selection_data_get_data);
+    GTK_SYM(g_gtk_lib, gtk_selection_data_get_length);
+    GTK_SYM(g_gtk_lib, gtk_selection_data_free);
     GTK_SYM(g_gdk_lib, gdk_atom_intern_static_string);
     GTK_SYM(g_gdk_lib, gdk_event_get_keyval);
     GTK_SYM(g_gdk_lib, gdk_event_get_state);
@@ -2136,17 +2183,36 @@ static void selection_request(XSelectionRequestEvent *req) {
     ev.time = req->time;
     ev.property = None;
     if (req->property == None) req->property = req->target;
-    if (req->selection == a_clipboard && g_clipboard_set) {
+    if (req->selection == a_clipboard &&
+        (g_clipboard_set || (g_rich_active && g_rich_html))) {
         if (req->target == a_targets) {
-            Atom list[2] = {a_utf8, XA_STRING};
+            Atom list[3];
+            int count = 0;
+            if (g_clipboard_set || (g_rich_active && g_rich_text)) {
+                list[count++] = a_utf8;
+                list[count++] = XA_STRING;
+            }
+            if (g_rich_active && g_rich_html && a_html) {
+                list[count++] = a_html;
+            }
             XChangeProperty(g_dpy, req->requestor, req->property, XA_ATOM, 32,
-                            PropModeReplace, (unsigned char *) list, 2);
+                            PropModeReplace, (unsigned char *) list, count);
             ev.property = req->property;
         } else if (req->target == a_utf8 || req->target == XA_STRING) {
             Atom type = req->target == a_utf8 ? a_utf8 : XA_STRING;
+            const char *text = g_clipboard;
+            int length = g_clipboard_set ? (int) strlen(g_clipboard) : 0;
+            if (g_rich_active && g_rich_text && g_rich_text_len > 0) {
+                text = g_rich_text;
+                length = g_rich_text_len;
+            }
             XChangeProperty(g_dpy, req->requestor, req->property, type, 8,
-                            PropModeReplace, (unsigned char *) g_clipboard,
-                            (int) strlen(g_clipboard));
+                            PropModeReplace, (unsigned char *) text, length);
+            ev.property = req->property;
+        } else if (req->target == a_html && g_rich_active && g_rich_html) {
+            XChangeProperty(g_dpy, req->requestor, req->property, a_html, 8,
+                            PropModeReplace, (unsigned char *) g_rich_html,
+                            g_rich_html_len);
             ev.property = req->property;
         }
     }
@@ -2199,6 +2265,7 @@ static void copy_event_text(const char *text) {
 
 void nu_set_clipboard(const char *text) {
     if (!text) return;
+    g_rich_active = 0;
     int n = (int) strlen(text);
     if (n > TEXT_MAX - 1) n = TEXT_MAX - 1;
     memcpy(g_clipboard, text, n);
@@ -2246,6 +2313,249 @@ void nu_request_paste(void) {
     g_paste_target = a_utf8;
     XConvertSelection(g_dpy, a_clipboard, a_utf8, a_prop, g_win, CurrentTime);
     XFlush(g_dpy);
+}
+
+static int rich_store_copy(const char *value, int len, char **out) {
+    char *copy;
+    if (!value || len <= 0) {
+        *out = NULL;
+        return NU_CLIPBOARD_OK;
+    }
+    copy = (char *) malloc((size_t) len + 1U);
+    if (!copy) return NU_CLIPBOARD_ERR_NOMEM;
+    memcpy(copy, value, (size_t) len);
+    copy[len] = 0;
+    *out = copy;
+    return NU_CLIPBOARD_OK;
+}
+
+static int rich_store_replace(const char *text, int text_len,
+                              const char *html, int html_len) {
+    char *next_text = NULL;
+    char *next_html = NULL;
+    int status;
+    status = rich_store_copy(text, text_len, &next_text);
+    if (status == NU_CLIPBOARD_OK) {
+        status = rich_store_copy(html, html_len, &next_html);
+    }
+    if (status != NU_CLIPBOARD_OK) {
+        free(next_text);
+        free(next_html);
+        return status;
+    }
+    free(g_rich_text);
+    free(g_rich_html);
+    g_rich_text = next_text;
+    g_rich_text_len = next_text ? text_len : 0;
+    g_rich_html = next_html;
+    g_rich_html_len = next_html ? html_len : 0;
+    g_rich_active = 1;
+    if (g_rich_text && g_rich_text_len > 0) {
+        int legacy_len = g_rich_text_len;
+        if (legacy_len > TEXT_MAX - 1) legacy_len = TEXT_MAX - 1;
+        memcpy(g_clipboard, g_rich_text, (size_t) legacy_len);
+        g_clipboard[legacy_len] = 0;
+        g_clipboard_set = 1;
+    } else {
+        g_clipboard[0] = 0;
+        g_clipboard_set = 0;
+    }
+    return NU_CLIPBOARD_OK;
+}
+
+static void rich_gtk_get(void *clipboard, void *selection_data, guint info,
+                         void *user_data) {
+    (void) clipboard;
+    (void) user_data;
+    if (!selection_data) return;
+    if ((info == 1 || info == 2 || info == 4) &&
+        g_rich_text && g_rich_text_len > 0) {
+        gtk_selection_data_set_text(selection_data, g_rich_text,
+                                    g_rich_text_len);
+        return;
+    }
+    if (info == 3 && g_rich_html && g_rich_html_len > 0 &&
+        gdk_atom_intern_static_string) {
+        GdkAtom atom = gdk_atom_intern_static_string("text/html");
+        if (atom) {
+            gtk_selection_data_set(selection_data, atom, 8,
+                                   (const unsigned char *) g_rich_html,
+                                   g_rich_html_len);
+        }
+    }
+}
+
+static void rich_gtk_clear(void *clipboard, void *user_data) {
+    (void) clipboard;
+    (void) user_data;
+}
+
+static int rich_publish_gtk(void) {
+    NxGtkTargetEntry targets[4];
+    int count = 0;
+    void *clipboard;
+    if (!g_gtk_active || !g_gtk_clipboard_atom || !gtk_clipboard_get) {
+        return NU_CLIPBOARD_ERR_UNSUPPORTED;
+    }
+    clipboard = gtk_clipboard_get(g_gtk_clipboard_atom);
+    if (!clipboard) return NU_CLIPBOARD_ERR_OS;
+    if (g_rich_text && g_rich_text_len > 0) {
+        if (!gtk_clipboard_set_with_data || !gtk_selection_data_set_text) {
+            return NU_CLIPBOARD_ERR_UNSUPPORTED;
+        }
+        targets[count++] = (NxGtkTargetEntry) {
+            (char *) "text/plain;charset=utf-8", 0, 1
+        };
+        targets[count++] = (NxGtkTargetEntry) {
+            (char *) "UTF8_STRING", 0, 2
+        };
+        targets[count++] = (NxGtkTargetEntry) {
+            (char *) "text/plain", 0, 4
+        };
+    }
+    if (g_rich_html && g_rich_html_len > 0) {
+        if (!gtk_clipboard_set_with_data || !gtk_selection_data_set ||
+            !gdk_atom_intern_static_string) {
+            return NU_CLIPBOARD_ERR_UNSUPPORTED;
+        }
+        targets[count++] = (NxGtkTargetEntry) {
+            (char *) "text/html", 0, 3
+        };
+    }
+    if (count == 0) return NU_CLIPBOARD_ERR_EMPTY;
+    if (!gtk_clipboard_set_with_data(clipboard, targets, (guint) count,
+                                     rich_gtk_get, rich_gtk_clear, NULL)) {
+        return NU_CLIPBOARD_ERR_OS;
+    }
+    return NU_CLIPBOARD_OK;
+}
+
+static int rich_copy_out(const char *value, int len, char *out, int cap,
+                         int *out_len) {
+    if (!value || len <= 0) {
+        out[0] = 0;
+        *out_len = 0;
+        return NU_CLIPBOARD_OK;
+    }
+    if (len >= cap) return NU_CLIPBOARD_ERR_TOO_LARGE;
+    memcpy(out, value, (size_t) len);
+    out[len] = 0;
+    *out_len = len;
+    return NU_CLIPBOARD_OK;
+}
+
+static int rich_read_own(char *text, int text_cap, int *text_len,
+                         char *html, int html_cap, int *html_len) {
+    int status;
+    if (g_rich_active) {
+        status = rich_copy_out(g_rich_text, g_rich_text_len, text, text_cap,
+                               text_len);
+        if (status != NU_CLIPBOARD_OK) return status;
+        return rich_copy_out(g_rich_html, g_rich_html_len, html, html_cap,
+                             html_len);
+    }
+    if (g_clipboard_set) {
+        status = rich_copy_out(g_clipboard, (int) strlen(g_clipboard), text,
+                               text_cap, text_len);
+        if (status != NU_CLIPBOARD_OK) return status;
+    } else {
+        text[0] = 0;
+        *text_len = 0;
+    }
+    html[0] = 0;
+    *html_len = 0;
+    return NU_CLIPBOARD_OK;
+}
+
+int nu_clipboard_backend_publish(const char *text, int text_len,
+                                 const char *html, int html_len) {
+    int status;
+    if ((text_len > 0 && !text) || (html_len > 0 && !html) ||
+        text_len < 0 || html_len < 0) {
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    status = rich_store_replace(text, text_len, html, html_len);
+    if (status != NU_CLIPBOARD_OK) return status;
+    if (g_gtk_active && g_gtk_clipboard_atom) {
+        return rich_publish_gtk();
+    }
+    if (g_dpy && g_win && a_clipboard) {
+        XSetSelectionOwner(g_dpy, a_clipboard, g_win, CurrentTime);
+        XFlush(g_dpy);
+    }
+    return NU_CLIPBOARD_OK;
+}
+
+int nu_clipboard_backend_read(char *text, int text_cap, int *text_len,
+                              char *html, int html_cap, int *html_len) {
+    Window owner;
+    if (!text || !html || !text_len || !html_len) {
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    text[0] = 0;
+    html[0] = 0;
+    *text_len = 0;
+    *html_len = 0;
+    if (g_gtk_active && g_gtk_clipboard_atom && gtk_clipboard_get &&
+        gtk_clipboard_wait_for_text) {
+        void *clipboard = gtk_clipboard_get(g_gtk_clipboard_atom);
+        if (clipboard) {
+            char *value = gtk_clipboard_wait_for_text(clipboard);
+            if (value) {
+                int len = 0;
+                while (value[len] != 0) {
+                    len++;
+                    if (len >= text_cap) {
+                        if (g_free) g_free(value);
+                        return NU_CLIPBOARD_ERR_TOO_LARGE;
+                    }
+                }
+                memcpy(text, value, (size_t) len);
+                text[len] = 0;
+                *text_len = len;
+                if (g_free) g_free(value);
+            }
+            if (gtk_clipboard_wait_for_contents &&
+                gtk_selection_data_get_length &&
+                gtk_selection_data_get_data && gtk_selection_data_free &&
+                gdk_atom_intern_static_string) {
+                GdkAtom type = gdk_atom_intern_static_string("text/html");
+                void *selection = type
+                    ? gtk_clipboard_wait_for_contents(clipboard, type)
+                    : NULL;
+                if (selection) {
+                    int len = gtk_selection_data_get_length(selection);
+                    const unsigned char *data =
+                        gtk_selection_data_get_data(selection);
+                    if (len > 0 && data) {
+                        while (len > 0 && data[len - 1] == 0) len--;
+                        if (len >= html_cap) {
+                            gtk_selection_data_free(selection);
+                            return NU_CLIPBOARD_ERR_TOO_LARGE;
+                        }
+                        if (len > 0) {
+                            memcpy(html, data, (size_t) len);
+                            html[len] = 0;
+                            *html_len = len;
+                        }
+                    }
+                    gtk_selection_data_free(selection);
+                }
+            }
+        }
+        return NU_CLIPBOARD_OK;
+    }
+    if (!g_dpy || !g_win || !a_clipboard) {
+        return rich_read_own(text, text_cap, text_len, html, html_cap,
+                             html_len);
+    }
+    owner = XGetSelectionOwner(g_dpy, a_clipboard);
+    if (owner == None) return NU_CLIPBOARD_OK;
+    if (owner == g_win) {
+        return rich_read_own(text, text_cap, text_len, html, html_cap,
+                             html_len);
+    }
+    return NU_CLIPBOARD_ERR_UNSUPPORTED;
 }
 
 int nu_open(int w, int h, const char *title) {
@@ -2329,6 +2639,7 @@ int nu_open(int w, int h, const char *title) {
     a_clipboard = XInternAtom(g_dpy, "CLIPBOARD", False);
     a_utf8 = XInternAtom(g_dpy, "UTF8_STRING", False);
     a_targets = XInternAtom(g_dpy, "TARGETS", False);
+    a_html = XInternAtom(g_dpy, "text/html", False);
     a_prop = XInternAtom(g_dpy, "NAXUI_CLIPBOARD", False);
     XSetLocaleModifiers("");
     // Measurement toggle: default is lazy XIM creation at first focus/key.
