@@ -326,9 +326,32 @@ fn paint_cmd_line(int x1, int y1, int x2, int y2, int width, color_t c):paint_cm
 // rectangle built from this box never under-covers a glyph.
 fn paint_text_bounds(int x, int y, string s, int size, int weight,
                      string font_family, int letter_spacing):damage_rect_t {
-    var width = text_width_styled(s, size, weight, font_family, letter_spacing)
-    var ascent = text_ascent_styled(s, size, weight, font_family, letter_spacing)
-    var descent = text_descent_styled(s, size, weight, font_family, letter_spacing)
+    var styled = font_family.len() > 0 || letter_spacing != 0
+    var width = 0
+    var ascent = 0
+    var descent = 0
+    if !styled {
+        width = text_width_weighted(s, size, weight)
+        ascent = text_ascent(s, size, weight)
+        descent = text_descent(s, size, weight)
+    } else if text_measure_styled_available() {
+        width = text_width_styled(s, size, weight, font_family, letter_spacing)
+    } else {
+        // A family/tracking run without a styled metrics hook must not call
+        // the loss-counting styled entry points just to size a damage rect.
+        // Use the legacy width and add enough slack for a family that is
+        // wider than the fallback estimate; over-covering damage is safe.
+        width = text_width_weighted(s, size, weight)
+        width += (s.len() * letter_spacing) / 1000
+        width += text_cluster_count(s) * size * 2
+    }
+    if text_metrics_styled_available() {
+        ascent = text_ascent_styled(s, size, weight, font_family, letter_spacing)
+        descent = text_descent_styled(s, size, weight, font_family, letter_spacing)
+    } else if styled {
+        ascent = text_ascent(s, size, weight)
+        descent = text_descent(s, size, weight)
+    }
     if ascent <= 0 { ascent = size }
     if descent <= 0 { descent = size / 4 }
     if width <= 0 { width = size }

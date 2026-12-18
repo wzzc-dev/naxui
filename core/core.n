@@ -11171,6 +11171,10 @@ pub fn set_text_measure_styled(fn(string, int, int, string, int):int measure) {
     text_cache_clear()
 }
 
+pub fn text_measure_styled_available():bool {
+    return g_text_measure_styled is text_measure_styled_fn_t
+}
+
 pub fn clear_text_measure_styled() {
     g_layout_metrics_revision += 1
     g_text_measure_styled = null
@@ -11210,6 +11214,10 @@ pub fn clear_text_metrics_styled() {
 
 pub fn text_metrics_available():bool {
     return g_text_metrics is text_metrics_fn_t
+}
+
+pub fn text_metrics_styled_available():bool {
+    return g_text_metrics_styled is text_metrics_styled_fn_t
 }
 
 pub fn text_ascent(string s, int font_size, int weight):int {
