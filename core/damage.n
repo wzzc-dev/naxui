@@ -1,0 +1,257 @@
+mod core
+
+// Bounded damage regions for partial repaint. A region holds at most three
+// disjoint rectangles: small enough to pass through every backend, while
+// still describing the common "text, focus ring, scroll thumb" frame. When
+// the limit is reached, a new rectangle is merged with the
+// neighbour that grows the covered area least. That may over-paint, but it
+// never loses a damaged pixel.
+
+pub const DAMAGE_MAX_RECTS = 3
+
+pub type damage_rect_t = struct {
+    int x
+    int y
+    int w
+    int h
+}
+
+pub type damage_region_t = struct {
+    [damage_rect_t] rects
+    int limit
+}
+
+pub fn damage_rect(int x, int y, int w, int h):damage_rect_t {
+    var left = x
+    var top = y
+    var width = w
+    var height = h
+    if width < 0 {
+        left += width
+        width = 0 - width
+    }
+    if height < 0 {
+        top += height
+        height = 0 - height
+    }
+    return damage_rect_t{x: left, y: top, w: width, h: height}
+}
+
+pub fn damage_empty_rect():damage_rect_t {
+    return damage_rect_t{x: 0, y: 0, w: 0, h: 0}
+}
+
+pub fn damage_is_empty(damage_rect_t rect):bool {
+    return rect.w <= 0 || rect.h <= 0
+}
+
+pub fn damage_area(damage_rect_t rect):int {
+    if damage_is_empty(rect) {
+        return 0
+    }
+    return rect.w * rect.h
+}
+
+fn damage_max(int a, int b):int {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn damage_min(int a, int b):int {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+pub fn damage_intersects(damage_rect_t a, damage_rect_t b):bool {
+    if damage_is_empty(a) || damage_is_empty(b) {
+        return false
+    }
+    var x0 = damage_max(a.x, b.x)
+    var y0 = damage_max(a.y, b.y)
+    var x1 = damage_min(a.x + a.w, b.x + b.w)
+    var y1 = damage_min(a.y + a.h, b.y + b.h)
+    return x1 > x0 && y1 > y0
+}
+
+pub fn damage_intersection(damage_rect_t a, damage_rect_t b):damage_rect_t {
+    if !damage_intersects(a, b) {
+        return damage_empty_rect()
+    }
+    var x0 = damage_max(a.x, b.x)
+    var y0 = damage_max(a.y, b.y)
+    var x1 = damage_min(a.x + a.w, b.x + b.w)
+    var y1 = damage_min(a.y + a.h, b.y + b.h)
+    return damage_rect_t{x: x0, y: y0, w: x1 - x0, h: y1 - y0}
+}
+
+pub fn damage_union(damage_rect_t a, damage_rect_t b):damage_rect_t {
+    if damage_is_empty(a) {
+        return b
+    }
+    if damage_is_empty(b) {
+        return a
+    }
+    var x0 = damage_min(a.x, b.x)
+    var y0 = damage_min(a.y, b.y)
+    var x1 = damage_max(a.x + a.w, b.x + b.w)
+    var y1 = damage_max(a.y + a.h, b.y + b.h)
+    return damage_rect_t{x: x0, y: y0, w: x1 - x0, h: y1 - y0}
+}
+
+pub fn damage_region():ref<damage_region_t> {
+    var region = new damage_region_t()
+    region.rects = vec<damage_rect_t>.cap_of(DAMAGE_MAX_RECTS)
+    region.limit = DAMAGE_MAX_RECTS
+    return region
+}
+
+fn damage_region_without([damage_rect_t] rects, int skip):[damage_rect_t] {
+    var out = vec<damage_rect_t>.cap_of(rects.len())
+    var i = 0
+    for i < rects.len() {
+        if i != skip {
+            out.push(rects[i])
+        }
+        i += 1
+    }
+    return out
+}
+
+fn damage_region_push(ref<damage_region_t> region, damage_rect_t rect) {
+    if damage_is_empty(rect) {
+        return
+    }
+    var merged = rect
+    var i = 0
+    for i < region.rects.len() {
+        if damage_intersects(region.rects[i], merged) {
+            merged = damage_union(region.rects[i], merged)
+            region.rects = damage_region_without(region.rects, i)
+            i = 0
+        } else {
+            i += 1
+        }
+    }
+    if region.rects.len() < region.limit {
+        region.rects.push(merged)
+        return
+    }
+    var best = 0
+    var best_growth = damage_area(damage_union(region.rects[0], merged)) -
+        damage_area(region.rects[0])
+    var j = 1
+    for j < region.rects.len() {
+        var growth = damage_area(damage_union(region.rects[j], merged)) -
+            damage_area(region.rects[j])
+        if growth < best_growth {
+            best = j
+            best_growth = growth
+        }
+        j += 1
+    }
+    var combined = damage_union(region.rects[best], merged)
+    region.rects = damage_region_without(region.rects, best)
+    damage_region_push(region, combined)
+}
+
+pub fn damage_region_add(ref<damage_region_t> region, damage_rect_t rect) {
+    damage_region_push(region, rect)
+}
+
+pub fn damage_region_merge(ref<damage_region_t> region, ref<damage_region_t> other) {
+    var i = 0
+    for i < other.rects.len() {
+        damage_region_push(region, other.rects[i])
+        i += 1
+    }
+}
+
+pub fn damage_region_clear(ref<damage_region_t> region) {
+    region.rects = vec<damage_rect_t>.cap_of(region.limit)
+}
+
+pub fn damage_region_count(ref<damage_region_t> region):int {
+    return region.rects.len()
+}
+
+pub fn damage_region_rect(ref<damage_region_t> region, int index):damage_rect_t {
+    if index < 0 || index >= region.rects.len() {
+        return damage_empty_rect()
+    }
+    return region.rects[index]
+}
+
+pub fn damage_region_area(ref<damage_region_t> region):int {
+    var total = 0
+    var i = 0
+    for i < region.rects.len() {
+        total += damage_area(region.rects[i])
+        i += 1
+    }
+    return total
+}
+
+pub fn damage_region_is_empty(ref<damage_region_t> region):bool {
+    return region.rects.len() == 0
+}
+
+pub fn damage_region_bounds(ref<damage_region_t> region):damage_rect_t {
+    if region.rects.len() == 0 {
+        return damage_empty_rect()
+    }
+    var bounds = region.rects[0]
+    var i = 1
+    for i < region.rects.len() {
+        bounds = damage_union(bounds, region.rects[i])
+        i += 1
+    }
+    return bounds
+}
+
+pub fn damage_region_contains(ref<damage_region_t> region, int x, int y):bool {
+    var i = 0
+    for i < region.rects.len() {
+        var rect = region.rects[i]
+        if x >= rect.x && x < rect.x + rect.w &&
+           y >= rect.y && y < rect.y + rect.h {
+            return true
+        }
+        i += 1
+    }
+    return false
+}
+
+pub fn damage_region_intersects(ref<damage_region_t> region, damage_rect_t rect):bool {
+    if damage_is_empty(rect) {
+        return false
+    }
+    var i = 0
+    for i < region.rects.len() {
+        if damage_intersects(region.rects[i], rect) {
+            return true
+        }
+        i += 1
+    }
+    return false
+}
+
+pub fn damage_region_clip(ref<damage_region_t> region, damage_rect_t clip) {
+    if damage_is_empty(clip) {
+        damage_region_clear(region)
+        return
+    }
+    var clipped = vec<damage_rect_t>.cap_of(region.rects.len())
+    var i = 0
+    for i < region.rects.len() {
+        var part = damage_intersection(region.rects[i], clip)
+        if !damage_is_empty(part) {
+            clipped.push(part)
+        }
+        i += 1
+    }
+    region.rects = clipped
+}
