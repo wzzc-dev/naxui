@@ -212,6 +212,11 @@ jobs:
 
   macos-native-apps:
     name: native apps
+    # Both macOS jobs use the single macos-15 runner pool. Running them
+    # concurrently makes the size gate wait in the queue until the 15-minute
+    # acquisition timeout and get cancelled before it starts, so let the size
+    # gate take the runner first and then hand it to the native builds.
+    needs: macos-ui-benchmark-size
     # The size gate pins the older GA arm64 image because macos-latest now
     # targets macOS 26 and can spend longer than a job window waiting for an
     # arm64 runner. Both labels are arm64; the job verifies that at runtime.
