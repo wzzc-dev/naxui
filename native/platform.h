@@ -22,14 +22,18 @@ typedef struct {
     int64_t x, y, w, h;
 } nu_present_rect_t;
 
-// Present the whole retained frame.
-void nu_present(void);
+// Present the whole retained frame. Returns 1 when the backend submitted or
+// retained a complete frame, 0 when it could not (including a missing window
+// or a failed GPU/device present). Callers use 0 to invalidate retained skip
+// state and force the next frame to repaint the target.
+int nu_present(void);
 
 // Present only the given rectangles (at most three; the core damage region
 // cap). A null/empty list is the same as nu_present(). Backends without a
 // retained partial-present path may forward to nu_present(); callers must
-// only pass rectangles that were painted this frame.
-void nu_present_region(const nu_present_rect_t *rects, int64_t count);
+// only pass rectangles that were painted this frame. The return value has the
+// same success meaning as nu_present().
+int nu_present_region(const nu_present_rect_t *rects, int64_t count);
 
 // Installs the process-wide async-image completion hook exactly once after
 // worker startup succeeds. The hook advances nu_image_version() and, on macOS,

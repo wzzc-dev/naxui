@@ -7769,13 +7769,13 @@ int nu_transform_supported(void) {
     return 1;
 }
 
-static void nui_present_impl(const nu_present_rect_t *rects, int count) {
+static int nui_present_impl(const nu_present_rect_t *rects, int count) {
     RECT client;
     HDC dc;
-    if (g_snapshot || !g_hwnd) return;
-    if (!GetClientRect(g_hwnd, &client)) return;
+    if (g_snapshot || !g_hwnd) return 0;
+    if (!GetClientRect(g_hwnd, &client)) return 0;
     if (g_backend_d3d && g_d3d.ready) {
-        if (d3d_present(rect_width(&client), rect_height(&client))) return;
+        if (d3d_present(rect_width(&client), rect_height(&client))) return 1;
         fprintf(stderr,
                 "native: D3D11 presentation failed; dropping the GPU backend\n");
         d3d_release();
@@ -7786,13 +7786,13 @@ static void nui_present_impl(const nu_present_rect_t *rects, int count) {
                     "native: NAXUI_WINDOWS_BACKEND=d3d11 requested; refusing the GDI fallback after presentation failure\n");
             g_backend_fail_closed = 1;
             event_push_close(g_active_window);
-            return;
+            return 0;
         }
         fprintf(stderr,
                 "native: falling back to windows-win32-gdi after D3D11 present failure\n");
     }
     dc = GetDC(g_hwnd);
-    if (!dc) return;
+    if (!dc) return 0;
     if (rects && count > 0) {
         paint_dib_to_dc_region(
             dc, rect_width(&client), rect_height(&client), rects, count);
@@ -7800,19 +7800,19 @@ static void nui_present_impl(const nu_present_rect_t *rects, int count) {
         paint_dib_to_dc(dc, rect_width(&client), rect_height(&client));
     }
     ReleaseDC(g_hwnd, dc);
+    return 1;
 }
 
-void nu_present(void) {
-    nui_present_impl(NULL, 0);
+int nu_present(void) {
+    return nui_present_impl(NULL, 0);
 }
 
-void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
     if (!rects || count <= 0) {
-        nui_present_impl(NULL, 0);
-        return;
+        return nui_present_impl(NULL, 0);
     }
     if (count > 3) count = 3;
-    nui_present_impl(rects, (int) count);
+    return nui_present_impl(rects, (int) count);
 }
 
 int nu_poll(void) {

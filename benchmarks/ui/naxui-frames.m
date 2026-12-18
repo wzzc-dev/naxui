@@ -144,30 +144,36 @@ static void bench_finish_present(NaxUIWindowContext *ctx, int previous,
     last_frame_ns = now;
 }
 
-void nu_present(void) {
+int nu_present(void) {
     NaxUIWindowContext *ctx = nui_active_context();
     int previous = ctx->metal_frames + ctx->composed_frames;
     BOOL composing = NO;
     uint64_t pixels = bench_capture_pixels(ctx, &composing);
+    int presented;
 #ifdef NAXUI_BENCH_DOCUMENT_DIRECT
     document_direct_present();
+    presented = 1;
 #else
-    naxui_bench_platform_present();
+    presented = naxui_bench_platform_present();
 #endif
     bench_finish_present(ctx, previous, pixels, composing);
+    return presented;
 }
 
-void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
     NaxUIWindowContext *ctx = nui_active_context();
     int previous = ctx->metal_frames + ctx->composed_frames;
     BOOL composing = NO;
     uint64_t pixels = bench_capture_pixels(ctx, &composing);
+    int presented;
 #ifdef NAXUI_BENCH_DOCUMENT_DIRECT
     (void)rects;
     (void)count;
     document_direct_present();
+    presented = 1;
 #else
-    naxui_bench_platform_present_region(rects, count);
+    presented = naxui_bench_platform_present_region(rects, count);
 #endif
     bench_finish_present(ctx, previous, pixels, composing);
+    return presented;
 }

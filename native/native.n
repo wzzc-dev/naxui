@@ -225,10 +225,10 @@ fn nu_transform_supported():int
 fn nu_replay_paint(anyptr commands, int count, anyptr text, int x, int y)
 
 #linkid nu_present
-fn nu_present()
+fn nu_present():int
 
 #linkid nu_present_region
-fn nu_present_region(anyptr rects, int count)
+fn nu_present_region(anyptr rects, int count):int
 
 #linkid nu_present_preserves_frame
 fn nu_present_preserves_frame():int
@@ -3510,16 +3510,23 @@ fn run_open_windows([window_spec_t] specs):bool {
                         continue
                     }
                 }
+                var presented = 1
                 if g_present_damage is ref<ui.damage_region_t> {
                     var damage = g_present_damage as ref<ui.damage_region_t>
                     var count = ui.damage_region_count(damage)
                     if count > 0 {
-                        nu_present_region(damage.rects.ref(), count)
+                        presented = nu_present_region(damage.rects.ref(), count)
                     } else {
-                        nu_present()
+                        presented = nu_present()
                     }
                 } else {
-                    nu_present()
+                    presented = nu_present()
+                }
+                if presented == 0 {
+                    // The presenter committed the scene before the native
+                    // call. A failed submit must not leave a later frame
+                    // eligible to skip against pixels that were never shown.
+                    ui.present_state_invalidate(w.presenter)
                 }
                 g_present_damage = null
                 if w.state.id == 0 {

@@ -4961,21 +4961,21 @@ static BOOL nui_a11y_rebuild(NSDictionary *root, BOOL *layout_changed) {
     return previous_focus != ctx.a11yFocusPath && ![previous_focus isEqualToString:ctx.a11yFocusPath];
 }
 
-static void nui_publish_frame(void) {
+static int nui_publish_frame(void) {
     CGImageRef image;
     NSImage *ns_image;
     NSDictionary *hints;
-    if (!g_view || !g_back.ctx) return;
-    if (nui_list_present()) return;
-    if (nui_decimal_present()) return;
+    if (!g_view || !g_back.ctx) return 0;
+    if (nui_list_present()) return 1;
+    if (nui_decimal_present()) return 1;
     if (g_mtl_ready && !g_mtl_failed) {
-        if (nui_metal_present()) return;
+        if (nui_metal_present()) return 1;
         nui_flush_text_commands_software();
     }
     nui_list_detach(nui_active_context());
     nui_rasterize_background(&g_back);
     image = CGBitmapContextCreateImage(g_back.ctx);
-    if (!image) return;
+    if (!image) return 0;
     ns_image = [[NSImage alloc] initWithCGImage:image
                                          size:NSMakeSize(g_back.logical_width,
                                                          g_back.logical_height)];
@@ -4997,6 +4997,7 @@ static void nui_publish_frame(void) {
     [g_view displayIfNeeded];
     g_present_frames++;
     g_present_backend = NU_PRESENT_COREGRAPHICS;
+    return 1;
 }
 
 @implementation NaxUIView
@@ -9986,21 +9987,21 @@ int nu_transform_supported(void) {
 #include "macos_list_tiles.inc"
 #include "macos_decimal_grid.inc"
 
-void nu_present(void) {
+int nu_present(void) {
     g_cg_damage_count = 0;
-    if (g_snapshot || !g_window || !g_view) return;
+    if (g_snapshot || !g_window || !g_view) return 0;
     @autoreleasepool {
-        nui_publish_frame();
+        return nui_publish_frame();
     }
 }
 
-void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
     int kept = 0;
+    int presented;
     g_cg_damage_count = 0;
-    if (g_snapshot || !g_window || !g_view) return;
+    if (g_snapshot || !g_window || !g_view) return 0;
     if (!rects || count <= 0) {
-        nu_present();
-        return;
+        return nu_present();
     }
     if (count > NUI_PRESENT_DAMAGE_MAX) count = NUI_PRESENT_DAMAGE_MAX;
     for (int i = 0; i < count; i++) {
@@ -10022,9 +10023,10 @@ void nu_present_region(const nu_present_rect_t *rects, int64_t count) {
     }
     g_cg_damage_count = kept;
     @autoreleasepool {
-        nui_publish_frame();
+        presented = nui_publish_frame();
     }
     g_cg_damage_count = 0;
+    return presented;
 }
 
 static void nui_pump_events(void) {
