@@ -269,7 +269,7 @@ typedef void *(*PFN_gdk_display_get_monitor_at_window)(void *, void *);
 typedef void (*PFN_gdk_monitor_get_geometry)(void *, GdkRectangle *);
 typedef void (*PFN_gdk_monitor_get_workarea)(void *, GdkRectangle *);
 typedef int (*PFN_gdk_monitor_get_scale_factor)(void *);
-typedef int (*PFN_gdk_monitor_get_refresh_rate)(void *);
+typedef double (*PFN_gdk_monitor_get_refresh_rate)(void *);
 typedef int (*PFN_gdk_monitor_is_primary)(void *);
 typedef gboolean (*PFN_gdk_window_get_origin)(void *, int *, int *);
 typedef int (*PFN_gdk_window_get_state)(void *);
@@ -3042,9 +3042,14 @@ static int nax_gtk_monitor_snapshot(int index, nax_monitor_snapshot_t *out) {
         ? gdk_monitor_get_scale_factor(monitor) * 1000
         : 1000;
     if (out->scale_milli <= 0) out->scale_milli = 1000;
-    out->refresh_milli_hz = gdk_monitor_get_refresh_rate
-        ? gdk_monitor_get_refresh_rate(monitor)
-        : 0;
+    if (gdk_monitor_get_refresh_rate) {
+        double refresh = gdk_monitor_get_refresh_rate(monitor);
+        out->refresh_milli_hz = refresh > 0.0
+            ? (int) (refresh * 1000.0 + 0.5)
+            : 0;
+    } else {
+        out->refresh_milli_hz = 0;
+    }
     if (out->refresh_milli_hz < 0) out->refresh_milli_hz = 0;
     out->primary = gdk_monitor_is_primary
         ? (gdk_monitor_is_primary(monitor) ? 1 : 0)
