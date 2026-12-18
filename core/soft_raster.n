@@ -1,5 +1,7 @@
 mod core
 
+import libc
+
 // Software CPU rasterizer.
 //
 // This is a backend-contract implementation, not a platform adapter: the
@@ -43,6 +45,95 @@ pub type soft_clip_t = struct {
     float tx
     float ty
     float det
+}
+
+pub type soft_path_op_t = enum {
+    MOVE,
+    LINE,
+    CUBIC,
+    QUAD,
+    CLOSE,
+}
+
+// MOVE/LINE use (x1, y1); QUAD uses (x1, y1) as the control point and
+// (x2, y2) as the end; CUBIC uses (x1, y1)/(x2, y2) as controls and
+// (x3, y3) as the end. CLOSE ignores all coordinates.
+pub type soft_path_seg_t = struct {
+    soft_path_op_t op
+    float x1
+    float y1
+    float x2
+    float y2
+    float x3
+    float y3
+}
+
+pub fn soft_path_move(float x, float y):soft_path_seg_t {
+    return soft_path_seg_t{
+        op: soft_path_op_t.MOVE,
+        x1: x, y1: y, x2: 0.0, y2: 0.0, x3: 0.0, y3: 0.0,
+    }
+}
+
+pub fn soft_path_line(float x, float y):soft_path_seg_t {
+    return soft_path_seg_t{
+        op: soft_path_op_t.LINE,
+        x1: x, y1: y, x2: 0.0, y2: 0.0, x3: 0.0, y3: 0.0,
+    }
+}
+
+pub fn soft_path_quad(float cx, float cy, float x, float y):soft_path_seg_t {
+    return soft_path_seg_t{
+        op: soft_path_op_t.QUAD,
+        x1: cx, y1: cy, x2: x, y2: y, x3: 0.0, y3: 0.0,
+    }
+}
+
+pub fn soft_path_cubic(float c1x, float c1y, float c2x, float c2y,
+                       float x, float y):soft_path_seg_t {
+    return soft_path_seg_t{
+        op: soft_path_op_t.CUBIC,
+        x1: c1x, y1: c1y, x2: c2x, y2: c2y, x3: x, y3: y,
+    }
+}
+
+pub fn soft_path_close():soft_path_seg_t {
+    return soft_path_seg_t{
+        op: soft_path_op_t.CLOSE,
+        x1: 0.0, y1: 0.0, x2: 0.0, y2: 0.0, x3: 0.0, y3: 0.0,
+    }
+}
+
+type soft_point_t = struct {
+    float x
+    float y
+}
+
+type soft_edge_t = struct {
+    float x0
+    float y0
+    float x1
+    float y1
+}
+
+type soft_edge_list_t = struct {
+    [soft_edge_t] edges
+    float min_x
+    float min_y
+    float max_x
+    float max_y
+    bool has
+}
+
+type soft_cross_t = struct {
+    float x
+    int dir
+}
+
+type soft_flat_path_t = struct {
+    [soft_point_t] points
+    [int] starts
+    [bool] closed
 }
 
 pub type soft_surface_t:canvas_t = struct {
@@ -574,6 +665,523 @@ fn soft_surface_t.line(&self, int x1, int y1, int x2, int y2,
         }
         py += 1
     }
+}
+
+fn soft_absf(float v):float {
+    if v < 0.0 {
+        return -v
+    }
+    return v
+}
+
+fn soft_sqrt(float v):float {
+    if v <= 0.0 {
+        return 0.0
+    }
+    return libc.sqrt(v as f64) as float
+}
+
+fn soft_transform_point(soft_affine_t m, float x, float y):soft_point_t {
+    return soft_point_t{
+        x: (m.a as float) * x / SOFT_MATRIX_SCALE_F +
+           (m.c as float) * y / SOFT_MATRIX_SCALE_F + (m.tx as float),
+        y: (m.b as float) * x / SOFT_MATRIX_SCALE_F +
+           (m.d as float) * y / SOFT_MATRIX_SCALE_F + (m.ty as float),
+    }
+}
+
+fn soft_edge_list_t.add_local(&self, soft_affine_t m,
+                              float x0, float y0, float x1, float y1) {
+    var p0 = soft_transform_point(m, x0, y0)
+    var p1 = soft_transform_point(m, x1, y1)
+    if p0.x != p0.x || p0.y != p0.y || p1.x != p1.x || p1.y != p1.y {
+        return
+    }
+    if p0.x == p1.x && p0.y == p1.y {
+        return
+    }
+    self.edges.push(soft_edge_t{x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y})
+    if !self.has {
+        self.min_x = p0.x
+        self.max_x = p0.x
+        self.min_y = p0.y
+        self.max_y = p0.y
+        self.has = true
+    }
+    if p0.x < self.min_x { self.min_x = p0.x }
+    if p0.x > self.max_x { self.max_x = p0.x }
+    if p0.y < self.min_y { self.min_y = p0.y }
+    if p0.y > self.max_y { self.max_y = p0.y }
+    if p1.x < self.min_x { self.min_x = p1.x }
+    if p1.x > self.max_x { self.max_x = p1.x }
+    if p1.y < self.min_y { self.min_y = p1.y }
+    if p1.y > self.max_y { self.max_y = p1.y }
+}
+
+type soft_flattener_t = struct {
+    [soft_point_t] points
+    [int] starts
+    [bool] closed
+    float cur_x
+    float cur_y
+    float start_x
+    float start_y
+    bool active
+}
+
+fn soft_flattener_t.start_contour(&self, float x, float y) {
+    self.starts.push(self.points.len())
+    self.closed.push(false)
+    self.points.push(soft_point_t{x: x, y: y})
+    self.cur_x = x
+    self.cur_y = y
+    self.start_x = x
+    self.start_y = y
+    self.active = true
+}
+
+fn soft_flattener_t.add_point(&self, float x, float y) {
+    if self.points.len() > 0 {
+        var last = self.points[self.points.len() - 1]
+        if last.x == x && last.y == y {
+            return
+        }
+    }
+    self.points.push(soft_point_t{x: x, y: y})
+}
+
+fn soft_flattener_t.line_to(&self, float x, float y) {
+    if !self.active {
+        self.start_contour(self.cur_x, self.cur_y)
+    }
+    self.add_point(x, y)
+    self.cur_x = x
+    self.cur_y = y
+}
+
+fn soft_flat_enough(float x0, float y0, float x1, float y1,
+                    float x2, float y2, float x3, float y3):bool {
+    var dx = x3 - x0
+    var dy = y3 - y0
+    var len = soft_sqrt(dx * dx + dy * dy)
+    if len < 0.0001 {
+        return true
+    }
+    var d1 = soft_absf((x1 - x0) * dy - (y1 - y0) * dx) / len
+    var d2 = soft_absf((x2 - x0) * dy - (y2 - y0) * dx) / len
+    return d1 + d2 <= 0.25
+}
+
+fn soft_flattener_t.cubic_rec(&self, float x0, float y0,
+                              float x1, float y1, float x2, float y2,
+                              float x3, float y3, int depth) {
+    if depth >= 6 || soft_flat_enough(x0, y0, x1, y1, x2, y2, x3, y3) {
+        self.add_point(x3, y3)
+        return
+    }
+    var x01 = (x0 + x1) * 0.5
+    var y01 = (y0 + y1) * 0.5
+    var x12 = (x1 + x2) * 0.5
+    var y12 = (y1 + y2) * 0.5
+    var x23 = (x2 + x3) * 0.5
+    var y23 = (y2 + y3) * 0.5
+    var x012 = (x01 + x12) * 0.5
+    var y012 = (y01 + y12) * 0.5
+    var x123 = (x12 + x23) * 0.5
+    var y123 = (y12 + y23) * 0.5
+    var xm = (x012 + x123) * 0.5
+    var ym = (y012 + y123) * 0.5
+    self.cubic_rec(x0, y0, x01, y01, x012, y012, xm, ym, depth + 1)
+    self.cubic_rec(xm, ym, x123, y123, x23, y23, x3, y3, depth + 1)
+}
+
+fn soft_flattener_t.cubic_to(&self, float x1, float y1, float x2, float y2,
+                             float x3, float y3) {
+    if !self.active {
+        self.start_contour(self.cur_x, self.cur_y)
+    }
+    self.cubic_rec(self.cur_x, self.cur_y, x1, y1, x2, y2, x3, y3, 0)
+    self.cur_x = x3
+    self.cur_y = y3
+}
+
+fn soft_flat_quad_enough(float x0, float y0, float x1, float y1,
+                         float x2, float y2):bool {
+    var dx = x2 - x0
+    var dy = y2 - y0
+    var len = soft_sqrt(dx * dx + dy * dy)
+    if len < 0.0001 {
+        return true
+    }
+    var d = soft_absf((x1 - x0) * dy - (y1 - y0) * dx) / len
+    return d <= 0.25
+}
+
+fn soft_flattener_t.quad_rec(&self, float x0, float y0,
+                             float x1, float y1, float x2, float y2,
+                             int depth) {
+    if depth >= 6 || soft_flat_quad_enough(x0, y0, x1, y1, x2, y2) {
+        self.add_point(x2, y2)
+        return
+    }
+    var x01 = (x0 + x1) * 0.5
+    var y01 = (y0 + y1) * 0.5
+    var x12 = (x1 + x2) * 0.5
+    var y12 = (y1 + y2) * 0.5
+    var xm = (x01 + x12) * 0.5
+    var ym = (y01 + y12) * 0.5
+    self.quad_rec(x0, y0, x01, y01, xm, ym, depth + 1)
+    self.quad_rec(xm, ym, x12, y12, x2, y2, depth + 1)
+}
+
+fn soft_flattener_t.quad_to(&self, float x1, float y1, float x2, float y2) {
+    if !self.active {
+        self.start_contour(self.cur_x, self.cur_y)
+    }
+    self.quad_rec(self.cur_x, self.cur_y, x1, y1, x2, y2, 0)
+    self.cur_x = x2
+    self.cur_y = y2
+}
+
+fn soft_flattener_t.close_contour(&self) {
+    if !self.active {
+        return
+    }
+    self.closed[self.closed.len() - 1] = true
+    self.active = false
+    self.cur_x = self.start_x
+    self.cur_y = self.start_y
+}
+
+fn soft_flattener_t.finish(&self):soft_flat_path_t {
+    return soft_flat_path_t{
+        points: self.points,
+        starts: self.starts,
+        closed: self.closed,
+    }
+}
+
+fn soft_flatten_path([soft_path_seg_t] segs):soft_flat_path_t {
+    var f = new soft_flattener_t(
+        points = vec<soft_point_t>.cap_of(64),
+        starts = vec<int>.cap_of(8),
+        closed = vec<bool>.cap_of(8),
+        cur_x = 0.0,
+        cur_y = 0.0,
+        start_x = 0.0,
+        start_y = 0.0,
+        active = false,
+    )
+    for seg in segs {
+        match seg.op {
+            soft_path_op_t.MOVE -> {
+                f.start_contour(seg.x1, seg.y1)
+            }
+            soft_path_op_t.LINE -> {
+                f.line_to(seg.x1, seg.y1)
+            }
+            soft_path_op_t.CUBIC -> {
+                f.cubic_to(seg.x1, seg.y1, seg.x2, seg.y2,
+                           seg.x3, seg.y3)
+            }
+            soft_path_op_t.QUAD -> {
+                f.quad_to(seg.x1, seg.y1, seg.x2, seg.y2)
+            }
+            soft_path_op_t.CLOSE -> {
+                f.close_contour()
+            }
+        }
+    }
+    return f.finish()
+}
+
+fn soft_flat_contour_end(soft_flat_path_t flat, int index):int {
+    if index + 1 < flat.starts.len() {
+        return flat.starts[index + 1]
+    }
+    return flat.points.len()
+}
+
+fn soft_flat_fill_edges(soft_flat_path_t flat,
+                        soft_affine_t m):ref<soft_edge_list_t> {
+    var list = new soft_edge_list_t(
+        edges = vec<soft_edge_t>.cap_of(64),
+        min_x = 0.0,
+        min_y = 0.0,
+        max_x = 0.0,
+        max_y = 0.0,
+        has = false,
+    )
+    var i = 0
+    for i < flat.starts.len() {
+        var start = flat.starts[i]
+        var end = soft_flat_contour_end(flat, i)
+        if end - start >= 2 {
+            var j = start
+            for j < end - 1 {
+                list.add_local(m, flat.points[j].x, flat.points[j].y,
+                               flat.points[j + 1].x, flat.points[j + 1].y)
+                j += 1
+            }
+            // SVG fills implicitly close every subpath.
+            list.add_local(m, flat.points[end - 1].x, flat.points[end - 1].y,
+                           flat.points[start].x, flat.points[start].y)
+        }
+        i += 1
+    }
+    return list
+}
+
+fn soft_edge_list_t.add_stroke_segment(&self, soft_affine_t m,
+                                        float x0, float y0,
+                                        float x1, float y1, float half) {
+    var dx = x1 - x0
+    var dy = y1 - y0
+    var len = soft_sqrt(dx * dx + dy * dy)
+    if len < 0.0001 {
+        return
+    }
+    var nx = (0.0 - dy) * half / len
+    var ny = dx * half / len
+    self.add_local(m, x0 + nx, y0 + ny, x1 + nx, y1 + ny)
+    self.add_local(m, x1 + nx, y1 + ny, x1 - nx, y1 - ny)
+    self.add_local(m, x1 - nx, y1 - ny, x0 - nx, y0 - ny)
+    self.add_local(m, x0 - nx, y0 - ny, x0 + nx, y0 + ny)
+}
+
+fn soft_edge_list_t.add_join(&self, soft_affine_t m,
+                             float cx, float cy, float half) {
+    var prev_x = cx + half
+    var prev_y = cy
+    var k = 0
+    for k < 12 {
+        var ang = (k + 1) * 30000
+        var next_x = cx + (cos_scaled_mdeg(ang) as float) * half /
+                     SOFT_MATRIX_SCALE_F
+        var next_y = cy + (sin_scaled_mdeg(ang) as float) * half /
+                     SOFT_MATRIX_SCALE_F
+        self.add_local(m, prev_x, prev_y, next_x, next_y)
+        prev_x = next_x
+        prev_y = next_y
+        k += 1
+    }
+}
+
+fn soft_flat_stroke_edges(soft_flat_path_t flat, soft_affine_t m,
+                          int width):ref<soft_edge_list_t> {
+    var list = new soft_edge_list_t(
+        edges = vec<soft_edge_t>.cap_of(64),
+        min_x = 0.0,
+        min_y = 0.0,
+        max_x = 0.0,
+        max_y = 0.0,
+        has = false,
+    )
+    var half = (width as float) * 0.5
+    if half < 0.5 {
+        half = 0.5
+    }
+    var i = 0
+    for i < flat.starts.len() {
+        var start = flat.starts[i]
+        var end = soft_flat_contour_end(flat, i)
+        var count = end - start
+        if count < 2 {
+            i += 1
+            continue
+        }
+        var closed = flat.closed[i]
+        var segments = count - 1
+        if closed {
+            segments += 1
+        }
+        var j = 0
+        for j < segments {
+            var j0 = start + j
+            var j1 = start + ((j + 1) % count)
+            list.add_stroke_segment(m, flat.points[j0].x, flat.points[j0].y,
+                                    flat.points[j1].x, flat.points[j1].y,
+                                    half)
+            j += 1
+        }
+        if closed {
+            var q = 0
+            for q < count {
+                list.add_join(m, flat.points[start + q].x,
+                              flat.points[start + q].y, half)
+                q += 1
+            }
+        } else if count > 2 {
+            var q = 1
+            for q < count - 1 {
+                list.add_join(m, flat.points[start + q].x,
+                              flat.points[start + q].y, half)
+                q += 1
+            }
+        }
+        i += 1
+    }
+    return list
+}
+
+fn soft_fill_edges(ref<soft_surface_t> surface, ref<soft_edge_list_t> list,
+                   color_t c, bool even_odd) {
+    if !list.has || c.a == 0 || list.edges.len() == 0 {
+        return
+    }
+    var left = (list.min_x as int) - 1
+    var top = (list.min_y as int) - 1
+    var right = (list.max_x as int) + 2
+    var bottom = (list.max_y as int) + 2
+    var bounds = damage_rect(left, top, right - left, bottom - top)
+    bounds = damage_intersection(bounds, surface.visible_bounds())
+    bounds = damage_intersection(
+        bounds, damage_rect(0, 0, surface.width, surface.height))
+    if damage_is_empty(bounds) {
+        return
+    }
+    var x0 = soft_bounds_max(0, bounds.x)
+    var y0 = soft_bounds_max(0, bounds.y)
+    var x1 = soft_bounds_min(surface.width, bounds.x + bounds.w)
+    var y1 = soft_bounds_min(surface.height, bounds.y + bounds.h)
+    if x0 >= x1 || y0 >= y1 {
+        return
+    }
+    var cover = vec<u16>.new(0 as u16, surface.width)
+    var crossings = vec<soft_cross_t>.new(
+        soft_cross_t{x: 0.0, dir: 0}, list.edges.len() + 1)
+    var py = y0
+    for py < y1 {
+        var px = x0
+        for px < x1 {
+            cover[px] = 0 as u16
+            px += 1
+        }
+        var row_min = x1
+        var row_max = x0
+        var s = 0
+        for s < 4 {
+            var sy = (py as float) + 0.125 + (s as float) * 0.25
+            var count = 0
+            for edge in list.edges {
+                var dy = edge.y1 - edge.y0
+                if dy == 0.0 {
+                    continue
+                }
+                var lo = edge.y0
+                var hi = edge.y1
+                if edge.y1 < edge.y0 {
+                    lo = edge.y1
+                    hi = edge.y0
+                }
+                if sy < lo || sy >= hi {
+                    continue
+                }
+                var x = edge.x0 + (sy - edge.y0) * (edge.x1 - edge.x0) / dy
+                var dir = 1
+                if dy < 0.0 {
+                    dir = -1
+                }
+                crossings[count] = soft_cross_t{x: x, dir: dir}
+                count += 1
+            }
+            var q = 1
+            for q < count {
+                var current = crossings[q]
+                var j = q - 1
+                for j >= 0 && crossings[j].x > current.x {
+                    crossings[j + 1] = crossings[j]
+                    j -= 1
+                }
+                crossings[j + 1] = current
+                q += 1
+            }
+            var winding = 0
+            var parity = 0
+            var k = 0
+            for k < count - 1 {
+                winding += crossings[k].dir
+                if parity == 0 {
+                    parity = 1
+                } else {
+                    parity = 0
+                }
+                var inside = winding != 0
+                if even_odd {
+                    inside = parity != 0
+                }
+                if inside {
+                    var xa = crossings[k].x
+                    var xb = crossings[k + 1].x
+                    if xb > xa {
+                        if xa < (x0 as float) { xa = x0 as float }
+                        if xb > (x1 as float) { xb = x1 as float }
+                        if xb > xa {
+                            var ia = xa as int
+                            var ib = (xb as int) + 1
+                            if ia < x0 { ia = x0 }
+                            if ib > x1 { ib = x1 }
+                            var q2 = ia
+                            for q2 < ib {
+                                var lo2 = q2 as float
+                                var hi2 = (q2 + 1) as float
+                                if xa > lo2 { lo2 = xa }
+                                if xb < hi2 { hi2 = xb }
+                                var overlap = hi2 - lo2
+                                if overlap > 0.0 {
+                                    var add = (overlap * 256.0) as int
+                                    cover[q2] = (cover[q2] as int + add) as u16
+                                }
+                                q2 += 1
+                            }
+                            if ia < row_min { row_min = ia }
+                            if ib > row_max { row_max = ib }
+                        }
+                    }
+                }
+                k += 1
+            }
+            s += 1
+        }
+        if row_min < row_max {
+            var px2 = row_min
+            for px2 < row_max {
+                var cov = cover[px2] as int
+                if cov > 0 && surface.point_visible(
+                                   (px2 as float) + 0.5, (py as float) + 0.5) {
+                    var alpha = (c.a as int * cov + 512) / 1024
+                    if alpha > 255 { alpha = 255 }
+                    if alpha > 0 {
+                        surface.blend_at(px2, py, color_t{
+                            r: c.r, g: c.g, b: c.b, a: alpha as u8,
+                        })
+                    }
+                }
+                px2 += 1
+            }
+        }
+        py += 1
+    }
+}
+
+pub fn soft_path_fill(ref<soft_surface_t> surface,
+                      [soft_path_seg_t] segs, color_t c, bool even_odd) {
+    if c.a == 0 {
+        return
+    }
+    var flat = soft_flatten_path(segs)
+    var edges = soft_flat_fill_edges(flat, surface.transform)
+    soft_fill_edges(surface, edges, c, even_odd)
+}
+
+pub fn soft_path_stroke(ref<soft_surface_t> surface,
+                        [soft_path_seg_t] segs, int width, color_t c) {
+    if c.a == 0 || width <= 0 {
+        return
+    }
+    var flat = soft_flatten_path(segs)
+    var edges = soft_flat_stroke_edges(flat, surface.transform, width)
+    soft_fill_edges(surface, edges, c, false)
 }
 
 fn soft_surface_t.text(&self, int x, int y, string s, int size,
