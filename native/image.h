@@ -119,9 +119,11 @@ uint64_t naxui_image_prefetch(const char *path, int priority);
 
 // Immediately clears a FAILED/CANCELLED record for path and queues a fresh
 // decode, resetting its automatic retry budget. A live queued/running/ready
-// request is coalesced and returned unchanged. Returns a request id or 0 on
-// invalid input, queue exhaustion, or worker-start failure. This is the
-// escape hatch for a retry-exhausted path after its asset becomes readable.
+// request is coalesced and returned unchanged unless it has been cancelled; a
+// cancelled running decode keeps its slot until the worker returns but does
+// not capture the fresh request. Returns a request id or 0 on invalid input,
+// queue exhaustion, or worker-start failure. This is the escape hatch for a
+// retry-exhausted path after its asset becomes readable.
 uint64_t naxui_image_async_retry(const char *path, int priority);
 
 // Removes one completion event without blocking. Ready events keep their
