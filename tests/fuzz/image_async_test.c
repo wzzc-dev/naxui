@@ -539,6 +539,9 @@ int main(void) {
         naxui_image_async_stats(&stats);
         expect_int("repeated running cancel counted once", stats.cancelled,
                    (int) cancelled_before + 1);
+        duplicate = naxui_image_prefetch(path_large, 1);
+        expect_int("fresh id after running cancel", duplicate != 0, 1);
+        expect_int("fresh id differs after running cancel", duplicate != id, 1);
     }
     wait_idle();
     expect_int("poll cancelled running", naxui_image_poll(&event), 1);
@@ -546,6 +549,9 @@ int main(void) {
     expect_int("cancelled running status", event.status,
                NAXUI_IMAGE_EVENT_CANCELLED);
     expect_int("cancelled running path", strcmp(event.path, path_large) == 0, 1);
+    naxui_image_async_clear();
+    drain_events();
+    wait_idle();
 
     // Invalid input and failed decode must not poison the queue.
     expect_u64("invalid empty path", naxui_image_prefetch("", 1), 0);

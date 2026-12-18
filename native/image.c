@@ -421,12 +421,15 @@ static void image_job_mark_cancelled_locked(image_job_t *job) {
 }
 
 static image_job_t *image_job_find_path_locked(const char *path) {
+    image_job_t *cancelled = NULL;
     for (int i = 0; i < NAXUI_IMAGE_ASYNC_JOBS; ++i) {
         image_job_t *job = &g_jobs[i];
-        if (job->state != IMAGE_JOB_EMPTY && strcmp(job->path, path) == 0)
-            return job;
+        if (job->state == IMAGE_JOB_EMPTY || strcmp(job->path, path) != 0)
+            continue;
+        if (!job->cancel) return job;
+        if (!cancelled) cancelled = job;
     }
-    return NULL;
+    return cancelled;
 }
 
 static image_job_t *image_job_find_id_locked(uint64_t id) {
@@ -910,6 +913,12 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
             id = job->id;
             image_job_unlock();
             return id;
+        } else if (job->cancel) {
+            // A cancelled running decode still owns its slot until the
+            // worker returns, but a new prefetch must not coalesce onto the
+            // cancelled request and resurrect its id. Leave suppress clear so
+            // the worker still publishes the CANCELLED event.
+            job = NULL;
         } else {
             g_jobs_coalesced += 1;
             id = job->id;
@@ -961,14 +970,14 @@ uint64_t naxui_image_async_retry(const char *path, int priority) {
     }
     image_job_lock();
     job = image_job_find_path_locked(path);
-    if (job && job->state != IMAGE_JOB_FAILED &&
+    if (job && !job->cancel && job->state != IMAGE_JOB_FAILED &&
         job->state != IMAGE_JOB_CANCELLED) {
         g_jobs_coalesced += 1;
         uint64_t id = job->id;
         image_job_unlock();
         return id;
     }
-    if (job) image_job_clear_locked(job);
+    if (job && job->state != IMAGE_JOB_RUNNING) image_job_clear_locked(job);
     image_job_unlock();
     return naxui_image_prefetch(path, priority);
 }
