@@ -6173,7 +6173,9 @@ static void paint_dib_to_dc_region(HDC dc, int width, int height,
         int w;
         int h;
         if (rects[i].w <= 0 || rects[i].h <= 0) continue;
-        nui_logical_rect_to_physical(
+        // Match the rasterizer's conservative floor/ceil pixel bounds so a
+        // fractional-DPI frame does not leave a partially covered pixel stale.
+        naxui_dpi_damage_rect_to_physical(
             (int) rects[i].x, (int) rects[i].y,
             (int) rects[i].w, (int) rects[i].h,
             dpi, &x, &y, &w, &h);
