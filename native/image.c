@@ -7,6 +7,7 @@
 #else
 #include <errno.h>
 #include <pthread.h>
+#include <sys/stat.h>
 #include <time.h>
 #endif
 #include <limits.h>
@@ -35,9 +36,115 @@
 #define NAXUI_IMAGE_ASYNC_RETRIES 3
 #define NAXUI_IMAGE_ASYNC_RETRY_BASE_MS 250
 #define NAXUI_IMAGE_ASYNC_RETRY_MAX_MS 4000
+#define NAXUI_IMAGE_TRACKED_ASSETS 32
+
+typedef struct {
+    int used;
+    char path[NAXUI_IMAGE_PATH];
+    naxui_image_identity_t identity;
+} image_asset_t;
+
+static _Atomic uint64_t g_asset_revision;
+static image_asset_t g_assets[NAXUI_IMAGE_TRACKED_ASSETS];
+static int g_asset_next;
+
+static void image_asset_bump(void) {
+    atomic_fetch_add_explicit(&g_asset_revision, 1, memory_order_release);
+}
+
+uint64_t naxui_image_asset_version(void) {
+    return atomic_load_explicit(&g_asset_revision, memory_order_acquire);
+}
+
+static int image_identity_read(const char *path,
+                               naxui_image_identity_t *out) {
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!path || !path[0]) return 0;
+#if defined(_WIN32)
+    {
+        int wide_len = MultiByteToWideChar(CP_UTF8, 0, path, -1, NULL, 0);
+        wchar_t *wide;
+        WIN32_FILE_ATTRIBUTE_DATA data;
+        if (wide_len <= 0) return 0;
+        wide = (wchar_t *) malloc((size_t) wide_len * sizeof(wchar_t));
+        if (!wide) return 0;
+        if (!MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, wide_len) ||
+            !GetFileAttributesExW(wide, GetFileExInfoStandard, &data)) {
+            free(wide);
+            return 0;
+        }
+        free(wide);
+        out->size = ((uint64_t) data.nFileSizeHigh << 32) |
+                    (uint64_t) data.nFileSizeLow;
+        out->mtime_ns =
+            ((((uint64_t) data.ftLastWriteTime.dwHighDateTime) << 32) |
+              (uint64_t) data.ftLastWriteTime.dwLowDateTime) * 100ULL;
+        out->valid = 1;
+        return 1;
+    }
+#else
+    {
+        struct stat st;
+        if (stat(path, &st) != 0) return 0;
+        out->dev = (uint64_t) st.st_dev;
+        out->ino = (uint64_t) st.st_ino;
+        out->size = (uint64_t) st.st_size;
+#if defined(__APPLE__)
+        out->mtime_ns = (uint64_t) st.st_mtimespec.tv_sec * 1000000000ULL +
+                        (uint64_t) st.st_mtimespec.tv_nsec;
+#else
+        out->mtime_ns = (uint64_t) st.st_mtim.tv_sec * 1000000000ULL +
+                        (uint64_t) st.st_mtim.tv_nsec;
+#endif
+        out->valid = 1;
+        return 1;
+    }
+#endif
+}
+
+int naxui_image_identity_read(const char *path,
+                              naxui_image_identity_t *out) {
+    return image_identity_read(path, out);
+}
+
+int naxui_image_identity_same(const naxui_image_identity_t *a,
+                              const naxui_image_identity_t *b) {
+    if (!a || !b) return 0;
+    if (!a->valid || !b->valid) return a->valid == b->valid;
+    return a->dev == b->dev && a->ino == b->ino && a->size == b->size &&
+           a->mtime_ns == b->mtime_ns;
+}
+
+static image_asset_t *image_asset_find(const char *path) {
+    for (int i = 0; i < NAXUI_IMAGE_TRACKED_ASSETS; ++i) {
+        if (g_assets[i].used && strcmp(g_assets[i].path, path) == 0)
+            return &g_assets[i];
+    }
+    return NULL;
+}
+
+static void image_asset_remember(const char *path,
+                                 const naxui_image_identity_t *identity) {
+    image_asset_t *asset;
+    if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH || !identity)
+        return;
+    asset = image_asset_find(path);
+    if (!asset) {
+        asset = &g_assets[g_asset_next];
+        g_asset_next = (g_asset_next + 1) % NAXUI_IMAGE_TRACKED_ASSETS;
+        memset(asset, 0, sizeof(*asset));
+        asset->used = 1;
+        snprintf(asset->path, sizeof(asset->path), "%s", path);
+    } else if (!naxui_image_identity_same(&asset->identity, identity)) {
+        image_asset_bump();
+    }
+    asset->identity = *identity;
+}
 
 typedef struct naxui_image_cache_entry_t {
     char path[NAXUI_IMAGE_PATH];
+    naxui_image_identity_t identity;
     unsigned char *rgba;
     int width;
     int height;
@@ -84,6 +191,7 @@ typedef struct {
     int cancel;
     int suppress;
     char path[NAXUI_IMAGE_PATH];
+    naxui_image_identity_t identity;
     naxui_image_t result;
 } image_job_t;
 
@@ -409,11 +517,19 @@ static int image_decode_owned(const char *path, naxui_image_t *out) {
     int channels = 0;
     size_t bytes = 0;
     unsigned char *pixels;
+    naxui_image_identity_t before;
+    naxui_image_identity_t after;
     if (!out || !path || !path[0]) return 0;
     memset(out, 0, sizeof(*out));
+    if (!image_identity_read(path, &before)) return 0;
     pixels = stbi_load(path, &width, &height, &channels, 4);
     if (!pixels || width < 1 || height < 1 ||
         !image_byte_size(width, height, &bytes)) {
+        stbi_image_free(pixels);
+        return 0;
+    }
+    if (!image_identity_read(path, &after) ||
+        !naxui_image_identity_same(&before, &after)) {
         stbi_image_free(pixels);
         return 0;
     }
@@ -421,6 +537,7 @@ static int image_decode_owned(const char *path, naxui_image_t *out) {
     out->height = height;
     out->rgba = pixels;
     out->owned = 1;
+    out->identity = after;
     return 1;
 }
 
@@ -530,8 +647,10 @@ static void *image_async_worker(void *argument) {
             }
         } else if (ok) {
             job->result = decoded;
+            job->identity = decoded.identity;
             job->state = IMAGE_JOB_READY;
             g_jobs_completed += 1;
+            image_asset_bump();
             wake = 1;
         } else {
             job->state = IMAGE_JOB_FAILED;
@@ -605,10 +724,25 @@ static void image_cache_free_entry(naxui_image_cache_entry_t *entry) {
     free(entry);
 }
 
-static naxui_image_cache_entry_t *image_cache_find(const char *path) {
+static void image_cache_detach(naxui_image_cache_entry_t *entry);
+
+static naxui_image_cache_entry_t *image_cache_find(
+        const char *path, const naxui_image_identity_t *identity) {
+    naxui_image_cache_entry_t *stale = NULL;
     for (naxui_image_cache_entry_t *entry = g_entries; entry;
          entry = entry->next) {
-        if (entry->active && strcmp(entry->path, path) == 0) return entry;
+        if (entry->active && strcmp(entry->path, path) == 0) {
+            if (!identity ||
+                naxui_image_identity_same(&entry->identity, identity)) {
+                return entry;
+            }
+            stale = entry;
+            break;
+        }
+    }
+    if (stale) {
+        image_cache_detach(stale);
+        image_asset_bump();
     }
     return NULL;
 }
@@ -670,10 +804,15 @@ static void image_cache_trim(size_t incoming_bytes) {
     }
 }
 
-static int image_cache_store(const char *path, unsigned char *pixels,
+static int image_cache_store(const char *path,
+                             const naxui_image_identity_t *identity,
+                             unsigned char *pixels,
                              int width, int height, size_t bytes) {
     naxui_image_cache_entry_t *entry;
+    naxui_image_cache_entry_t *existing;
     if (g_cache_limit_entries <= 0 || bytes > g_cache_limit_bytes) return 0;
+    existing = image_cache_find(path, NULL);
+    if (existing) image_cache_detach(existing);
     image_cache_trim(bytes);
     if (g_cache_count >= g_cache_limit_entries ||
         g_cache_bytes > g_cache_limit_bytes ||
@@ -683,6 +822,7 @@ static int image_cache_store(const char *path, unsigned char *pixels,
     entry = (naxui_image_cache_entry_t *) calloc(1, sizeof(*entry));
     if (!entry) return 0;
     snprintf(entry->path, sizeof(entry->path), "%s", path);
+    if (identity) entry->identity = *identity;
     entry->rgba = pixels;
     entry->width = width;
     entry->height = height;
@@ -696,10 +836,12 @@ static int image_cache_store(const char *path, unsigned char *pixels,
     return 1;
 }
 
-static int image_cache_borrow(const char *path, naxui_image_t *out) {
+static int image_cache_borrow(const char *path,
+                              const naxui_image_identity_t *identity,
+                              naxui_image_t *out) {
     naxui_image_cache_entry_t *entry;
     if (!out || !path) return 0;
-    entry = image_cache_find(path);
+    entry = image_cache_find(path, identity);
     if (!entry) return 0;
     entry->last_used = ++g_cache_tick;
     memset(out, 0, sizeof(*out));
@@ -708,11 +850,14 @@ static int image_cache_borrow(const char *path, naxui_image_t *out) {
     out->rgba = entry->rgba;
     out->owned = 0;
     out->cache_entry = entry;
+    out->identity = entry->identity;
     g_cache_hits += 1;
     return 1;
 }
 
-static int image_cache_adopt(const char *path, unsigned char *pixels,
+static int image_cache_adopt(const char *path,
+                             const naxui_image_identity_t *identity,
+                             unsigned char *pixels,
                              int width, int height, naxui_image_t *out) {
     size_t bytes = 0;
     if (!out || !pixels || !image_byte_size(width, height, &bytes)) return 0;
@@ -720,9 +865,10 @@ static int image_cache_adopt(const char *path, unsigned char *pixels,
     out->width = width;
     out->height = height;
     out->rgba = pixels;
-    if (image_cache_store(path, pixels, width, height, bytes)) {
+    if (identity) out->identity = *identity;
+    if (image_cache_store(path, identity, pixels, width, height, bytes)) {
         out->owned = 0;
-        out->cache_entry = image_cache_find(path);
+        out->cache_entry = image_cache_find(path, identity);
     } else {
         out->owned = 1;
     }
@@ -732,16 +878,29 @@ static int image_cache_adopt(const char *path, unsigned char *pixels,
 uint64_t naxui_image_prefetch(const char *path, int priority) {
     image_job_t *job;
     uint64_t id;
+    naxui_image_identity_t identity;
     if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return 0;
+    if (!image_identity_read(path, &identity)) {
+        memset(&identity, 0, sizeof(identity));
+    }
     if (!image_async_ensure()) {
         atomic_fetch_add_explicit(&g_jobs_rejected, 1, memory_order_relaxed);
         return 0;
     }
+    image_asset_remember(path, &identity);
     image_job_lock();
     job = image_job_find_path_locked(path);
     if (job) {
         if (job->state == IMAGE_JOB_CANCELLED) {
             image_job_clear_locked(job);
+            job = NULL;
+        } else if (!naxui_image_identity_same(&job->identity, &identity)) {
+            if (job->state == IMAGE_JOB_RUNNING) {
+                job->cancel = 1;
+                job->suppress = 1;
+            } else {
+                image_job_clear_locked(job);
+            }
             job = NULL;
         } else if (job->state == IMAGE_JOB_FAILED) {
             if (!image_job_retry_failed_locked(job, image_now_ms())) {
@@ -786,6 +945,7 @@ uint64_t naxui_image_prefetch(const char *path, int priority) {
     job->cancel = 0;
     job->suppress = 0;
     snprintf(job->path, sizeof(job->path), "%s", path);
+    job->identity = identity;
     g_jobs_queued += 1;
     image_job_signal();
     image_job_unlock();
@@ -883,29 +1043,41 @@ int naxui_image_poll(naxui_image_event_t *out) {
 int naxui_image_acquire(const char *path, naxui_image_t *out) {
     image_job_t *job;
     naxui_image_t ready;
+    naxui_image_identity_t identity;
     uint64_t request_id;
     if (!out) return -1;
     memset(out, 0, sizeof(*out));
     if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return -1;
+    if (!image_identity_read(path, &identity)) {
+        memset(&identity, 0, sizeof(identity));
+    }
+    image_asset_remember(path, &identity);
     if (image_async_ensure()) {
         image_job_lock();
         for (int i = 0; i < NAXUI_IMAGE_ASYNC_JOBS; ++i) {
             job = &g_jobs[i];
+            if (strcmp(job->path, path) != 0) continue;
+            int same =
+                naxui_image_identity_same(&job->identity, &identity);
             if (job->state == IMAGE_JOB_READY &&
-                strcmp(job->path, path) == 0) {
+                same) {
                 ready = job->result;
                 memset(&job->result, 0, sizeof(job->result));
                 image_job_clear_locked(job);
                 image_job_unlock();
-                if (image_cache_adopt(path, (unsigned char *) ready.rgba,
+                if (image_cache_adopt(path, &identity,
+                                      (unsigned char *) ready.rgba,
                                       ready.width, ready.height, out)) {
                     return 1;
                 }
                 naxui_image_release(&ready);
                 return -1;
             }
-            if (job->state == IMAGE_JOB_FAILED &&
-                strcmp(job->path, path) == 0) {
+            if (job->state == IMAGE_JOB_READY && !same) {
+                image_job_clear_locked(job);
+                continue;
+            }
+            if (job->state == IMAGE_JOB_FAILED && same) {
                 if (image_job_retry_failed_locked(job, image_now_ms())) {
                     image_job_unlock();
                     return 0;
@@ -913,21 +1085,32 @@ int naxui_image_acquire(const char *path, naxui_image_t *out) {
                 image_job_unlock();
                 return -1;
             }
-            if (job->state == IMAGE_JOB_CANCELLED &&
-                strcmp(job->path, path) == 0) {
+            if (job->state == IMAGE_JOB_FAILED && !same) {
+                image_job_clear_locked(job);
+                continue;
+            }
+            if (job->state == IMAGE_JOB_CANCELLED) {
                 image_job_clear_locked(job);
                 continue;
             }
             if ((job->state == IMAGE_JOB_QUEUED ||
-                 job->state == IMAGE_JOB_RUNNING) &&
-                strcmp(job->path, path) == 0) {
+                 job->state == IMAGE_JOB_RUNNING) && same) {
                 image_job_unlock();
                 return 0;
+            }
+            if (job->state == IMAGE_JOB_RUNNING && !same) {
+                job->cancel = 1;
+                job->suppress = 1;
+                continue;
+            }
+            if (job->state == IMAGE_JOB_QUEUED && !same) {
+                image_job_clear_locked(job);
+                continue;
             }
         }
         image_job_unlock();
     }
-    if (image_cache_borrow(path, out)) return 1;
+    if (image_cache_borrow(path, &identity, out)) return 1;
     g_cache_misses += 1;
     request_id = naxui_image_prefetch(path, 1);
     return request_id == 0 ? -1 : 0;
@@ -1057,12 +1240,17 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
     int height = 0;
     int channels = 0;
     unsigned char *pixels;
+    naxui_image_identity_t identity;
+    naxui_image_identity_t after;
 
     if (!out) return 0;
     memset(out, 0, sizeof(*out));
     if (!path || !path[0] || strlen(path) >= NAXUI_IMAGE_PATH) return 0;
+    if (!image_identity_read(path, &identity)) return 0;
+    image_asset_remember(path, &identity);
 
-    naxui_image_cache_entry_t *cached = image_cache_find(path);
+    naxui_image_cache_entry_t *cached =
+        image_cache_find(path, &identity);
     if (cached) {
         cached->last_used = ++g_cache_tick;
         out->width = cached->width;
@@ -1070,6 +1258,7 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
         out->rgba = cached->rgba;
         out->owned = 0;
         out->cache_entry = cached;
+        out->identity = cached->identity;
         g_cache_hits += 1;
         return 1;
     }
@@ -1077,6 +1266,12 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
 
     pixels = stbi_load(path, &width, &height, &channels, 4);
     if (!pixels || width < 1 || height < 1) {
+        stbi_image_free(pixels);
+        g_cache_failures += 1;
+        return 0;
+    }
+    if (!image_identity_read(path, &after) ||
+        !naxui_image_identity_same(&identity, &after)) {
         stbi_image_free(pixels);
         g_cache_failures += 1;
         return 0;
@@ -1089,16 +1284,17 @@ int naxui_image_decode(const char *path, naxui_image_t *out) {
         return 0;
     }
 
-    if (!image_cache_store(path, pixels, width, height, bytes)) {
+    if (!image_cache_store(path, &after, pixels, width, height, bytes)) {
         g_cache_transient += 1;
         out->owned = 1;
     } else {
         out->owned = 0;
-        out->cache_entry = image_cache_find(path);
+        out->cache_entry = image_cache_find(path, &after);
     }
     out->width = width;
     out->height = height;
     out->rgba = pixels;
+    out->identity = after;
     return 1;
 }
 
@@ -1189,6 +1385,24 @@ void naxui_image_cache_clear(void) {
     g_cache_evictions = 0;
     g_cache_failures = 0;
     g_cache_transient = 0;
+}
+
+int naxui_image_cache_check(void) {
+    int changed = 0;
+    for (int i = 0; i < NAXUI_IMAGE_TRACKED_ASSETS; ++i) {
+        image_asset_t *asset = &g_assets[i];
+        naxui_image_identity_t now;
+        if (!asset->used) continue;
+        if (!image_identity_read(asset->path, &now)) {
+            memset(&now, 0, sizeof(now));
+        }
+        if (naxui_image_identity_same(&asset->identity, &now)) continue;
+        (void) image_cache_find(asset->path, &now);
+        asset->identity = now;
+        image_asset_bump();
+        changed += 1;
+    }
+    return changed;
 }
 
 void naxui_image_cache_stats(naxui_image_cache_stats_t *out) {

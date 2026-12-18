@@ -262,6 +262,7 @@ typedef struct {
     int w;
     int h;
     GLuint texture;
+    naxui_image_identity_t identity;
 } image_cache_t;
 
 static void *g_egl_lib = NULL;
@@ -383,6 +384,7 @@ static ng_window_t g_windows[NG_MAX_WINDOWS];
 static int g_current = 0;
 static int g_text_cache_slots_used = 0;
 static int g_image_cache_slots_used = 0;
+static uint64_t g_last_image_asset_version = 0;
 
 static void evict_text_cache(text_cache_t *entry);
 static void evict_image_cache(image_cache_t *entry);
@@ -1416,6 +1418,18 @@ static GLuint image_placeholder_texture(void) {
 }
 
 static image_cache_t *find_image_texture(const char *path, image_cache_t *transient) {
+    uint64_t asset_version = naxui_image_asset_version();
+    if (asset_version != g_last_image_asset_version) {
+        for (int i = 0; i < g_image_cache_count; ++i) {
+            naxui_image_identity_t now;
+            if (!g_image_cache[i].texture) continue;
+            if (!naxui_image_identity_read(g_image_cache[i].path, &now) ||
+                !naxui_image_identity_same(&g_image_cache[i].identity, &now)) {
+                evict_image_cache(&g_image_cache[i]);
+            }
+        }
+        g_last_image_asset_version = asset_version;
+    }
     for (int i = 0; i < g_image_cache_count; ++i) {
         if (g_image_cache[i].texture && strcmp(g_image_cache[i].path, path) == 0) {
             return &g_image_cache[i];
@@ -1479,6 +1493,7 @@ static image_cache_t *find_image_texture(const char *path, image_cache_t *transi
     snprintf(entry->path, sizeof(entry->path), "%s", path);
     entry->w = decoded.width;
     entry->h = decoded.height;
+    entry->identity = decoded.identity;
     entry->texture = texture;
     naxui_image_release(&decoded);
     return entry;

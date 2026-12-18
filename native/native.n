@@ -242,6 +242,12 @@ fn nu_view_version():u64
 #linkid nu_image_version
 fn nu_image_version():u64
 
+#linkid nu_asset_version
+fn nu_asset_version():u64
+
+#linkid nu_asset_poll
+fn nu_asset_poll():int
+
 #linkid nu_full_view_version
 fn nu_full_view_version():u64
 
@@ -1339,7 +1345,8 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             presenter as ref<ui.present_state_t>, scene, w, h,
             inset, inset, width, height, 0,
         )
-        if plan.action == ui.PRESENT_DAMAGE &&
+        if (plan.action == ui.PRESENT_DAMAGE ||
+            plan.action == ui.PRESENT_SKIP) &&
            nu_present_preserves_frame() == 0 {
             plan.action = ui.PRESENT_FULL
             plan.region = ui.damage_region()
@@ -3264,6 +3271,9 @@ fn run_open_windows([window_spec_t] specs):bool {
     }
     var version = nu_view_version()
     var image_version = nu_image_version()
+    var asset_version = nu_asset_version()
+    var svg_asset_epoch = 0 as u64
+    var asset_poll_ms = 0
     var windows = vec<ref<run_window_t>>.cap_of(specs.len())
     var i = 0
     for spec in specs {
@@ -3297,8 +3307,19 @@ fn run_open_windows([window_spec_t] specs):bool {
         var now = ui.now_ms()
         var next_version = nu_view_version()
         var next_image_version = nu_image_version()
-        var images_changed = next_image_version != image_version
         image_version = next_image_version
+        var next_asset_version = nu_asset_version()
+        var asset_poll_due = false
+        if now - asset_poll_ms >= 500 {
+            asset_poll_ms = now
+            asset_poll_due = true
+            if nu_asset_poll() > 0 {
+                next_asset_version = nu_asset_version()
+            }
+        }
+        var assets_changed = next_asset_version != asset_version
+        asset_version = next_asset_version
+        ui.set_asset_epoch(asset_version + svg_asset_epoch)
         var paint_frames = nu_take_paint_frames()
         var next_full_version = nu_full_view_version()
         var signal_changed = next_version != version
@@ -3309,11 +3330,15 @@ fn run_open_windows([window_spec_t] specs):bool {
             if !w.state.open {
                 continue
             }
-            if images_changed {
-                // Image bytes can change without changing the display-list
-                // command, so a retained diff would otherwise skip the frame.
-                ui.present_state_invalidate(w.presenter)
+            if assets_changed {
+                // The paint cache key includes the asset epoch, so image and
+                // SVG commands are re-recorded and only their bounds are
+                // damaged. Mark dirty to make the next capture happen.
                 w.state.dirty = true
+            }
+            if asset_poll_due && refresh_window_svgs(w) {
+                svg_asset_epoch += 1
+                ui.set_asset_epoch(asset_version + svg_asset_epoch)
             }
             var toast_changed = false
             if w.check_toasts {

@@ -61,6 +61,14 @@ pub type svg_doc_t = struct {
     bool ok
     string error
     string warnings
+    // `svg_file` keeps the source identity so a replaced file can be
+    // reparsed without rebuilding the node.
+    string source_path
+    u64 source_dev
+    u64 source_ino
+    u64 source_size
+    u64 source_mtime_sec
+    u64 source_mtime_nsec
     float view_x
     float view_y
     float view_w
@@ -1560,6 +1568,12 @@ pub fn empty_svg_doc():svg_doc_t {
         ok: false,
         error: '',
         warnings: '',
+        source_path: '',
+        source_dev: 0,
+        source_ino: 0,
+        source_size: 0,
+        source_mtime_sec: 0,
+        source_mtime_nsec: 0,
         view_x: 0.0,
         view_y: 0.0,
         view_w: SVG_DEFAULT_WIDTH,
@@ -1623,6 +1637,7 @@ pub fn parse_svg(string source):svg_doc_t {
 
 pub fn parse_svg_file(string path):svg_doc_t {
     var doc = empty_svg_doc()
+    doc.source_path = path
     doc.error = 'SVG file could not be opened'
     var file = fs.open(path, syscall.O_RDONLY, 0) catch err {
         return doc
@@ -1636,13 +1651,49 @@ pub fn parse_svg_file(string path):svg_doc_t {
         doc.error = 'SVG file exceeds the size limit'
         return doc
     }
+    doc.source_dev = stat.dev
+    doc.source_ino = stat.ino
+    doc.source_size = stat.size
+    doc.source_mtime_sec = stat.mtime.sec
+    doc.source_mtime_nsec = stat.mtime.nsec
     var source = file.content() catch err {
         file.close()
         doc.error = 'SVG file could not be read'
         return doc
     }
     file.close()
-    return parse_svg(source)
+    var parsed = parse_svg(source)
+    parsed.source_path = path
+    parsed.source_dev = doc.source_dev
+    parsed.source_ino = doc.source_ino
+    parsed.source_size = doc.source_size
+    parsed.source_mtime_sec = doc.source_mtime_sec
+    parsed.source_mtime_nsec = doc.source_mtime_nsec
+    return parsed
+}
+
+pub fn svg_doc_stale(svg_doc_t doc):bool {
+    if doc.source_path.len() == 0 {
+        return false
+    }
+    var file = fs.open(doc.source_path, syscall.O_RDONLY, 0) catch err {
+        return true
+    }
+    var stat = file.stat() catch err {
+        file.close()
+        return true
+    }
+    file.close()
+    return stat.dev != doc.source_dev || stat.ino != doc.source_ino ||
+        stat.size != doc.source_size || stat.mtime.sec != doc.source_mtime_sec ||
+        stat.mtime.nsec != doc.source_mtime_nsec
+}
+
+pub fn refresh_svg_doc(svg_doc_t doc):svg_doc_t {
+    if !svg_doc_stale(doc) {
+        return doc
+    }
+    return parse_svg_file(doc.source_path)
 }
 
 pub fn svg_doc_t.fit(self, int box_w, int box_h):svg_fit_t {

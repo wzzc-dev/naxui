@@ -317,6 +317,22 @@ int main(void) {
     expect_int("clear max entries", stats.max_entries, 8);
     expect_size("clear max bytes", stats.max_bytes, 1024);
 
+    naxui_image_cache_clear();
+    naxui_image_cache_set_limits(8, 4096);
+    decode_expect("replace old A", path_a, 2, 2, 0);
+    {
+        uint64_t before = naxui_image_asset_version();
+        if (!write_fixture(kPng3x2, path_a)) {
+            fprintf(stderr, "image-cache-test: replacement write failed\n");
+            cleanup_fixtures();
+            return 2;
+        }
+        expect_int("replace asset check", naxui_image_cache_check(), 1);
+        expect_int("replace asset version advanced",
+                   naxui_image_asset_version() > before, 1);
+    }
+    decode_expect("replace new A", path_a, 3, 2, 0);
+
     cleanup_fixtures();
     if (g_failures != 0) {
         fprintf(stderr, "%d image cache check(s) failed\n", g_failures);

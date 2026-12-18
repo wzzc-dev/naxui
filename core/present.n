@@ -151,7 +151,7 @@ fn paint_cmd_same(paint_cmd_t a, paint_cmd_t b):bool {
         return false
     }
     if a.draw_ok != b.draw_ok || a.is_bold != b.is_bold ||
-       a.is_italic != b.is_italic {
+       a.is_italic != b.is_italic || a.asset_epoch != b.asset_epoch {
         return false
     }
     if !present_color_same(a.color, b.color) {

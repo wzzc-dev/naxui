@@ -140,6 +140,11 @@ pub type paint_cmd_t = struct {
     bool draw_ok
     bool is_bold
     bool is_italic
+    // Asset commands carry the host-published resource revision. A new
+    // revision invalidates the paint cache key and makes a retained diff see
+    // the image/SVG command as changed even when its path and geometry are
+    // identical.
+    u64 asset_epoch
     color_t color
     string text
     string path
@@ -221,6 +226,17 @@ ref<paint_hash_cache_t>? g_paint_hash_cache = null
 ref<paint_recorder_t>? g_paint_recorder = null
 string g_pending_text_family = ''
 int g_pending_text_spacing = 0
+u64 g_asset_epoch = 0
+
+// The host publishes one monotonic revision for all external paint assets.
+// Image completion, file replacement and SVG reparse all advance it.
+pub fn set_asset_epoch(u64 epoch) {
+    g_asset_epoch = epoch
+}
+
+pub fn asset_epoch():u64 {
+    return g_asset_epoch
+}
 
 fn paint_cmd_new(int kind):paint_cmd_t {
     return paint_cmd_t{
@@ -253,6 +269,7 @@ fn paint_cmd_new(int kind):paint_cmd_t {
         draw_ok: false,
         is_bold: false,
         is_italic: false,
+        asset_epoch: 0,
         color: rgba(0, 0, 0, 0),
         text: '',
         path: '',
@@ -457,6 +474,7 @@ fn paint_cmd_image(int x, int y, int w, int h, string path, int alpha,
     cmd.bounds_h = h
     cmd.path = path
     cmd.opacity = alpha
+    cmd.asset_epoch = g_asset_epoch
     cmd.draw_ok = path.len() > 0 && w > 0 && h > 0 && alpha > 0
     cmd.fallback = fallback
     return cmd
@@ -475,6 +493,7 @@ fn paint_cmd_svg(int x, int y, int w, int h, string commands, int alpha,
     cmd.bounds_h = h
     cmd.commands = commands
     cmd.opacity = alpha
+    cmd.asset_epoch = g_asset_epoch
     cmd.draw_ok = doc_ok && w > 0 && h > 0 && alpha > 0
     cmd.fallback = fallback
     return cmd
@@ -1146,6 +1165,8 @@ fn paint_hash_chain(layout_hash_t h, [string] chain):layout_hash_t {
 fn paint_context_hash(paint_cache_context_t ctx):layout_hash_t {
     var h = layout_hash_new()
     h = layout_hash_bool(h, motion_reduced())
+    h = layout_hash_int(h, (g_asset_epoch as int))
+    h = layout_hash_int(h, ((g_asset_epoch >> 32) as int))
     h = layout_hash_bool(h, ctx.clip_active)
     if ctx.clip_active {
         h = layout_hash_int(h, ctx.clip_x)

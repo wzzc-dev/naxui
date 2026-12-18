@@ -7,6 +7,14 @@
 #define NAXUI_IMAGE_PATH_MAX 512
 
 typedef struct {
+    int valid;
+    uint64_t dev;
+    uint64_t ino;
+    uint64_t size;
+    uint64_t mtime_ns;
+} naxui_image_identity_t;
+
+typedef struct {
     int width;
     int height;
     const unsigned char *rgba;
@@ -17,6 +25,8 @@ typedef struct {
      * or inspect these fields; use the API instead. */
     int retained;
     void *cache_entry;
+    /* Source-file identity captured when the pixels were decoded. */
+    naxui_image_identity_t identity;
 } naxui_image_t;
 
 typedef struct {
@@ -179,6 +189,23 @@ void naxui_image_decode_memory_free(naxui_image_t *image);
 void naxui_image_cache_set_limits(int max_entries, size_t max_bytes);
 void naxui_image_cache_clear(void);
 void naxui_image_cache_stats(naxui_image_cache_stats_t *out);
+
+// Source identity for cache validation. `naxui_image_identity_read` returns 0
+// when the path cannot be stat'ed. `naxui_image_identity_same` treats two
+// invalid identities as equal and an invalid/valid pair as different.
+int naxui_image_identity_read(const char *path, naxui_image_identity_t *out);
+int naxui_image_identity_same(const naxui_image_identity_t *a,
+                              const naxui_image_identity_t *b);
+
+// Monotonic revision advanced whenever an asset can have new pixels: a
+// background decode completed, or a tracked source file changed on disk.
+// Hosts publish this to the paint/present layers.
+uint64_t naxui_image_asset_version(void);
+
+// Stats every tracked source path (including paths whose pixels were evicted)
+// and detaches stale cache entries. Returns the number of changed paths; any
+// non-zero return also advances naxui_image_asset_version().
+int naxui_image_cache_check(void);
 
 #ifdef NAXUI_IMAGE_TEST_HOOKS
 int naxui_image_async_test_worker_creations(void);

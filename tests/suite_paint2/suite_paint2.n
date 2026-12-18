@@ -1142,6 +1142,38 @@ test 'host present plan skips, invalidates and resets retained state' {
     ui.reset_paint_cache()
 }
 
+test 'asset epoch damages image bounds instead of skipping' {
+    ui.reset_paint_cache()
+    ui.set_asset_epoch(1)
+    var root = ui.column().with_children([
+        ui.image('asset.png'),
+        ui.button('tail'),
+    ])
+    var box = ui.layout(root, 0, 0, 480)
+    var state = ui.present_state(480, 400)
+    var scene = ui.paint_scene_capture(root, box, 0)
+    var plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_FULL)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+
+    scene = ui.paint_scene_capture(root, box, 0)
+    plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_SKIP)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+
+    ui.set_asset_epoch(2)
+    scene = ui.paint_scene_capture(root, box, 0)
+    plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_DAMAGE)
+    testing.assert(plan.area > 0)
+    testing.assert(plan.area < 480 * 400)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+    testing.assert(state.damaged_frames == 1)
+
+    ui.set_asset_epoch(0)
+    ui.reset_paint_cache()
+}
+
 test 'damaged root repaints disjoint rects without touching the gap' {
     ui.reset_paint_cache()
     var root = ui.column().with_children([
