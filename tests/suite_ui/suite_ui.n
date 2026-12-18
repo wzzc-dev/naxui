@@ -519,6 +519,20 @@ test 'utf8 editing helpers stay on boundaries' {
     testing.assert(ui.next_char(family_text, 1) == 26)
     testing.assert(ui.prev_char(family_text, 26) == 1)
     testing.assert(ui.prev_char(family_text, 10) == 1)
+    var accented = 'é'
+    testing.assert(accented.len() == 3)
+    testing.assert(ui.next_char(accented, 0) == 3)
+    testing.assert(ui.text_cluster_count(accented) == 1)
+    var accented_text = 'x' + accented + 'y'
+    testing.assert(ui.next_char(accented_text, 1) == 4)
+    testing.assert(ui.prev_char(accented_text, 4) == 1)
+    var stacked = 'ẹ́'
+    testing.assert(ui.text_cluster_count(stacked) == 1)
+    testing.assert(ui.next_char(stacked, 0) == 5)
+    testing.assert(ui.drop_last_char('a' + stacked) == 'a')
+    var emoji_mark = '😀́'
+    testing.assert(ui.text_cluster_count(emoji_mark) == 1)
+    testing.assert(ui.next_char(emoji_mark, 0) == 6)
 }
 
 test 'caret snapping uses utf8 boundaries' {
