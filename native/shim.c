@@ -3482,18 +3482,28 @@ int nu_svg(int x, int y, int w, int h, const char *commands, int opacity) {
     return 0;
 }
 
-void nu_present(void) {
+int nu_present(void) {
     if (g_use_gtk && !g_is_snapshot) {
-        if (g_gtk_area && gtk_widget_queue_draw) gtk_widget_queue_draw(g_gtk_area);
-        return;
+        if (!g_gtk_area || !gtk_widget_queue_draw) return 0;
+        gtk_widget_queue_draw(g_gtk_area);
+        return 1;
     }
     if (g_use_gl && !g_is_snapshot) {
         ng_present();
-        return;
+        return 1;
     }
-    if (!g_cr || !g_surface) return;
+    if (!g_cr || !g_surface) return 0;
     cairo_surface_flush(g_surface);
     if (g_dpy) XFlush(g_dpy);
+    return 1;
+}
+
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    (void) rects;
+    (void) count;
+    // GTK/EGL swap the whole buffer; X11/Cairo already writes incrementally
+    // into the retained surface. Both paths use the same full-frame entry.
+    return nu_present();
 }
 
 int nu_poll(void) {

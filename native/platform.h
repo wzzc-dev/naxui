@@ -15,6 +15,26 @@ int nu_backend_runtime_verified(void);
 // Callers may use this to decide between a damaged replay and a full clear.
 int nu_present_preserves_frame(void);
 
+// One damaged rectangle in window-logical coordinates. Nax `int` is a signed
+// 64-bit integer, so this layout matches core/damage.n `damage_rect_t`
+// directly when passed as an array (no Nax-side copy).
+typedef struct {
+    int64_t x, y, w, h;
+} nu_present_rect_t;
+
+// Present the whole retained frame. Returns 1 when the backend submitted or
+// retained a complete frame, 0 when it could not (including a missing window
+// or a failed GPU/device present). Callers use 0 to invalidate retained skip
+// state and force the next frame to repaint the target.
+int nu_present(void);
+
+// Present only the given rectangles (at most three; the core damage region
+// cap). A null/empty list is the same as nu_present(). Backends without a
+// retained partial-present path may forward to nu_present(); callers must
+// only pass rectangles that were painted this frame. The return value has the
+// same success meaning as nu_present().
+int nu_present_region(const nu_present_rect_t *rects, int64_t count);
+
 // Installs the process-wide async-image completion hook exactly once after
 // worker startup succeeds. The hook advances nu_image_version() and, on macOS,
 // posts a paint wake; Linux/Windows observe the revision from their

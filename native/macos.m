@@ -599,6 +599,13 @@ typedef enum {
     NU_PRESENT_COMPOSITION
 } nu_present_kind_t;
 
+// CoreGraphics presents from the retained bitmap. The live frame loop fills
+// this with the same rectangles the core painted so only those areas are
+// scheduled for AppKit redraw; Metal ignores it and uploads its own damage.
+#define NUI_PRESENT_DAMAGE_MAX 3
+static nu_present_rect_t g_cg_damage[NUI_PRESENT_DAMAGE_MAX];
+static int g_cg_damage_count;
+
 static id<MTLDevice> g_mtl_device;
 static id<MTLCommandQueue> g_mtl_queue;
 static id<MTLLibrary> g_mtl_library;
@@ -4954,21 +4961,21 @@ static BOOL nui_a11y_rebuild(NSDictionary *root, BOOL *layout_changed) {
     return previous_focus != ctx.a11yFocusPath && ![previous_focus isEqualToString:ctx.a11yFocusPath];
 }
 
-static void nui_publish_frame(void) {
+static int nui_publish_frame(void) {
     CGImageRef image;
     NSImage *ns_image;
     NSDictionary *hints;
-    if (!g_view || !g_back.ctx) return;
-    if (nui_list_present()) return;
-    if (nui_decimal_present()) return;
+    if (!g_view || !g_back.ctx) return 0;
+    if (nui_list_present()) return 1;
+    if (nui_decimal_present()) return 1;
     if (g_mtl_ready && !g_mtl_failed) {
-        if (nui_metal_present()) return;
+        if (nui_metal_present()) return 1;
         nui_flush_text_commands_software();
     }
     nui_list_detach(nui_active_context());
     nui_rasterize_background(&g_back);
     image = CGBitmapContextCreateImage(g_back.ctx);
-    if (!image) return;
+    if (!image) return 0;
     ns_image = [[NSImage alloc] initWithCGImage:image
                                          size:NSMakeSize(g_back.logical_width,
                                                          g_back.logical_height)];
@@ -4976,10 +4983,21 @@ static void nui_publish_frame(void) {
     g_view.nuiImage = ns_image;
     hints = @{NSImageHintInterpolation : @(NSImageInterpolationNone)};
     (void) hints;
-    [g_view setNeedsDisplay:YES];
+    if (g_cg_damage_count > 0) {
+        for (int i = 0; i < g_cg_damage_count; i++) {
+            [g_view setNeedsDisplayInRect:NSMakeRect(
+                (CGFloat) g_cg_damage[i].x,
+                (CGFloat) g_cg_damage[i].y,
+                (CGFloat) g_cg_damage[i].w,
+                (CGFloat) g_cg_damage[i].h)];
+        }
+    } else {
+        [g_view setNeedsDisplay:YES];
+    }
     [g_view displayIfNeeded];
     g_present_frames++;
     g_present_backend = NU_PRESENT_COREGRAPHICS;
+    return 1;
 }
 
 @implementation NaxUIView
@@ -5069,15 +5087,23 @@ static void nui_publish_frame(void) {
 
 - (void)drawRect:(NSRect)dirty_rect {
     int window_id = nui_window_id_for_view(self);
-    (void) dirty_rect;
+    NSRect rect;
     if (window_id >= 0) nu_select_window(window_id);
     if ((g_present_backend == NU_PRESENT_METAL && self.layer == g_mtl_layer) ||
         g_present_backend == NU_PRESENT_COMPOSITION)
         return;
+    rect = NSIsEmptyRect(dirty_rect) ? self.bounds :
+        NSIntersectionRect(dirty_rect, self.bounds);
+    if (NSIsEmptyRect(rect)) return;
     [[NSColor blackColor] setFill];
-    NSRectFill(self.bounds);
+    NSRectFill(rect);
     if (!self.nuiImage) return;
     NSDictionary *hints = @{NSImageHintInterpolation : @(NSImageInterpolationNone)};
+    // AppKit already clips the backing store to dirty_rect; clipping here
+    // keeps a full-image draw from touching pixels outside the damage while
+    // preserving the flipped-view source mapping.
+    [NSGraphicsContext saveGraphicsState];
+    [[NSBezierPath bezierPathWithRect:rect] setClip];
     [self.nuiImage
         drawInRect:self.bounds
           fromRect:NSMakeRect(0, 0, self.nuiImage.size.width,
@@ -5086,6 +5112,7 @@ static void nui_publish_frame(void) {
           fraction:1.0
       respectFlipped:YES
                hints:hints];
+    [NSGraphicsContext restoreGraphicsState];
 }
 
 - (void)mouseDown:(NSEvent *)event {
@@ -9960,11 +9987,46 @@ int nu_transform_supported(void) {
 #include "macos_list_tiles.inc"
 #include "macos_decimal_grid.inc"
 
-void nu_present(void) {
-    if (g_snapshot || !g_window || !g_view) return;
+int nu_present(void) {
+    g_cg_damage_count = 0;
+    if (g_snapshot || !g_window || !g_view) return 0;
     @autoreleasepool {
-        nui_publish_frame();
+        return nui_publish_frame();
     }
+}
+
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    int kept = 0;
+    int presented;
+    g_cg_damage_count = 0;
+    if (g_snapshot || !g_window || !g_view) return 0;
+    if (!rects || count <= 0) {
+        return nu_present();
+    }
+    if (count > NUI_PRESENT_DAMAGE_MAX) count = NUI_PRESENT_DAMAGE_MAX;
+    for (int i = 0; i < count; i++) {
+        int64_t left = rects[i].x;
+        int64_t top = rects[i].y;
+        int64_t right = left + rects[i].w;
+        int64_t bottom = top + rects[i].h;
+        if (rects[i].w <= 0 || rects[i].h <= 0) continue;
+        if (left < 0) left = 0;
+        if (top < 0) top = 0;
+        if (right > g_back.logical_width) right = g_back.logical_width;
+        if (bottom > g_back.logical_height) bottom = g_back.logical_height;
+        if (right <= left || bottom <= top) continue;
+        g_cg_damage[kept].x = left;
+        g_cg_damage[kept].y = top;
+        g_cg_damage[kept].w = right - left;
+        g_cg_damage[kept].h = bottom - top;
+        kept++;
+    }
+    g_cg_damage_count = kept;
+    @autoreleasepool {
+        presented = nui_publish_frame();
+    }
+    g_cg_damage_count = 0;
+    return presented;
 }
 
 static void nui_pump_events(void) {

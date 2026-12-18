@@ -12,6 +12,11 @@ static void expect_int(const char *name, int got, int want) {
 }
 
 int main(void) {
+    int x;
+    int y;
+    int w;
+    int h;
+
     expect_int("div positive", naxui_dpi_div_round(3, 1, 2), 2);
     expect_int("div negative", naxui_dpi_div_round(-3, 1, 2), -2);
     expect_int("div zero denominator", naxui_dpi_div_round(3, 1, 0), 0);
@@ -48,6 +53,28 @@ int main(void) {
                naxui_dpi_physical_to_logical(120, 0), 120);
     expect_int("missing dpi logical",
                naxui_dpi_logical_to_physical(120, 0), 120);
+    expect_int("damage left floor at 120",
+               naxui_dpi_logical_to_physical_floor(2, 120), 2);
+    expect_int("damage right ceil at 120",
+               naxui_dpi_logical_to_physical_ceil(3, 120), 4);
+    expect_int("damage left floor at 144",
+               naxui_dpi_logical_to_physical_floor(1, 144), 1);
+    expect_int("damage right ceil at 144",
+               naxui_dpi_logical_to_physical_ceil(2, 144), 3);
+    expect_int("damage negative floor at 144",
+               naxui_dpi_logical_to_physical_floor(-1, 144), -2);
+    expect_int("damage negative ceil at 144",
+               naxui_dpi_logical_to_physical_ceil(-1, 144), -1);
+    naxui_dpi_damage_rect_to_physical(2, 0, 1, 1, 120, &x, &y, &w, &h);
+    expect_int("damage x at 120", x, 2);
+    expect_int("damage y at 120", y, 0);
+    expect_int("damage w at 120", w, 2);
+    expect_int("damage h at 120", h, 2);
+    naxui_dpi_damage_rect_to_physical(1, 0, 1, 1, 144, &x, &y, &w, &h);
+    expect_int("damage x at 144", x, 1);
+    expect_int("damage y at 144", y, 0);
+    expect_int("damage w at 144", w, 2);
+    expect_int("damage h at 144", h, 2);
 
     if (g_failures != 0) {
         fprintf(stderr, "win_dpi_smoke: %d failure(s)\n", g_failures);

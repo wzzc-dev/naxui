@@ -1,6 +1,8 @@
 // Build the normal macOS backend with a benchmark-only presentation wrapper.
 #define nu_present naxui_bench_platform_present
+#define nu_present_region naxui_bench_platform_present_region
 #include "../../native/macos.m"
+#undef nu_present_region
 #undef nu_present
 #include <libproc.h>
 
@@ -53,9 +55,7 @@ static int compare_intervals(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 
-void nu_present(void) {
-    NaxUIWindowContext *ctx = nui_active_context();
-    int previous = ctx->metal_frames + ctx->composed_frames;
+static uint64_t bench_capture_pixels(NaxUIWindowContext *ctx, BOOL *composing) {
 #ifdef NAXUI_BENCH_RETAINED_VERIFY
     uint64_t pixels;
     @autoreleasepool {
@@ -65,13 +65,19 @@ void nu_present(void) {
         pixels = bench_metal_pixels(ctx);
 #endif
     }
-    BOOL composing = ctx.listPending;
-#endif
-#ifdef NAXUI_BENCH_DOCUMENT_DIRECT
-    document_direct_present();
+    *composing = ctx.listPending;
+    return pixels;
 #else
-    naxui_bench_platform_present();
+    (void)ctx;
+    *composing = NO;
+    return 0;
 #endif
+}
+
+static void bench_finish_present(NaxUIWindowContext *ctx, int previous,
+                                 uint64_t pixels, BOOL composing) {
+    (void)pixels;
+    (void)composing;
     int frame = ctx->metal_frames + ctx->composed_frames;
     if (frame == previous) {
 #ifdef NAXUI_MACOS_TEST_CONTROL
@@ -136,4 +142,38 @@ void nu_present(void) {
         }
     }
     last_frame_ns = now;
+}
+
+int nu_present(void) {
+    NaxUIWindowContext *ctx = nui_active_context();
+    int previous = ctx->metal_frames + ctx->composed_frames;
+    BOOL composing = NO;
+    uint64_t pixels = bench_capture_pixels(ctx, &composing);
+    int presented;
+#ifdef NAXUI_BENCH_DOCUMENT_DIRECT
+    document_direct_present();
+    presented = 1;
+#else
+    presented = naxui_bench_platform_present();
+#endif
+    bench_finish_present(ctx, previous, pixels, composing);
+    return presented;
+}
+
+int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
+    NaxUIWindowContext *ctx = nui_active_context();
+    int previous = ctx->metal_frames + ctx->composed_frames;
+    BOOL composing = NO;
+    uint64_t pixels = bench_capture_pixels(ctx, &composing);
+    int presented;
+#ifdef NAXUI_BENCH_DOCUMENT_DIRECT
+    (void)rects;
+    (void)count;
+    document_direct_present();
+    presented = 1;
+#else
+    presented = naxui_bench_platform_present_region(rects, count);
+#endif
+    bench_finish_present(ctx, previous, pixels, composing);
+    return presented;
 }
