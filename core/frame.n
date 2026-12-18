@@ -1,0 +1,27 @@
+mod core
+
+// Native frame pacing.
+//
+// The event loop still runs through the shared core, but its active repaint
+// delay follows the refresh rate of the monitor that owns the key window.
+// Unknown rates and panels at or below 60 Hz keep the historical 16 ms
+// ceiling; faster panels get a shorter interval down to an 8 ms floor.
+
+pub const FRAME_INTERVAL_MIN_MS = 8
+pub const FRAME_INTERVAL_MAX_MS = 16
+
+pub fn frame_interval_ms(int refresh_milli_hz):int {
+    if refresh_milli_hz <= 0 || refresh_milli_hz <= 60000 {
+        return FRAME_INTERVAL_MAX_MS
+    }
+    var interval = 1000000 / refresh_milli_hz
+    if interval < FRAME_INTERVAL_MIN_MS { return FRAME_INTERVAL_MIN_MS }
+    if interval > FRAME_INTERVAL_MAX_MS { return FRAME_INTERVAL_MAX_MS }
+    return interval
+}
+
+pub type frame_stats_t = struct {
+    int presented_frames
+    int skipped_frames
+    int interval_ms
+}

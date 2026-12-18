@@ -8142,10 +8142,12 @@ int nu_window_borderless(int id) {
 
 typedef struct {
     HMONITOR handle;
+    WCHAR device[CCHDEVICENAME];
     RECT rect;
     RECT work;
     int primary;
     UINT dpi;
+    int refresh_milli_hz;
 } nui_monitor_t;
 
 static nui_monitor_t g_monitors[NU_MONITOR_MAX];
@@ -8153,17 +8155,19 @@ static int g_monitor_count;
 
 static BOOL CALLBACK nui_monitor_enum_cb(HMONITOR handle, HDC dc,
                                          LPRECT rect, LPARAM data) {
-    MONITORINFO info;
+    MONITORINFOEXW info;
+    DEVMODEW devmode;
     nui_monitor_t *monitor;
     (void) rect;
     (void) data;
     if (!handle || g_monitor_count >= NU_MONITOR_MAX) return FALSE;
     memset(&info, 0, sizeof(info));
     info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(handle, &info)) return TRUE;
+    if (!GetMonitorInfoW(handle, (LPMONITORINFO) &info)) return TRUE;
     monitor = &g_monitors[g_monitor_count];
     memset(monitor, 0, sizeof(*monitor));
     monitor->handle = handle;
+    lstrcpynW(monitor->device, info.szDevice, CCHDEVICENAME);
     monitor->rect = info.rcMonitor;
     monitor->work = info.rcWork;
     monitor->primary = (info.dwFlags & MONITORINFOF_PRIMARY) ? 1 : 0;
@@ -8177,6 +8181,14 @@ static BOOL CALLBACK nui_monitor_enum_cb(HMONITOR handle, HDC dc,
             dpi_x > 0) {
             monitor->dpi = dpi_x;
         }
+    }
+    memset(&devmode, 0, sizeof(devmode));
+    devmode.dmSize = sizeof(devmode);
+    if (monitor->device[0] &&
+        EnumDisplaySettingsW(monitor->device, ENUM_CURRENT_SETTINGS,
+                             &devmode) &&
+        devmode.dmDisplayFrequency > 1) {
+        monitor->refresh_milli_hz = (int) devmode.dmDisplayFrequency * 1000;
     }
     g_monitor_count++;
     return TRUE;
@@ -8260,6 +8272,12 @@ int nu_monitor_work_height(int index) {
 int nu_monitor_scale_milli(int index) {
     nui_refresh_monitors();
     return nui_monitor_scale_milli_at(index);
+}
+
+int nu_monitor_refresh_milli_hz(int index) {
+    nui_refresh_monitors();
+    if (index < 0 || index >= g_monitor_count) return 0;
+    return g_monitors[index].refresh_milli_hz;
 }
 
 int nu_monitor_dpi(int index) {

@@ -1,0 +1,26 @@
+mod suite_frame
+
+import naxui.core as ui
+import testing
+
+test 'unknown and 60 Hz monitors keep the 16 ms ceiling' {
+    testing.assert(ui.frame_interval_ms(0) == 16)
+    testing.assert(ui.frame_interval_ms(-1) == 16)
+    testing.assert(ui.frame_interval_ms(1) == 16)
+    testing.assert(ui.frame_interval_ms(30000) == 16)
+    testing.assert(ui.frame_interval_ms(60000) == 16)
+}
+
+test 'high refresh monitors get a shorter active interval' {
+    testing.assert(ui.frame_interval_ms(75000) == 13)
+    testing.assert(ui.frame_interval_ms(90000) == 11)
+    testing.assert(ui.frame_interval_ms(120000) == 8)
+    testing.assert(ui.frame_interval_ms(144000) == 8)
+    testing.assert(ui.frame_interval_ms(240000) == 8)
+}
+
+test 'rates just above 60 Hz clamp to the 16 ms ceiling' {
+    testing.assert(ui.frame_interval_ms(60100) == 16)
+    testing.assert(ui.frame_interval_ms(61000) == 16)
+    testing.assert(ui.frame_interval_ms(64999) == 15)
+}

@@ -94,6 +94,7 @@ jobs:
             tests/suite_core/suite_core.n \
             tests/suite_ui/suite_ui.n \
             tests/suite_layout/suite_layout.n \
+            tests/suite_frame/suite_frame.n \
             tests/keyboard/keyboard.n \
             tests/events/events.n \
             tests/markdown/markdown.n \

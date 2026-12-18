@@ -18,18 +18,20 @@ fn flag(bool value):int {
 fn report_monitors() {
     var count = native.monitor_count()
     println(fmt.sprintf(
-        'monitor-probe: count=%d primary=%d window_monitor=%d window_scale_milli=%d window_dpi=%d',
+        'monitor-probe: count=%d primary=%d window_monitor=%d window_scale_milli=%d window_dpi=%d window_refresh_milli_hz=%d',
         count,
         native.primary_monitor(),
         native.window_monitor(0),
         native.window_scale_milli(0),
         nu_window_dpi(0),
+        native.window_refresh_milli_hz(0),
     ))
     for int index = 0; index < count; index += 1 {
         var info = native.monitor_info(index)
         println(fmt.sprintf(
             'monitor-probe: monitor=%d primary=%d x=%d y=%d width=%d height=%d ' +
-            'work_x=%d work_y=%d work_width=%d work_height=%d scale_milli=%d dpi=%d valid=%d',
+            'work_x=%d work_y=%d work_width=%d work_height=%d scale_milli=%d dpi=%d ' +
+            'refresh_milli_hz=%d valid=%d',
             index,
             flag(info.primary),
             info.x,
@@ -42,6 +44,7 @@ fn report_monitors() {
             info.work_height,
             info.scale_milli,
             nu_monitor_dpi(index),
+            info.refresh_milli_hz,
             flag(info.valid),
         ))
     }
