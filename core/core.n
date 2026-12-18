@@ -1609,7 +1609,7 @@ pub fn rich_editor_layout_with_line_height_styled(rich_editor_t editor,
         var color = rich_resolve_color(run, inherited)
         var i = 0
         for i < run.text.len() {
-            var bytes = char_bytes(run.text[i] as int)
+            var bytes = next_text_cluster(run.text, i) - i
             var ch = run.text.slice(i, i + bytes)
             var glyph = rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing)
             if ch == '\n' {
@@ -11759,7 +11759,7 @@ fn rich_collect_glyphs([text_run_t] runs, int paragraph_size, bool paragraph_bol
         var color = rich_resolve_color(run, inherited)
         var i = 0
         for i < run.text.len() {
-            var width = char_bytes(run.text[i] as int)
+            var width = next_text_cluster(run.text, i) - i
             var ch = run.text.slice(i, i + width)
             out.push(rich_glyph(ch, size, bold, run.is_italic, color, font_family, letter_spacing))
             i += width
@@ -11872,10 +11872,10 @@ fn rich_line_from_glyphs([rich_glyph_t] glyphs, int paragraph_size,
     }
 }
 
-// Greedy UTF-8 codepoint-boundary wrapping with explicit newlines. Spaces remain
-// in the stream and count toward the measured advance (pre-wrap semantics); an
-// overflowing codepoint starts a new line. Combining marks and emoji ZWJ
-// sequences are not merged into grapheme clusters in this primitive.
+// Greedy grapheme-cluster wrapping with explicit newlines. Spaces remain in the
+// stream and count toward the measured advance (pre-wrap semantics); an
+// overflowing cluster starts a new line. Emoji ZWJ sequences, flags and keycaps
+// stay intact; combining-mark clusters are not merged yet.
 pub fn wrap_rich_text([text_run_t] runs, int paragraph_size, bool paragraph_bold,
                       int avail, color_t inherited):[rich_line_t] {
     return wrap_rich_text_with_line_height(
@@ -12034,13 +12034,6 @@ pub fn text_ascent_for_style(string s, int font_size, int weight, style_t style)
 pub fn text_descent_for_style(string s, int font_size, int weight, style_t style):int {
     return text_descent_styled(s, font_size, weight,
         style.font_family, style.letter_spacing)
-}
-
-fn char_bytes(int b):int {
-    if b < 128 { return 1 }
-    if b < 224 { return 2 }
-    if b < 240 { return 3 }
-    return 4
 }
 
 fn utf8_valid_cont(int b):bool {
@@ -12450,29 +12443,22 @@ fn utf8_next_index(string s, int at):int {
     return next
 }
 
-fn utf8_prev_index(string s, int at):int {
-    if at <= 0 { return 0 }
-    if at > s.len() { at = s.len() }
-    var i = at - 1
-    var guard = 0
-    for i > 0 && guard < 3 {
-        var b = s[i] as int
-        if b >= 128 && b < 192 {
-            i -= 1
-            guard += 1
-        } else {
-            break
-        }
-    }
-    return i
-}
-
 pub fn next_char(string s, int at):int {
-    return utf8_next_index(s, at)
+    return next_text_cluster(s, at)
 }
 
 pub fn prev_char(string s, int at):int {
-    return utf8_prev_index(s, at)
+    if at <= 0 { return 0 }
+    if at > s.len() { at = s.len() }
+    var i = 0
+    var previous = 0
+    for i < at {
+        var next = next_text_cluster(s, i)
+        if next >= at { return i }
+        previous = i
+        i = next
+    }
+    return previous
 }
 
 pub fn char_count(string s):int {

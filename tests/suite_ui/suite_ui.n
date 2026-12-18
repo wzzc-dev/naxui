@@ -515,6 +515,10 @@ test 'utf8 editing helpers stay on boundaries' {
     testing.assert(ui.remove_range('a😀b', 1, 5) == 'ab')
     testing.assert(ui.drop_last_char('a😀') == 'a')
     testing.assert(ui.drop_last_char('a👨‍👩‍👧‍👦') == 'a')
+    var family_text = 'a👨‍👩‍👧‍👦b'
+    testing.assert(ui.next_char(family_text, 1) == 26)
+    testing.assert(ui.prev_char(family_text, 26) == 1)
+    testing.assert(ui.prev_char(family_text, 10) == 1)
 }
 
 test 'caret snapping uses utf8 boundaries' {
