@@ -91,8 +91,8 @@ static int image_identity_read(const char *path,
         out->ino = (uint64_t) st.st_ino;
         out->size = (uint64_t) st.st_size;
 #if defined(__APPLE__)
-        out->mtime_ns = (uint64_t) st.st_mtimespec.tv_sec * 1000000000ULL +
-                        (uint64_t) st.st_mtimespec.tv_nsec;
+        out->mtime_ns = (uint64_t) st.st_mtime * 1000000000ULL +
+                        (uint64_t) st.st_mtimensec;
 #else
         out->mtime_ns = (uint64_t) st.st_mtim.tv_sec * 1000000000ULL +
                         (uint64_t) st.st_mtim.tv_nsec;
