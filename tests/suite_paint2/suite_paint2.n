@@ -1630,6 +1630,137 @@ test 'soft image cache invalidates when the asset epoch changes' {
     ui.clear_soft_image_loader()
 }
 
+fn fake_soft_bitmap(int width, int height, int baseline,
+                    int value):ref<ui.soft_text_bitmap_t> {
+    var coverage = vec<u8>.new(value as u8, width * height)
+    return new ui.soft_text_bitmap_t(
+        width = width, height = height, baseline = baseline,
+        coverage = coverage,
+    )
+}
+
+fn fake_square_text(string s, int size,
+                    int weight):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(2, 2, 2, 255)
+}
+
+fn fake_tinted_text(string s, int size,
+                    int weight):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(1, 1, 1, 255)
+}
+
+fn fake_clip_text(string s, int size,
+                  int weight):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(6, 6, 0, 255)
+}
+
+fn fake_affine_text(string s, int size,
+                    int weight):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(4, 4, 0, 255)
+}
+
+fn fake_empty_text(string s, int size,
+                   int weight):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(0, 0, 0, 0)
+}
+
+fn fake_null_text(string s, int size,
+                  int weight):ref<ui.soft_text_bitmap_t>? {
+    return null
+}
+
+test 'soft text composites coverage from the line-box top' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_square_text)
+    var surface = ui.soft_surface(40, 30, ui.rgb(0, 0, 0))
+    var white = ui.rgb(255, 255, 255)
+    testing.assert(ui.soft_text_draw(surface, 5, 10, 'Hi', 16, 400, white))
+    testing.assert(surface.pixel_rgb(5, 10) == white.pack())
+    testing.assert(surface.pixel_rgb(6, 10) == white.pack())
+    testing.assert(surface.pixel_rgb(5, 11) == white.pack())
+    testing.assert(surface.pixel_rgb(6, 11) == white.pack())
+    testing.assert(surface.pixel_rgb(7, 10) == ui.rgb(0, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 9) == ui.rgb(0, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(5, 12) == ui.rgb(0, 0, 0).pack())
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text applies tint alpha over the destination' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_tinted_text)
+    var surface = ui.soft_surface(8, 8, ui.rgb(0, 0, 0))
+    var tint = ui.rgba(255, 0, 0, 128)
+    testing.assert(ui.soft_text_draw(surface, 2, 3, 'A', 12, 700, tint))
+    testing.assert(surface.pixel_rgb(2, 3) == 128 * 65536)
+    testing.assert(surface.pixel_alpha(2, 3) == 255)
+    testing.assert(surface.pixel_rgb(3, 3) == 0)
+    testing.assert(surface.pixel_rgb(2, 2) == 0)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text honors the clip stack' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_clip_text)
+    var surface = ui.soft_surface(10, 10, ui.rgb(0, 0, 0))
+    ui.canvas_t canvas = surface
+    canvas.push_clip(2, 2, 2, 2)
+    testing.assert(ui.soft_text_draw(surface, 0, 0, 'clip', 16, 400,
+                                     ui.rgb(255, 255, 255)))
+    canvas.pop_clip()
+    testing.assert(surface.pixel_rgb(2, 2) == 16777215)
+    testing.assert(surface.pixel_rgb(3, 3) == 16777215)
+    testing.assert(surface.pixel_rgb(1, 1) == 0)
+    testing.assert(surface.pixel_rgb(4, 4) == 0)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text inverse-samples an affine transform' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_affine_text)
+    var surface = ui.soft_surface(16, 16, ui.rgb(0, 0, 0))
+    ui.canvas_t canvas = surface
+    canvas.push_transform(0, 0, 0, 0, 2000, 0)
+    testing.assert(ui.soft_text_draw(surface, 1, 1, 'scale', 16, 400,
+                                     ui.rgb(255, 255, 255)))
+    canvas.pop_transform()
+    testing.assert(surface.pixel_rgb(2, 2) == 16777215)
+    testing.assert(surface.pixel_rgb(9, 9) == 16777215)
+    testing.assert(surface.pixel_rgb(1, 1) == 0)
+    testing.assert(surface.pixel_rgb(10, 10) == 0)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text fails closed without a valid bitmap' {
+    ui.clear_soft_text_loader()
+    var surface = ui.soft_surface(8, 8, ui.rgb(0, 0, 0))
+    testing.assert(!ui.soft_text_draw(surface, 1, 1, 'no', 16, 400,
+                                      ui.rgb(255, 255, 255)))
+    ui.set_soft_text_loader(fake_empty_text)
+    testing.assert(!ui.soft_text_draw(surface, 1, 1, 'empty', 16, 400,
+                                      ui.rgb(255, 255, 255)))
+    ui.set_soft_text_loader(fake_null_text)
+    testing.assert(!ui.soft_text_draw(surface, 1, 1, 'null', 16, 400,
+                                      ui.rgb(255, 255, 255)))
+    testing.assert(surface.pixel_rgb(1, 1) == 0)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text handles negative coordinates and offscreen runs' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_square_text)
+    var surface = ui.soft_surface(20, 20, ui.rgb(0, 0, 0))
+    testing.assert(ui.soft_text_draw(surface, -1, 5, 'edge', 16, 400,
+                                     ui.rgb(255, 255, 255)))
+    testing.assert(surface.pixel_rgb(0, 5) == 16777215)
+    testing.assert(surface.pixel_rgb(0, 6) == 16777215)
+    testing.assert(surface.pixel_rgb(0, 4) == 0)
+    testing.assert(!ui.soft_text_draw(surface, -10, -10, 'off', 16, 400,
+                                      ui.rgb(255, 255, 255)))
+    testing.assert(!ui.soft_text_draw(surface, 100, 100, 'off', 16, 400,
+                                      ui.rgb(255, 255, 255)))
+    ui.clear_soft_text_loader()
+}
+
 
 fn main() {
 }

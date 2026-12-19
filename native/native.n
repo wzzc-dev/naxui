@@ -196,8 +196,22 @@ type paragraph_paint_t = struct {
     i32 alpha
 }
 
+type text_bitmap_native_t = struct {
+    i32 width
+    i32 height
+    i32 baseline
+    anyptr coverage
+}
+
 #linkid nu_draw_wrapped_text
 fn nu_draw_wrapped_text(libc.cstr text, i32 length, ptr<paragraph_paint_t> paint):i32
+
+#linkid nu_text_bitmap
+fn nu_text_bitmap(libc.cstr text, int size, int weight, int italic,
+                  ptr<text_bitmap_native_t> out):int
+
+#linkid nu_text_bitmap_free
+fn nu_text_bitmap_free(ptr<text_bitmap_native_t> bitmap)
 
 #linkid nu_measure_text_metric
 fn nu_measure_text_metric(libc.cstr text, int size, int bold, int selector):int
@@ -1197,6 +1211,100 @@ fn native_measure_metric(string s, int size, int weight, int selector):int {
     return nu_measure_text_metric(s.to_cstr(), size, weight, selector)
 }
 
+const SOFT_TEXT_CACHE_MAX = 256
+const SOFT_TEXT_CACHE_BUDGET = 16777216
+
+type soft_text_cache_entry_t = struct {
+    string key
+    ref<ui.soft_text_bitmap_t>? bitmap
+    int bytes
+}
+
+[soft_text_cache_entry_t;256] g_soft_text_cache = []
+int g_soft_text_cache_at = 0
+int g_soft_text_cache_bytes = 0
+
+fn soft_text_cache_find(string key):ref<ui.soft_text_bitmap_t>? {
+    var i = 0
+    for i < SOFT_TEXT_CACHE_MAX {
+        if g_soft_text_cache[i].key == key &&
+           g_soft_text_cache[i].bitmap is ref<ui.soft_text_bitmap_t> {
+            return g_soft_text_cache[i].bitmap as ref<ui.soft_text_bitmap_t>
+        }
+        i += 1
+    }
+    return null
+}
+
+fn soft_text_cache_store(string key, ref<ui.soft_text_bitmap_t> bitmap,
+                         int bytes) {
+    if bytes <= 0 || bytes > SOFT_TEXT_CACHE_BUDGET {
+        return
+    }
+    var guard = 0
+    for guard < SOFT_TEXT_CACHE_MAX {
+        if g_soft_text_cache_bytes + bytes <= SOFT_TEXT_CACHE_BUDGET {
+            break
+        }
+        var evict = g_soft_text_cache_at
+        if g_soft_text_cache[evict].key.len() > 0 {
+            g_soft_text_cache_bytes -= g_soft_text_cache[evict].bytes
+        }
+        g_soft_text_cache[evict] = soft_text_cache_entry_t{
+            key: '', bitmap: null, bytes: 0,
+        }
+        g_soft_text_cache_at = (evict + 1) % SOFT_TEXT_CACHE_MAX
+        guard += 1
+    }
+    var at = g_soft_text_cache_at
+    if g_soft_text_cache[at].key.len() > 0 {
+        g_soft_text_cache_bytes -= g_soft_text_cache[at].bytes
+    }
+    g_soft_text_cache[at] = soft_text_cache_entry_t{
+        key: key, bitmap: bitmap, bytes: bytes,
+    }
+    g_soft_text_cache_bytes += bytes
+    g_soft_text_cache_at = (at + 1) % SOFT_TEXT_CACHE_MAX
+}
+
+fn native_soft_text_load(string s, int size,
+                         int weight):ref<ui.soft_text_bitmap_t>? {
+    if s.len() == 0 || size <= 0 || size > 1024 {
+        return null
+    }
+    var key = fmt.sprintf('%d:%d:%d:', size, weight, s.len()) + s
+    var hit = soft_text_cache_find(key)
+    if hit is ref<ui.soft_text_bitmap_t> {
+        return hit as ref<ui.soft_text_bitmap_t>
+    }
+    var native = text_bitmap_native_t{}
+    if nu_text_bitmap(s.to_cstr(), size, weight, 0, &native) != 1 {
+        return null
+    }
+    if native.width <= 0 || native.height <= 0 {
+        nu_text_bitmap_free(&native)
+        return null
+    }
+    var width = native.width as int
+    var height = native.height as int
+    var count = width * height
+    var coverage = vec<u8>.new(0 as u8, count)
+    libc.memcpy(coverage.ref() as anyptr, native.coverage, count as u64)
+    var bitmap = new ui.soft_text_bitmap_t(
+        width = width,
+        height = height,
+        baseline = native.baseline as int,
+        coverage = coverage,
+    )
+    nu_text_bitmap_free(&native)
+    soft_text_cache_store(key, bitmap, count + 64)
+    return bitmap
+}
+
+pub fn install_soft_text_loader() {
+    ui.set_soft_text_loader(native_soft_text_load)
+}
+
 fn native_measure_styled(string s, int size, int weight, string family,
                          int spacing):int {
     return nu_measure_text_ex(
@@ -1348,6 +1456,7 @@ fn use_native_metrics() {
         ui.set_rich_text_draw_styled(native_draw_rich_styled)
     }
     ui.set_paint_flush(nu_flush_text)
+    ui.set_soft_text_loader(native_soft_text_load)
 }
 
 type select_ui_state_t = struct {

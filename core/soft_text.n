@@ -1,0 +1,105 @@
+mod core
+
+// Text compositing for the software CPU backend.
+//
+// The platform text stack keeps ownership of shaping and glyph rasterization.
+// It returns a top-down coverage bitmap plus the baseline offset; this module
+// applies the clip/affine stack, tints the coverage, and blends it into the
+// soft surface. No platform draw call is made here, so the soft backend stays
+// independent of Cairo/CoreGraphics/GDI.
+
+pub type soft_text_bitmap_t = struct {
+    int width
+    int height
+    int baseline
+    [u8] coverage
+}
+
+pub type soft_text_load_fn_t = fn(string text, int size,
+                                  int weight):ref<soft_text_bitmap_t>?
+
+soft_text_load_fn_t? g_soft_text_loader = null
+
+pub fn set_soft_text_loader(fn(string text, int size,
+                               int weight):ref<soft_text_bitmap_t>? load) {
+    g_soft_text_loader = load as soft_text_load_fn_t
+}
+
+pub fn clear_soft_text_loader() {
+    g_soft_text_loader = null
+}
+
+fn soft_text_floor(float v):int {
+    var i = v as int
+    if v < (i as float) {
+        i -= 1
+    }
+    return i
+}
+
+// Draw `s` with its line-box top at (x, y), matching the platform canvas
+// contract; `bitmap.baseline` rows down is the text baseline. Returns true
+// when at least one destination pixel was blended. Missing loaders, invalid
+// bitmaps, and fully clipped/offscreen runs fail closed and leave the surface
+// untouched.
+pub fn soft_text_draw(ref<soft_surface_t> surface, int x, int y,
+                      string s, int size, int weight, color_t c):bool {
+    if surface.width <= 0 || surface.height <= 0 || s.len() == 0 ||
+       size <= 0 || c.a == 0 {
+        return false
+    }
+    if !(g_soft_text_loader is soft_text_load_fn_t) {
+        return false
+    }
+    var load = g_soft_text_loader as soft_text_load_fn_t
+    var loaded = load(s, size, weight)
+    if !(loaded is ref<soft_text_bitmap_t>) {
+        return false
+    }
+    var bitmap = loaded as ref<soft_text_bitmap_t>
+    if bitmap.width <= 0 || bitmap.height <= 0 ||
+       bitmap.coverage.len() < bitmap.width * bitmap.height {
+        return false
+    }
+    var bounds = soft_transform_bounds(
+        surface.transform, x as float, y as float,
+        (x + bitmap.width) as float, (y + bitmap.height) as float)
+    bounds = damage_intersection(bounds, surface.visible_bounds())
+    if damage_is_empty(bounds) {
+        return false
+    }
+    var inverse = soft_float_affine(surface.transform)
+    if inverse.det == 0.0 {
+        return false
+    }
+    var x0 = soft_bounds_max(0, bounds.x)
+    var y0 = soft_bounds_max(0, bounds.y)
+    var x1 = soft_bounds_min(surface.width, bounds.x + bounds.w)
+    var y1 = soft_bounds_min(surface.height, bounds.y + bounds.h)
+    var drew = false
+    var py = y0
+    for py < y1 {
+        var sy = (py as float) + 0.5
+        var px = x0
+        for px < x1 {
+            var sx = (px as float) + 0.5
+            var lx = soft_inverse_x(inverse, sx, sy)
+            var ly = soft_inverse_y(inverse, sx, sy)
+            var ix = soft_text_floor(lx - (x as float))
+            var iy = soft_text_floor(ly - (y as float))
+            if ix >= 0 && iy >= 0 && ix < bitmap.width && iy < bitmap.height {
+                var coverage = bitmap.coverage[iy * bitmap.width + ix] as int
+                var alpha = coverage * (c.a as int) / 255
+                if alpha > 0 && surface.point_visible(sx, sy) {
+                    surface.blend_at(px, py, color_t{
+                        r: c.r, g: c.g, b: c.b, a: alpha as u8,
+                    })
+                    drew = true
+                }
+            }
+            px += 1
+        }
+        py += 1
+    }
+    return drew
+}

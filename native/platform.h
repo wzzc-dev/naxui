@@ -37,6 +37,26 @@ int nu_present(void);
 // same success meaning as nu_present().
 int nu_present_region(const nu_present_rect_t *rects, int64_t count);
 
+// Top-down coverage bitmap for one shaped text run. The platform text stack
+// shapes and rasterizes the run; the soft renderer composites the bitmap and
+// applies its own clip/affine stack. The bitmap origin is the line-box top,
+// matching the canvas contract; `baseline` records the baseline row inside
+// `coverage` as metadata.
+typedef struct {
+    int width;
+    int height;
+    int baseline;
+    unsigned char *coverage;
+} naxui_text_bitmap_t;
+
+// Rasterize `text` at `size`/`weight` to an antialiased coverage bitmap.
+// Returns 1 on success and fills every field; 0 fails closed and zeroes the
+// bitmap. On success the caller owns `coverage` and must pass the bitmap to
+// nu_text_bitmap_free().
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out);
+void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap);
+
 // Installs the process-wide async-image completion hook exactly once after
 // worker startup succeeds. The hook advances nu_image_version() and, on macOS,
 // posts a paint wake; Linux/Windows observe the revision from their
