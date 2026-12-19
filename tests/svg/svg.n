@@ -75,6 +75,18 @@ fn svg_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
 fn svg_canvas_t.pop_affine(&self) {
 }
 
+fn svg_close(float a, float b):bool {
+    var delta = a - b
+    if delta < 0.0 {
+        delta = -delta
+    }
+    return delta < 0.02
+}
+
+fn svg_close_xy(float x, float y, float expected_x, float expected_y):bool {
+    return svg_close(x, expected_x) && svg_close(y, expected_y)
+}
+
 test 'shape subset and canonical paths' {
     var doc = ui.parse_svg('<svg viewBox="0 0 100 50"><rect x="1" y="2" width="10" height="20" fill="#ff0000"/><circle cx="30" cy="20" r="5"/><line x1="0" y1="0" x2="10" y2="10" stroke="blue"/><polyline points="1,2 3,4 5,6" stroke="green"/><polygon points="1,1 4,1 4,4" fill="#fff"/><path d="M 5 5 L 10 5 C 12 6 13 7 14 8 Q 15 9 16 10 Z"/></svg>')
     testing.assert(doc.ok)
@@ -225,13 +237,12 @@ test 'active and external content is rejected' {
 }
 
 test 'unsupported geometry and attributes are explicit ignored warnings' {
-    var doc = ui.parse_svg('<svg viewBox="0 0 20 20" preserveAspectRatio="none"><ellipse cx="10" cy="10" rx="5" ry="4"/><rect width="10" height="10" rx="2" cx="4" class="logo" filter="url(#f)" data-extra="x"/><rect width="5" height="5"/></svg>')
+    var doc = ui.parse_svg('<svg viewBox="0 0 20 20" preserveAspectRatio="none"><text x="1" y="1">x</text><rect width="10" height="10" rx="2" cx="4" class="logo" filter="url(#f)" data-extra="x"/><rect width="5" height="5"/></svg>')
     testing.assert(doc.ok)
     testing.assert(doc.shape_count == 2)
-    testing.assert(doc.ignored >= 8)
+    testing.assert(doc.ignored >= 6)
     testing.assert(doc.warnings.contains('attribute preserveAspectRatio'))
-    testing.assert(doc.warnings.contains('element <ellipse> ignored'))
-    testing.assert(doc.warnings.contains('attribute rx'))
+    testing.assert(doc.warnings.contains('element <text> ignored'))
     testing.assert(doc.warnings.contains('attribute cx'))
     testing.assert(doc.warnings.contains('attribute class'))
     testing.assert(doc.warnings.contains('attribute filter'))
@@ -250,18 +261,275 @@ test 'transform subset rejects rotate and nonuniform scale' {
     testing.assert(huge.error.contains('translation is too large'))
 }
 
-test 'path subset is absolute M L C Q Z only' {
-    var relative = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="m 0 0 l 2 2"/></svg>')
-    testing.assert(!relative.ok)
-    testing.assert(relative.error.contains('relative path'))
-    var arc = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A 2 2 0 0 0 4 4"/></svg>')
-    testing.assert(!arc.ok)
-    testing.assert(arc.error.contains('unsupported path command'))
+test 'path requires move start and rejects unsupported syntax' {
     var no_move = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="L 1 1"/></svg>')
     testing.assert(!no_move.ok)
     testing.assert(no_move.error.contains('must start with M'))
     var exponent = ui.parse_svg('<svg viewBox="0 0 40 10"><path d="M 1e1 0 L 2.5E+1 4"/></svg>')
     testing.assert(!exponent.ok)
+    var unknown = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 R 2 2"/></svg>')
+    testing.assert(!unknown.ok)
+    testing.assert(unknown.error.contains('unsupported path command'))
+}
+
+test 'relative path commands expand to absolute geometry' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 100 100"><path d="m 5 5 l 10 0 c 2 3 4 5 6 7 q 2 -2 4 0 z"/></svg>')
+    testing.assert(doc.ok)
+    testing.assert(doc.shape_count == 1)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 5)
+    testing.assert(shape.segs[0].op == ui.svg_op_t.MOVE)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 5.0, 5.0))
+    testing.assert(svg_close_xy(shape.segs[1].a, shape.segs[1].b, 15.0, 5.0))
+    testing.assert(svg_close_xy(shape.segs[2].a, shape.segs[2].b, 17.0, 8.0))
+    testing.assert(svg_close_xy(shape.segs[2].c, shape.segs[2].d, 19.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[2].e, shape.segs[2].f, 21.0, 12.0))
+    testing.assert(svg_close_xy(shape.segs[3].a, shape.segs[3].b, 23.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[3].c, shape.segs[3].d, 25.0, 12.0))
+    testing.assert(shape.segs[4].op == ui.svg_op_t.CLOSE)
+    testing.assert(shape.d.starts_with('M 5 5 L 15 5 C '))
+
+    var multi = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="m 1 2 3 4 5 6 z"/></svg>')
+    testing.assert(multi.ok)
+    var mshape = multi.shapes[0]
+    testing.assert(mshape.segs.len() == 4)
+    testing.assert(svg_close_xy(mshape.segs[0].a, mshape.segs[0].b, 1.0, 2.0))
+    testing.assert(svg_close_xy(mshape.segs[1].a, mshape.segs[1].b, 4.0, 6.0))
+    testing.assert(svg_close_xy(mshape.segs[2].a, mshape.segs[2].b, 9.0, 12.0))
+    testing.assert(mshape.segs[3].op == ui.svg_op_t.CLOSE)
+}
+
+test 'horizontal vertical smooth and relative commands use current point' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 100 100"><path d="M 10 10 H 20 25 V 20 30 h -5 v -5 s 2 2 3 3 t 4 4"/></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 9)
+    testing.assert(svg_close_xy(shape.segs[1].a, shape.segs[1].b, 20.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[2].a, shape.segs[2].b, 25.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[3].a, shape.segs[3].b, 25.0, 20.0))
+    testing.assert(svg_close_xy(shape.segs[4].a, shape.segs[4].b, 25.0, 30.0))
+    testing.assert(svg_close_xy(shape.segs[5].a, shape.segs[5].b, 20.0, 30.0))
+    testing.assert(svg_close_xy(shape.segs[6].a, shape.segs[6].b, 20.0, 25.0))
+    testing.assert(svg_close_xy(shape.segs[7].a, shape.segs[7].b, 20.0, 25.0))
+    testing.assert(svg_close_xy(shape.segs[7].c, shape.segs[7].d, 22.0, 27.0))
+    testing.assert(svg_close_xy(shape.segs[7].e, shape.segs[7].f, 23.0, 28.0))
+    testing.assert(svg_close_xy(shape.segs[8].a, shape.segs[8].b, 23.0, 28.0))
+    testing.assert(svg_close_xy(shape.segs[8].c, shape.segs[8].d, 27.0, 32.0))
+
+    var smooth = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 C 1 1 2 2 3 3 S 5 5 6 6 T 8 8"/></svg>')
+    testing.assert(smooth.ok)
+    var sshape = smooth.shapes[0]
+    testing.assert(sshape.segs.len() == 4)
+    testing.assert(svg_close_xy(sshape.segs[2].a, sshape.segs[2].b, 4.0, 4.0))
+    testing.assert(svg_close_xy(sshape.segs[2].c, sshape.segs[2].d, 5.0, 5.0))
+    testing.assert(svg_close_xy(sshape.segs[2].e, sshape.segs[2].f, 6.0, 6.0))
+    testing.assert(svg_close_xy(sshape.segs[3].a, sshape.segs[3].b, 6.0, 6.0))
+    testing.assert(svg_close_xy(sshape.segs[3].c, sshape.segs[3].d, 8.0, 8.0))
+
+    var quad = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 Q 1 1 2 2 T 4 4 T 6 6"/></svg>')
+    testing.assert(quad.ok)
+    var qshape = quad.shapes[0]
+    testing.assert(qshape.segs.len() == 4)
+    testing.assert(svg_close_xy(qshape.segs[2].a, qshape.segs[2].b, 3.0, 3.0))
+    testing.assert(svg_close_xy(qshape.segs[2].c, qshape.segs[2].d, 4.0, 4.0))
+    testing.assert(svg_close_xy(qshape.segs[3].a, qshape.segs[3].b, 5.0, 5.0))
+    testing.assert(svg_close_xy(qshape.segs[3].c, qshape.segs[3].d, 6.0, 6.0))
+}
+
+test 'close resets current point for following subpaths' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 30 30"><path d="M 10 10 l 5 0 l 0 5 z m 2 2 l 1 0"/></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 6)
+    testing.assert(shape.segs[3].op == ui.svg_op_t.CLOSE)
+    testing.assert(svg_close_xy(shape.segs[4].a, shape.segs[4].b, 12.0, 12.0))
+    testing.assert(svg_close_xy(shape.segs[5].a, shape.segs[5].b, 13.0, 12.0))
+}
+
+test 'arc expands four quadrants into a closed cubic outline' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 40 40"><path d="M 20 10 A 10 10 0 0 1 10 20 A 10 10 0 0 1 0 10 A 10 10 0 0 1 10 0 A 10 10 0 0 1 20 10 Z"/></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 6)
+    testing.assert(shape.segs[0].op == ui.svg_op_t.MOVE)
+    testing.assert(shape.segs[1].op == ui.svg_op_t.CUBIC)
+    testing.assert(shape.segs[2].op == ui.svg_op_t.CUBIC)
+    testing.assert(shape.segs[3].op == ui.svg_op_t.CUBIC)
+    testing.assert(shape.segs[4].op == ui.svg_op_t.CUBIC)
+    testing.assert(shape.segs[5].op == ui.svg_op_t.CLOSE)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 20.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[1].e, shape.segs[1].f, 10.0, 20.0))
+    testing.assert(svg_close_xy(shape.segs[2].e, shape.segs[2].f, 0.0, 10.0))
+    testing.assert(svg_close_xy(shape.segs[3].e, shape.segs[3].f, 10.0, 0.0))
+    testing.assert(svg_close_xy(shape.segs[4].e, shape.segs[4].f, 20.0, 10.0))
+}
+
+test 'arc large-arc and sweep flags select distinct geometry' {
+    var small = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="m 0 0 a 10 10 0 0 1 10 10"/></svg>')
+    testing.assert(small.ok)
+    var small_shape = small.shapes[0]
+    testing.assert(small_shape.segs.len() == 2)
+    testing.assert(svg_close_xy(small_shape.segs[1].a, small_shape.segs[1].b, 5.523, 0.0))
+    testing.assert(svg_close_xy(small_shape.segs[1].c, small_shape.segs[1].d, 10.0, 4.477))
+    testing.assert(svg_close_xy(small_shape.segs[1].e, small_shape.segs[1].f, 10.0, 10.0))
+
+    var opposite = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 A 10 10 0 0 0 10 10"/></svg>')
+    testing.assert(opposite.ok)
+    var opposite_shape = opposite.shapes[0]
+    testing.assert(opposite_shape.segs.len() == 2)
+    testing.assert(svg_close_xy(opposite_shape.segs[1].a, opposite_shape.segs[1].b, 0.0, 5.523))
+    testing.assert(svg_close_xy(opposite_shape.segs[1].c, opposite_shape.segs[1].d, 4.477, 10.0))
+    testing.assert(svg_close_xy(opposite_shape.segs[1].e, opposite_shape.segs[1].f, 10.0, 10.0))
+
+    var large_sweep = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 A 10 10 0 1 1 10 10"/></svg>')
+    testing.assert(large_sweep.ok)
+    var ls_shape = large_sweep.shapes[0]
+    testing.assert(ls_shape.segs.len() == 4)
+    testing.assert(svg_close_xy(ls_shape.segs[1].e, ls_shape.segs[1].f, 10.0, -10.0))
+    testing.assert(svg_close_xy(ls_shape.segs[3].e, ls_shape.segs[3].f, 10.0, 10.0))
+
+    var large_opposite = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 A 10 10 0 1 0 10 10"/></svg>')
+    testing.assert(large_opposite.ok)
+    var lo_shape = large_opposite.shapes[0]
+    testing.assert(lo_shape.segs.len() == 4)
+    testing.assert(svg_close_xy(lo_shape.segs[1].e, lo_shape.segs[1].f, -10.0, 10.0))
+    testing.assert(svg_close_xy(lo_shape.segs[3].e, lo_shape.segs[3].f, 10.0, 10.0))
+}
+
+test 'arc geometry applies uniform transform and translation' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 40 40"><g transform="translate(10 4) scale(2)"><path d="M 0 0 A 2 2 0 0 1 2 2"/></g></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 2)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 10.0, 4.0))
+    testing.assert(svg_close_xy(shape.segs[1].a, shape.segs[1].b, 12.209, 4.0))
+    testing.assert(svg_close_xy(shape.segs[1].c, shape.segs[1].d, 14.0, 5.791))
+    testing.assert(svg_close_xy(shape.segs[1].e, shape.segs[1].f, 14.0, 8.0))
+}
+
+test 'arc rotation and degenerate parameters remain bounded' {
+    var rotated = ui.parse_svg('<svg viewBox="0 0 30 30"><path d="M 0 0 A 10 5 45 0 1 10 10"/></svg>')
+    testing.assert(rotated.ok)
+    testing.assert(rotated.shapes[0].segs.len() >= 2)
+    testing.assert(svg_close_xy(rotated.shapes[0].segs[1].e, rotated.shapes[0].segs[1].f, 10.0, 10.0))
+    var unrotated = ui.parse_svg('<svg viewBox="0 0 30 30"><path d="M 0 0 A 10 5 0 0 1 10 10"/></svg>')
+    testing.assert(unrotated.ok)
+    testing.assert(!svg_close(rotated.shapes[0].segs[1].a, unrotated.shapes[0].segs[1].a) ||
+                   !svg_close(rotated.shapes[0].segs[1].b, unrotated.shapes[0].segs[1].b))
+
+    var zero_radius = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 0 0 A 0 5 0 0 1 10 10"/></svg>')
+    testing.assert(zero_radius.ok)
+    var zshape = zero_radius.shapes[0]
+    testing.assert(zshape.segs.len() == 2)
+    testing.assert(zshape.segs[1].op == ui.svg_op_t.LINE)
+    testing.assert(svg_close_xy(zshape.segs[1].a, zshape.segs[1].b, 10.0, 10.0))
+
+    var coincident = ui.parse_svg('<svg viewBox="0 0 20 20"><path d="M 5 5 A 3 4 0 0 1 5 5"/></svg>')
+    testing.assert(coincident.ok)
+    testing.assert(coincident.shapes[0].segs.len() == 1)
+    testing.assert(coincident.shapes[0].segs[0].op == ui.svg_op_t.MOVE)
+}
+
+test 'invalid arc parameters fail closed' {
+    var negative = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A -2 2 0 0 1 4 4"/></svg>')
+    testing.assert(!negative.ok)
+    testing.assert(negative.error.contains('radii'))
+    var large_flag = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A 2 2 0 2 1 4 4"/></svg>')
+    testing.assert(!large_flag.ok)
+    testing.assert(large_flag.error.contains('large-arc'))
+    var sweep_flag = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A 2 2 0 0 2 4 4"/></svg>')
+    testing.assert(!sweep_flag.ok)
+    testing.assert(sweep_flag.error.contains('sweep'))
+    var fractional = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A 2 2 0 0.5 1 4 4"/></svg>')
+    testing.assert(!fractional.ok)
+    testing.assert(fractional.error.contains('flag'))
+    var missing_y = ui.parse_svg('<svg viewBox="0 0 10 10"><path d="M 0 0 A 2 2 0 0 1 4"/></svg>')
+    testing.assert(!missing_y.ok)
+    testing.assert(missing_y.error.contains('A needs y'))
+}
+
+test 'arc expansion obeys per-arc and per-path segment caps' {
+    var huge = ui.parse_svg('<svg viewBox="0 0 1000000 1000000"><path d="M 0 0 A 1000000 1000000 0 1 1 1000000 1000000"/></svg>')
+    testing.assert(huge.ok)
+    var shape = huge.shapes[0]
+    var cubics = 0
+    for seg in shape.segs {
+        if seg.op == ui.svg_op_t.CUBIC {
+            cubics += 1
+        }
+    }
+    testing.assert(cubics > 1)
+    testing.assert(cubics <= 24)
+    testing.assert(shape.segs.len() == cubics + 1)
+    testing.assert(svg_close_xy(shape.segs[shape.segs.len() - 1].e,
+                                shape.segs[shape.segs.len() - 1].f, 1000000.0, 1000000.0))
+
+    var many = 'm 0 0 '
+    for int i = 0; i < 100; i += 1 {
+        many += 'a 1000 1000 0 1 1 1000 0 '
+    }
+    var too_many = ui.parse_svg('<svg viewBox="0 0 200000 200000"><path d="' + many + '"/></svg>')
+    testing.assert(!too_many.ok)
+    testing.assert(too_many.error.contains('too many commands'))
+}
+
+test 'ellipse expands to a closed cubic outline' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 60 40"><ellipse cx="30" cy="20" rx="10" ry="5" fill="#ff0000"/></svg>')
+    testing.assert(doc.ok)
+    testing.assert(doc.shape_count == 1)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 6)
+    testing.assert(shape.segs[0].op == ui.svg_op_t.MOVE)
+    testing.assert(shape.segs[5].op == ui.svg_op_t.CLOSE)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 40.0, 20.0))
+    testing.assert(svg_close_xy(shape.segs[1].e, shape.segs[1].f, 30.0, 25.0))
+    testing.assert(svg_close_xy(shape.segs[2].e, shape.segs[2].f, 20.0, 20.0))
+    testing.assert(svg_close_xy(shape.segs[3].e, shape.segs[3].f, 30.0, 15.0))
+    testing.assert(svg_close_xy(shape.segs[4].e, shape.segs[4].f, 40.0, 20.0))
+    var invalid = ui.parse_svg('<svg viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="0" ry="5"/></svg>')
+    testing.assert(!invalid.ok)
+    testing.assert(invalid.error.contains('ellipse rx/ry'))
+}
+
+test 'rounded rect expands fallback and clamped corner radii' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 40 40"><rect x="1" y="2" width="10" height="20" rx="2" ry="3"/></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 10)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 3.0, 2.0))
+    testing.assert(svg_close_xy(shape.segs[1].a, shape.segs[1].b, 9.0, 2.0))
+    testing.assert(svg_close_xy(shape.segs[2].e, shape.segs[2].f, 11.0, 5.0))
+    testing.assert(svg_close_xy(shape.segs[3].a, shape.segs[3].b, 11.0, 19.0))
+    testing.assert(svg_close_xy(shape.segs[4].e, shape.segs[4].f, 9.0, 22.0))
+    testing.assert(svg_close_xy(shape.segs[5].a, shape.segs[5].b, 3.0, 22.0))
+    testing.assert(svg_close_xy(shape.segs[6].e, shape.segs[6].f, 1.0, 19.0))
+    testing.assert(svg_close_xy(shape.segs[7].a, shape.segs[7].b, 1.0, 5.0))
+    testing.assert(svg_close_xy(shape.segs[8].e, shape.segs[8].f, 3.0, 2.0))
+    testing.assert(shape.segs[9].op == ui.svg_op_t.CLOSE)
+
+    var rx_only = ui.parse_svg('<svg viewBox="0 0 20 20"><rect width="10" height="10" rx="2"/></svg>')
+    testing.assert(rx_only.ok)
+    testing.assert(svg_close_xy(rx_only.shapes[0].segs[0].a, rx_only.shapes[0].segs[0].b, 2.0, 0.0))
+    testing.assert(svg_close_xy(rx_only.shapes[0].segs[2].e, rx_only.shapes[0].segs[2].f, 10.0, 2.0))
+
+    var ry_only = ui.parse_svg('<svg viewBox="0 0 20 20"><rect width="10" height="10" ry="3"/></svg>')
+    testing.assert(ry_only.ok)
+    testing.assert(svg_close_xy(ry_only.shapes[0].segs[0].a, ry_only.shapes[0].segs[0].b, 3.0, 0.0))
+    testing.assert(svg_close_xy(ry_only.shapes[0].segs[2].e, ry_only.shapes[0].segs[2].f, 10.0, 3.0))
+
+    var clamped = ui.parse_svg('<svg viewBox="0 0 20 20"><rect width="10" height="10" rx="20" ry="7"/></svg>')
+    testing.assert(clamped.ok)
+    testing.assert(svg_close_xy(clamped.shapes[0].segs[0].a, clamped.shapes[0].segs[0].b, 5.0, 0.0))
+    testing.assert(svg_close_xy(clamped.shapes[0].segs[2].e, clamped.shapes[0].segs[2].f, 10.0, 5.0))
+
+    var square = ui.parse_svg('<svg viewBox="0 0 20 20"><rect width="10" height="10" rx="0" ry="4"/></svg>')
+    testing.assert(square.ok)
+    testing.assert(square.shapes[0].segs.len() == 5)
+    testing.assert(svg_close_xy(square.shapes[0].segs[1].a, square.shapes[0].segs[1].b, 10.0, 0.0))
+
+    var negative = ui.parse_svg('<svg viewBox="0 0 20 20"><rect width="10" height="10" rx="-1"/></svg>')
+    testing.assert(!negative.ok)
+    testing.assert(negative.error.contains('corner radii'))
 }
 
 test 'malformed input fails closed' {

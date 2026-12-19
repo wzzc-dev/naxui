@@ -83,16 +83,16 @@ var mark = ui.svg('''
 var logo = ui.svg_file('assets/logo.svg').w(160).label('Company logo')
 ```
 
-- **元素白名单**：`svg`、`g`、`rect`、`circle`、`line`、`polyline`、`polygon`、`path`。`rect` 只绘制直角矩形，`rx`/`ry` 会记录 ignored warning 但不实现圆角。`g` 继承并叠加 `fill`、`stroke`、`stroke-width` 和 opacity；group opacity 按逐 shape alpha 近似，不创建隔离合成层。不支持 `CSS style` 或 class 级联。
-- **path 子集**：仅支持绝对命令 `M`、`L`、`C`、`Q`、`Z`，允许重复坐标组。相对命令、`A/H/V/S/T` 等未列入命令、空 `d` 和缺失起始 `M` 均 fail closed。数字支持可选符号和小数；分隔符可为空白或逗号，不接受单位、百分比或 `e/E` 指数记法。
+- **元素白名单**：`svg`、`g`、`rect`、`circle`、`ellipse`、`line`、`polyline`、`polygon`、`path`。`ellipse` 必须给出正的 `rx`/`ry`；`rect` 支持 `rx`/`ry` 圆角，缺省一边时互相回退，半径 clamp 到半宽半高，任一半径为 0 时退回直角矩形。`g` 继承并叠加 `fill`、`stroke`、`stroke-width` 和 opacity；group opacity 按逐 shape alpha 近似，不创建隔离合成层。不支持 `CSS style` 或 class 级联。
+- **path 子集**：支持绝对/相对 `M/m`、`L/l`、`C/c`、`Q/q`、`H/h`、`V/v`、`S/s`、`T/t`、`Z/z`、`A/a`，允许重复坐标组；`M` 后的额外坐标组按 `L` 处理，`S`/`T` 按 SVG 规则反射前一个控制点，`Z` 后当前点回到子路径起点。相对命令、`H/V/S/T` 和椭圆弧全部展开成绝对 `M/L/C/Q/Z` 命令流。`A/a` 将端点参数转换为圆心参数并自适应展开为最多 24 段三次贝塞尔；负半径或非 0/1 的 large-arc/sweep flag 拒绝整份文档，`rx`/`ry` 为 0 时按直线处理，起终点重合时省略该弧。数字支持可选符号和小数；分隔符可为空白或逗号，不接受单位、百分比或 `e/E` 指数记法。
 - **viewBox 与变换**：支持 `viewBox`，以及 `translate(x[, y])`、`scale(s[, s])` 的正数 uniform 变换组合。`rotate`、`skew`、非 uniform scale 和超出上限的缩放拒绝整份文档。无 `viewBox` 时读取根 `width`/`height`，缺失则使用 240×160；有 `viewBox` 时 intrinsic 尺寸以 viewBox 宽高为基准，按 1–240 像素 clamp，只设置一轴时用约分后的 viewBox 比例推导另一轴。
 - **绘制属性**：`fill`、`stroke`、`stroke-width`、`fill-opacity`、`stroke-opacity`、`opacity`。颜色仅支持 `none`、`transparent`、`black`、`white`、`red`、`green`、`blue`、`gray`/`grey`、`#RGB`、`#RRGGBB`；默认 fill 为黑色、stroke 为 none、stroke-width 为 1。所有形状绘制到统一的 `NAXSVG 1 ...` 命令流，由后端按 `xMidYMid meet` 保持比例、居中并裁剪到布局盒。
 - **安全边界**：不执行脚本，不跟随 `href`/`xlink:href`/`src`，不读取外部 URL，不展开 XML entity，不解析 DOCTYPE，不支持嵌套 `svg`、`style`/CSS、`foreignObject`、`image`、`use`、filter、mask、clipPath、gradient、pattern、marker、动画、字体或事件属性（`on*`）。遇到 `script`、`style`、外部引用或 entity 时整份文档被拒绝并返回错误；未实现的元素和属性不渲染，会计入 `ignored` 并写入 `svg_warnings()`，包括无害的 `xmlns`、`id`、`class`、ARIA/role 和 `preserveAspectRatio`。
-- **资源上限**：source 256 KiB、元素嵌套 16、shape 256、累计路径段 8192、单 path 2048 段、polyline/polygon 256 点、单元素属性 32、数值绝对值 1,000,000、warning 缓冲 9000 字符。`parse_svg_file` 在读取前检查文件大小；空文件、坏标签、坏数值、坏 hex、负 stroke-width、未闭合根和超限输入均返回显式错误。
+- **资源上限**：source 256 KiB、元素嵌套 16、shape 256、累计路径段 8192、单 path 2048 段、单弧最多 24 段、polyline/polygon 256 点、单元素属性 32、数值绝对值 1,000,000、warning 缓冲 9000 字符。`parse_svg_file` 在读取前检查文件大小；空文件、坏标签、坏数值、坏 hex、负 stroke-width、未闭合根和超限输入均返回显式错误。
 - **公开诊断**：`ui.svg(markup)`、`ui.svg_file(path)`、`node_t.svg_error()`、`node_t.svg_warnings()`、`node_t.svg_ignored_count()`。无效文档在 Native 绘制 error placeholder，在 Web 输出 `.nax-svg-missing` 并保留 escaped 错误文本。
 - **真实后端**：macOS arm64 的 `nu_svg` 把 canonical 命令流解析成 CoreGraphics `CGPath`，在保存的 graphics state 内按布局盒裁剪、缩放居中，然后真实 fill/stroke；Web 生成由解析结果重写的 inline `<svg>`，用 `preserveAspectRatio="xMidYMid meet"` 和 wrapper `overflow:hidden` 保持相同 sizing/clipping 意图。两端的可访问性角色都是 `img`，label 走既有 `aria-label`/native a11y 路径。
 - **非 macOS native 边界**：Linux native、Windows native、GPU/Cairo 离屏和 portable 都返回显式 unsupported，不绘制伪造矩形，core 绘制 `SVG unsupported by backend` placeholder。当前没有 Linux/Windows 原生 SVG 光栅化证据，也没有跨平台 GUI parity 声明。
-- **剩余 gap**：不是完整 SVG DOM/XML/CSS 引擎；没有 text、rounded rect、gradients、filters、masks、clipPath、patterns、markers、images、`use`、animation、fonts、external assets、CSS selectors、nested svg 或 `preserveAspectRatio` 变体（该属性会被记录为 ignored，渲染器固定使用 meet）。group opacity 不是隔离透明组合成，重叠 fill/stroke 可能与浏览器不同。没有第三方 SVG 引擎或 rasterizer vendored；实现是本仓库的 Nax 解析器、canonical 命令流和 macOS CoreGraphics 桥接，CoreGraphics/AppKit 来自系统框架。
+- **剩余 gap**：不是完整 SVG DOM/XML/CSS 引擎；没有 text、gradients、filters、masks、clipPath、patterns、markers、images、`use`、animation、fonts、external assets、CSS selectors、nested svg 或 `preserveAspectRatio` 变体（该属性会被记录为 ignored，渲染器固定使用 meet）。椭圆弧用有界三次贝塞尔近似，不是精确圆锥曲线；group opacity 不是隔离透明组合成，重叠 fill/stroke 可能与浏览器不同。没有第三方 SVG 引擎或 rasterizer vendored；实现是本仓库的 Nax 解析器、canonical 命令流和 macOS CoreGraphics 桥接，CoreGraphics/AppKit 来自系统框架。
 
 ## 富文本 runs（rich text）
 
