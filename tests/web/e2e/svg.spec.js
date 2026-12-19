@@ -91,7 +91,7 @@ test("renders real inline SVG with matching aspect, intrinsic size, and clipping
   );
   expect(await page.locator(".nax-svg svg").count()).toBe(3);
   expect(await page.locator(".nax-svg svg script, .nax-svg svg image, .nax-svg svg use").count()).toBe(0);
-  expect(await page.locator(".nax-svg svg ellipse").count()).toBe(1);
+  expect(await page.locator('[data-path="0.2.0"] svg path').count()).toBe(5);
   expect(await page.locator(".nax-svg svg path").count()).toBeGreaterThanOrEqual(5);
 
   await page.screenshot({
