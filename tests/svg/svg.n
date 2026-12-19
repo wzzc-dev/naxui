@@ -396,6 +396,17 @@ test 'arc large-arc and sweep flags select distinct geometry' {
     testing.assert(svg_close_xy(lo_shape.segs[3].e, lo_shape.segs[3].f, 10.0, 10.0))
 }
 
+test 'arc geometry applies uniform transform and translation' {
+    var doc = ui.parse_svg('<svg viewBox="0 0 40 40"><g transform="translate(10 4) scale(2)"><path d="M 0 0 A 2 2 0 0 1 2 2"/></g></svg>')
+    testing.assert(doc.ok)
+    var shape = doc.shapes[0]
+    testing.assert(shape.segs.len() == 2)
+    testing.assert(svg_close_xy(shape.segs[0].a, shape.segs[0].b, 10.0, 4.0))
+    testing.assert(svg_close_xy(shape.segs[1].a, shape.segs[1].b, 12.209, 4.0))
+    testing.assert(svg_close_xy(shape.segs[1].c, shape.segs[1].d, 14.0, 5.791))
+    testing.assert(svg_close_xy(shape.segs[1].e, shape.segs[1].f, 14.0, 8.0))
+}
+
 test 'arc rotation and degenerate parameters remain bounded' {
     var rotated = ui.parse_svg('<svg viewBox="0 0 30 30"><path d="M 0 0 A 10 5 45 0 1 10 10"/></svg>')
     testing.assert(rotated.ok)
