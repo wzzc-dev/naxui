@@ -1,5 +1,7 @@
 mod core
 
+import fmt
+
 // Text compositing for the software CPU backend.
 //
 // The platform text stack keeps ownership of shaping and glyph rasterization.
@@ -18,15 +20,198 @@ pub type soft_text_bitmap_t = struct {
 pub type soft_text_load_fn_t = fn(string text, int size,
                                   int weight):ref<soft_text_bitmap_t>?
 
+pub type soft_text_styled_load_fn_t = fn(string text, int size, int weight,
+                                         bool italic, string family,
+                                         int spacing):ref<soft_text_bitmap_t>?
+
 soft_text_load_fn_t? g_soft_text_loader = null
+soft_text_styled_load_fn_t? g_soft_text_styled_loader = null
+
+const SOFT_TEXT_CACHE_MAX = 256
+const SOFT_TEXT_CACHE_BUDGET = 16777216
+
+type soft_text_cache_entry_t = struct {
+    string key
+    ref<soft_text_bitmap_t>? bitmap
+    int bytes
+}
+
+pub type soft_text_cache_stats_t = struct {
+    int entries
+    int bytes
+    int hits
+    int misses
+    int capacity
+    int budget
+}
+
+[soft_text_cache_entry_t;256] g_soft_text_cache = []
+int g_soft_text_cache_at = 0
+int g_soft_text_cache_bytes = 0
+int g_soft_text_cache_hits = 0
+int g_soft_text_cache_misses = 0
+
+pub fn clear_soft_text_cache() {
+    var i = 0
+    for i < SOFT_TEXT_CACHE_MAX {
+        g_soft_text_cache[i] = soft_text_cache_entry_t{
+            key: '', bitmap: null, bytes: 0,
+        }
+        i += 1
+    }
+    g_soft_text_cache_at = 0
+    g_soft_text_cache_bytes = 0
+    g_soft_text_cache_hits = 0
+    g_soft_text_cache_misses = 0
+}
+
+pub fn soft_text_cache_stats():soft_text_cache_stats_t {
+    var entries = 0
+    var i = 0
+    for i < SOFT_TEXT_CACHE_MAX {
+        if g_soft_text_cache[i].key.len() > 0 {
+            entries += 1
+        }
+        i += 1
+    }
+    return soft_text_cache_stats_t{
+        entries: entries,
+        bytes: g_soft_text_cache_bytes,
+        hits: g_soft_text_cache_hits,
+        misses: g_soft_text_cache_misses,
+        capacity: SOFT_TEXT_CACHE_MAX,
+        budget: SOFT_TEXT_CACHE_BUDGET,
+    }
+}
 
 pub fn set_soft_text_loader(fn(string text, int size,
                                int weight):ref<soft_text_bitmap_t>? load) {
     g_soft_text_loader = load as soft_text_load_fn_t
+    clear_soft_text_cache()
 }
 
 pub fn clear_soft_text_loader() {
     g_soft_text_loader = null
+    clear_soft_text_cache()
+}
+
+pub fn set_soft_text_styled_loader(
+    fn(string text, int size, int weight, bool italic, string family,
+       int spacing):ref<soft_text_bitmap_t>? load) {
+    g_soft_text_styled_loader = load as soft_text_styled_load_fn_t
+    clear_soft_text_cache()
+}
+
+pub fn clear_soft_text_styled_loader() {
+    g_soft_text_styled_loader = null
+    clear_soft_text_cache()
+}
+
+fn soft_text_cache_key(int kind, string text, int size, int weight,
+                       bool italic, string family, int spacing):string {
+    var italic_flag = 0
+    if italic {
+        italic_flag = 1
+    }
+    return fmt.sprintf(
+        '%d|%d|%d|%d|%d|%d|%d|',
+        kind, size, weight, italic_flag, spacing, family.len(), text.len(),
+    ) + family + text
+}
+
+fn soft_text_cache_find(string key):ref<soft_text_bitmap_t>? {
+    var i = 0
+    for i < SOFT_TEXT_CACHE_MAX {
+        if g_soft_text_cache[i].key == key &&
+           g_soft_text_cache[i].bitmap is ref<soft_text_bitmap_t> {
+            g_soft_text_cache_hits += 1
+            return g_soft_text_cache[i].bitmap as ref<soft_text_bitmap_t>
+        }
+        i += 1
+    }
+    g_soft_text_cache_misses += 1
+    return null
+}
+
+fn soft_text_cache_store(string key, ref<soft_text_bitmap_t> bitmap,
+                         int bytes) {
+    if bytes <= 0 || bytes > SOFT_TEXT_CACHE_BUDGET {
+        return
+    }
+    var guard = 0
+    for guard < SOFT_TEXT_CACHE_MAX {
+        if g_soft_text_cache_bytes + bytes <= SOFT_TEXT_CACHE_BUDGET {
+            break
+        }
+        var evict = g_soft_text_cache_at
+        if g_soft_text_cache[evict].key.len() > 0 {
+            g_soft_text_cache_bytes -= g_soft_text_cache[evict].bytes
+        }
+        g_soft_text_cache[evict] = soft_text_cache_entry_t{
+            key: '', bitmap: null, bytes: 0,
+        }
+        g_soft_text_cache_at = (evict + 1) % SOFT_TEXT_CACHE_MAX
+        guard += 1
+    }
+    if g_soft_text_cache_bytes + bytes > SOFT_TEXT_CACHE_BUDGET {
+        return
+    }
+    var at = g_soft_text_cache_at
+    if g_soft_text_cache[at].key.len() > 0 {
+        g_soft_text_cache_bytes -= g_soft_text_cache[at].bytes
+    }
+    g_soft_text_cache[at] = soft_text_cache_entry_t{
+        key: key, bitmap: bitmap, bytes: bytes,
+    }
+    g_soft_text_cache_bytes += bytes
+    g_soft_text_cache_at = (at + 1) % SOFT_TEXT_CACHE_MAX
+}
+
+fn soft_text_cache_loaded(string key,
+                          ref<soft_text_bitmap_t>? loaded):ref<soft_text_bitmap_t>? {
+    if !(loaded is ref<soft_text_bitmap_t>) {
+        return null
+    }
+    var bitmap = loaded as ref<soft_text_bitmap_t>
+    if bitmap.width <= 0 || bitmap.height <= 0 ||
+       bitmap.coverage.len() < bitmap.width * bitmap.height {
+        return null
+    }
+    soft_text_cache_store(
+        key,
+        bitmap,
+        bitmap.coverage.len() + 64 + key.len(),
+    )
+    return bitmap
+}
+
+fn soft_text_load_cached(string s, int size, int weight, bool italic,
+                         string family, int spacing):ref<soft_text_bitmap_t>? {
+    var styled = italic || family.len() > 0 || spacing != 0
+    var kind = 1
+    if styled {
+        kind = 2
+        if !(g_soft_text_styled_loader is soft_text_styled_load_fn_t) {
+            return null
+        }
+    } else if !(g_soft_text_loader is soft_text_load_fn_t) {
+        return null
+    }
+    var key = soft_text_cache_key(
+        kind, s, size, weight, italic, family, spacing,
+    )
+    var hit = soft_text_cache_find(key)
+    if hit is ref<soft_text_bitmap_t> {
+        return hit as ref<soft_text_bitmap_t>
+    }
+    if styled {
+        var load = g_soft_text_styled_loader as soft_text_styled_load_fn_t
+        var loaded = load(s, size, weight, italic, family, spacing)
+        return soft_text_cache_loaded(key, loaded)
+    }
+    var load = g_soft_text_loader as soft_text_load_fn_t
+    var loaded = load(s, size, weight)
+    return soft_text_cache_loaded(key, loaded)
 }
 
 fn soft_text_floor(float v):int {
@@ -37,30 +222,8 @@ fn soft_text_floor(float v):int {
     return i
 }
 
-// Draw `s` with its line-box top at (x, y), matching the platform canvas
-// contract; `bitmap.baseline` rows down is the text baseline. Returns true
-// when at least one destination pixel was blended. Missing loaders, invalid
-// bitmaps, and fully clipped/offscreen runs fail closed and leave the surface
-// untouched.
-pub fn soft_text_draw(ref<soft_surface_t> surface, int x, int y,
-                      string s, int size, int weight, color_t c):bool {
-    if surface.width <= 0 || surface.height <= 0 || s.len() == 0 ||
-       size <= 0 || c.a == 0 {
-        return false
-    }
-    if !(g_soft_text_loader is soft_text_load_fn_t) {
-        return false
-    }
-    var load = g_soft_text_loader as soft_text_load_fn_t
-    var loaded = load(s, size, weight)
-    if !(loaded is ref<soft_text_bitmap_t>) {
-        return false
-    }
-    var bitmap = loaded as ref<soft_text_bitmap_t>
-    if bitmap.width <= 0 || bitmap.height <= 0 ||
-       bitmap.coverage.len() < bitmap.width * bitmap.height {
-        return false
-    }
+fn soft_text_blit(ref<soft_surface_t> surface, int x, int y,
+                  ref<soft_text_bitmap_t> bitmap, color_t c):bool {
     var bounds = soft_transform_bounds(
         surface.transform, x as float, y as float,
         (x + bitmap.width) as float, (y + bitmap.height) as float)
@@ -102,4 +265,34 @@ pub fn soft_text_draw(ref<soft_surface_t> surface, int x, int y,
         py += 1
     }
     return drew
+}
+
+// Draw `s` with its line-box top at (x, y), matching the platform canvas
+// contract; `bitmap.baseline` rows down is the text baseline. Returns true
+// when at least one destination pixel was blended. Missing loaders, invalid
+// bitmaps, and fully clipped/offscreen runs fail closed and leave the surface
+// untouched.
+pub fn soft_text_draw(ref<soft_surface_t> surface, int x, int y,
+                      string s, int size, int weight, color_t c):bool {
+    return soft_text_draw_styled(
+        surface, x, y, s, size, weight, false, '', 0, c,
+    )
+}
+
+pub fn soft_text_draw_styled(ref<soft_surface_t> surface, int x, int y,
+                             string s, int size, int weight, bool italic,
+                             string family, int spacing, color_t c):bool {
+    if surface.width <= 0 || surface.height <= 0 || s.len() == 0 ||
+       size <= 0 || c.a == 0 {
+        return false
+    }
+    var loaded = soft_text_load_cached(
+        s, size, weight, italic, family, spacing,
+    )
+    if !(loaded is ref<soft_text_bitmap_t>) {
+        return false
+    }
+    return soft_text_blit(
+        surface, x, y, loaded as ref<soft_text_bitmap_t>, c,
+    )
 }

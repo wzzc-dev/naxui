@@ -53,6 +53,9 @@ typedef struct {
 // Returns 1 on success and fills every field; 0 fails closed and zeroes the
 // bitmap. On success the caller owns `coverage` and must pass the bitmap to
 // nu_text_bitmap_free().
+int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
+                      const char *family, int spacing_milli,
+                      naxui_text_bitmap_t *out);
 int nu_text_bitmap(const char *text, int size, int weight, int italic,
                    naxui_text_bitmap_t *out);
 void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap);

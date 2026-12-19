@@ -1547,6 +1547,33 @@ fn soft_surface_t.text(&self, int x, int y, string s, int size,
     soft_text_draw(self, x, y, s, size, weight, c)
 }
 
+fn soft_surface_t.supports_text_capability(&self):bool {
+    return true
+}
+
+fn soft_surface_t.text_styled(&self, int x, int y, string s, int size,
+                              int weight, string font_family,
+                              int letter_spacing, color_t c):int {
+    if soft_text_draw_styled(
+        self, x, y, s, size, weight, false, font_family, letter_spacing, c,
+    ) {
+        return 1
+    }
+    return 0
+}
+
+fn soft_surface_t.text_rich(&self, int x, int y, string s, int size,
+                            bool bold, bool italic, string font_family,
+                            int letter_spacing, color_t c, int alpha):int {
+    if soft_text_draw_styled(
+        self, x, y, s, size, weight_for_bold(bold), italic, font_family,
+        letter_spacing, scaled(c, alpha),
+    ) {
+        return 1
+    }
+    return 0
+}
+
 fn soft_surface_t.image(&self, int x, int y, int w, int h,
                         string path, int opacity):bool {
     if w <= 0 || h <= 0 || opacity <= 0 {

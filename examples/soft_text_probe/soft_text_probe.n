@@ -5,21 +5,12 @@ import libc
 import naxui.core as ui
 import naxui.native as native
 
-fn main() {
-    native.install_soft_text_loader()
-    var surface = ui.soft_surface(200, 64, ui.rgb(0, 0, 0))
-    var ok = ui.soft_text_draw(
-        surface, 8, 8, 'NaxUI soft text', 28, 400, ui.rgb(255, 255, 255),
-    )
-    if !ok {
-        println('[soft-text] FAIL: native loader produced no drawable bitmap')
-        libc.exit(1)
-    }
+fn painted_count(ref<ui.soft_surface_t> surface):int {
     var painted = 0
     var y = 0
-    for y < 64 {
+    for y < surface.height {
         var x = 0
-        for x < 200 {
+        for x < surface.width {
             if surface.pixel_rgb(x, y) != 0 {
                 painted += 1
             }
@@ -27,11 +18,113 @@ fn main() {
         }
         y += 1
     }
+    return painted
+}
+
+fn rightmost_painted(ref<ui.soft_surface_t> surface):int {
+    var right = -1
+    var y = 0
+    for y < surface.height {
+        var x = 0
+        for x < surface.width {
+            if surface.pixel_rgb(x, y) != 0 && x > right {
+                right = x
+            }
+            x += 1
+        }
+        y += 1
+    }
+    return right
+}
+
+fn main() {
+    native.install_soft_text_loader()
+    var white = ui.rgb(255, 255, 255)
+
+    var plain = ui.soft_surface(200, 64, ui.rgb(0, 0, 0))
+    var ok = ui.soft_text_draw(
+        plain, 8, 8, 'NaxUI soft text', 28, 400, white,
+    )
+    if !ok {
+        println('[soft-text] FAIL: native loader produced no drawable bitmap')
+        libc.exit(1)
+    }
+    var painted = painted_count(plain)
     if painted < 24 {
         println(fmt.sprintf(
             '[soft-text] FAIL: coverage too sparse (painted=%d)', painted,
         ))
         libc.exit(1)
     }
-    println(fmt.sprintf('[soft-text] PASS painted=%d', painted))
+
+    var styled_default = ui.soft_surface(200, 64, ui.rgb(0, 0, 0))
+    if !ui.soft_text_draw_styled(
+        styled_default, 8, 8, 'NaxUI soft text', 28, 400, false, '', 0, white,
+    ) {
+        println('[soft-text] FAIL: default styled draw returned no coverage')
+        libc.exit(1)
+    }
+    if painted_count(styled_default) != painted {
+        println('[soft-text] FAIL: default styled path diverged from plain path')
+        libc.exit(1)
+    }
+    if !ui.soft_text_draw_styled(
+        styled_default, 8, 8, 'NaxUI soft text', 28, 400, false, '', 0, white,
+    ) {
+        println('[soft-text] FAIL: cached styled draw returned no coverage')
+        libc.exit(1)
+    }
+
+    var untracked = ui.soft_surface(320, 64, ui.rgb(0, 0, 0))
+    var tracked = ui.soft_surface(320, 64, ui.rgb(0, 0, 0))
+    if !ui.soft_text_draw_styled(
+        untracked, 8, 8, 'NaxUI renderer', 28, 400, false,
+        'Noto Sans CJK SC', 0, white,
+    ) || !ui.soft_text_draw_styled(
+        tracked, 8, 8, 'NaxUI renderer', 28, 400, false,
+        'Noto Sans CJK SC', 120, white,
+    ) {
+        println('[soft-text] FAIL: family/tracking loader draw failed')
+        libc.exit(1)
+    }
+    var right_plain = rightmost_painted(untracked)
+    var right_tracked = rightmost_painted(tracked)
+    if painted_count(untracked) == 0 || painted_count(tracked) == 0 ||
+       right_tracked <= right_plain {
+        println(fmt.sprintf(
+            '[soft-text] FAIL: tracking not applied (plain=%d tracked=%d)',
+            right_plain, right_tracked,
+        ))
+        libc.exit(1)
+    }
+
+    var rich = ui.soft_surface(240, 72, ui.rgb(0, 0, 0))
+    ui.canvas_t rich_canvas = rich
+    var rich_ok = rich_canvas.text_rich(
+        8, 8, 'Italic rich', 28, true, true,
+        'Noto Sans CJK SC', 40, white, 255,
+    )
+    var rich_painted = painted_count(rich)
+    if rich_ok != 1 || rich_painted == 0 {
+        println(fmt.sprintf(
+            '[soft-text] FAIL: styled rich draw returned %d painted=%d',
+            rich_ok, rich_painted,
+        ))
+        libc.exit(1)
+    }
+
+    var stats = ui.soft_text_cache_stats()
+    if stats.entries <= 0 || stats.bytes <= 0 || stats.hits <= 0 ||
+       stats.capacity != 256 || stats.budget != 16777216 {
+        println(fmt.sprintf(
+            '[soft-text] FAIL: cache stats entries=%d bytes=%d hits=%d capacity=%d budget=%d',
+            stats.entries, stats.bytes, stats.hits, stats.capacity, stats.budget,
+        ))
+        libc.exit(1)
+    }
+    println(fmt.sprintf(
+        '[soft-text] PASS plain=%d tracked=%d rich=%d cache_entries=%d cache_bytes=%d cache_hits=%d',
+        painted, right_tracked, rich_painted,
+        stats.entries, stats.bytes, stats.hits,
+    ))
 }

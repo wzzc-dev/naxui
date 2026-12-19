@@ -62,6 +62,14 @@ fn order_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty)
 fn order_canvas_t.pop_affine(&self) {
 }
 
+fn order_canvas_t.supports_text_capability(&self):bool { return false }
+fn order_canvas_t.text_styled(&self, int x, int y, string s, int size,
+                              int weight, string font_family,
+                              int letter_spacing, ui.color_t c):int { return 0 }
+fn order_canvas_t.text_rich(&self, int x, int y, string s, int size,
+                            bool bold, bool italic, string font_family,
+                            int letter_spacing, ui.color_t c, int alpha):int { return 0 }
+
 fn fake_metrics(string s, int size, int weight, int which):int {
     if which == 1 {
         return size * 4 / 5

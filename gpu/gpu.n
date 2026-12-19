@@ -97,6 +97,22 @@ fn surface_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
 fn surface_t.pop_affine(&self) {
 }
 
+fn surface_t.supports_text_capability(&self):bool {
+    return false
+}
+
+fn surface_t.text_styled(&self, int x, int y, string s, int size, int weight,
+                         string font_family, int letter_spacing,
+                         ui.color_t c):int {
+    return 0
+}
+
+fn surface_t.text_rich(&self, int x, int y, string s, int size, bool bold,
+                       bool italic, string font_family, int letter_spacing,
+                       ui.color_t c, int alpha):int {
+    return 0
+}
+
 // True when EGL/GLES2 can be loaded on this machine.
 pub fn available():bool {
     return nu_gpu_available() == 1

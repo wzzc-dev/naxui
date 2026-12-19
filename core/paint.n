@@ -10,6 +10,11 @@ pub type canvas_t = interface {
     fn stroke(int x, int y, int w, int h, int radius, int width, color_t c)
     fn line(int x1, int y1, int x2, int y2, int width, color_t c)
     fn text(int x, int y, string s, int size, int weight, color_t c)
+    fn supports_text_capability():bool
+    fn text_styled(int x, int y, string s, int size, int weight,
+                   string font_family, int letter_spacing, color_t c):int
+    fn text_rich(int x, int y, string s, int size, bool bold, bool italic,
+                 string font_family, int letter_spacing, color_t c, int alpha):int
     fn image(int x, int y, int w, int h, string path, int opacity):bool
     fn svg(int x, int y, int w, int h, string commands, int opacity):bool
     fn push_clip(int x, int y, int w, int h)
@@ -29,10 +34,12 @@ text_draw_styled_fn_t? g_text_draw_styled = null
 
 pub fn set_text_draw_styled(fn(int, int, string, int, int, string, int, color_t):int draw) {
     g_text_draw_styled = draw as text_draw_styled_fn_t
+    clear_soft_text_cache()
 }
 
 pub fn clear_text_draw_styled() {
     g_text_draw_styled = null
+    clear_soft_text_cache()
 }
 
 pub fn set_paragraph_draw(paragraph_draw_fn_t? draw):paragraph_draw_fn_t? {
@@ -522,6 +529,18 @@ fn paint_text_styled(canvas_t c, style_t s, int x, int y, string text,
         g_pending_text_spacing = 0
         return
     }
+    if c.supports_text_capability() {
+        if c.text_styled(
+            x, y, text, size, weight, s.font_family, s.letter_spacing, color,
+        ) == 1 {
+            return
+        }
+        if s.font_family.len() > 0 || s.letter_spacing != 0 {
+            note_text_style_loss()
+        }
+        c.text(x, y, text, size, weight, color)
+        return
+    }
     if (s.font_family.len() > 0 || s.letter_spacing != 0) &&
        g_text_draw_styled is text_draw_styled_fn_t {
         var drew = (g_text_draw_styled as text_draw_styled_fn_t)(
@@ -538,6 +557,19 @@ fn paint_text_styled(canvas_t c, style_t s, int x, int y, string text,
 }
 
 fn paint_text_cmd(canvas_t c, paint_cmd_t cmd) {
+    if c.supports_text_capability() {
+        if c.text_styled(
+            cmd.x, cmd.y, cmd.text, cmd.font_size, cmd.weight,
+            cmd.font_family, cmd.letter_spacing, cmd.color,
+        ) == 1 {
+            return
+        }
+        if cmd.font_family.len() > 0 || cmd.letter_spacing != 0 {
+            note_text_style_loss()
+        }
+        c.text(cmd.x, cmd.y, cmd.text, cmd.font_size, cmd.weight, cmd.color)
+        return
+    }
     if (cmd.font_family.len() > 0 || cmd.letter_spacing != 0) &&
        g_text_draw_styled is text_draw_styled_fn_t {
         var drew = (g_text_draw_styled as text_draw_styled_fn_t)(
@@ -560,6 +592,29 @@ fn paint_text_cmd(canvas_t c, paint_cmd_t cmd) {
 fn paint_rich_segment(canvas_t c, int x, int y, string text, int size,
                       bool bold, bool italic, string font_family,
                       int letter_spacing, color_t color, int alpha):int {
+    if c.supports_text_capability() {
+        if c.text_rich(
+            x, y, text, size, bold, italic, font_family, letter_spacing,
+            color, alpha,
+        ) == 1 {
+            return 1
+        }
+        if font_family.len() > 0 || letter_spacing != 0 {
+            note_text_style_loss()
+        }
+        if italic {
+            note_rich_text_style_loss()
+        }
+        c.text(
+            x,
+            y,
+            text,
+            size,
+            weight_for_bold(bold),
+            scaled(color, alpha),
+        )
+        return 0
+    }
     var drew = 0
     var italic_rendered = false
     if font_family.len() > 0 || letter_spacing != 0 {
@@ -661,6 +716,22 @@ fn paint_recorder_t.push_affine(&self, int a, int b, int c, int d, int tx, int t
 
 fn paint_recorder_t.pop_affine(&self) {
     self.commands.push(paint_cmd_new(PAINT_CMD_POP_AFFINE))
+}
+
+fn paint_recorder_t.supports_text_capability(&self):bool {
+    return false
+}
+
+fn paint_recorder_t.text_styled(&self, int x, int y, string s, int size,
+                                int weight, string font_family,
+                                int letter_spacing, color_t c):int {
+    return 0
+}
+
+fn paint_recorder_t.text_rich(&self, int x, int y, string s, int size,
+                              bool bold, bool italic, string font_family,
+                              int letter_spacing, color_t c, int alpha):int {
+    return 0
 }
 
 fn paint_replay_cmd(paint_cmd_t cmd, canvas_t c) {
@@ -2057,7 +2128,8 @@ fn paint_alpha_body(node_t n, box_t b, canvas_t c, int at_ms, int parent_alpha, 
                 )
             } else {
                 var drawn = false
-                if !paint_recording() && text_dir == direction_t.LTR && plain.len() > 64 &&
+                if !paint_recording() && !c.supports_text_capability() &&
+                   text_dir == direction_t.LTR && plain.len() > 64 &&
                    n.style.font_family.len() == 0 && n.style.letter_spacing == 0 &&
                    g_paragraph_draw is paragraph_draw_fn_t {
                     var draw = g_paragraph_draw as paragraph_draw_fn_t

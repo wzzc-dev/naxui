@@ -170,6 +170,14 @@ fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) 
 fn fake_canvas_t.pop_affine(&self) {
 }
 
+fn fake_canvas_t.supports_text_capability(&self):bool { return false }
+fn fake_canvas_t.text_styled(&self, int x, int y, string s, int size,
+                             int weight, string font_family,
+                             int letter_spacing, ui.color_t c):int { return 0 }
+fn fake_canvas_t.text_rich(&self, int x, int y, string s, int size,
+                           bool bold, bool italic, string font_family,
+                           int letter_spacing, ui.color_t c, int alpha):int { return 0 }
+
 test 'layout depth guard fails closed before stack exhaustion' {
     ui.reset_layout_cache()
     ui.reset_text_cache()
