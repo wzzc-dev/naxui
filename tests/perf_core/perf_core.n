@@ -1,0 +1,279 @@
+mod perf_core
+
+import fmt
+import time
+import testing
+import naxui.core as ui
+
+const VIEW_W = 800
+const VIEW_H = 600
+const WARMUP_FRAMES = 10
+const SAMPLE_FRAMES = 40
+
+type bench_canvas_t:ui.canvas_t = struct {
+    int rects
+    int texts
+    int lines
+    int clips
+    int images
+    int svgs
+}
+
+fn bench_canvas_t.clear(&self, int w, int h, ui.color_t bg) {
+}
+
+fn bench_canvas_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    self.rects += 1
+}
+
+fn bench_canvas_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+}
+
+fn bench_canvas_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    self.lines += 1
+}
+
+fn bench_canvas_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    self.texts += 1
+}
+
+fn bench_canvas_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    self.images += 1
+    return false
+}
+
+fn bench_canvas_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    self.svgs += 1
+    return false
+}
+
+fn bench_canvas_t.push_clip(&self, int x, int y, int w, int h) {
+    self.clips += 1
+}
+
+fn bench_canvas_t.pop_clip(&self) {
+}
+
+fn bench_canvas_t.push_transform(&self, int center_x, int center_y,
+                                  int translate_x, int translate_y,
+                                  int scale_milli, int rotate_milli) {
+}
+
+fn bench_canvas_t.pop_transform(&self) {
+}
+
+fn bench_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+}
+
+fn bench_canvas_t.pop_affine(&self) {
+}
+
+fn fake_measure(string s, int size, int weight):int {
+    return ui.char_count(s) * size / 2 + weight / 100
+}
+
+fn fake_metric(string s, int size, int weight, int selector):int {
+    if selector == 1 { return size }
+    if selector == 2 { return size / 4 }
+    if selector == 3 { return size * 3 / 4 }
+    if selector == 4 { return size / 4 }
+    return ui.char_count(s) * size / 2
+}
+
+fn bg_for(int frame):ui.color_t {
+    if frame % 2 == 0 {
+        return ui.rgba(255, 255, 255, 255)
+    }
+    return ui.rgba(243, 244, 246, 255)
+}
+
+fn build_hover(int frame):ui.node_t {
+    var first_bg = ui.rgba(0, 0, 0, 0)
+    var second_bg = ui.rgba(0, 0, 0, 0)
+    if frame % 2 == 0 {
+        first_bg = ui.rgba(219, 234, 254, 255)
+    } else {
+        second_bg = ui.rgba(219, 234, 254, 255)
+    }
+    return ui.column().w(VIEW_W).h(VIEW_H).pad(24).gap(12).with_children([
+        ui.button('First action').bg(first_bg),
+        ui.button('Second action').bg(second_bg),
+        ui.text('Hover alternates between two buttons.'),
+    ])
+}
+
+fn build_repaint(int frame):ui.node_t {
+    return ui.column().w(VIEW_W).h(VIEW_H).pad(24).with_children([
+        ui.card().w(520).h(260).bg(bg_for(frame)).with_children([
+            ui.text('Repaint form'),
+            ui.row().gap(8).with_children([
+                ui.button('Save'),
+                ui.button('Cancel'),
+            ]),
+        ]),
+    ])
+}
+
+fn typed_text(int frame):string {
+    var out = ''
+    var i = 0
+    var count = frame % 24
+    for i < count {
+        out += '字'
+        i += 1
+    }
+    return out
+}
+
+fn build_typing(int frame):ui.node_t {
+    return ui.column().w(VIEW_W).h(VIEW_H).pad(24).gap(12).with_children([
+        ui.text('Typing'),
+        ui.input_value('', typed_text(frame)).w(520),
+    ])
+}
+
+fn option_row(int index, int frame):ui.node_t {
+    var bg = ui.rgba(0, 0, 0, 0)
+    if index == 1 + frame % 2 {
+        bg = ui.rgba(219, 234, 254, 255)
+    }
+    return ui.row().h(28).w(520).bg(bg).pad(4).with_children([
+        ui.text(fmt.sprintf('Option %d', index)),
+    ])
+}
+
+fn build_select(int frame, ref<ui.virtual_list_cache_t> cache):ui.node_t {
+    return ui.column().w(VIEW_W).h(VIEW_H).with_children([
+        ui.virtual_list_cached(cache, 1000, 28, VIEW_H, 0, fn(int index):ui.node_t {
+            return option_row(index, frame)
+        }),
+    ])
+}
+
+fn card_row(int index, int scroll):ui.node_t {
+    return ui.card().h(112).w(760).with_children([
+        ui.text(fmt.sprintf('Card %d title', index)),
+        ui.text('secondary line'),
+    ])
+}
+
+fn build_cards(int frame, ref<ui.virtual_list_cache_t> cache):ui.node_t {
+    var offset = (frame * 7) % 12000
+    return ui.column().w(VIEW_W).h(VIEW_H).with_children([
+        ui.virtual_list_cached(cache, 200, 112, VIEW_H, offset, fn(int index):ui.node_t {
+            return card_row(index, offset)
+        }),
+    ])
+}
+
+fn list_row(int index):ui.node_t {
+    return ui.row().h(40).w(780).pad(4).with_children([
+        ui.text(fmt.sprintf('Row %d', index)).w(120),
+        ui.text('primary label'),
+        ui.text('secondary label'),
+    ])
+}
+
+fn build_list(int frame, ref<ui.virtual_list_cache_t> cache):ui.node_t {
+    var offset = (frame * 8) % 4000000
+    return ui.column().w(VIEW_W).h(VIEW_H).with_children([
+        ui.virtual_list_cached(cache, 100000, 40, VIEW_H, offset, fn(int index):ui.node_t {
+            return list_row(index)
+        }),
+    ])
+}
+
+fn build_scene(string scene, int frame, ref<ui.virtual_list_cache_t> cache):ui.node_t {
+    if scene == 'hover' { return build_hover(frame) }
+    if scene == 'repaint' { return build_repaint(frame) }
+    if scene == 'typing' { return build_typing(frame) }
+    if scene == 'select' { return build_select(frame, cache) }
+    if scene == 'cards' { return build_cards(frame, cache) }
+    return build_list(frame, cache)
+}
+
+fn median_int([i64] values):i64 {
+    var sorted = values
+    sorted.sort(fn(int a, int b):bool { return sorted[a] < sorted[b] })
+    if sorted.len() == 0 { return 0 }
+    return sorted[sorted.len() / 2]
+}
+
+fn percentile_int([i64] values, int percentile):i64 {
+    var sorted = values
+    sorted.sort(fn(int a, int b):bool { return sorted[a] < sorted[b] })
+    if sorted.len() == 0 { return 0 }
+    var index = (sorted.len() - 1) * percentile / 100
+    if index >= sorted.len() { index = sorted.len() - 1 }
+    return sorted[index]
+}
+
+fn run_scene(string scene):void {
+    ui.reset_layout_cache()
+    ui.reset_paint_cache()
+    ui.reset_text_cache()
+    var cache = ui.virtual_list_cache()
+    var fake = new bench_canvas_t()
+    ui.canvas_t canvas = fake
+    var warm = 0
+    for warm < WARMUP_FRAMES {
+        var root = build_scene(scene, warm, cache)
+        var box = ui.layout(root, 0, 0, VIEW_W)
+        ui.paint_root_hashed(root, box, canvas, VIEW_W, VIEW_H, ui.layout_epoch())
+        warm += 1
+    }
+    var samples = vec<i64>.cap_of(SAMPLE_FRAMES)
+    var frame = WARMUP_FRAMES
+    var end = WARMUP_FRAMES + SAMPLE_FRAMES
+    for frame < end {
+        var start = time.now().ns_timestamp()
+        var root = build_scene(scene, frame, cache)
+        var box = ui.layout(root, 0, 0, VIEW_W)
+        ui.paint_root_hashed(root, box, canvas, VIEW_W, VIEW_H, ui.layout_epoch())
+        var elapsed = time.now().ns_timestamp() - start
+        samples.push(elapsed)
+        frame += 1
+    }
+    var median_ns = median_int(samples)
+    var p95_ns = percentile_int(samples, 95)
+    println(fmt.sprintf(
+        '[perf-core] scene=%s frames=%d median_us=%d p95_us=%d rects=%d texts=%d lines=%d clips=%d',
+        scene,
+        samples.len(),
+        median_ns / 1000,
+        p95_ns / 1000,
+        fake.rects,
+        fake.texts,
+        fake.lines,
+        fake.clips,
+    ))
+}
+
+test 'headless core scenes produce timing samples' {
+    ui.set_text_measure(fake_measure)
+    ui.set_text_metrics(fake_metric)
+    var ordered = vec<i64>.cap_of(3)
+    ordered.push(5)
+    ordered.push(1)
+    ordered.push(3)
+    testing.assert(median_int(ordered) == 3)
+    testing.assert(percentile_int(ordered, 50) == 3)
+    run_scene('hover')
+    run_scene('repaint')
+    run_scene('typing')
+    run_scene('select')
+    run_scene('cards')
+    run_scene('list')
+    testing.assert(true)
+}
+
+fn main() {
+    ui.set_text_measure(fake_measure)
+    ui.set_text_metrics(fake_metric)
+    run_scene('hover')
+    run_scene('repaint')
+    run_scene('typing')
+    run_scene('select')
+    run_scene('cards')
+    run_scene('list')
+}
