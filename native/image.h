@@ -99,6 +99,16 @@ int naxui_image_async_set_wakeup(naxui_image_async_wakeup_fn fn, void *user);
 // borrowed and must be consumed before the next path decode or clear.
 int naxui_image_decode(const char *path, naxui_image_t *out);
 
+// Decodes a PNG/JPEG into a caller-owned, tightly packed premultiplied ARGB
+// buffer and reports its dimensions. The copy is detached from the process
+// image cache before returning, so the caller may hold it indefinitely; free
+// it with naxui_soft_image_free(). Returns 1 on success and 0 on failure.
+// Images whose pixel count exceeds NAXUI_SOFT_IMAGE_MAX_PIXELS are rejected.
+#define NAXUI_SOFT_IMAGE_MAX_PIXELS 268435456U
+int naxui_soft_image_load(const char *path, unsigned int **pixels,
+                          int *width, int *height);
+void naxui_soft_image_free(unsigned int *pixels);
+
 // Requests a bounded background decode. Returns a non-zero request id, or 0
 // when the path is invalid, the queue is full, the worker could not start, or
 // a failed path has exhausted its retry budget or is waiting for backoff.

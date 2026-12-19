@@ -14,6 +14,26 @@ const SOFT_STACK_MAX = 64
 const SOFT_MATRIX_SCALE = 1000000
 const SOFT_MATRIX_SCALE_F = 1000000.0
 
+// Decoded bitmap used by the CPU backend. Pixels are premultiplied ARGB in
+// the same layout the soft surface stores; loaders own decoding and return
+// null for missing or malformed assets.
+pub type soft_image_t = struct {
+    int width
+    int height
+    [u32] pixels
+}
+
+pub type soft_image_load_fn_t = fn(string):ref<soft_image_t>?
+soft_image_load_fn_t? g_soft_image_loader = null
+
+pub fn set_soft_image_loader(fn(string path):ref<soft_image_t>? load) {
+    g_soft_image_loader = load as soft_image_load_fn_t
+}
+
+pub fn clear_soft_image_loader() {
+    g_soft_image_loader = null
+}
+
 pub type soft_affine_t = struct {
     i64 a
     i64 b
@@ -362,6 +382,51 @@ fn soft_blend(u32 dst, color_t c):u32 {
     var sr = (c.r as int) * sa / 255
     var sg = (c.g as int) * sa / 255
     var sb = (c.b as int) * sa / 255
+    var out_a = sa + da * inv / 255
+    var out_r = sr + dr * inv / 255
+    var out_g = sg + dg * inv / 255
+    var out_b = sb + db * inv / 255
+    if out_r > 255 { out_r = 255 }
+    if out_g > 255 { out_g = 255 }
+    if out_b > 255 { out_b = 255 }
+    return ((out_a as u32) << 24) | ((out_r as u32) << 16) |
+           ((out_g as u32) << 8) | (out_b as u32)
+}
+
+// Composite a premultiplied ARGB source over a premultiplied destination.
+// The image loader already stores channels multiplied by alpha, so unlike
+// soft_blend() the source channels must not be multiplied again.
+fn soft_blend_argb(u32 dst, u32 src, int opacity):u32 {
+    if opacity <= 0 {
+        return dst
+    }
+    if opacity > 255 {
+        opacity = 255
+    }
+    var sa = ((src >> 24) & (255 as u32)) as int
+    if opacity < 255 {
+        sa = (sa * opacity + 127) / 255
+    }
+    if sa <= 0 {
+        return dst
+    }
+    var sr = ((src >> 16) & (255 as u32)) as int
+    var sg = ((src >> 8) & (255 as u32)) as int
+    var sb = (src & (255 as u32)) as int
+    if opacity < 255 {
+        sr = (sr * opacity + 127) / 255
+        sg = (sg * opacity + 127) / 255
+        sb = (sb * opacity + 127) / 255
+    }
+    if sa >= 255 {
+        return ((255 as u32) << 24) | ((sr as u32) << 16) |
+               ((sg as u32) << 8) | (sb as u32)
+    }
+    var inv = 255 - sa
+    var da = ((dst >> 24) & (255 as u32)) as int
+    var dr = ((dst >> 16) & (255 as u32)) as int
+    var dg = ((dst >> 8) & (255 as u32)) as int
+    var db = (dst & (255 as u32)) as int
     var out_a = sa + da * inv / 255
     var out_r = sr + dr * inv / 255
     var out_g = sg + dg * inv / 255
@@ -1390,7 +1455,69 @@ fn soft_surface_t.text(&self, int x, int y, string s, int size,
 
 fn soft_surface_t.image(&self, int x, int y, int w, int h,
                         string path, int opacity):bool {
-    return false
+    if !(g_soft_image_loader is soft_image_load_fn_t) {
+        return false
+    }
+    if w <= 0 || h <= 0 || opacity <= 0 {
+        return true
+    }
+    var loaded = (g_soft_image_loader as soft_image_load_fn_t)(path)
+    if !(loaded is ref<soft_image_t>) {
+        return false
+    }
+    var image = loaded as ref<soft_image_t>
+    var iw = image.width
+    var ih = image.height
+    if iw <= 0 || ih <= 0 || image.pixels.len() < iw * ih {
+        return false
+    }
+    var inv = soft_float_affine(self.transform)
+    if inv.det == 0.0 {
+        return true
+    }
+    var bounds = soft_transform_bounds(
+        self.transform, x as float, y as float,
+        (x + w) as float, (y + h) as float)
+    bounds = damage_intersection(bounds, self.visible_bounds())
+    if damage_is_empty(bounds) {
+        return true
+    }
+    var x0 = soft_bounds_max(0, bounds.x)
+    var y0 = soft_bounds_max(0, bounds.y)
+    var x1 = soft_bounds_min(self.width, bounds.x + bounds.w)
+    var y1 = soft_bounds_min(self.height, bounds.y + bounds.h)
+    var dst_w = w as float
+    var dst_h = h as float
+    var src_w = iw as float
+    var src_h = ih as float
+    var py = y0
+    for py < y1 {
+        var sy = (py as float) + 0.5
+        var px = x0
+        for px < x1 {
+            var sx = (px as float) + 0.5
+            var lx = soft_inverse_x(inv, sx, sy)
+            var ly = soft_inverse_y(inv, sx, sy)
+            if lx >= x as float && lx < (x + w) as float &&
+               ly >= y as float && ly < (y + h) as float &&
+               self.point_visible(sx, sy) {
+                var u = (lx - x as float) / dst_w
+                var v = (ly - y as float) / dst_h
+                var ix = (u * src_w) as int
+                var iy = (v * src_h) as int
+                if ix < 0 { ix = 0 }
+                if ix >= iw { ix = iw - 1 }
+                if iy < 0 { iy = 0 }
+                if iy >= ih { iy = ih - 1 }
+                var at = py * self.width + px
+                self.pixels[at] = soft_blend_argb(
+                    self.pixels[at], image.pixels[iy * iw + ix], opacity)
+            }
+            px += 1
+        }
+        py += 1
+    }
+    return true
 }
 
 fn soft_surface_t.svg(&self, int x, int y, int w, int h,

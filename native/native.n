@@ -160,6 +160,13 @@ fn nu_image_cache_bytes():int
 #linkid nu_image
 fn nu_image(int x, int y, int w, int h, libc.cstr path, int opacity):int
 
+#linkid naxui_soft_image_load
+fn naxui_soft_image_load(libc.cstr path, ptr<anyptr> pixels,
+                         ptr<int> width, ptr<int> height):int
+
+#linkid naxui_soft_image_free
+fn naxui_soft_image_free(anyptr pixels)
+
 #linkid nu_svg
 fn nu_svg(int x, int y, int w, int h, libc.cstr commands, int opacity):int
 
@@ -1284,6 +1291,94 @@ fn native_draw_rich_styled(int x, int y, string s, int size, bool bold,
     )
 }
 
+const SOFT_IMAGE_CACHE_MAX = 8
+const SOFT_IMAGE_CACHE_BYTES = 33554432
+
+[ref<ui.soft_image_t>?;8] g_soft_image_cache = []
+[string;8] g_soft_image_paths = []
+[int;8] g_soft_image_sizes = []
+int g_soft_image_count = 0
+int g_soft_image_bytes = 0
+
+// The soft rasterizer asks for one bitmap per draw call. Keep a small,
+// strictly bounded cache so repainting the same icon does not re-decode it;
+// under pressure the cache drops everything instead of growing without bound.
+fn native_soft_image_cache_clear() {
+    var i = 0
+    for i < SOFT_IMAGE_CACHE_MAX {
+        g_soft_image_paths[i] = ''
+        g_soft_image_cache[i] = null
+        g_soft_image_sizes[i] = 0
+        i += 1
+    }
+    g_soft_image_count = 0
+    g_soft_image_bytes = 0
+}
+
+fn native_soft_image_cached(string path):ref<ui.soft_image_t>? {
+    var i = 0
+    for i < g_soft_image_count {
+        if g_soft_image_paths[i] == path {
+            return g_soft_image_cache[i]
+        }
+        i += 1
+    }
+    return null
+}
+
+fn native_soft_image_cache_insert(string path, ref<ui.soft_image_t> image,
+                                  int bytes) {
+    if bytes <= 0 || bytes > SOFT_IMAGE_CACHE_BYTES {
+        return
+    }
+    if g_soft_image_count >= SOFT_IMAGE_CACHE_MAX ||
+       g_soft_image_bytes + bytes > SOFT_IMAGE_CACHE_BYTES {
+        native_soft_image_cache_clear()
+    }
+    var at = g_soft_image_count
+    g_soft_image_paths[at] = path
+    g_soft_image_cache[at] = image
+    g_soft_image_sizes[at] = bytes
+    g_soft_image_count = at + 1
+    g_soft_image_bytes += bytes
+}
+
+fn native_soft_image_load(string path):ref<ui.soft_image_t>? {
+    var cached = native_soft_image_cached(path)
+    if cached is ref<ui.soft_image_t> {
+        return cached as ref<ui.soft_image_t>
+    }
+    var raw = 0 as anyptr
+    var width = 0
+    var height = 0
+    var status = naxui_soft_image_load(
+        path.to_cstr(),
+        &raw as anyptr as ptr<anyptr>,
+        &width as anyptr as ptr<int>,
+        &height as anyptr as ptr<int>,
+    )
+    if status == 0 {
+        return null
+    }
+    var count = width * height
+    if width <= 0 || height <= 0 || count <= 0 {
+        naxui_soft_image_free(raw)
+        return null
+    }
+    var pixels = vec<u32>.new(0 as u32, count)
+    var i = 0
+    for i < count {
+        var address = raw + (i * @sizeof(u32)) as anyptr
+        pixels[i] = *((address) as ptr<u32>)
+        i += 1
+    }
+    naxui_soft_image_free(raw)
+    var image = new ui.soft_image_t(
+        width = width, height = height, pixels = pixels)
+    native_soft_image_cache_insert(path, image, count * 4)
+    return image
+}
+
 fn native_now_ms():int {
     return (libc.uv_hrtime() / 1000000) as int
 }
@@ -1301,6 +1396,7 @@ fn use_native_metrics() {
     ui.set_text_metrics(native_measure_metric)
     ui.set_rich_text_metrics(native_measure_rich)
     ui.set_rich_text_draw(native_draw_rich)
+    ui.set_soft_image_loader(native_soft_image_load)
     if native_styled_supported() {
         ui.set_text_measure_styled(native_measure_styled)
         ui.set_text_metrics_styled(native_measure_metric_styled)
