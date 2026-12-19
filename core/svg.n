@@ -987,9 +987,9 @@ fn svg_ellipse_segs(svg_transform_t t, float cx, float cy, float rx, float ry):[
     return segs
 }
 
-fn svg_arc_segs(ref<svg_state_t> st, float x1, float y1, float rx, float ry,
-                float rotation, int large_arc, int sweep, float x2, float y2,
-                svg_transform_t t):[svg_seg_t] {
+fn svg_arc_segs(ref<svg_state_t> st, float tx, float ty, float scale,
+                float x1, float y1, float rx, float ry, float rotation,
+                int large_arc, int sweep, float x2, float y2):[svg_seg_t] {
     var segs = vec<svg_seg_t>.cap_of(4)
     if !st.ok {
         return segs
@@ -1010,7 +1010,7 @@ fn svg_arc_segs(ref<svg_state_t> st, float x1, float y1, float rx, float ry,
         return segs
     }
     if rx == 0.0 || ry == 0.0 {
-        segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x2), svg_bake_y(t, y2)))
+        segs.push(svg_seg_point(svg_op_t.LINE, x2 * scale + tx, y2 * scale + ty))
         return segs
     }
     var turns = (rotation / 360.0) as int
@@ -1121,9 +1121,9 @@ fn svg_arc_segs(ref<svg_state_t> st, float x1, float y1, float rx, float ry,
         }
         segs.push(svg_seg_t{
             op: svg_op_t.CUBIC,
-            a: svg_bake_x(t, cp1x), b: svg_bake_y(t, cp1y),
-            c: svg_bake_x(t, cp2x), d: svg_bake_y(t, cp2y),
-            e: svg_bake_x(t, px2), f: svg_bake_y(t, py2),
+            a: cp1x * scale + tx, b: cp1y * scale + ty,
+            c: cp2x * scale + tx, d: cp2y * scale + ty,
+            e: px2 * scale + tx, f: py2 * scale + ty,
         })
         cos1 = cos2
         sin1 = sin2
@@ -1473,8 +1473,9 @@ fn svg_parse_path(ref<svg_state_t> st, string d, svg_transform_t t):[svg_seg_t] 
                     ex = cx + ex
                     ey = cy + ey
                 }
-                var arc = svg_arc_segs(st, cx, cy, rx, ry, rotation,
-                                       large.value as int, sweep.value as int, ex, ey, t)
+                var arc = svg_arc_segs(st, t.tx, t.ty, t.scale, cx, cy, rx, ry,
+                                       rotation, large.value as int,
+                                       sweep.value as int, ex, ey)
                 for arc_seg in arc {
                     segs.push(arc_seg)
                 }
