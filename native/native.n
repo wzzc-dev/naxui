@@ -1291,63 +1291,7 @@ fn native_draw_rich_styled(int x, int y, string s, int size, bool bold,
     )
 }
 
-const SOFT_IMAGE_CACHE_MAX = 8
-const SOFT_IMAGE_CACHE_BYTES = 33554432
-
-[ref<ui.soft_image_t>?;8] g_soft_image_cache = []
-[string;8] g_soft_image_paths = []
-[int;8] g_soft_image_sizes = []
-int g_soft_image_count = 0
-int g_soft_image_bytes = 0
-
-// The soft rasterizer asks for one bitmap per draw call. Keep a small,
-// strictly bounded cache so repainting the same icon does not re-decode it;
-// under pressure the cache drops everything instead of growing without bound.
-fn native_soft_image_cache_clear() {
-    var i = 0
-    for i < SOFT_IMAGE_CACHE_MAX {
-        g_soft_image_paths[i] = ''
-        g_soft_image_cache[i] = null
-        g_soft_image_sizes[i] = 0
-        i += 1
-    }
-    g_soft_image_count = 0
-    g_soft_image_bytes = 0
-}
-
-fn native_soft_image_cached(string path):ref<ui.soft_image_t>? {
-    var i = 0
-    for i < g_soft_image_count {
-        if g_soft_image_paths[i] == path {
-            return g_soft_image_cache[i]
-        }
-        i += 1
-    }
-    return null
-}
-
-fn native_soft_image_cache_insert(string path, ref<ui.soft_image_t> image,
-                                  int bytes) {
-    if bytes <= 0 || bytes > SOFT_IMAGE_CACHE_BYTES {
-        return
-    }
-    if g_soft_image_count >= SOFT_IMAGE_CACHE_MAX ||
-       g_soft_image_bytes + bytes > SOFT_IMAGE_CACHE_BYTES {
-        native_soft_image_cache_clear()
-    }
-    var at = g_soft_image_count
-    g_soft_image_paths[at] = path
-    g_soft_image_cache[at] = image
-    g_soft_image_sizes[at] = bytes
-    g_soft_image_count = at + 1
-    g_soft_image_bytes += bytes
-}
-
 fn native_soft_image_load(string path):ref<ui.soft_image_t>? {
-    var cached = native_soft_image_cached(path)
-    if cached is ref<ui.soft_image_t> {
-        return cached as ref<ui.soft_image_t>
-    }
     var raw = 0 as anyptr
     var width = 0
     var height = 0
@@ -1375,7 +1319,6 @@ fn native_soft_image_load(string path):ref<ui.soft_image_t>? {
     naxui_soft_image_free(raw)
     var image = new ui.soft_image_t(
         width = width, height = height, pixels = pixels)
-    native_soft_image_cache_insert(path, image, count * 4)
     return image
 }
 

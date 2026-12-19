@@ -37,6 +37,20 @@ fn fake_soft_image(string path):ref<ui.soft_image_t>? {
     return new ui.soft_image_t(width = 2, height = 2, pixels = pixels)
 }
 
+fn epoch_soft_image(string path):ref<ui.soft_image_t>? {
+    g_fake_image_loads += 1
+    var pixels = vec<u32>.new(0 as u32, 1)
+    var epoch = ui.asset_epoch()
+    if epoch == 0 {
+        pixels[0] = fake_argb(255, 255, 0, 0)
+    } else if epoch == 1 {
+        pixels[0] = fake_argb(255, 0, 255, 0)
+    } else {
+        pixels[0] = fake_argb(255, 0, 0, 255)
+    }
+    return new ui.soft_image_t(width = 1, height = 1, pixels = pixels)
+}
+
 fn counting_text_measure(string s, int size, int weight):int {
     g_text_measure_calls += 1
     return ui.char_count(s) * size + weight / 100
@@ -1577,6 +1591,42 @@ test 'soft image draw fails closed without a usable loader' {
     testing.assert(canvas.image(0, 0, -1, 2, 'rgba', 255))
     testing.assert(canvas.image(100, 100, 2, 2, 'rgba', 255))
     testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    ui.clear_soft_image_loader()
+}
+
+test 'soft image cache invalidates when the asset epoch changes' {
+    ui.set_asset_epoch(0)
+    ui.clear_soft_image_loader()
+    g_fake_image_loads = 0
+    ui.set_soft_image_loader(epoch_soft_image)
+
+    var first = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t first_canvas = first
+    testing.assert(first_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(first.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(g_fake_image_loads == 1)
+
+    var cache_hit = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t cache_hit_canvas = cache_hit
+    testing.assert(cache_hit_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(cache_hit.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(g_fake_image_loads == 1)
+
+    ui.set_asset_epoch(1)
+    var replaced = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t replaced_canvas = replaced
+    testing.assert(replaced_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(replaced.pixel_rgb(0, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(g_fake_image_loads == 2)
+
+    ui.set_asset_epoch(2)
+    var latest = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t latest_canvas = latest
+    testing.assert(latest_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(latest.pixel_rgb(0, 0) == ui.rgb(0, 0, 255).pack())
+    testing.assert(g_fake_image_loads == 3)
+
+    ui.set_asset_epoch(0)
     ui.clear_soft_image_loader()
 }
 

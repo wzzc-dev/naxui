@@ -26,11 +26,104 @@ pub type soft_image_t = struct {
 pub type soft_image_load_fn_t = fn(string):ref<soft_image_t>?
 soft_image_load_fn_t? g_soft_image_loader = null
 
+const SOFT_IMAGE_CACHE_MAX = 8
+const SOFT_IMAGE_CACHE_BYTES = 33554432
+const SOFT_IMAGE_MAX_PIXELS = 268435456
+
+[ref<soft_image_t>?;8] g_soft_image_cache = []
+[string;8] g_soft_image_paths = []
+[int;8] g_soft_image_sizes = []
+int g_soft_image_count = 0
+int g_soft_image_bytes = 0
+u64 g_soft_image_cache_epoch = 0
+
+fn soft_image_cache_clear() {
+    var i = 0
+    for i < SOFT_IMAGE_CACHE_MAX {
+        g_soft_image_paths[i] = ''
+        g_soft_image_cache[i] = null
+        g_soft_image_sizes[i] = 0
+        i += 1
+    }
+    g_soft_image_count = 0
+    g_soft_image_bytes = 0
+}
+
+fn soft_image_is_valid(ref<soft_image_t> image):bool {
+    if image.width <= 0 || image.height <= 0 {
+        return false
+    }
+    if image.width > SOFT_IMAGE_MAX_PIXELS / image.height {
+        return false
+    }
+    return image.pixels.len() >= image.width * image.height
+}
+
+fn soft_image_cache_sync() {
+    var epoch = asset_epoch()
+    if epoch != g_soft_image_cache_epoch {
+        soft_image_cache_clear()
+        g_soft_image_cache_epoch = epoch
+    }
+}
+
+fn soft_image_cache_lookup(string path):ref<soft_image_t>? {
+    var i = 0
+    for i < g_soft_image_count {
+        if g_soft_image_paths[i] == path {
+            return g_soft_image_cache[i]
+        }
+        i += 1
+    }
+    return null
+}
+
+fn soft_image_cache_store(string path, ref<soft_image_t> image) {
+    var count = image.width * image.height
+    var bytes = count * 4
+    if bytes <= 0 || bytes > SOFT_IMAGE_CACHE_BYTES {
+        return
+    }
+    if g_soft_image_count >= SOFT_IMAGE_CACHE_MAX ||
+       g_soft_image_bytes + bytes > SOFT_IMAGE_CACHE_BYTES {
+        soft_image_cache_clear()
+    }
+    var at = g_soft_image_count
+    g_soft_image_paths[at] = path
+    g_soft_image_cache[at] = image
+    g_soft_image_sizes[at] = bytes
+    g_soft_image_count = at + 1
+    g_soft_image_bytes += bytes
+}
+
+fn soft_image_load_cached(string path):ref<soft_image_t>? {
+    soft_image_cache_sync()
+    var cached = soft_image_cache_lookup(path)
+    if cached is ref<soft_image_t> {
+        return cached as ref<soft_image_t>
+    }
+    if !(g_soft_image_loader is soft_image_load_fn_t) {
+        return null
+    }
+    var loaded = (g_soft_image_loader as soft_image_load_fn_t)(path)
+    if !(loaded is ref<soft_image_t>) {
+        return null
+    }
+    var image = loaded as ref<soft_image_t>
+    if !soft_image_is_valid(image) {
+        return null
+    }
+    soft_image_cache_store(path, image)
+    return image
+}
+
 pub fn set_soft_image_loader(fn(string path):ref<soft_image_t>? load) {
+    soft_image_cache_clear()
     g_soft_image_loader = load as soft_image_load_fn_t
 }
 
 pub fn clear_soft_image_loader() {
+    soft_image_cache_clear()
     g_soft_image_loader = null
 }
 
@@ -1455,22 +1548,16 @@ fn soft_surface_t.text(&self, int x, int y, string s, int size,
 
 fn soft_surface_t.image(&self, int x, int y, int w, int h,
                         string path, int opacity):bool {
-    if !(g_soft_image_loader is soft_image_load_fn_t) {
-        return false
-    }
     if w <= 0 || h <= 0 || opacity <= 0 {
         return true
     }
-    var loaded = (g_soft_image_loader as soft_image_load_fn_t)(path)
+    var loaded = soft_image_load_cached(path)
     if !(loaded is ref<soft_image_t>) {
         return false
     }
     var image = loaded as ref<soft_image_t>
     var iw = image.width
     var ih = image.height
-    if iw <= 0 || ih <= 0 || image.pixels.len() < iw * ih {
-        return false
-    }
     var inv = soft_float_affine(self.transform)
     if inv.det == 0.0 {
         return true
