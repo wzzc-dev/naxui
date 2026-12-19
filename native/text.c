@@ -749,8 +749,9 @@ int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int siz
         cr, text, x, y, size, bold, italic, rgb, alpha, family, spacing_milli);
 }
 
-int nu_text_bitmap(const char *text, int size, int weight, int italic,
-                   naxui_text_bitmap_t *out) {
+int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
+                      const char *family, int spacing_milli,
+                      naxui_text_bitmap_t *out) {
     cairo_surface_t *surface;
     cairo_t *cr;
     unsigned char *data;
@@ -764,15 +765,17 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
     int px;
     int py;
     if (!out) return 0;
-    (void) italic;
     out->width = 0;
     out->height = 0;
     out->baseline = 0;
     out->coverage = NULL;
     if (!text || !text[0] || size <= 0 || size > 1024) return 0;
-    width = ntx_measure_text(text, size, weight);
-    ascent = nu_measure_text_metric(text, size, weight, 1);
-    descent = nu_measure_text_metric(text, size, weight, 2);
+    width = nu_measure_text_ex(
+        text, size, weight, italic, 0, family, spacing_milli);
+    ascent = nu_measure_text_ex(
+        text, size, weight, italic, 1, family, spacing_milli);
+    descent = nu_measure_text_ex(
+        text, size, weight, italic, 2, family, spacing_milli);
     if (width <= 0 || ascent <= 0 || descent < 0) return 0;
     if (width > 8191) width = 8191;
     width += 1;
@@ -790,7 +793,13 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
     cairo_paint(cr);
     // Pango treats the Cairo current point as the line-box top, which matches
     // the core canvas contract; the baseline sits `ascent` rows into the bitmap.
-    ntx_draw_text(cr, text, 0, 0, size, weight, 0xFFFFFF, 255);
+    if (ntx_draw_text_impl_ex(
+        cr, text, 0, 0, size, weight, italic, 0xFFFFFF, 255,
+        family, spacing_milli) == 0) {
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        return 0;
+    }
     cairo_surface_flush(surface);
     data = cairo_image_surface_get_data(surface);
     stride = cairo_image_surface_get_stride(surface);
@@ -821,6 +830,11 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
     out->baseline = baseline;
     out->coverage = coverage;
     return 1;
+}
+
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    return nu_text_bitmap_ex(text, size, weight, italic, NULL, 0, out);
 }
 
 void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {

@@ -70,6 +70,14 @@ fn overlay_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int t
 fn overlay_canvas_t.pop_affine(&self) {
 }
 
+fn overlay_canvas_t.supports_text_capability(&self):bool { return false }
+fn overlay_canvas_t.text_styled(&self, int x, int y, string s, int size,
+                                int weight, string font_family,
+                                int letter_spacing, ui.color_t c):int { return 0 }
+fn overlay_canvas_t.text_rich(&self, int x, int y, string s, int size,
+                              bool bold, bool italic, string font_family,
+                              int letter_spacing, ui.color_t c, int alpha):int { return 0 }
+
 fn has_box(ui.box_t root, string path):bool {
     match ui.box_at_path(root, path) {
         is ui.box_t box -> { return true }

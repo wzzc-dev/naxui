@@ -9920,8 +9920,9 @@ int nu_measure_text_styled(const char *text, int size, int bold, int italic,
     return nui_measure_text_lines(text, size, bold, italic, selector);
 }
 
-int nu_text_bitmap(const char *text, int size, int weight, int italic,
-                   naxui_text_bitmap_t *out) {
+int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
+                      const char *family, int spacing_milli,
+                      naxui_text_bitmap_t *out) {
     nu_surface_t surface;
     unsigned char *bytes;
     unsigned char *coverage;
@@ -9939,10 +9940,11 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
     out->height = 0;
     out->baseline = 0;
     out->coverage = NULL;
+    if ((family && family[0]) || spacing_milli != 0) return 0;
     if (!text || !text[0] || size <= 0 || size > 1024) return 0;
-    width = nu_measure_text(text, size, weight);
-    ascent = nu_measure_text_metric(text, size, weight, 1);
-    descent = nu_measure_text_metric(text, size, weight, 2);
+    width = nu_measure_text_styled(text, size, weight, italic, 0);
+    ascent = nu_measure_text_styled(text, size, weight, italic, 1);
+    descent = nu_measure_text_styled(text, size, weight, italic, 2);
     if (width <= 0 || ascent <= 0 || descent < 0) return 0;
     if (width > 8191) width = 8191;
     width += 1;
@@ -9979,6 +9981,11 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
     out->baseline = baseline;
     out->coverage = coverage;
     return 1;
+}
+
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    return nu_text_bitmap_ex(text, size, weight, italic, NULL, 0, out);
 }
 
 void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {

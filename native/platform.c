@@ -227,12 +227,15 @@ int nu_text_styled_ex(int x, int y, const char *text, int size, int weight,
 }
 
 #if defined(_WIN32) || defined(NAXUI_PORTABLE)
-int nu_text_bitmap(const char *text, int size, int weight, int italic,
-                   naxui_text_bitmap_t *out) {
+int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
+                      const char *family, int spacing_milli,
+                      naxui_text_bitmap_t *out) {
     (void)text;
     (void)size;
     (void)weight;
     (void)italic;
+    (void)family;
+    (void)spacing_milli;
     if (out) {
         out->width = 0;
         out->height = 0;
@@ -240,6 +243,11 @@ int nu_text_bitmap(const char *text, int size, int weight, int italic,
         out->coverage = NULL;
     }
     return 0;
+}
+
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    return nu_text_bitmap_ex(text, size, weight, italic, NULL, 0, out);
 }
 
 void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {

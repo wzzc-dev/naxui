@@ -11101,6 +11101,7 @@ fn text_cache_put(string s, int kind, int font_size, int weight, int selector,
 
 fn text_cache_clear() {
     g_text_cache = null
+    clear_soft_text_cache()
 }
 
 pub fn reset_text_cache() {
@@ -11478,18 +11479,22 @@ pub fn rich_text_metrics_available():bool {
 
 pub fn set_rich_text_draw(fn(int, int, string, int, bool, bool, color_t, int):int draw) {
     g_rich_text_draw = draw as rich_text_draw_fn_t
+    clear_soft_text_cache()
 }
 
 pub fn clear_rich_text_draw() {
     g_rich_text_draw = null
+    clear_soft_text_cache()
 }
 
 pub fn set_rich_text_draw_styled(fn(int, int, string, int, bool, bool, string, int, color_t, int):int draw) {
     g_rich_text_draw_styled = draw as rich_text_draw_styled_fn_t
+    clear_soft_text_cache()
 }
 
 pub fn clear_rich_text_draw_styled() {
     g_rich_text_draw_styled = null
+    clear_soft_text_cache()
 }
 
 pub fn clear_rich_text_hooks() {

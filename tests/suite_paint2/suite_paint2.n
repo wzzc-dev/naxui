@@ -14,6 +14,20 @@ string g_styled_draw_family = ''
 int g_styled_draw_spacing = 0
 int g_styled_draw_weight = 0
 int g_fake_image_loads = 0
+int g_rich_draw_calls = 0
+int g_rich_draw_styled_calls = 0
+int g_paragraph_draw_calls = 0
+int g_soft_plain_loads = 0
+int g_soft_styled_loads = 0
+int g_soft_bitmap_width = 1
+int g_soft_bitmap_height = 1
+int g_soft_bitmap_coverage_len = 0
+string g_soft_last_text = ''
+int g_soft_last_size = 0
+int g_soft_last_weight = 0
+bool g_soft_last_italic = false
+string g_soft_last_family = ''
+int g_soft_last_spacing = 0
 
 fn fake_argb(int a, int r, int g, int b):u32 {
     return ((a as u32) << 24) | ((r as u32) << 16) |
@@ -61,12 +75,30 @@ fn counting_text_metrics(string s, int size, int weight, int selector):int {
     return size + selector
 }
 
+fn counting_text_measure_styled(string s, int size, int weight,
+                                string family, int spacing):int {
+    return counting_text_measure(s, size, weight) +
+           (ui.char_count(s) * spacing / 1000)
+}
+
+fn counting_text_metrics_styled(string s, int size, int weight, int selector,
+                                string family, int spacing):int {
+    return counting_text_metrics(s, size, weight, selector)
+}
+
 fn counting_rich_metrics(string s, int size, bool bold, bool italic, int selector):int {
     g_rich_metric_calls += 1
     var extra = 0
     if bold { extra += 1 }
     if italic { extra += 2 }
     return size + selector + extra
+}
+
+fn counting_rich_metrics_styled(string s, int size, bool bold, bool italic,
+                                int selector, string family,
+                                int spacing):int {
+    return counting_rich_metrics(s, size, bold, italic, selector) +
+           (ui.char_count(s) * spacing / 1000)
 }
 
 fn counting_styled_draw(int x, int y, string s, int size, int weight,
@@ -76,6 +108,26 @@ fn counting_styled_draw(int x, int y, string s, int size, int weight,
     g_styled_draw_spacing = spacing
     g_styled_draw_weight = weight
     return 1
+}
+
+fn counting_rich_draw(int x, int y, string s, int size, bool bold,
+                      bool italic, ui.color_t c, int alpha):int {
+    g_rich_draw_calls += 1
+    return 1
+}
+
+fn counting_rich_draw_styled(int x, int y, string s, int size, bool bold,
+                             bool italic, string family, int spacing,
+                             ui.color_t c, int alpha):int {
+    g_rich_draw_styled_calls += 1
+    return 1
+}
+
+fn counting_paragraph(int x, int y, string s, int size, int weight,
+                      int width, int line_height, ui.align_t align,
+                      ui.color_t c):bool {
+    g_paragraph_draw_calls += 1
+    return true
 }
 
 fn has_box(ui.box_t root, string path):bool {
@@ -206,6 +258,14 @@ fn fake_canvas_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) 
 
 fn fake_canvas_t.pop_affine(&self) {
 }
+
+fn fake_canvas_t.supports_text_capability(&self):bool { return false }
+fn fake_canvas_t.text_styled(&self, int x, int y, string s, int size,
+                             int weight, string font_family,
+                             int letter_spacing, ui.color_t c):int { return 0 }
+fn fake_canvas_t.text_rich(&self, int x, int y, string s, int size,
+                           bool bold, bool italic, string font_family,
+                           int letter_spacing, ui.color_t c, int alpha):int { return 0 }
 
 
 test 'signal-driven tree changes invalidate layout and paint caches' {
@@ -1669,6 +1729,60 @@ fn fake_null_text(string s, int size,
     return null
 }
 
+fn fake_counting_plain_text(string s, int size,
+                            int weight):ref<ui.soft_text_bitmap_t>? {
+    g_soft_plain_loads += 1
+    g_soft_last_text = s
+    g_soft_last_size = size
+    g_soft_last_weight = weight
+    g_soft_last_italic = false
+    g_soft_last_family = ''
+    g_soft_last_spacing = 0
+    var count = g_soft_bitmap_width * g_soft_bitmap_height
+    if g_soft_bitmap_coverage_len > 0 {
+        count = g_soft_bitmap_coverage_len
+    }
+    var coverage = vec<u8>.new(255 as u8, count)
+    return new ui.soft_text_bitmap_t(
+        width = g_soft_bitmap_width,
+        height = g_soft_bitmap_height,
+        baseline = 1,
+        coverage = coverage,
+    )
+}
+
+fn fake_counting_styled_text(string s, int size, int weight, bool italic,
+                             string family,
+                             int spacing):ref<ui.soft_text_bitmap_t>? {
+    g_soft_styled_loads += 1
+    g_soft_last_text = s
+    g_soft_last_size = size
+    g_soft_last_weight = weight
+    g_soft_last_italic = italic
+    g_soft_last_family = family
+    g_soft_last_spacing = spacing
+    var count = g_soft_bitmap_width * g_soft_bitmap_height
+    var coverage = vec<u8>.new(255 as u8, count)
+    return new ui.soft_text_bitmap_t(
+        width = g_soft_bitmap_width,
+        height = g_soft_bitmap_height,
+        baseline = 1,
+        coverage = coverage,
+    )
+}
+
+fn fake_styled_clip_text(string s, int size, int weight, bool italic,
+                         string family,
+                         int spacing):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(6, 6, 0, 255)
+}
+
+fn fake_styled_affine_text(string s, int size, int weight, bool italic,
+                           string family,
+                           int spacing):ref<ui.soft_text_bitmap_t>? {
+    return fake_soft_bitmap(4, 4, 0, 255)
+}
+
 test 'soft text composites coverage from the line-box top' {
     ui.clear_soft_text_loader()
     ui.set_soft_text_loader(fake_square_text)
@@ -1758,6 +1872,422 @@ test 'soft text handles negative coordinates and offscreen runs' {
                                       ui.rgb(255, 255, 255)))
     testing.assert(!ui.soft_text_draw(surface, 100, 100, 'off', 16, 400,
                                       ui.rgb(255, 255, 255)))
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text capability bypasses legacy styled rich and paragraph hooks' {
+    ui.reset_paint_cache()
+    ui.reset_text_style_loss()
+    ui.reset_rich_text_style_loss()
+    ui.clear_rich_text_hooks()
+    ui.clear_text_draw_styled()
+    ui.clear_text_measure()
+    ui.clear_text_measure_styled()
+    ui.clear_text_metrics()
+    ui.clear_text_metrics_styled()
+    ui.set_text_measure(counting_text_measure)
+    ui.set_text_measure_styled(counting_text_measure_styled)
+    ui.set_text_metrics(counting_text_metrics)
+    ui.set_text_metrics_styled(counting_text_metrics_styled)
+    ui.set_rich_text_metrics(counting_rich_metrics)
+    ui.set_rich_text_metrics_styled(counting_rich_metrics_styled)
+    ui.set_text_draw_styled(counting_styled_draw)
+    ui.set_rich_text_draw(counting_rich_draw)
+    ui.set_rich_text_draw_styled(counting_rich_draw_styled)
+    ui.set_paragraph_draw(
+        counting_paragraph as ui.paragraph_draw_fn_t,
+    )
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    ui.set_soft_text_styled_loader(fake_counting_styled_text)
+    g_styled_draw_calls = 0
+    g_rich_draw_calls = 0
+    g_rich_draw_styled_calls = 0
+    g_paragraph_draw_calls = 0
+    g_soft_plain_loads = 0
+    g_soft_styled_loads = 0
+    g_soft_bitmap_width = 2
+    g_soft_bitmap_height = 2
+    g_soft_bitmap_coverage_len = 0
+
+    var styled = ui.text('Styled').w(100)
+        .font_family('Mono').letter_spacing_milli(40)
+    var rich = ui.rich_text([
+        ui.text_run('Rich').bold().italic(),
+    ]).w(100).font_family('Mono').letter_spacing_milli(20)
+    var root = ui.column().with_children([styled, rich])
+    var box = ui.layout(root, 0, 0, 180)
+    var surface = ui.soft_surface(200, box.h, ui.rgb(0, 0, 0))
+    ui.canvas_t canvas = surface
+    testing.assert(canvas.supports_text_capability())
+    ui.paint_root(root, box, canvas, 200, box.h)
+    ui.paint_root(root, box, canvas, 200, box.h)
+    testing.assert(g_styled_draw_calls == 0)
+    testing.assert(g_rich_draw_calls == 0)
+    testing.assert(g_rich_draw_styled_calls == 0)
+    testing.assert(g_soft_styled_loads >= 2)
+    testing.assert(ui.text_style_loss_count() == 0)
+    testing.assert(ui.rich_text_style_loss_count() == 0)
+
+    var long_text = 'Long paragraph text long paragraph text long paragraph text '
+    long_text += 'long paragraph text long paragraph text long paragraph text'
+    var long_node = ui.text(long_text).w(90).animate_opacity(
+        ui.animate(128, 255, 60000, ui.easing_t.LINEAR),
+    )
+    var long_box = ui.layout(long_node, 0, 0, 90)
+    var long_surface = ui.soft_surface(120, long_box.h, ui.rgb(0, 0, 0))
+    ui.canvas_t long_canvas = long_surface
+    var before_plain = g_soft_plain_loads
+    ui.paint_root(long_node, long_box, long_canvas, 120, long_box.h)
+    testing.assert(g_paragraph_draw_calls == 0)
+    testing.assert(g_soft_plain_loads > before_plain)
+    var painted = 0
+    var background = ui.paper().pack()
+    var py = 0
+    for py < long_surface.height {
+        var px = 0
+        for px < long_surface.width {
+            if long_surface.pixel_rgb(px, py) != background {
+                painted += 1
+            }
+            px += 1
+        }
+        py += 1
+    }
+    testing.assert(painted > 0)
+
+    ui.set_paragraph_draw(null)
+    ui.clear_text_draw_styled()
+    ui.clear_rich_text_hooks()
+    ui.clear_text_measure()
+    ui.clear_text_measure_styled()
+    ui.clear_text_metrics()
+    ui.clear_text_metrics_styled()
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+    ui.reset_text_style_loss()
+    ui.reset_rich_text_style_loss()
+}
+
+test 'legacy canvas without capability keeps styled rich and paragraph hooks' {
+    ui.reset_paint_cache()
+    ui.clear_rich_text_hooks()
+    ui.clear_text_draw_styled()
+    ui.clear_text_measure()
+    ui.set_text_measure(counting_text_measure)
+    ui.set_text_draw_styled(counting_styled_draw)
+    ui.set_rich_text_draw_styled(counting_rich_draw_styled)
+    ui.set_paragraph_draw(
+        counting_paragraph as ui.paragraph_draw_fn_t,
+    )
+    g_styled_draw_calls = 0
+    g_rich_draw_styled_calls = 0
+    g_paragraph_draw_calls = 0
+
+    var styled = ui.text('Styled').w(100)
+        .font_family('Mono').letter_spacing_milli(40)
+    var rich = ui.rich_text([
+        ui.text_run('Rich').bold().italic(),
+    ]).w(100).font_family('Mono').letter_spacing_milli(20)
+    var root = ui.column().with_children([styled, rich])
+    var box = ui.layout(root, 0, 0, 180)
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    testing.assert(!canvas.supports_text_capability())
+    ui.paint_root(root, box, canvas, 180, box.h)
+    testing.assert(g_styled_draw_calls == 1)
+    testing.assert(g_styled_draw_family == 'Mono')
+    testing.assert(g_styled_draw_spacing == 40)
+    testing.assert(g_rich_draw_styled_calls == 1)
+    testing.assert(fake.texts == 0)
+
+    var long_text = 'Legacy paragraph text legacy paragraph text legacy paragraph '
+    long_text += 'text legacy paragraph text legacy paragraph text legacy paragraph'
+    var long_node = ui.text(long_text).w(90).animate_opacity(
+        ui.animate(128, 255, 60000, ui.easing_t.LINEAR),
+    )
+    var long_box = ui.layout(long_node, 0, 0, 90)
+    ui.paint_root(long_node, long_box, canvas, 90, long_box.h)
+    testing.assert(g_paragraph_draw_calls == 1)
+
+    ui.set_paragraph_draw(null)
+    ui.clear_text_draw_styled()
+    ui.clear_rich_text_hooks()
+    ui.clear_text_measure()
+}
+
+test 'soft text capability passes styled rich and alpha arguments through' {
+    ui.clear_rich_text_hooks()
+    ui.clear_text_draw_styled()
+    ui.clear_text_measure()
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    ui.set_soft_text_styled_loader(fake_counting_styled_text)
+    g_soft_plain_loads = 0
+    g_soft_styled_loads = 0
+    g_soft_bitmap_width = 1
+    g_soft_bitmap_height = 1
+    g_soft_bitmap_coverage_len = 0
+
+    var surface = ui.soft_surface(20, 20, ui.rgb(0, 0, 0))
+    ui.canvas_t canvas = surface
+    var white = ui.rgb(255, 255, 255)
+    testing.assert(canvas.text_styled(
+        2, 3, 'plain', 16, 500, '', 0, white,
+    ) == 1)
+    testing.assert(g_soft_plain_loads == 1)
+    testing.assert(g_soft_styled_loads == 0)
+    testing.assert(g_soft_last_text == 'plain')
+    testing.assert(g_soft_last_size == 16)
+    testing.assert(g_soft_last_weight == 500)
+    testing.assert(!g_soft_last_italic)
+    testing.assert(g_soft_last_family == '')
+    testing.assert(g_soft_last_spacing == 0)
+
+    testing.assert(canvas.text_styled(
+        4, 5, 'tracked', 20, 600, 'Mono', 120, white,
+    ) == 1)
+    testing.assert(g_soft_plain_loads == 1)
+    testing.assert(g_soft_styled_loads == 1)
+    testing.assert(g_soft_last_text == 'tracked')
+    testing.assert(g_soft_last_size == 20)
+    testing.assert(g_soft_last_weight == 600)
+    testing.assert(!g_soft_last_italic)
+    testing.assert(g_soft_last_family == 'Mono')
+    testing.assert(g_soft_last_spacing == 120)
+
+    testing.assert(canvas.text_rich(
+        6, 7, 'rich', 22, true, true, 'Serif', 40,
+        ui.rgb(255, 0, 0), 128,
+    ) == 1)
+    testing.assert(g_soft_styled_loads == 2)
+    testing.assert(g_soft_last_text == 'rich')
+    testing.assert(g_soft_last_size == 22)
+    testing.assert(g_soft_last_weight == 700)
+    testing.assert(g_soft_last_italic)
+    testing.assert(g_soft_last_family == 'Serif')
+    testing.assert(g_soft_last_spacing == 40)
+    testing.assert(surface.pixel_rgb(6, 7) == 128 * 65536)
+    testing.assert(surface.pixel_alpha(6, 7) == 255)
+
+    var stats = ui.soft_text_cache_stats()
+    testing.assert(stats.entries == 3)
+    testing.assert(stats.hits == 0)
+    testing.assert(stats.misses == 3)
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+}
+
+test 'soft styled and rich text honor clip and affine bounds' {
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_styled_loader(fake_styled_clip_text)
+    var clipped = ui.soft_surface(12, 12, ui.rgb(0, 0, 0))
+    ui.canvas_t clipped_canvas = clipped
+    clipped_canvas.push_clip(2, 2, 2, 2)
+    testing.assert(clipped_canvas.text_styled(
+        0, 0, 'clip', 16, 400, 'Mono', 10, ui.rgb(255, 255, 255),
+    ) == 1)
+    clipped_canvas.pop_clip()
+    testing.assert(clipped.pixel_rgb(2, 2) == 16777215)
+    testing.assert(clipped.pixel_rgb(3, 3) == 16777215)
+    testing.assert(clipped.pixel_rgb(1, 1) == 0)
+    testing.assert(clipped.pixel_rgb(4, 4) == 0)
+
+    ui.set_soft_text_styled_loader(fake_styled_affine_text)
+    var scaled = ui.soft_surface(20, 20, ui.rgb(0, 0, 0))
+    ui.canvas_t scaled_canvas = scaled
+    scaled_canvas.push_transform(0, 0, 0, 0, 2000, 0)
+    testing.assert(scaled_canvas.text_rich(
+        1, 1, 'scale', 16, true, true, 'Mono', 20,
+        ui.rgb(255, 255, 255), 255,
+    ) == 1)
+    scaled_canvas.pop_transform()
+    testing.assert(scaled.pixel_rgb(2, 2) == 16777215)
+    testing.assert(scaled.pixel_rgb(9, 9) == 16777215)
+    testing.assert(scaled.pixel_rgb(1, 1) == 0)
+    testing.assert(scaled.pixel_rgb(10, 10) == 0)
+    ui.clear_soft_text_styled_loader()
+}
+
+test 'soft text cache separates styles and length-prefixed keys' {
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    ui.set_soft_text_styled_loader(fake_counting_styled_text)
+    g_soft_plain_loads = 0
+    g_soft_styled_loads = 0
+    g_soft_bitmap_width = 1
+    g_soft_bitmap_height = 1
+    g_soft_bitmap_coverage_len = 0
+    var surface = ui.soft_surface(10, 10, ui.rgb(0, 0, 0))
+    ui.canvas_t canvas = surface
+    var white = ui.rgb(255, 255, 255)
+
+    testing.assert(canvas.text_styled(
+        0, 0, 'Same', 16, 400, '', 0, white,
+    ) == 1)
+    testing.assert(canvas.text_styled(
+        0, 0, 'Same', 16, 400, '', 0, white,
+    ) == 1)
+    testing.assert(g_soft_plain_loads == 1)
+    testing.assert(ui.soft_text_cache_stats().hits == 1)
+    testing.assert(canvas.text_styled(
+        0, 0, 'Same', 16, 700, '', 0, white,
+    ) == 1)
+    testing.assert(g_soft_plain_loads == 2)
+    testing.assert(canvas.text_styled(
+        0, 0, 'Same', 16, 400, 'Mono', 0, white,
+    ) == 1)
+    testing.assert(g_soft_styled_loads == 1)
+    testing.assert(canvas.text_styled(
+        0, 0, 'Same', 16, 400, 'Mono', 120, white,
+    ) == 1)
+    testing.assert(g_soft_styled_loads == 2)
+    var stats = ui.soft_text_cache_stats()
+    testing.assert(stats.entries == 4)
+    testing.assert(stats.misses == 4)
+    testing.assert(stats.hits == 1)
+
+    ui.set_soft_text_styled_loader(fake_counting_styled_text)
+    g_soft_styled_loads = 0
+    testing.assert(canvas.text_styled(
+        0, 0, 'c', 16, 400, 'ab', 0, white,
+    ) == 1)
+    testing.assert(canvas.text_styled(
+        0, 0, 'bc', 16, 400, 'a', 0, white,
+    ) == 1)
+    stats = ui.soft_text_cache_stats()
+    testing.assert(g_soft_styled_loads == 2)
+    testing.assert(stats.entries == 2)
+    testing.assert(stats.hits == 0)
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+}
+
+test 'soft text cache invalidates on loader changes and rejects invalid bitmaps' {
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    ui.set_soft_text_styled_loader(fake_counting_styled_text)
+    g_soft_plain_loads = 0
+    g_soft_styled_loads = 0
+    g_soft_bitmap_width = 1
+    g_soft_bitmap_height = 1
+    g_soft_bitmap_coverage_len = 0
+    var surface = ui.soft_surface(8, 8, ui.rgb(0, 0, 0))
+    testing.assert(ui.soft_text_draw_styled(
+        surface, 0, 0, 'plain', 16, 400, false, '', 0,
+        ui.rgb(255, 255, 255),
+    ))
+    testing.assert(ui.soft_text_cache_stats().entries == 1)
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    var reset = ui.soft_text_cache_stats()
+    testing.assert(reset.entries == 0)
+    testing.assert(reset.bytes == 0)
+    testing.assert(reset.hits == 0)
+    testing.assert(reset.misses == 0)
+    testing.assert(ui.soft_text_draw_styled(
+        surface, 0, 0, 'plain', 16, 400, false, '', 0,
+        ui.rgb(255, 255, 255),
+    ))
+    testing.assert(g_soft_plain_loads == 2)
+    testing.assert(ui.soft_text_cache_stats().entries == 1)
+
+    ui.set_soft_text_loader(fake_null_text)
+    var blank = ui.soft_surface(8, 8, ui.rgb(0, 0, 0))
+    testing.assert(!ui.soft_text_draw(
+        blank, 1, 1, 'null', 16, 400, ui.rgb(255, 255, 255),
+    ))
+    testing.assert(ui.soft_text_cache_stats().entries == 0)
+    testing.assert(ui.soft_text_cache_stats().misses == 1)
+    testing.assert(blank.pixel_rgb(1, 1) == 0)
+
+    ui.set_soft_text_loader(fake_empty_text)
+    testing.assert(!ui.soft_text_draw(
+        blank, 1, 1, 'empty', 16, 400, ui.rgb(255, 255, 255),
+    ))
+    var empty_stats = ui.soft_text_cache_stats()
+    testing.assert(empty_stats.entries == 0)
+    testing.assert(empty_stats.bytes == 0)
+    testing.assert(empty_stats.misses == 1)
+    testing.assert(blank.pixel_rgb(1, 1) == 0)
+
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    ui.clear_soft_text_styled_loader()
+    testing.assert(!ui.soft_text_draw_styled(
+        blank, 1, 1, 'styled', 16, 400, false, 'Mono', 10,
+        ui.rgb(255, 255, 255),
+    ))
+    var missing = ui.soft_text_cache_stats()
+    testing.assert(missing.entries == 0)
+    testing.assert(missing.misses == 0)
+    testing.assert(!ui.soft_text_draw_styled(
+        blank, 1, 1, '', 16, 400, false, '', 0,
+        ui.rgb(255, 255, 255),
+    ))
+    testing.assert(!ui.soft_text_draw_styled(
+        blank, 1, 1, 'zero-alpha', 16, 400, false, '', 0,
+        ui.rgba(255, 255, 255, 0),
+    ))
+    testing.assert(g_soft_plain_loads == 2)
+    testing.assert(ui.soft_text_cache_stats().entries == 0)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text cache evicts entries in FIFO order at capacity' {
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    g_soft_plain_loads = 0
+    g_soft_bitmap_width = 1
+    g_soft_bitmap_height = 1
+    g_soft_bitmap_coverage_len = 0
+    var surface = ui.soft_surface(4, 4, ui.rgb(0, 0, 0))
+    var white = ui.rgb(255, 255, 255)
+    var i = 0
+    for i < 257 {
+        testing.assert(ui.soft_text_draw_styled(
+            surface, 0, 0, fmt.sprintf('fifo-%d', i), 16, 400,
+            false, '', 0, white,
+        ))
+        i += 1
+    }
+    var stats = ui.soft_text_cache_stats()
+    testing.assert(g_soft_plain_loads == 257)
+    testing.assert(stats.capacity == 256)
+    testing.assert(stats.entries == 256)
+    testing.assert(stats.misses == 257)
+    testing.assert(stats.hits == 0)
+    testing.assert(ui.soft_text_draw_styled(
+        surface, 0, 0, 'fifo-0', 16, 400, false, '', 0, white,
+    ))
+    testing.assert(g_soft_plain_loads == 258)
+    testing.assert(ui.soft_text_draw_styled(
+        surface, 0, 0, 'fifo-1', 16, 400, false, '', 0, white,
+    ))
+    testing.assert(g_soft_plain_loads == 259)
+    testing.assert(ui.soft_text_cache_stats().entries == 256)
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text cache budget accounts for key and metadata bytes' {
+    ui.clear_soft_text_styled_loader()
+    ui.set_soft_text_loader(fake_counting_plain_text)
+    g_soft_plain_loads = 0
+    g_soft_bitmap_width = 1
+    g_soft_bitmap_height = 1
+    g_soft_bitmap_coverage_len = 16777216 - 64
+    var surface = ui.soft_surface(4, 4, ui.rgb(0, 0, 0))
+    testing.assert(ui.soft_text_draw_styled(
+        surface, 0, 0, 'budget-key', 16, 400, false, '', 0,
+        ui.rgb(255, 255, 255),
+    ))
+    var stats = ui.soft_text_cache_stats()
+    testing.assert(g_soft_plain_loads == 1)
+    testing.assert(stats.budget == 16777216)
+    testing.assert(stats.entries == 0)
+    testing.assert(stats.bytes == 0)
+    testing.assert(stats.misses == 1)
+    g_soft_bitmap_coverage_len = 0
     ui.clear_soft_text_loader()
 }
 

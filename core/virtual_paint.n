@@ -78,6 +78,22 @@ fn row_commands_t.pop_transform(&self) {}
 fn row_commands_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {}
 fn row_commands_t.pop_affine(&self) {}
 
+fn row_commands_t.supports_text_capability(&self):bool {
+    return false
+}
+
+fn row_commands_t.text_styled(&self, int x, int y, string s, int size,
+                              int weight, string font_family,
+                              int letter_spacing, color_t c):int {
+    return 0
+}
+
+fn row_commands_t.text_rich(&self, int x, int y, string s, int size,
+                            bool bold, bool italic, string font_family,
+                            int letter_spacing, color_t c, int alpha):int {
+    return 0
+}
+
 fn virtual_row_commands(node_t node, box_t box, int at_ms, int parent_alpha):ref<row_commands_t>? {
     if !(node.virtual_layout is ref<virtual_row_layout_t>) { return null }
     var layout = node.virtual_layout as ref<virtual_row_layout_t>
