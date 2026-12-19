@@ -1061,6 +1061,54 @@ test 'soft path clamps huge coordinates and empty paths are safe' {
     testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
 }
 
+test 'soft svg rasterizes canonical fills with meet centering' {
+    var doc = ui.parse_svg(
+        '<svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff0000"/></svg>')
+    testing.assert(doc.ok)
+
+    var surface = ui.soft_surface(20, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    var svg_ok = canvas.svg(0, 0, 20, 10, doc.commands, 255)
+    testing.assert(svg_ok)
+    testing.assert(surface.pixel_rgb(2, 5) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(10, 5) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(17, 5) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft svg applies viewbox offset, scale, and cubic paths' {
+    var doc = ui.parse_svg(
+        '<svg viewBox="10 20 20 20"><circle cx="20" cy="30" r="8" fill="#00ff00"/></svg>')
+    testing.assert(doc.ok)
+
+    var surface = ui.soft_surface(40, 40, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(canvas.svg(0, 0, 40, 40, doc.commands, 255))
+    testing.assert(surface.pixel_rgb(20, 20) == ui.rgb(0, 255, 0).pack())
+    testing.assert(surface.pixel_rgb(2, 2) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_rgb(37, 37) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft svg strokes paths and applies opacity' {
+    var doc = ui.parse_svg(
+        '<svg viewBox="0 0 20 10"><path d="M 2 5 L 18 5" fill="none" stroke="#0000ff" stroke-width="2" stroke-opacity="0.5"/></svg>')
+    testing.assert(doc.ok)
+
+    var surface = ui.soft_surface(20, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    var svg_ok = canvas.svg(0, 0, 20, 10, doc.commands, 128)
+    testing.assert(svg_ok)
+    testing.assert(surface.pixel_rgb(5, 5) == ui.rgb(191, 191, 255).pack())
+}
+
+test 'soft svg rejects malformed streams without drawing' {
+    var surface = ui.soft_surface(8, 8, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(!canvas.svg(0, 0, 8, 8, 'NAXSVG 1 0 0 0 8\nDONE\n', 255))
+    testing.assert(!canvas.svg(0, 0, 8, 8,
+        'NAXSVG 1 0 0 8 8\nSHP\nFILL 1 255 0 0 255\nSTROKE 0 0 0 0 255\nWIDTH 1\nD R 1 1\nEND\nDONE\n', 255))
+    testing.assert(surface.pixel_rgb(4, 4) == ui.rgb(255, 255, 255).pack())
+}
+
 test 'soft path fills a 1000-segment path within budget' {
     var surface = ui.soft_surface(800, 600, ui.rgb(255, 255, 255))
     var segs = vec<ui.soft_path_seg_t>.cap_of(1004)
