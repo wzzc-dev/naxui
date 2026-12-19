@@ -156,6 +156,7 @@ jobs:
           bash -n tests/smoke/fcitx5_ime_smoke.sh
           bash -n tests/smoke/fcitx5_ime_smoke_inner.sh
           bash -n tests/smoke/soft_text_linux_smoke.sh
+          bash -n tests/smoke/soft_window_linux_smoke.sh
           bash -n scripts/ci/linux-rss-ratchet.sh
           bash -n scripts/audit-linux-orca-a11y.sh
           python3 - <<'PY'
@@ -177,6 +178,7 @@ jobs:
                       gpu/shim.c \
                       webview/shim.c tests/smoke/x11_ctl.c \
                       tests/smoke/x11_capture.c \
+                      tests/smoke/png_rgb_compare.c \
                       tests/smoke/gtk_ime_a11y_probe.c \
                       tests/smoke/gl_state_smoke.c \
                       tests/smoke/egl_probe.c; do
@@ -630,6 +632,18 @@ jobs:
           NAXUI_SMOKE_BACKEND: x11
           NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/window-state-x11
         run: ./tests/smoke/window_state_linux_smoke.sh
+
+      - name: Build Linux soft snapshot and window gate probes
+        run: |
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            tests/soft_snapshot_probe/soft_snapshot_probe.n build-linux/soft-snapshot-probe
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            tests/soft_window_gate_probe/soft_window_gate_probe.n build-linux/soft-window-gate-probe
+
+      - name: Linux opt-in soft-CPU runtime Xvfb smoke
+        env:
+          NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/soft-render-core
+        run: ./tests/smoke/soft_window_linux_smoke.sh
 
       - name: Build Linux monitor/DPI probe
         run: |

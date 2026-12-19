@@ -23,6 +23,7 @@ fn single_surface(ui.node_t root):bool {
 
 fn draw_composited_list(ui.node_t root, ui.box_t box, int w, int h,
                         ui.scrollbar_paint_state_t scrollbar):bool {
+    if nu_render_backend_active() == 1 { return false }
     if !single_surface(root) || box.children.len() != 1 { return false }
     var list = root.children[0]
     var frame = ui.list_composition(list, box.children[0], w, h, scrollbar)
@@ -48,6 +49,7 @@ fn draw_composited_list(ui.node_t root, ui.box_t box, int w, int h,
 }
 
 fn update_composited_list_scroll(ref<run_window_t> w) {
+    if nu_render_backend_active() == 1 { return }
     if w.root.retained is ref<ui.retained_node_t> ||
        !single_surface(w.root) || w.box.children.len() != 1 { return }
     var frame = ui.take_virtual_scroll_frame(w.root.children[0], w.box.children[0])
@@ -62,6 +64,7 @@ fn update_composited_list_scroll(ref<run_window_t> w) {
 }
 
 fn scroll_composited_list(ref<run_window_t> w, string path, int offset):bool {
+    if nu_render_backend_active() == 1 { return false }
     if path != '0.0' || w.root.retained is ref<ui.retained_node_t> ||
        !single_surface(w.root) || w.box.children.len() != 1 {
         return false
@@ -152,6 +155,7 @@ fn window_decimal_grid(ui.node_t root, ui.box_t box, int w, int h):ref<ui.decima
 }
 
 fn draw_decimal_grid(ref<ui.decimal_grid_t> grid):bool {
+    if nu_render_backend_active() == 1 { return false }
     var frame = decimal_frame_t{
         rows: grid.rows as i32, columns: grid.columns as i32,
         cell_width: grid.cell_width as i32, cell_height: grid.cell_height as i32,

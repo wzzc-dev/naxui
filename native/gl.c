@@ -66,6 +66,7 @@ typedef unsigned int GLbitfield;
 #define GL_TEXTURE_MAG_FILTER 0x2800
 #define GL_TEXTURE_WRAP_S 0x2802
 #define GL_TEXTURE_WRAP_T 0x2803
+#define GL_NEAREST 0x2600
 #define GL_LINEAR 0x2601
 #define GL_CLAMP_TO_EDGE 0x812F
 
@@ -376,6 +377,16 @@ typedef struct {
     int image_cache_capacity;
     GLuint image_placeholder;
 
+    int soft_mode;
+    int soft_pending;
+    int soft_valid;
+    int soft_verified;
+    int soft_width;
+    int soft_height;
+    int soft_capacity;
+    uint32_t *soft_pixels;
+    GLuint soft_texture;
+
     float *vertices;
     int vertex_capacity;
 } ng_window_t;
@@ -435,6 +446,15 @@ static void evict_image_cache(image_cache_t *entry);
 #define g_image_placeholder (g_windows[g_current].image_placeholder)
 #define g_vertices (g_windows[g_current].vertices)
 #define g_vertex_capacity (g_windows[g_current].vertex_capacity)
+#define g_soft_mode (g_windows[g_current].soft_mode)
+#define g_soft_pending (g_windows[g_current].soft_pending)
+#define g_soft_valid (g_windows[g_current].soft_valid)
+#define g_soft_verified (g_windows[g_current].soft_verified)
+#define g_soft_width (g_windows[g_current].soft_width)
+#define g_soft_height (g_windows[g_current].soft_height)
+#define g_soft_capacity (g_windows[g_current].soft_capacity)
+#define g_soft_pixels (g_windows[g_current].soft_pixels)
+#define g_soft_texture (g_windows[g_current].soft_texture)
 
 static int ng_window_cache_bytes(const ng_window_t *window) {
     return window->text_cache_capacity * (int) sizeof(text_cache_t) +
@@ -452,6 +472,7 @@ static size_t ng_window_state_bytes(const ng_window_t *window) {
     bytes += (size_t) window->vertex_capacity * sizeof(float);
     bytes += (size_t) window->text_cache_capacity * sizeof(text_cache_t);
     bytes += (size_t) window->image_cache_capacity * sizeof(image_cache_t);
+    bytes += (size_t) window->soft_capacity * sizeof(uint32_t);
     return bytes;
 }
 
@@ -559,12 +580,14 @@ static void ng_free_window_memory(ng_window_t *window) {
     free(window->clips);
     free(window->ctm);
     free(window->vertices);
+    free(window->soft_pixels);
     window->shapes = NULL;
     window->texts = NULL;
     window->images = NULL;
     window->clips = NULL;
     window->ctm = NULL;
     window->vertices = NULL;
+    window->soft_pixels = NULL;
     window->text_cache = NULL;
     window->image_cache = NULL;
     window->shape_count = 0;
@@ -581,6 +604,14 @@ static void ng_free_window_memory(ng_window_t *window) {
     window->image_cache_next = 0;
     window->image_cache_capacity = 0;
     window->vertex_capacity = 0;
+    window->soft_mode = 0;
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    window->soft_width = 0;
+    window->soft_height = 0;
+    window->soft_capacity = 0;
+    window->soft_texture = 0;
     window->used = 0;
 }
 
@@ -635,6 +666,15 @@ static void ng_init_window(ng_window_t *window, int w, int h, int external,
     window->image_cache_next = 0;
     window->vertices = NULL;
     window->vertex_capacity = 0;
+    window->soft_mode = 0;
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    window->soft_width = 0;
+    window->soft_height = 0;
+    window->soft_capacity = 0;
+    window->soft_pixels = NULL;
+    window->soft_texture = 0;
 }
 
 static int ng_grow_text_cache(ng_window_t *window) {
@@ -977,6 +1017,9 @@ static void ng_delete_window_gl(ng_window_t *window) {
     if (window->image_placeholder && gl_delete_textures) {
         gl_delete_textures(1, &window->image_placeholder);
     }
+    if (window->soft_texture && gl_delete_textures) {
+        gl_delete_textures(1, &window->soft_texture);
+    }
     if (window->solid_program && gl_delete_program) {
         gl_delete_program(window->solid_program);
     }
@@ -988,6 +1031,7 @@ static void ng_delete_window_gl(ng_window_t *window) {
     window->solid_vao = 0;
     window->text_vao = 0;
     window->image_placeholder = 0;
+    window->soft_texture = 0;
     window->solid_program = 0;
     window->text_program = 0;
 }
@@ -1013,6 +1057,10 @@ static void release_gl(void) {
     window->external = 0;
     window->desktop_gl = 0;
     window->gl_ready = 0;
+    window->soft_mode = 0;
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
 }
 
 static int open_display(void *native_display) {
@@ -1126,6 +1174,89 @@ void ng_resize(int w, int h) {
     if (w < 1 || h < 1) return;
     g_width = w;
     g_height = h;
+    if (g_soft_mode) {
+        g_soft_pending = 0;
+        g_soft_valid = 0;
+        g_soft_verified = 0;
+    }
+}
+
+int ng_soft_enable(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    if (!window->used || !window->active || !window->external) return 0;
+    window->soft_mode = 1;
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    window->soft_width = window->width;
+    window->soft_height = window->height;
+    return 1;
+}
+
+void ng_soft_invalidate(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return;
+    ng_window_t *window = &g_windows[id];
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+}
+
+int ng_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                         int64_t height) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[g_current];
+    if (!pixels || width < 1 || height < 1 ||
+        width != window->width || height != window->height ||
+        !window->active || !window->soft_mode) {
+        if (window->used && window->soft_mode) {
+            window->soft_pending = 0;
+            window->soft_valid = 0;
+            window->soft_verified = 0;
+        }
+        return 0;
+    }
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) {
+        window->soft_pending = 0;
+        window->soft_valid = 0;
+        window->soft_verified = 0;
+        return 0;
+    }
+    size_t count = (size_t) count64;
+    if (window->soft_capacity < (int) count64) {
+        uint32_t *grown = (uint32_t *) malloc(count * sizeof(uint32_t));
+        if (!grown) {
+            window->soft_pending = 0;
+            window->soft_valid = 0;
+            window->soft_verified = 0;
+            return 0;
+        }
+        free(window->soft_pixels);
+        window->soft_pixels = grown;
+        window->soft_capacity = (int) count64;
+    }
+    memcpy(window->soft_pixels, pixels, count * sizeof(uint32_t));
+    window->soft_width = (int) width;
+    window->soft_height = (int) height;
+    window->soft_pending = 1;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    return 1;
+}
+
+int ng_soft_window_verified(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    return window->active && window->soft_mode && window->soft_verified;
+}
+
+int ng_soft_needs_draw(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    return window->active && window->soft_mode &&
+           (window->soft_pending ||
+            (window->soft_valid && !window->soft_verified));
 }
 
 static int init_external_gl(void) {
@@ -1265,6 +1396,112 @@ static void write_text_vertex(float *v, int *at, naxui_affine_t m,
     v[*at + 2] = u;
     v[*at + 3] = vv;
     *at += 4;
+}
+
+static void ng_drain_gl_errors(void) {
+    if (!gl_get_error) return;
+    for (int i = 0; i < 16; ++i) {
+        if (gl_get_error() == 0) return;
+    }
+}
+
+static int ng_soft_upload_texture(void) {
+    if (!g_soft_pixels || g_soft_width < 1 || g_soft_height < 1 ||
+        g_soft_width != g_width || g_soft_height != g_height) {
+        g_soft_pending = 0;
+        g_soft_valid = 0;
+        g_soft_verified = 0;
+        return 0;
+    }
+    uint64_t count64 = (uint64_t) g_soft_width * (uint64_t) g_soft_height;
+    if (count64 > 268435456U) {
+        g_soft_pending = 0;
+        g_soft_valid = 0;
+        g_soft_verified = 0;
+        return 0;
+    }
+    unsigned char *rgba = (unsigned char *) malloc((size_t) count64 * 4U);
+    if (!rgba) {
+        g_soft_verified = 0;
+        return 0;
+    }
+    for (size_t i = 0; i < (size_t) count64; ++i) {
+        uint32_t pixel = g_soft_pixels[i];
+        rgba[i * 4U + 0U] = (unsigned char) ((pixel >> 16) & 255U);
+        rgba[i * 4U + 1U] = (unsigned char) ((pixel >> 8) & 255U);
+        rgba[i * 4U + 2U] = (unsigned char) (pixel & 255U);
+        rgba[i * 4U + 3U] = (unsigned char) ((pixel >> 24) & 255U);
+    }
+    ng_drain_gl_errors();
+    if (!g_soft_texture) {
+        gl_gen_textures(1, &g_soft_texture);
+    }
+    if (!g_soft_texture) {
+        free(rgba);
+        g_soft_verified = 0;
+        return 0;
+    }
+    gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    gl_tex_parameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    gl_tex_image_2d(GL_TEXTURE_2D, 0, GL_RGBA, g_soft_width, g_soft_height,
+                    0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    GLenum error = gl_get_error ? gl_get_error() : 0;
+    free(rgba);
+    if (error != 0) {
+        g_soft_pending = 1;
+        g_soft_valid = 0;
+        g_soft_verified = 0;
+        return 0;
+    }
+    g_soft_pending = 0;
+    g_soft_valid = 1;
+    return 1;
+}
+
+static int ng_soft_draw_texture(void) {
+    if (!g_soft_texture || g_soft_width != g_width ||
+        g_soft_height != g_height) {
+        return 0;
+    }
+    ng_drain_gl_errors();
+    gl_viewport(0, 0, g_width, g_height);
+    gl_disable(GL_SCISSOR_TEST);
+    gl_disable(GL_BLEND);
+    gl_use_program(g_text_program);
+    if (g_desktop_gl && gl_bind_vertex_array) gl_bind_vertex_array(g_text_vao);
+    gl_uniform1i(g_text_sampler, 0);
+    gl_uniform1f(g_text_opacity, 1.0f);
+    gl_bind_buffer(GL_ARRAY_BUFFER, g_text_vbo);
+    gl_enable_attrib(g_text_pos);
+    gl_vertex_attrib(g_text_pos, 2, GL_FLOAT, GL_FALSE, 4 * (int) sizeof(float),
+                     (void *) 0);
+    gl_enable_attrib(g_text_uv);
+    gl_vertex_attrib(g_text_uv, 2, GL_FLOAT, GL_FALSE, 4 * (int) sizeof(float),
+                     (void *) (2 * sizeof(float)));
+    naxui_affine_t identity = naxui_affine_identity();
+    float quad[6 * 4];
+    int at = 0;
+    double x0 = 0.0;
+    double y0 = 0.0;
+    double x1 = (double) g_width;
+    double y1 = (double) g_height;
+    write_text_vertex(quad, &at, identity, x0, y0, 0.0f, 0.0f);
+    write_text_vertex(quad, &at, identity, x1, y0, 1.0f, 0.0f);
+    write_text_vertex(quad, &at, identity, x0, y1, 0.0f, 1.0f);
+    write_text_vertex(quad, &at, identity, x1, y0, 1.0f, 0.0f);
+    write_text_vertex(quad, &at, identity, x1, y1, 1.0f, 1.0f);
+    write_text_vertex(quad, &at, identity, x0, y1, 0.0f, 1.0f);
+    gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
+    gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
+    gl_draw_arrays(GL_TRIANGLES, 0, 6);
+    GLenum error = gl_get_error ? gl_get_error() : 0;
+    gl_disable(GL_SCISSOR_TEST);
+    gl_enable(GL_BLEND);
+    gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    return error == 0;
 }
 
 static void flush_shapes(void) {
@@ -1956,6 +2193,27 @@ void ng_present(void) {
     if (g_external && !init_external_gl()) {
         // Keep the queued frame. The next GtkGLArea draw will retry once a
         // context is current; dropping it here can leave a static window blank.
+        return;
+    }
+    if (g_soft_mode) {
+        if (g_soft_pending) {
+            if (!ng_soft_upload_texture()) {
+                g_soft_verified = 0;
+                return;
+            }
+        } else if (!g_soft_valid) {
+            g_soft_verified = 0;
+            return;
+        }
+        if (!ng_soft_draw_texture()) {
+            if (g_soft_pending == 0) {
+                g_soft_pending = 1;
+                g_soft_valid = 0;
+            }
+            g_soft_verified = 0;
+            return;
+        }
+        g_soft_verified = 1;
         return;
     }
     if (g_external) {

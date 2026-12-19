@@ -67,6 +67,11 @@ extern void cairo_set_source_surface(cairo_t *cr, cairo_surface_t *surface,
                                      double x, double y);
 extern void cairo_paint_with_alpha(cairo_t *cr, double alpha);
 extern void cairo_surface_mark_dirty(cairo_surface_t *surface);
+extern void cairo_set_operator(cairo_t *cr, int op);
+extern void cairo_identity_matrix(cairo_t *cr);
+extern void cairo_reset_clip(cairo_t *cr);
+extern int cairo_status(cairo_t *cr);
+extern int cairo_surface_status(cairo_surface_t *surface);
 
 int ntx_measure_text(const char *text, int size, int bold);
 void ntx_draw_text(cairo_t *cr, const char *text, int x, int y, int size, int bold,
@@ -84,6 +89,8 @@ int ntx_idle_text_cache_releases(void);
 #define CAIRO_FONT_WEIGHT_BOLD 1
 #define CAIRO_FONT_SLANT_NORMAL 0
 #define CAIRO_LINE_CAP_ROUND 1
+#define CAIRO_OPERATOR_SOURCE 1
+#define CAIRO_STATUS_SUCCESS 0
 
 // Windowed GPU renderer, implemented in gl.c. These calls are no-ops unless
 // ng_open() successfully created an EGL window surface.
@@ -112,6 +119,11 @@ void ng_push_affine(int a, int b, int c, int d, int tx, int ty);
 void ng_pop_affine(void);
 void ng_present(void);
 void ng_close(void);
+int ng_soft_enable(int id);
+void ng_soft_invalidate(int id);
+int ng_soft_frame_upload(const uint32_t *pixels, int64_t width, int64_t height);
+int ng_soft_window_verified(int id);
+int ng_soft_needs_draw(int id);
 
 #ifdef NAXUI_GTK_A11Y
 void *nax_gtk_area_new(void);
@@ -468,6 +480,8 @@ typedef struct {
     int mode;
     int borderless;
     int destroy_requested;
+    int soft_active;
+    int soft_verified;
 } nu_gtk_window_t;
 
 static nu_gtk_window_t g_windows[NU_MAX_WINDOWS];
@@ -484,7 +498,52 @@ static int g_closing_window = -1;
 #define g_width (g_windows[g_current_window].width)
 #define g_height (g_windows[g_current_window].height)
 static int g_window_count = 0;
+static int g_render_soft_prepared = 0;
+static int g_render_soft_snapshot = 0;
+static int g_render_soft_failed = 0;
+static int g_render_soft_snapshot_width = 0;
+static int g_render_soft_snapshot_height = 0;
+static char g_render_soft_reason[64] = "soft-cpu-unavailable";
 static GdkAtom g_gtk_clipboard_atom = NULL;
+
+static void nax_render_soft_reason_set(const char *reason) {
+    if (!reason) reason = "soft-cpu-unavailable";
+    snprintf(g_render_soft_reason, sizeof(g_render_soft_reason), "%s", reason);
+}
+
+static void nax_render_soft_reset(void) {
+    g_render_soft_prepared = 0;
+    g_render_soft_snapshot = 0;
+    g_render_soft_snapshot_width = 0;
+    g_render_soft_snapshot_height = 0;
+    if (!g_render_soft_failed) {
+        nax_render_soft_reason_set("soft-cpu-unavailable");
+    }
+}
+
+static int nax_render_soft_fail(const char *reason) {
+    g_render_soft_failed = 1;
+    nax_render_soft_reason_set(reason);
+    return 0;
+}
+
+static int nax_render_host_paint_suppressed(void) {
+    return nu_render_backend_soft_selected() ||
+           nu_render_backend_invalid_selected();
+}
+
+static int nax_render_soft_window_count(void) {
+    int count = 0;
+    if (g_render_soft_failed) return 0;
+    for (int id = 0; id < NU_MAX_WINDOWS; ++id) {
+        if (g_windows[id].open && g_windows[id].soft_active) count += 1;
+    }
+    return count;
+}
+
+static int nax_render_soft_transport_active(void) {
+    return g_render_soft_snapshot || nax_render_soft_window_count() > 0;
+}
 
 static int nax_select_slot(int id) {
     if (id < 0 || id >= NU_MAX_WINDOWS) return 0;
@@ -1449,7 +1508,7 @@ static void gtk_preedit_changed_cb(void *context, void *data) {
 
 static gboolean gtk_draw_cb(void *area, void *cr, void *data) {
     (void) cr;
-    nax_enter_signal_window(data);
+    int id = nax_enter_signal_window(data);
     if (!area || !gtk_gl_area_make_current) return 0;
     if (gtk_gl_area_get_context && !gtk_gl_area_get_context(area)) {
         // GtkGLArea can emit render before realization; retry once the
@@ -1463,6 +1522,10 @@ static gboolean gtk_draw_cb(void *area, void *cr, void *data) {
         return 0;
     }
     ng_present();
+    g_windows[id].soft_verified = ng_soft_window_verified(id);
+    if (ng_soft_needs_draw(id) && gtk_widget_queue_draw) {
+        gtk_widget_queue_draw(area);
+    }
     return 1;
 }
 
@@ -1658,11 +1721,16 @@ static void gtk_destroy_cb(void *widget, void *data) {
 
 static void gtk_size_allocate_cb(void *widget, GdkRectangle *alloc, void *data) {
     (void) widget;
-    nax_enter_signal_window(data);
+    int id = nax_enter_signal_window(data);
     if (!alloc || alloc->width < 1 || alloc->height < 1) return;
     if (alloc->width == g_width && alloc->height == g_height) return;
     g_width = alloc->width;
     g_height = alloc->height;
+    if (g_windows[id].soft_active) {
+        ng_select_window(id);
+        ng_resize(alloc->width, alloc->height);
+        g_windows[id].soft_verified = 0;
+    }
     g_event_width = alloc->width;
     g_event_height = alloc->height;
     nax_emit_signal_event(data, 7);
@@ -1803,6 +1871,156 @@ static void rounded_path(double x, double y, double w, double h, double r) {
     cairo_line_to(g_cr, x, y + r);
     cairo_arc(g_cr, x + r, y + r, r, 3.141592653589793, 4.71238898038469);
     cairo_close_path(g_cr);
+}
+
+static int nax_cairo_rebuild_surface(int width, int height) {
+    if (!g_dpy || !g_win || width < 1 || height < 1) return 0;
+    if (g_cr) cairo_destroy(g_cr);
+    if (g_surface) cairo_surface_destroy(g_surface);
+    g_cr = NULL;
+    g_surface = NULL;
+    g_cairo_transform_depth = 0;
+    int screen = DefaultScreen(g_dpy);
+    cairo_surface_t *surface = cairo_xlib_surface_create(
+        g_dpy, g_win, DefaultVisual(g_dpy, screen), width, height);
+    if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        if (surface) cairo_surface_destroy(surface);
+        return 0;
+    }
+    cairo_t *cr = cairo_create(surface);
+    if (!cr || cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
+        if (cr) cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        return 0;
+    }
+    g_surface = surface;
+    g_cr = cr;
+    return 1;
+}
+
+static int nax_cairo_copy_soft_frame(int id, const uint32_t *pixels,
+                                     int64_t width, int64_t height) {
+    if (id != 0 || !pixels || width < 1 || height < 1 ||
+        g_linux_backend != NAXUI_LINUX_BACKEND_X11_CAIRO ||
+        !g_windows[0].open || !g_windows[0].soft_active ||
+        width != g_width || height != g_height || !g_surface) {
+        return 0;
+    }
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) return 0;
+    cairo_surface_t *source = cairo_image_surface_create_for_data(
+        (unsigned char *) pixels, CAIRO_FORMAT_ARGB32, (int) width, (int) height,
+        (int) width * 4);
+    if (!source || cairo_surface_status(source) != CAIRO_STATUS_SUCCESS) {
+        if (source) cairo_surface_destroy(source);
+        return 0;
+    }
+    cairo_surface_mark_dirty(source);
+    cairo_t *cr = cairo_create(g_surface);
+    if (!cr || cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
+        if (cr) cairo_destroy(cr);
+        cairo_surface_destroy(source);
+        return 0;
+    }
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_identity_matrix(cr);
+    cairo_reset_clip(cr);
+    cairo_set_source_surface(cr, source, 0.0, 0.0);
+    cairo_paint(cr);
+    cairo_surface_flush(g_surface);
+    if (g_dpy) XFlush(g_dpy);
+    int status = cairo_status(cr);
+    if (cairo_surface_status(g_surface) != CAIRO_STATUS_SUCCESS ||
+        cairo_surface_status(source) != CAIRO_STATUS_SUCCESS) {
+        status = -1;
+    }
+    cairo_destroy(cr);
+    cairo_surface_destroy(source);
+    return status == CAIRO_STATUS_SUCCESS ? 1 : 0;
+}
+
+static int nax_cairo_soft_snapshot(const uint32_t *pixels, int64_t width,
+                                   int64_t height, const char *path) {
+    if (!pixels || !path || width < 1 || height < 1) return -1;
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) return -1;
+    cairo_surface_t *surface = cairo_image_surface_create_for_data(
+        (unsigned char *) pixels, CAIRO_FORMAT_ARGB32, (int) width, (int) height,
+        (int) width * 4);
+    if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        if (surface) cairo_surface_destroy(surface);
+        return -1;
+    }
+    cairo_surface_mark_dirty(surface);
+    int status = cairo_surface_write_to_png(surface, path);
+    if (status != CAIRO_STATUS_SUCCESS ||
+        cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        remove(path);
+        status = status == CAIRO_STATUS_SUCCESS ? -1 : status;
+    }
+    cairo_surface_destroy(surface);
+    return status == CAIRO_STATUS_SUCCESS ? 0 : status;
+}
+
+int nu_linux_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                               int64_t height) {
+    if (!nu_render_backend_soft_selected() || !pixels || width < 1 ||
+        height < 1 || g_render_soft_failed || g_render_soft_snapshot ||
+        !g_render_soft_prepared || g_current_window < 0 ||
+        g_current_window >= NU_MAX_WINDOWS) {
+        return 0;
+    }
+    int id = g_current_window;
+    if (!g_windows[id].open || !g_windows[id].soft_active) return 0;
+    if (width != g_windows[id].width || height != g_windows[id].height) {
+        if (ng_select_window(id)) ng_soft_invalidate(id);
+        g_windows[id].soft_verified = 0;
+        return 0;
+    }
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) {
+        if (ng_select_window(id)) ng_soft_invalidate(id);
+        g_windows[id].soft_verified = 0;
+        return 0;
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+        if (!ng_select_window(id) ||
+            !ng_soft_frame_upload(pixels, width, height)) {
+            if (ng_select_window(id)) ng_soft_invalidate(id);
+            g_windows[id].soft_verified = 0;
+            return 0;
+        }
+        g_windows[id].soft_verified = 0;
+        if (g_gtk_area && gtk_widget_queue_draw) {
+            gtk_widget_queue_draw(g_gtk_area);
+        }
+        return 1;
+    }
+    if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+        !g_use_gl && g_current_window == 0) {
+        int ok = nax_cairo_copy_soft_frame(0, pixels, width, height);
+        g_windows[0].soft_verified = ok ? 1 : 0;
+        return ok;
+    }
+    g_windows[id].soft_verified = 0;
+    return 0;
+}
+
+int nu_linux_soft_snapshot_end(const uint32_t *pixels, int64_t width,
+                               int64_t height, const char *path) {
+    if (!nu_render_backend_soft_selected() || !pixels || !path ||
+        g_render_soft_failed || !g_render_soft_prepared ||
+        !g_render_soft_snapshot || nax_render_soft_window_count() > 0 ||
+        width != g_render_soft_snapshot_width ||
+        height != g_render_soft_snapshot_height) {
+        return -1;
+    }
+    int status = nax_cairo_soft_snapshot(pixels, width, height, path);
+    if (status != 0) {
+        g_render_soft_failed = 1;
+        nax_render_soft_reason_set("soft-cpu-png-failed");
+    }
+    return status;
 }
 
 // ---------------------------------------------------------------------------
@@ -2050,6 +2268,8 @@ void nu_preedit_reset(void) {
 }
 
 void nu_preedit_draw(int x, int y, int size, int caret_x, int text_w) {
+    if (nu_render_backend_soft_selected() ||
+        nu_render_backend_invalid_selected()) return;
     if (g_use_gl && !g_is_snapshot && g_preedit_active && g_preedit_len > 0) {
         int ink = 31 << 16 | 35 << 8 | 43;
         ng_text(x, y, g_preedit, size, 0, ink, 255);
@@ -2073,7 +2293,96 @@ void nu_preedit_draw(int x, int y, int size, int caret_x, int text_w) {
     }
 }
 
+int nu_linux_render_prepare_window(void) {
+    if (!nu_render_backend_soft_selected()) return 1;
+    g_render_soft_prepared = 1;
+    g_render_soft_snapshot = 0;
+    g_render_soft_failed = 0;
+    const char *requested = getenv("NAXUI_NATIVE");
+    if (requested &&
+        (strcmp(requested, "gl") == 0 || strcmp(requested, "x11") == 0)) {
+        g_render_soft_failed = 1;
+        nax_render_soft_reason_set("x11-egl-unsupported");
+        return 0;
+    }
+    nax_render_soft_reason_set("soft-cpu-awaiting-window");
+    return 1;
+}
+
+int nu_linux_render_prepare_snapshot(int width, int height) {
+    if (!nu_render_backend_soft_selected()) return 0;
+    uint64_t count = width > 0 && height > 0
+        ? (uint64_t) width * (uint64_t) height : 0;
+    if (count == 0 || count > 268435456U) {
+        g_render_soft_failed = 1;
+        nax_render_soft_reason_set("soft-cpu-snapshot-invalid-dimensions");
+        return -1;
+    }
+    const char *requested = getenv("NAXUI_NATIVE");
+    if (requested &&
+        (strcmp(requested, "gl") == 0 || strcmp(requested, "x11") == 0)) {
+        g_render_soft_failed = 1;
+        nax_render_soft_reason_set("x11-egl-unsupported");
+        return -1;
+    }
+    g_render_soft_prepared = 1;
+    g_render_soft_snapshot = 1;
+    g_render_soft_failed = 0;
+    g_render_soft_snapshot_width = width;
+    g_render_soft_snapshot_height = height;
+    nax_render_soft_reason_set("soft-cpu-png");
+    return 1;
+}
+
+int nu_linux_render_active(void) {
+    return nax_render_soft_transport_active();
+}
+
+int nu_linux_render_window_active(int id) {
+    if (g_render_soft_failed || id < 0 || id >= NU_MAX_WINDOWS) return 0;
+    return g_windows[id].open && g_windows[id].soft_active;
+}
+
+int nu_linux_render_window_verified(int id) {
+    if (g_render_soft_failed || id < 0 || id >= NU_MAX_WINDOWS) return 0;
+    return g_windows[id].open && g_windows[id].soft_active &&
+           g_windows[id].soft_verified;
+}
+
+const char *nu_linux_render_name(void) {
+    if (g_render_soft_failed) return "fail-closed";
+    if (g_render_soft_snapshot || nax_render_soft_window_count() > 0 ||
+        g_render_soft_prepared) {
+        return "soft-cpu";
+    }
+    return "fail-closed";
+}
+
+const char *nu_linux_render_reason(void) {
+    if (g_render_soft_failed) return g_render_soft_reason;
+    if (g_render_soft_snapshot) return "soft-cpu-png";
+    if (nax_render_soft_window_count() > 0) {
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
+            return "soft-cpu-gl-upload-full-frame";
+        }
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+            return "soft-cpu-cairo-copy-full-frame";
+        }
+    }
+    if (g_render_soft_prepared) return "soft-cpu-awaiting-window";
+    return "soft-cpu-unavailable";
+}
+
 const char *nu_linux_active_backend_name(void) {
+    if (g_render_soft_snapshot) return "linux-soft-cpu";
+    if (nax_render_soft_window_count() > 0) {
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
+            return "linux-gtk3-opengl+soft";
+        }
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+            return "linux-x11-cairo+soft";
+        }
+    }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
         return "linux-gtk3-opengl";
     }
@@ -2096,6 +2405,10 @@ int nu_linux_backend_runtime_verified(void) {
 }
 
 const char *nu_present_backend_name(void) {
+    if (g_render_soft_failed) return "fail-closed";
+    if (g_render_soft_snapshot || nax_render_soft_window_count() > 0) {
+        return "soft-cpu";
+    }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
         return "gtk3-opengl";
     }
@@ -2109,13 +2422,25 @@ const char *nu_present_backend_name(void) {
 }
 
 int nu_present_preserves_frame(void) {
+    if (nu_render_backend_invalid_selected() || g_render_soft_failed) return 0;
     // GtkGLArea swaps buffers and has no guaranteed back-buffer retention;
     // the X11/Cairo fallback does retain its surface.
+    if (nax_render_soft_window_count() > 0) return 1;
     if (!g_use_gtk && !g_use_gl && g_surface) return 1;
     return 0;
 }
 
 const char *nu_present_backend_reason(void) {
+    if (g_render_soft_failed) return g_render_soft_reason;
+    if (g_render_soft_snapshot) return "soft-cpu-png";
+    if (nax_render_soft_window_count() > 0) {
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
+            return "soft-cpu-gl-upload-full-frame";
+        }
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+            return "soft-cpu-cairo-copy-full-frame";
+        }
+    }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
         return "gl-pbuffer";
     }
@@ -2561,10 +2886,24 @@ int nu_clipboard_backend_read(char *text, int text_cap, int *text_len,
 int nu_open(int w, int h, const char *title) {
     setlocale(LC_CTYPE, "");
     nu_image_wakeup_install();
+    const char *requested = getenv("NAXUI_NATIVE");
+    if (nu_render_backend_invalid_selected()) {
+        fprintf(stderr, "native: invalid NAXUI_RENDER_BACKEND selector\n");
+        return 0;
+    }
+    if (nu_render_backend_soft_selected() && requested &&
+        (strcmp(requested, "gl") == 0 || strcmp(requested, "x11") == 0)) {
+        nax_render_soft_fail("x11-egl-unsupported");
+        fprintf(stderr, "native: soft renderer is unavailable for X11/EGL\n");
+        return 0;
+    }
     g_linux_backend = NAXUI_LINUX_BACKEND_NONE;
     g_width = w;
     g_height = h;
-    const char *requested = getenv("NAXUI_NATIVE");
+    g_windows[g_current_window].width = w;
+    g_windows[g_current_window].height = h;
+    g_windows[g_current_window].soft_active = 0;
+    g_windows[g_current_window].soft_verified = 0;
     int want_gtk = 1;
     int force_gtk = 0;
     if (requested) {
@@ -2591,6 +2930,8 @@ int nu_open(int w, int h, const char *title) {
                     display_name ? display_name : "unknown display");
             g_windows[g_current_window].open = 1;
             g_window_count += 1;
+            g_windows[g_current_window].soft_active = 0;
+            g_windows[g_current_window].soft_verified = 0;
             snprintf(g_window_title, sizeof(g_window_title), "%s",
                      title ? title : "NaxUI");
             return 1;
@@ -2606,6 +2947,8 @@ int nu_open(int w, int h, const char *title) {
             g_gtk_im = NULL;
             g_gtk_active = 0;
             g_event = 0;
+            g_windows[g_current_window].soft_active = 0;
+            g_windows[g_current_window].soft_verified = 0;
             ng_close();
         }
         if (g_current_window != 0) {
@@ -2651,6 +2994,10 @@ int nu_open(int w, int h, const char *title) {
     XFlush(g_dpy);
     int want_gl = 1;
     if (requested && strcmp(requested, "cairo") == 0) want_gl = 0;
+    if (nu_render_backend_soft_selected() &&
+        (!requested || requested[0] == 0)) {
+        want_gl = 0;
+    }
     if (want_gl) {
         g_use_gl = ng_open(g_dpy, (unsigned long) g_win, w, h);
     }
@@ -2660,6 +3007,8 @@ int nu_open(int w, int h, const char *title) {
         g_is_snapshot = 0;
         g_windows[g_current_window].open = 1;
         g_window_count += 1;
+        g_windows[g_current_window].soft_active = 0;
+        g_windows[g_current_window].soft_verified = 0;
         snprintf(g_window_title, sizeof(g_window_title), "%s",
                  title ? title : "NaxUI");
         return 1;
@@ -2671,6 +3020,8 @@ int nu_open(int w, int h, const char *title) {
     g_is_snapshot = 0;
     g_windows[g_current_window].open = 1;
     g_window_count += 1;
+    g_windows[g_current_window].soft_active = 0;
+    g_windows[g_current_window].soft_verified = 0;
     snprintf(g_window_title, sizeof(g_window_title), "%s",
              title ? title : "NaxUI");
     return 1;
@@ -2739,6 +3090,8 @@ int nu_window_close(int id) {
         g_windows[id].title[0] = 0;
         g_windows[id].mode = NU_WINDOW_MODE_RESTORED;
         g_windows[id].borderless = 0;
+        g_windows[id].soft_active = 0;
+        g_windows[id].soft_verified = 0;
         if (g_window_count > 0) g_window_count -= 1;
         if (g_event_window == id) {
             g_event_window = -1;
@@ -3548,10 +3901,104 @@ int nu_window_monitor(int id) {
     return nu_monitor_primary();
 }
 
+static int nax_gtk_window_scale_milli(void) {
+    if (!nax_gtk_monitor_api_ready() || !gdk_monitor_get_scale_factor) return 0;
+    void *display = gdk_display_get_default();
+    if (!display) return 0;
+    void *monitor = NULL;
+    if (gdk_display_get_monitor_at_window && gtk_widget_get_window &&
+        g_gtk_area) {
+        void *window = gtk_widget_get_window(g_gtk_area);
+        if (window) monitor = gdk_display_get_monitor_at_window(display, window);
+    }
+    if (!monitor && gdk_display_get_n_monitors &&
+        gdk_display_get_n_monitors(display) > 0) {
+        monitor = gdk_display_get_monitor(display, 0);
+    }
+    if (!monitor) return 0;
+    int factor = gdk_monitor_get_scale_factor(monitor);
+    return factor > 0 ? factor * 1000 : 0;
+}
+
 int nu_window_scale_milli(int id) {
+    if (!nu_window_exists(id) || !nax_select_slot(id)) return 0;
+    if (g_use_gtk) {
+        int gtk_scale = nax_gtk_window_scale_milli();
+        if (gtk_scale > 0) return gtk_scale;
+    }
     int monitor = nu_window_monitor(id);
     if (monitor < 0) return 0;
     return nax_monitor_getter(monitor, 8);
+}
+
+int nu_linux_render_accept_window(int id) {
+    if (!nu_render_backend_soft_selected()) return 0;
+    if (g_render_soft_failed || !g_render_soft_prepared ||
+        g_render_soft_snapshot) {
+        return nax_render_soft_fail("soft-cpu-window-not-prepared");
+    }
+    if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].open) {
+        return nax_render_soft_fail("soft-cpu-window-invalid");
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_EGL) {
+        return nax_render_soft_fail("x11-egl-unsupported");
+    }
+    int scale = nu_window_scale_milli(id);
+    if (scale <= 0) return nax_render_soft_fail("scale-unknown");
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
+        if (!g_use_gtk || !g_windows[id].gtk_active ||
+            !nax_select_slot(id)) {
+            return nax_render_soft_fail("gtk-window-unavailable");
+        }
+        if (scale > 1000) {
+            return nax_render_soft_fail(
+                scale >= 2000 ? "gtk-scale-2x" : "gtk-scale-unsupported");
+        }
+        int width = g_windows[id].width;
+        int height = g_windows[id].height;
+        if (gtk_widget_get_allocated_width &&
+            gtk_widget_get_allocated_height &&
+            g_windows[id].gtk_window) {
+            int allocated_w =
+                gtk_widget_get_allocated_width(g_windows[id].gtk_window);
+            int allocated_h =
+                gtk_widget_get_allocated_height(g_windows[id].gtk_window);
+            if (allocated_w > 0) width = allocated_w;
+            if (allocated_h > 0) height = allocated_h;
+        }
+        if (width < 1 || height < 1) {
+            return nax_render_soft_fail("gtk-window-dimensions-invalid");
+        }
+        g_windows[id].width = width;
+        g_windows[id].height = height;
+        if (!ng_select_window(id)) {
+            return nax_render_soft_fail("gl-window-select-failed");
+        }
+        ng_resize(width, height);
+        if (!ng_soft_enable(id)) {
+            return nax_render_soft_fail("gl-soft-enable-failed");
+        }
+        g_windows[id].soft_active = 1;
+        g_windows[id].soft_verified = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+        return 1;
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+        if (id != 0 || g_use_gl || !g_dpy || !g_win ||
+            !nax_select_slot(0) ||
+            g_windows[0].width < 1 || g_windows[0].height < 1 ||
+            g_width != g_windows[0].width || g_height != g_windows[0].height ||
+            !nax_cairo_rebuild_surface(g_windows[0].width,
+                                       g_windows[0].height) ||
+            !g_surface || !g_cr) {
+            return nax_render_soft_fail("cairo-window-unavailable");
+        }
+        g_windows[0].soft_active = 1;
+        g_windows[0].soft_verified = 0;
+        nax_render_soft_reason_set("soft-cpu-cairo-copy-full-frame");
+        return 1;
+    }
+    return nax_render_soft_fail("soft-cpu-backend-unsupported");
 }
 
 int nu_event_window(void) {
@@ -3567,6 +4014,7 @@ void nu_quit(void) {
 }
 
 int nu_snapshot_begin(int w, int h) {
+    if (nax_render_host_paint_suppressed()) return 0;
     g_width = w;
     g_height = h;
     g_is_snapshot = 1;
@@ -3578,7 +4026,8 @@ int nu_snapshot_begin(int w, int h) {
 }
 
 int nu_snapshot_end(const char *path) {
-    if (!g_cr || !g_surface) return 0;
+    if (nax_render_host_paint_suppressed()) return -1;
+    if (!g_cr || !g_surface) return -1;
     cairo_surface_flush(g_surface);
     int status = cairo_surface_write_to_png(g_surface, path);
     cairo_destroy(g_cr);
@@ -3598,6 +4047,7 @@ int nu_snapshot_end(const char *path) {
 void nu_clear(int w, int h, int rgb) {
     (void)w;
     (void)h;
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_clear(rgb);
         return;
@@ -3608,6 +4058,7 @@ void nu_clear(int w, int h, int rgb) {
 }
 
 void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_rect(x, y, w, h, rgb, alpha, radius);
         return;
@@ -3619,6 +4070,7 @@ void nu_rect(int x, int y, int w, int h, int rgb, int alpha, int radius) {
 }
 
 void nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int width) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_stroke(x, y, w, h, rgb, alpha, radius, width);
         return;
@@ -3631,6 +4083,7 @@ void nu_stroke(int x, int y, int w, int h, int rgb, int alpha, int radius, int w
 }
 
 void nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_line(x1, y1, x2, y2, rgb, alpha, width);
         return;
@@ -3645,6 +4098,7 @@ void nu_line(int x1, int y1, int x2, int y2, int rgb, int alpha, int width) {
 }
 
 void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int alpha) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_text(x, y, text, size, bold, rgb, alpha);
         return;
@@ -3655,6 +4109,7 @@ void nu_text(int x, int y, const char *text, int size, int bold, int rgb, int al
 
 int nu_text_styled(int x, int y, const char *text, int size, int bold,
                    int italic, int rgb, int alpha) {
+    if (nax_render_host_paint_suppressed()) return 0;
     if (g_use_gl && !g_is_snapshot) {
         return ng_text_styled(x, y, text, size, bold, italic, rgb, alpha);
     }
@@ -3666,6 +4121,7 @@ int nu_text_styled(int x, int y, const char *text, int size, int bold,
 int nu_text_styled_ex(int x, int y, const char *text, int size, int bold,
                       int italic, int rgb, int alpha, const char *family,
                       int spacing) {
+    if (nax_render_host_paint_suppressed()) return 0;
     char bounded_family[129];
     const char *resolved_family = family;
     if (family) {
@@ -3696,6 +4152,7 @@ int nu_image_cache_bytes(void) {
 }
 
 void nu_flush_text(void) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_flush_text();
         return;
@@ -3705,7 +4162,8 @@ void nu_flush_text(void) {
 
 int nu_release_idle_caches(void) {
     int released = 0;
-    if (!g_is_snapshot && g_cr && g_surface && g_cairo_transform_depth == 0) {
+    if (!nax_render_host_paint_suppressed() && !g_is_snapshot && g_cr &&
+        g_surface && g_cairo_transform_depth == 0) {
         cairo_t *fresh = cairo_create(g_surface);
         if (fresh) {
             cairo_t *old = g_cr;
@@ -3733,6 +4191,7 @@ int nu_idle_cache_releases(void) {
 int nu_image(int x, int y, int w, int h, const char *path, int opacity) {
     naxui_image_t decoded;
     int status;
+    if (nax_render_host_paint_suppressed()) return 0;
     nu_image_wakeup_install();
     if (g_use_gl && !g_is_snapshot) {
         return ng_image(x, y, w, h, path, opacity);
@@ -3809,12 +4268,42 @@ int nu_svg(int x, int y, int w, int h, const char *commands, int opacity) {
     (void) h;
     (void) commands;
     (void) opacity;
+    if (nax_render_host_paint_suppressed()) return 0;
     // The Linux GTK backend has no native SVG rasterizer in this release; the
     // core paints an explicit unsupported-SVG placeholder instead.
     return 0;
 }
 
 int nu_present(void) {
+    if (nax_render_host_paint_suppressed()) {
+        if (nu_render_backend_invalid_selected() || g_render_soft_failed ||
+            g_render_soft_snapshot || g_current_window < 0 ||
+            g_current_window >= NU_MAX_WINDOWS ||
+            !g_windows[g_current_window].open ||
+            !g_windows[g_current_window].soft_active) {
+            return 0;
+        }
+        int id = g_current_window;
+        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+            if (!ng_soft_needs_draw(id) || !g_gtk_area ||
+                !gtk_widget_queue_draw) {
+                return 0;
+            }
+            gtk_widget_queue_draw(g_gtk_area);
+            return 1;
+        }
+        if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+            !g_use_gl) {
+            if (!g_cr || !g_surface) {
+                g_windows[0].soft_verified = 0;
+                return 0;
+            }
+            cairo_surface_flush(g_surface);
+            if (g_dpy) XFlush(g_dpy);
+            return g_windows[0].soft_verified ? 1 : 0;
+        }
+        return 0;
+    }
     if (g_use_gtk && !g_is_snapshot) {
         if (!g_gtk_area || !gtk_widget_queue_draw) return 0;
         gtk_widget_queue_draw(g_gtk_area);
@@ -3878,6 +4367,42 @@ int nu_poll(void) {
         if (e.type == SelectionNotify) {
             selection_notify(&e.xselection);
             if (g_event == 6) return g_event;
+            continue;
+        }
+        if (e.type == ConfigureNotify) {
+            if (nu_render_backend_soft_selected() && g_windows[0].open &&
+                e.xconfigure.width > 0 && e.xconfigure.height > 0) {
+                int width = e.xconfigure.width;
+                int height = e.xconfigure.height;
+                nax_select_slot(0);
+                if (width == g_windows[0].width &&
+                    height == g_windows[0].height) {
+                    continue;
+                }
+                g_width = width;
+                g_height = height;
+                g_windows[0].width = width;
+                g_windows[0].height = height;
+                g_windows[0].soft_verified = 0;
+                if (g_windows[0].soft_active &&
+                    g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+                    !nax_cairo_rebuild_surface(width, height)) {
+                    nax_render_soft_fail("cairo-resize-failed");
+                }
+                g_event_width = width;
+                g_event_height = height;
+                g_event = 7;
+                return g_event;
+            }
+            continue;
+        }
+        if (e.type == Expose) {
+            if (nu_render_backend_soft_selected() &&
+                g_windows[0].open && g_windows[0].soft_active) {
+                g_windows[0].soft_verified = 0;
+                g_event = 8;
+                return g_event;
+            }
             continue;
         }
         if (e.type == ButtonPress) {
@@ -4048,6 +4573,28 @@ void nax_gtk_a11y_set_selection(const char *path, int byte_anchor,
 
 void nu_resize(int w, int h) {
     if (w < 1 || h < 1) return;
+    if (nu_render_backend_invalid_selected()) return;
+    if (nu_render_backend_soft_selected()) {
+        int id = g_current_window;
+        if (g_render_soft_failed || id < 0 || id >= NU_MAX_WINDOWS ||
+            !g_windows[id].open || !g_windows[id].soft_active) {
+            return;
+        }
+        g_windows[id].width = w;
+        g_windows[id].height = h;
+        g_windows[id].soft_verified = 0;
+        if (g_use_gl && !g_is_snapshot) {
+            ng_select_window(id);
+            ng_resize(w, h);
+            return;
+        }
+        if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+            if (!nax_cairo_rebuild_surface(w, h)) {
+                nax_render_soft_fail("cairo-resize-failed");
+            }
+        }
+        return;
+    }
     g_width = w;
     g_height = h;
     if (g_use_gl && !g_is_snapshot) {
@@ -4056,6 +4603,7 @@ void nu_resize(int w, int h) {
 }
 
 void nu_push_clip(int x, int y, int w, int h) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_push_clip(x, y, w, h);
         return;
@@ -4067,6 +4615,7 @@ void nu_push_clip(int x, int y, int w, int h) {
 }
 
 void nu_pop_clip(void) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_pop_clip();
         return;
@@ -4077,6 +4626,7 @@ void nu_pop_clip(void) {
 
 void nu_push_transform(int center_x, int center_y, int translate_x, int translate_y,
                        int scale_milli, int rotate_milli) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_push_transform(center_x, center_y, translate_x, translate_y,
                           scale_milli, rotate_milli);
@@ -4099,6 +4649,7 @@ void nu_push_transform(int center_x, int center_y, int translate_x, int translat
 }
 
 void nu_pop_transform(void) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_pop_transform();
         return;
@@ -4111,6 +4662,7 @@ void nu_pop_transform(void) {
 }
 
 void nu_push_affine(int a, int b, int c, int d, int tx, int ty) {
+    if (nax_render_host_paint_suppressed()) return;
     if (g_use_gl && !g_is_snapshot) {
         ng_push_affine(a, b, c, d, tx, ty);
         return;
@@ -4228,11 +4780,14 @@ void nu_close(void) {
         g_window_count = 0;
         g_event_window = -1;
         g_current_window = 0;
+        g_event_width = 0;
+        g_event_height = 0;
         ng_select_window(0);
         g_use_gtk = 0;
         g_use_gl = 0;
         g_linux_backend = NAXUI_LINUX_BACKEND_NONE;
         g_event = 0;
+        nax_render_soft_reset();
         return;
     }
     g_window_count = 0;
@@ -4264,6 +4819,9 @@ void nu_close(void) {
     g_windows[0].title[0] = 0;
     g_windows[0].mode = NU_WINDOW_MODE_RESTORED;
     g_windows[0].borderless = 0;
+    g_windows[0].soft_active = 0;
+    g_windows[0].soft_verified = 0;
     g_event_window = -1;
     g_linux_backend = NAXUI_LINUX_BACKEND_NONE;
+    nax_render_soft_reset();
 }

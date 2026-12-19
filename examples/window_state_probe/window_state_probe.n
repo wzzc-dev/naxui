@@ -51,6 +51,14 @@ fn report(string label, bool ok) {
     if native.backend_verified() {
         verified = 1
     }
+    var soft_active = 0
+    if native.window_soft_active(0) {
+        soft_active = 1
+    }
+    var soft_verified = 0
+    if native.window_soft_verified(0) {
+        soft_verified = 1
+    }
     var result = 'unsupported'
     var detail = failure_detail(label)
     if ok {
@@ -59,7 +67,7 @@ fn report(string label, bool ok) {
     }
     var mode = native.window_mode(0) as int
     println(fmt.sprintf(
-        'window-state-probe action=%s result=%s detail=%s mode=%d mode_name=%s known=%d x=%d y=%d borderless=%d width=%d height=%d title=%s backend=%s present=%s verified=%d',
+        'window-state-probe action=%s result=%s detail=%s mode=%d mode_name=%s known=%d x=%d y=%d borderless=%d width=%d height=%d title=%s backend=%s present=%s verified=%d render=%s render_reason=%s soft_active=%d soft_verified=%d',
         label,
         result,
         detail,
@@ -75,6 +83,10 @@ fn report(string label, bool ok) {
         native.backend_name(),
         native.present_backend_name(),
         verified,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        soft_active,
+        soft_verified,
     ))
 }
 

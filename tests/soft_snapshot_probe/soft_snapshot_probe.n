@@ -1,0 +1,54 @@
+mod soft_snapshot_probe
+
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native as native
+
+fn make_view():fn():ui.node_t {
+    return fn():ui.node_t {
+        var content = ui.column().fill().pad(0).gap(0).bg(ui.rgb(18, 52, 86))
+        content = content.with_children([
+            ui.column().fill().h(36).bg(ui.rgb(18, 52, 86)),
+            ui.column().fill().h(36).bg(ui.rgb(196, 52, 64)),
+            ui.row().fill().h(40).gap(0).bg(ui.rgb(238, 176, 32)).with_children([
+                ui.column().w(66).h(40).bg(ui.rgb(36, 166, 92)),
+                ui.column().w(134).h(40).bg(ui.rgb(48, 84, 216)),
+            ]),
+            ui.column().fill().h(32).bg(ui.rgb(122, 122, 122)),
+        ])
+        return ui.layer(content)
+    }
+}
+
+fn report(string stage) {
+    var active = 0
+    if native.render_backend_active() { active = 1 }
+    var stats = native.soft_frame_stats()
+    println(fmt.sprintf(
+        '[soft-snapshot-probe] stage=%s render=%s reason=%s active=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_present_frames=%d',
+        stage,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        active,
+        stats.frames,
+        stats.full_frames,
+        stats.damaged_frames,
+        stats.skipped_frames,
+        stats.last_area,
+        stats.last_rects,
+        stats.upload_failures,
+        stats.partial_present_frames,
+    ))
+}
+
+fn main() {
+    var view = make_view()
+    report('before')
+    if native.snapshot_main(view, 200, 144) {
+        report('after')
+        return
+    }
+    println('[soft-snapshot-probe] missing --snapshot')
+    libc.exit(2)
+}

@@ -1101,3 +1101,51 @@ ELF build and static blocker checks above. A real Linux GUI lifecycle run
 remains future work and requires a desktop entry with file/URL associations,
 default handler registration, a running-instance IPC/handoff path,
 GtkRecentManager integration, and a verified relaunch helper.
+
+## 12. Opt-in Linux soft-CPU runtime transport (2026-12-20)
+
+`NAXUI_RENDER_BACKEND=auto|reference|soft` selects the Linux native transport.
+`auto` and `reference` preserve the existing GTK/X11/Cairo platform paths and
+their backend identities. `soft` is an opt-in transport for the shared CPU
+presenter; it does not replace the default platform adapters.
+
+### 12.1 Accepted hosts and fail-closed boundaries
+
+Soft transport is accepted only on Linux GTK3 + `GtkGLArea` and X11 Cairo:
+
+- GTK3 uploads the complete CPU-painted frame to a per-window texture. The draw
+  callback queues rendering; `verified=1` is reported only after that callback
+  actually presents the uploaded frame.
+- X11 Cairo, selected with `NAXUI_NATIVE=cairo`, copies the complete frame
+  synchronously into the retained Xlib surface and marks it verified immediately.
+- An offscreen snapshot writes premultiplied ARGB pixels directly to PNG.
+
+Unsupported requests fail closed without falling back: invalid selectors,
+`NAXUI_NATIVE=gl` or `NAXUI_NATIVE=x11` (X11 EGL), GTK scale above 1x such as
+`GDK_SCALE=2`, missing display resources, non-Linux hosts, and unsupported
+snapshots. Their reports keep `render=fail-closed`, `active=0`,
+`soft_active=0` and `soft_verified=0`.
+
+Phase 1 always transfers a complete frame after CPU damage-aware replay, even
+when the CPU painted only damaged rectangles. `partial_present_frames` remains
+0; this is not partial GPU present or retained-frame GPU damage replacement.
+
+### 12.2 Runtime smoke and evidence
+
+```bash
+NAXUI_SMOKE_OUTDIR="$PWD/build-linux/smoke/soft-runtime" \
+  ./tests/smoke/soft_window_linux_smoke.sh
+```
+
+The smoke verifies:
+
+- `auto`/`reference` snapshot identity and exact RGB parity against `soft`;
+- all five fail-closed paths above, with expected reasons and zero active flags;
+- normal GTK and Cairo gate close lifecycles;
+- live GTK and Cairo soft windows across resize and unmap/map expose cycles,
+  including exact RGB parity between the resize and expose captures.
+
+Linux CI builds the probes and uploads artifacts under
+`test-results/linux-runtime/soft-render-core/`. The pixel evidence in this slice
+is limited to the integer/aligned smoke primitives and does not claim general
+text/anti-aliasing parity, performance targets, or partial GPU present.
