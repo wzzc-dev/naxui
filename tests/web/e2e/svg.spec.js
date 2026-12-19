@@ -91,6 +91,7 @@ test("renders real inline SVG with matching aspect, intrinsic size, and clipping
   );
   expect(await page.locator(".nax-svg svg").count()).toBe(3);
   expect(await page.locator(".nax-svg svg script, .nax-svg svg image, .nax-svg svg use").count()).toBe(0);
+  expect(await page.locator(".nax-svg svg ellipse").count()).toBe(1);
   expect(await page.locator(".nax-svg svg path").count()).toBeGreaterThanOrEqual(5);
 
   await page.screenshot({
@@ -99,7 +100,7 @@ test("renders real inline SVG with matching aspect, intrinsic size, and clipping
   });
 });
 
-test("rejects active input and reports ignored unsupported features", async ({
+test("rejects active input, accepts ellipse, and reports ignored attributes", async ({
   page,
 }) => {
   await openFixture(page);
@@ -107,10 +108,11 @@ test("rejects active input and reports ignored unsupported features", async ({
     "unsupported active element: script",
   );
   await expect(page.locator('[data-path="0.4"]')).toContainText(
-    "element <ellipse> ignored",
-  );
-  await expect(page.locator('[data-path="0.4"]')).toContainText(
     "attribute filter",
+  );
+  await expect(page.locator('[data-path="0.4"]')).toContainText("svg ignored 1:");
+  await expect(page.locator('[data-path="0.4"]')).not.toContainText(
+    "element <ellipse> ignored",
   );
   expect(await page.locator(".nax-svg svg script").count()).toBe(0);
   expect(await page.evaluate(() => window.__nax_svg_pwned)).toBeUndefined();
