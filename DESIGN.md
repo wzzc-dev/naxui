@@ -756,8 +756,9 @@ MyGo 的 layer/modal/popover/toast 能力被收敛成同一棵 `node_t` 值树�
   发送再做 20 ms 合并，避免快速鼠标洪泛服务端。
 - **Tooltip 生命周期**：`tooltip_wait_ms` 默认 500 ms，`.tooltip_delay(0)` 可立即、
   负值归零；`tooltip_session_arm/tick` 使用 `now_ms()`，`ui.set_clock` /
-  `freeze_clock` 可确定性推进。native 每窗口循环在绘制前 tick，16 ms poll 循环
-  在延时到期时自然唤醒并重绘，不依赖键盘/点击。pointer tooltip 在 pointer leave、
+  `freeze_clock` 可确定性推进。native 每窗口循环在绘制前 tick，按 key window
+  显示器刷新率计算的 poll 延迟在到期时自然唤醒并重绘（未知/60 Hz 仍为 16 ms，
+  高刷最低 8 ms），不依赖键盘/点击。pointer tooltip 在 pointer leave、
   pointer down、scroll、Escape、modal dismissal、window blur/resign-key、trigger
   被裁剪/移除时清除；focusable trigger 的键盘焦点使用同一 session 延时显示，blur
   隐藏。隐藏或完全 clipped 的 trigger 不在 hit 列表，不显示 tooltip。

@@ -269,6 +269,7 @@ typedef void *(*PFN_gdk_display_get_monitor_at_window)(void *, void *);
 typedef void (*PFN_gdk_monitor_get_geometry)(void *, GdkRectangle *);
 typedef void (*PFN_gdk_monitor_get_workarea)(void *, GdkRectangle *);
 typedef int (*PFN_gdk_monitor_get_scale_factor)(void *);
+typedef double (*PFN_gdk_monitor_get_refresh_rate)(void *);
 typedef int (*PFN_gdk_monitor_is_primary)(void *);
 typedef gboolean (*PFN_gdk_window_get_origin)(void *, int *, int *);
 typedef int (*PFN_gdk_window_get_state)(void *);
@@ -385,6 +386,7 @@ static PFN_gdk_display_get_monitor_at_window gdk_display_get_monitor_at_window;
 static PFN_gdk_monitor_get_geometry gdk_monitor_get_geometry;
 static PFN_gdk_monitor_get_workarea gdk_monitor_get_workarea;
 static PFN_gdk_monitor_get_scale_factor gdk_monitor_get_scale_factor;
+static PFN_gdk_monitor_get_refresh_rate gdk_monitor_get_refresh_rate;
 static PFN_gdk_monitor_is_primary gdk_monitor_is_primary;
 static PFN_gdk_window_get_origin gdk_window_get_origin;
 static PFN_gdk_window_get_state gdk_window_get_state;
@@ -597,6 +599,9 @@ static int gtk_load_libs(void) {
     gdk_monitor_get_scale_factor =
         (PFN_gdk_monitor_get_scale_factor) dlsym(
             g_gdk_lib, "gdk_monitor_get_scale_factor");
+    gdk_monitor_get_refresh_rate =
+        (PFN_gdk_monitor_get_refresh_rate) dlsym(
+            g_gdk_lib, "gdk_monitor_get_refresh_rate");
     gdk_monitor_is_primary =
         (PFN_gdk_monitor_is_primary) dlsym(g_gdk_lib,
                                            "gdk_monitor_is_primary");
@@ -2981,6 +2986,7 @@ typedef struct {
     int work_width;
     int work_height;
     int scale_milli;
+    int refresh_milli_hz;
     int primary;
 } nax_monitor_snapshot_t;
 
@@ -3036,6 +3042,15 @@ static int nax_gtk_monitor_snapshot(int index, nax_monitor_snapshot_t *out) {
         ? gdk_monitor_get_scale_factor(monitor) * 1000
         : 1000;
     if (out->scale_milli <= 0) out->scale_milli = 1000;
+    if (gdk_monitor_get_refresh_rate) {
+        double refresh = gdk_monitor_get_refresh_rate(monitor);
+        out->refresh_milli_hz = refresh > 0.0
+            ? (int) (refresh * 1000.0 + 0.5)
+            : 0;
+    } else {
+        out->refresh_milli_hz = 0;
+    }
+    if (out->refresh_milli_hz < 0) out->refresh_milli_hz = 0;
     out->primary = gdk_monitor_is_primary
         ? (gdk_monitor_is_primary(monitor) ? 1 : 0)
         : (index == 0 ? 1 : 0);
@@ -3093,6 +3108,7 @@ static int nax_x11_monitor_snapshot(int index, nax_monitor_snapshot_t *out) {
         out->work_width = monitor->width;
         out->work_height = monitor->height;
         out->scale_milli = 1000;
+        out->refresh_milli_hz = 0;
         out->primary = monitor->primary ? 1 : 0;
         xrr_free_monitors(monitors);
         if (owned) XCloseDisplay(display);
@@ -3112,6 +3128,7 @@ static int nax_x11_monitor_snapshot(int index, nax_monitor_snapshot_t *out) {
     out->work_width = out->width;
     out->work_height = out->height;
     out->scale_milli = 1000;
+    out->refresh_milli_hz = 0;
     out->primary = 1;
     if (owned) XCloseDisplay(display);
     return 1;
@@ -3157,6 +3174,7 @@ static int nax_monitor_getter(int index, int field) {
         case 6: return info.work_width;
         case 7: return info.work_height;
         case 8: return info.scale_milli;
+        case 9: return info.refresh_milli_hz;
         default: return 0;
     }
 }
@@ -3170,6 +3188,9 @@ int nu_monitor_work_y(int index) { return nax_monitor_getter(index, 5); }
 int nu_monitor_work_width(int index) { return nax_monitor_getter(index, 6); }
 int nu_monitor_work_height(int index) { return nax_monitor_getter(index, 7); }
 int nu_monitor_scale_milli(int index) { return nax_monitor_getter(index, 8); }
+int nu_monitor_refresh_milli_hz(int index) {
+    return nax_monitor_getter(index, 9);
+}
 
 static int nax_gtk_window_monitor(void) {
     void *display;

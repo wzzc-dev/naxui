@@ -111,7 +111,9 @@ int nu_window_borderless(int id);
 // 1.5x, 2000 = 2x). Work areas exclude reserved desktop UI where the platform
 // exposes it. A backend that cannot enumerate monitors returns 0 from
 // nu_monitor_count(); callers must fail closed rather than invent a monitor.
-// Invalid indices return 0 and nu_monitor_primary() returns -1.
+// `refresh_milli_hz` is the monitor refresh rate times 1000; 0 means the
+// backend cannot determine it. Invalid indices return 0 and
+// nu_monitor_primary() returns -1.
 #define NU_MONITOR_MAX 16
 int nu_monitor_count(void);
 int nu_monitor_primary(void);
@@ -124,6 +126,7 @@ int nu_monitor_work_y(int index);
 int nu_monitor_work_width(int index);
 int nu_monitor_work_height(int index);
 int nu_monitor_scale_milli(int index);
+int nu_monitor_refresh_milli_hz(int index);
 int nu_window_monitor(int id);
 int nu_window_scale_milli(int id);
 #if defined(_WIN32)

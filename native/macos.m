@@ -20,6 +20,7 @@
 
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
+#import <CoreGraphics/CoreGraphics.h>
 #import <CoreText/CoreText.h>
 #import <ImageIO/ImageIO.h>
 #import <IOSurface/IOSurface.h>
@@ -9021,6 +9022,7 @@ typedef struct {
     int work_width;
     int work_height;
     int scale_milli;
+    int refresh_milli_hz;
     int primary;
 } nui_monitor_snapshot_t;
 
@@ -9028,6 +9030,30 @@ static NSScreen *nui_screen_at_index(int index) {
     NSArray<NSScreen *> *screens = [NSScreen screens];
     if (index < 0 || index >= (int) screens.count) return nil;
     return screens[index];
+}
+
+static int nui_screen_refresh_milli_hz(NSScreen *screen) {
+    NSNumber *number;
+    CGDirectDisplayID display;
+    CGDisplayModeRef mode;
+    double rate = 0.0;
+    if (!screen) return 0;
+    number = [screen.deviceDescription objectForKey:@"NSScreenNumber"];
+    if (number) {
+        display = (CGDirectDisplayID) [number unsignedIntValue];
+        mode = CGDisplayCopyDisplayMode(display);
+        if (mode) {
+            rate = CGDisplayModeGetRefreshRate(mode);
+            CGDisplayModeRelease(mode);
+        }
+    }
+    if (rate <= 0.0) {
+        if (@available(macOS 12.0, *)) {
+            rate = (double) screen.maximumFramesPerSecond;
+        }
+    }
+    if (rate <= 0.0) return 0;
+    return (int) lround(rate * 1000.0);
 }
 
 static int nui_monitor_snapshot(int index, nui_monitor_snapshot_t *out) {
@@ -9060,6 +9086,7 @@ static int nui_monitor_snapshot(int index, nui_monitor_snapshot_t *out) {
     }
     out->scale_milli = (int) lround(screen.backingScaleFactor * 1000.0);
     if (out->scale_milli <= 0) out->scale_milli = 1000;
+    out->refresh_milli_hz = nui_screen_refresh_milli_hz(screen);
     out->primary = index == 0 ? 1 : 0;
     return 1;
 }
@@ -9118,6 +9145,11 @@ int nu_monitor_work_height(int index) {
 int nu_monitor_scale_milli(int index) {
     nui_monitor_snapshot_t info;
     return nui_monitor_snapshot(index, &info) ? info.scale_milli : 0;
+}
+
+int nu_monitor_refresh_milli_hz(int index) {
+    nui_monitor_snapshot_t info;
+    return nui_monitor_snapshot(index, &info) ? info.refresh_milli_hz : 0;
 }
 
 int nu_window_monitor(int id) {

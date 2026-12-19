@@ -368,7 +368,7 @@ Nax 核心用 UTF-8 scalar 解码后的 grapheme cluster 识别 emoji run：简�
 
 - **主题令牌**：`astryx_tokens_t` 是默认视觉基线的 canonical token 集（Astryx dark/light），`theme_t` 是面向既有组件的兼容投影。`theme()` 未设置时返回 `astryx_dark_theme()`；`light_theme()`、`dark_theme()`、`astryx_light_theme()`、`astryx_theme()`、`set_theme()`、`reset_theme()` 和 `toggle_theme()` 支持运行时切换或恢复默认；`space_*()`、`font_*()`、`radius_*()` 读取当前投影。
 - **语义 token**：组件默认样式保存 `color_token_t`（如 `CARD`、`INK`、`PRIMARY`），native 在 draw 时解析，Web 输出 `--nax-color-*` CSS 变量，因此切换主题不需要重建另一套组件。按钮 hover 使用 `overlay_pressed` 兼容投影，输入框/select focus 使用 brand/focus token，disabled 在 native 与 Web 都真实降低可交互视觉；自定义主题可修改 token 字段后调用 `ui.set_theme()`。
-- **动画 v1**：`ui.animate(from, to, duration_ms, easing)` 和 `ui.animate_color(from, to, duration_ms, easing)` 创建补间；`*_at(start_ms, ...)` 版本用于固定起始时间。节点修饰符支持 `.opacity()`、`.offset()`、`.animate_opacity()`、`.animate_offset_x/y()` 与 `.animate_bg/fg/border()`。`anim_t.delayed(ms)`、`.repeat(count)`、`.play_direction(NORMAL/REVERSE/ALTERNATE/ALTERNATE_REVERSE)`、`.pause(ms)`、`.resume(ms)` 和 `.cancel()` 提供值语义时间线控制；暂停动画不再驱动帧，恢复时平移 `start_ms`。`set_motion_reduced(true)` 让显式动画直接落到方向对应的终值。Native 使用现有 16 ms poll/present 循环重绘，Web 把 delay/count/direction/paused 序列化为 CSS `animation`；没有新增线程，也没有任意多关键帧 authoring API。
+- **动画 v1**：`ui.animate(from, to, duration_ms, easing)` 和 `ui.animate_color(from, to, duration_ms, easing)` 创建补间；`*_at(start_ms, ...)` 版本用于固定起始时间。节点修饰符支持 `.opacity()`、`.offset()`、`.animate_opacity()`、`.animate_offset_x/y()` 与 `.animate_bg/fg/border()`。`anim_t.delayed(ms)`、`.repeat(count)`、`.play_direction(NORMAL/REVERSE/ALTERNATE/ALTERNATE_REVERSE)`、`.pause(ms)`、`.resume(ms)` 和 `.cancel()` 提供值语义时间线控制；暂停动画不再驱动帧，恢复时平移 `start_ms`。`set_motion_reduced(true)` 让显式动画直接落到方向对应的终值。Native 使用按 key window 显示器刷新率计算的 poll/present 延迟重绘：未知或 60 Hz 为 16 ms，高刷按 `1000000 / refresh_milli_hz` 缩短但最低 8 ms；Web 把 delay/count/direction/paused 序列化为 CSS `animation`；没有新增线程，也没有任意多关键帧 authoring API。
 - **确定性时钟**：native 窗口安装单调时钟，`animations_active()` 驱动动画帧。测试/headless 可调用 `freeze_clock(ms)`、`set_clock(fn)`、`clear_clock()` 和 `animations_active_at(root, ms)`，在同一毫秒得到相同的 opacity、offset 和颜色。
 - **图片**：`ui.image(path).size(w, h).alt('...')` 在 native 走 `canvas_t.image` 光栅路径，Web 输出带 missing fallback 的 `<img>`。macOS 以及 Linux GTK/X11/GL 与 Windows Win32 窗口绘制路径都经 `naxui_image_acquire()` 使用 vendored `stb_image` 解码；macOS 再把取得的 RGBA 包装成 `CGImage`。GPU/Cairo 离屏路径仍走同步 `naxui_image_decode()`，不声称异步接线。解码器启用 PNG/JPEG，当前 fixture、测试和截图验证 PNG。Native 路径按进程工作目录解析；Web 资源只允许 `assets/`、`examples/` 和 PWA 图标目录 `packaging/icons/` 下的 PNG/JPEG，并通过 `/asset?path=` 提供。Native 的进程级路径图片缓存现在是有界 LRU：默认最多 8 项、64 MiB RGBA，命中不重复解码，超预算图片返回 caller-owned transient 像素而不是继续膨胀全局缓存；`naxui_image_release()` 统一释放 transient 像素，`naxui_image_retain()` 可固定缓存像素并跨后续解码/淘汰/清空持有，保留条目在最后一次 release 时释放，`naxui_image_cache_stats()`/`set_limits()`/`clear()` 提供命中、字节、淘汰、pinned/retired 和失败诊断。新增 `naxui_image_prefetch()`/`poll()`/`acquire()`/`async_cancel()` 的有界 worker API（最多 16 个请求槽，支持优先级、重复路径合并、取消和 clear），worker 只生成 owned 像素，结果只在 render thread 调用 `acquire()` 时进入缓存；native renderer/UI 已接线：GTK/X11/GL、Win32/DIB 和 macOS 的图片绘制均先 `acquire()`，加载中绘制 placeholder，完成由 `nu_image_version()` 标记 dirty 并重绘。macOS 的 completion hook 会 post paint wake；Linux/Windows 没有跨线程 UI wake，但 `nu_poll()` 非阻塞且 `nu_wait_idle()` 立即返回，native loop 在 idle fallback 的 16ms coroutine sleep 后重新检查 version，完成图片最终由该轮询兜底。macOS 的 100ms→1s idle timeout 只适用于其事件等待路径，不用于 Linux/Windows 的保证描述。缓存仍是进程级而非跨进程。证据见 [`evidence/resource-lifecycle-20261213/`](evidence/resource-lifecycle-20261213/README.md)、[`evidence/resource-lifecycle-refcount-20261213/`](evidence/resource-lifecycle-refcount-20261213/README.md) 和本轮 `tests/fuzz/image_async_test.c`。
 
@@ -486,14 +486,15 @@ var count = native.monitor_count()
 var primary = native.primary_monitor()
 var home = native.window_monitor(0)
 var scale = native.window_scale_milli(0)
+var refresh = native.window_refresh_milli_hz(0)
 for int index = 0; index < count; index += 1 {
     var info = native.monitor_info(index)
     if info.valid {
         println(fmt.sprintf(
-            'monitor %d: %d,%d %dx%d work=%d,%d %dx%d scale=%d primary=%d',
+            'monitor %d: %d,%d %dx%d work=%d,%d %dx%d scale=%d refresh=%d primary=%d',
             index, info.x, info.y, info.width, info.height,
             info.work_x, info.work_y, info.work_width, info.work_height,
-            info.scale_milli, info.primary,
+            info.scale_milli, info.refresh_milli_hz, info.primary,
         ))
     }
 }
@@ -510,6 +511,17 @@ for int index = 0; index < count; index += 1 {
   待完成项。
 - `scale_milli` 是 scale × 1000（`1000`=1x、`1500`=1.5x、`2000`=2x）；
   `window_scale_milli(id)` 优先返回窗口实际 DPI/backing scale。
+- `refresh_milli_hz` 是刷新率 × 1000（`60000`=60 Hz、`144000`=144 Hz）；
+  后端无法确定时为 `0`。`window_refresh_milli_hz(id)` 返回窗口所在 monitor
+  的值，窗口不存在或未知时返回 `0`。
+- `ui.frame_interval_ms(refresh_milli_hz)` 把刷新率换算成 active repaint 延迟：
+  未知/非正值或 ≤60 Hz 返回 16 ms，更高的刷新率用 `1000000 / refresh_milli_hz`
+  取整并 clamp 到 `8..16` ms。native 单事件循环按 key window 的 monitor 计算
+  该延迟，每 500 ms 重探测一次；混合刷新率多窗口共享同一个循环目标。
+- `NAXUI_FRAME_INTERVAL_MS` 可用正整数覆盖 active 延迟（上限 1000 ms，非法或
+  非正值忽略），每轮 `native.run` 只读取一次。`native.frame_stats()` 返回
+  `presented_frames`、`skipped_frames` 和当前 `interval_ms`，在每次运行开始时
+  清零；它用于诊断，不改变 present 语义。
 - 非法索引返回无效值；`primary_monitor()` 在无 monitor 时为 `-1`。窗口查询
   `window_monitor(id)` 在窗口不存在时为 `-1`。
 - 该 API 只描述 monitor，不改变已有窗口布局；真正的 mixed-DPI 重排仍由视图
@@ -517,10 +529,10 @@ for int index = 0; index < count; index += 1 {
 
 | 平台 | 实现与证据 |
 | --- | --- |
-| **Linux GTK3** | 优先 `GdkDisplay/GdkMonitor`：逻辑 geometry、`gdk_monitor_get_workarea`、`gdk_monitor_get_scale_factor`、primary 和 `gdk_display_get_monitor_at_window`。`tests/smoke/monitor_linux_smoke.sh` 在 Xvfb 下真实通过 1x 与 `GDK_SCALE=2`：后者 geometry `640x512`、`scale_milli=2000`，换算回 `1280x1024` 物理屏幕 |
-| **Linux X11/EGL/Cairo** | 通过 `dlopen("libXrandr.so.2")` lazy 加载 XRandR 1.5 `XRRGetMonitors`，没有硬链接依赖；窗口所属 monitor 用 root 坐标命中。同一 smoke 的 `x11-1x` 通过；工作区等于 monitor rectangle |
-| **Windows x86_64** | `EnumDisplayMonitors`/`GetMonitorInfoW` 提供 geometry、work area、primary；lazy `Shcore!GetDpiForMonitor` 与 `user32!GetDpiForWindow` 提供 scale；`MonitorFromWindow` 定位窗口。已通过 Zig `x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror` COFF 编译，尚无 Windows GUI 运行时证据；当前坐标仍为 DPI-aware 物理像素，per-monitor V2 与逻辑坐标转换未完成 |
-| **macOS arm64** | `[NSScreen screens]` 枚举、`visibleFrame` 工作区、`backingScaleFactor`、`window.screen` 定位；坐标系转换成 primary 左上 origin。2026-12-13 真实 Aqua 运行通过：count=1、primary=0、window_scale_milli=2000、monitor frame 0,0 1920x1080、work area 0,30 1920x986、valid=1；证据在 [`docs/evidence/macos-p0-runtime-20261213-fixes/`](../docs/evidence/macos-p0-runtime-20261213-fixes/README.md) |
+| **Linux GTK3** | 优先 `GdkDisplay/GdkMonitor`：逻辑 geometry、`gdk_monitor_get_workarea`、`gdk_monitor_get_scale_factor`、primary 和 `gdk_display_get_monitor_at_window`；`gdk_monitor_get_refresh_rate` 通过 `dlsym` 可选加载并直接返回 milli-Hz，缺失或 X11 回退时为 0。`tests/smoke/monitor_linux_smoke.sh` 在 Xvfb 下真实通过 1x 与 `GDK_SCALE=2`：后者 geometry `640x512`、`scale_milli=2000`，换算回 `1280x1024` 物理屏幕 |
+| **Linux X11/EGL/Cairo** | 通过 `dlopen("libXrandr.so.2")` lazy 加载 XRandR 1.5 `XRRGetMonitors`，没有硬链接依赖；窗口所属 monitor 用 root 坐标命中。同一 smoke 的 `x11-1x` 通过；工作区等于 monitor rectangle，refresh 未知时返回 0/16 ms |
+| **Windows x86_64** | `EnumDisplayMonitors`/`GetMonitorInfoW` 提供 geometry、work area、primary；lazy `Shcore!GetDpiForMonitor` 与 `user32!GetDpiForWindow` 提供 scale；`MonitorFromWindow` 定位窗口。`MONITORINFOEXW.szDevice` + `EnumDisplaySettingsW(ENUM_CURRENT_SETTINGS)` 把 `dmDisplayFrequency × 1000` 作为 refresh，频率 ≤1 视为未知。已通过 Zig `x86_64-windows-gnu -std=c11 -Wall -Wextra -Werror` COFF 编译，尚无 Windows GUI 运行时证据；当前坐标仍为 DPI-aware 物理像素，per-monitor V2 与逻辑坐标转换未完成 |
+| **macOS arm64** | `[NSScreen screens]` 枚举、`visibleFrame` 工作区、`backingScaleFactor`、`window.screen` 定位；坐标系转换成 primary 左上 origin。refresh 先读 `NSScreenNumber` → `CGDisplayCopyDisplayMode`/`CGDisplayModeGetRefreshRate`，为 0 时在 macOS 12+ 回退 `maximumFramesPerSecond × 1000`。2026-12-13 真实 Aqua 运行通过：count=1、primary=0、window_scale_milli=2000、monitor frame 0,0 1920x1080、work area 0,30 1920x986、valid=1；证据在 [`docs/evidence/macos-p0-runtime-20261213-fixes/`](../docs/evidence/macos-p0-runtime-20261213-fixes/README.md) |
 | **portable/Web** | portable 全部返回 `0/-1` fail-closed；Web 不使用 native monitor API |
 
 证据：`docs/evidence/linux-monitor-20261212/` 与

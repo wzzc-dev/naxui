@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TEST_NAX="$ROOT/scripts/test-nax.sh"
 
-# Each shard owns 9-10 of the 29 suites in scripts/test-nax.sh. The suites are
+# Each shard owns 10 of the 30 suites in scripts/test-nax.sh. The suites are
 # distributed by approximate CI cost so the slowest shard stays close to a
 # third of the serial run. The former monolithic tests/tests.n is split across
 # all three shards so no single compile holds the whole 127-test AST.
@@ -18,6 +18,7 @@ SHARD_A=(
     tests/multiwindow/multiwindow.n
     tests/desktop_shell/desktop_shell.n
     tests/suite_ui/suite_ui.n
+    tests/suite_frame/suite_frame.n
 )
 SHARD_B=(
     tests/suite_layout/suite_layout.n
@@ -80,16 +81,16 @@ check_partition() {
     local -a defaults suites all_suites
 
     mapfile -t defaults < <(default_suites)
-    if [[ "${#defaults[@]}" -ne 29 ]]; then
-        echo "error: expected 29 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
+    if [[ "${#defaults[@]}" -ne 30 ]]; then
+        echo "error: expected 30 suites in scripts/test-nax.sh, found ${#defaults[@]}" >&2
         status=1
     fi
 
     all_suites=()
     for shard in a b c; do
         mapfile -t suites < <(shard_suites "$shard")
-        if [[ "${#suites[@]}" -lt 9 || "${#suites[@]}" -gt 10 ]]; then
-            echo "error: shard $shard has ${#suites[@]} suites; expected 9-10" >&2
+        if [[ "${#suites[@]}" -ne 10 ]]; then
+            echo "error: shard $shard has ${#suites[@]} suites; expected 10" >&2
             status=1
         fi
         all_suites+=("${suites[@]}")
@@ -118,7 +119,7 @@ check_partition() {
     if [[ "$status" -ne 0 ]]; then
         return 1
     fi
-    echo "linux-test-shard: OK: 29 suites, 9-10 per shard, disjoint and complete"
+    echo "linux-test-shard: OK: 30 suites, 10 per shard, disjoint and complete"
 }
 
 if [[ $# -ne 1 ]]; then

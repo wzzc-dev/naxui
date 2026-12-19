@@ -21,6 +21,7 @@ NAX_TESTS=(
     tests/suite_layout/suite_layout.n
     tests/suite_paint/suite_paint.n
     tests/suite_paint2/suite_paint2.n
+    tests/suite_frame/suite_frame.n
     tests/keyboard/keyboard.n
     tests/events/events.n
     tests/rich_text/rich_text.n

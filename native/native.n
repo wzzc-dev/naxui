@@ -99,6 +99,9 @@ fn nu_monitor_work_height(int index):int
 #linkid nu_monitor_scale_milli
 fn nu_monitor_scale_milli(int index):int
 
+#linkid nu_monitor_refresh_milli_hz
+fn nu_monitor_refresh_milli_hz(int index):int
+
 #linkid nu_window_monitor
 fn nu_window_monitor(int id):int
 
@@ -444,6 +447,55 @@ pub fn color_emoji_font_path():string {
 
 pub fn metal_available():bool {
     return nu_metal_available() == 1
+}
+
+// Refresh-aware frame pacing. The active delay follows the key window's
+// monitor, but the target is cached so Win32 does not enumerate monitors on
+// every frame. NAXUI_FRAME_INTERVAL_MS is an opt-in test/override hook.
+int g_frame_presented_frames = 0
+int g_frame_skipped_frames = 0
+int g_frame_interval_ms = 16
+bool g_frame_override_read = false
+int g_frame_override_ms = 0
+
+fn parse_frame_interval_ms(string text):int {
+    var parsed = text.to_int() catch e {
+        return 0
+    }
+    if parsed <= 0 { return 0 }
+    if parsed > 1000 { parsed = 1000 }
+    return parsed
+}
+
+fn frame_interval_override_ms():int {
+    if !g_frame_override_read {
+        g_frame_override_read = true
+        var value = libc.getenv('NAXUI_FRAME_INTERVAL_MS'.to_cstr())
+        if value != null {
+            g_frame_override_ms = parse_frame_interval_ms(value.to_string())
+        }
+    }
+    return g_frame_override_ms
+}
+
+fn frame_pacing_interval_ms(int key_id):int {
+    var override = frame_interval_override_ms()
+    if override > 0 { return override }
+    var monitor = nu_window_monitor(key_id)
+    if monitor < 0 { monitor = nu_monitor_primary() }
+    var refresh = 0
+    if monitor >= 0 {
+        refresh = nu_monitor_refresh_milli_hz(monitor)
+    }
+    return ui.frame_interval_ms(refresh)
+}
+
+pub fn frame_stats():ui.frame_stats_t {
+    return ui.frame_stats_t{
+        presented_frames: g_frame_presented_frames,
+        skipped_frames: g_frame_skipped_frames,
+        interval_ms: g_frame_interval_ms,
+    }
 }
 
 // Opt-in startup memory attribution. This stays out of the default output and
@@ -2320,6 +2372,7 @@ pub type monitor_info_t = struct {
     int work_width = 0
     int work_height = 0
     int scale_milli = 0
+    int refresh_milli_hz = 0
 }
 
 pub type window_spec_t = struct {
@@ -3182,6 +3235,8 @@ pub fn monitor_info(int index):monitor_info_t {
     info.work_width = nu_monitor_work_width(index)
     info.work_height = nu_monitor_work_height(index)
     info.scale_milli = nu_monitor_scale_milli(index)
+    info.refresh_milli_hz = nu_monitor_refresh_milli_hz(index)
+    if info.refresh_milli_hz < 0 { info.refresh_milli_hz = 0 }
     if info.width <= 0 || info.height <= 0 || info.scale_milli <= 0 {
         info.valid = false
     }
@@ -3198,6 +3253,14 @@ pub fn window_scale_milli(int id):int {
     var scale = nu_window_scale_milli(id)
     if scale <= 0 { return 0 }
     return scale
+}
+
+pub fn window_refresh_milli_hz(int id):int {
+    var index = nu_window_monitor(id)
+    if index < 0 { return 0 }
+    var refresh = nu_monitor_refresh_milli_hz(index)
+    if refresh <= 0 { return 0 }
+    return refresh
 }
 
 pub fn quit() {
@@ -3269,6 +3332,11 @@ pub fn window_layout_scope(int id):string {
 
 fn run_open_windows([window_spec_t] specs):bool {
     use_native_metrics()
+    g_frame_presented_frames = 0
+    g_frame_skipped_frames = 0
+    g_frame_interval_ms = 16
+    g_frame_override_read = false
+    g_frame_override_ms = 0
     ui.set_signal_invalidation(nu_wake_views)
     ui.set_view_invalidation(invalidate_native_frame)
     ui.set_motion_reduced(nu_reduce_motion() == 1)
@@ -3291,6 +3359,8 @@ fn run_open_windows([window_spec_t] specs):bool {
     if windows.len() > 0 {
         key_id = windows[windows.len() - 1].state.id
     }
+    var frame_target_ms = 16
+    var frame_target_probed_ms = -500
     for windows.len() > 0 {
         var reduced_motion = nu_reduce_motion() == 1
         var motion_changed = reduced_motion != ui.motion_reduced()
@@ -3311,6 +3381,11 @@ fn run_open_windows([window_spec_t] specs):bool {
             key_id = next_open_id(windows, key_id)
         }
         var frame_started = native_now_ms()
+        if frame_started - frame_target_probed_ms >= 500 {
+            frame_target_probed_ms = frame_started
+            frame_target_ms = frame_pacing_interval_ms(key_id)
+        }
+        g_frame_interval_ms = frame_target_ms
         var now = ui.now_ms()
         var next_version = nu_view_version()
         var next_image_version = nu_image_version()
@@ -3505,6 +3580,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                     )
                     w.painted_epoch = w.layout_epoch
                     if !painted {
+                        g_frame_skipped_frames += 1
                         w.state.dirty = false
                         w.state.was_animating = false
                         continue
@@ -3529,6 +3605,9 @@ fn run_open_windows([window_spec_t] specs):bool {
                     ui.present_state_invalidate(w.presenter)
                 }
                 g_present_damage = null
+                if presented == 1 {
+                    g_frame_presented_frames += 1
+                }
                 if w.state.id == 0 {
                     memory_trace_capture_view(w)
                     memory_trace_after_window_paint()
@@ -3573,10 +3652,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 }
                 continue
             }
-            var delay = 16
-            if animation_pending || paint_pending || nu_view_version() != version {
-                delay -= native_now_ms() - frame_started
-            }
+            var delay = frame_target_ms - (native_now_ms() - frame_started)
             if delay > 0 {
                 co.sleep(delay)
             } else {

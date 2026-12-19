@@ -78,6 +78,7 @@ int nu_monitor_work_y(int index) { (void) index; return 0; }
 int nu_monitor_work_width(int index) { (void) index; return 0; }
 int nu_monitor_work_height(int index) { (void) index; return 0; }
 int nu_monitor_scale_milli(int index) { (void) index; return 0; }
+int nu_monitor_refresh_milli_hz(int index) { (void) index; return 0; }
 int nu_window_monitor(int id) { (void) id; return -1; }
 int nu_window_scale_milli(int id) { (void) id; return 0; }
 int nu_event_window(void) { return -1; }
