@@ -968,7 +968,7 @@ fn soft_edge_list_t.add_join(&self, soft_affine_t m,
 }
 
 fn soft_flat_stroke_edges(soft_flat_path_t flat, soft_affine_t m,
-                          int width):ref<soft_edge_list_t> {
+                          float width):ref<soft_edge_list_t> {
     var list = new soft_edge_list_t(
         edges = vec<soft_edge_t>.cap_of(64),
         min_x = 0.0,
@@ -977,7 +977,7 @@ fn soft_flat_stroke_edges(soft_flat_path_t flat, soft_affine_t m,
         max_y = 0.0,
         has = false,
     )
-    var half = (width as float) * 0.5
+    var half = width * 0.5
     if half < 0.5 {
         half = 0.5
     }
@@ -1174,14 +1174,212 @@ pub fn soft_path_fill(ref<soft_surface_t> surface,
     soft_fill_edges(surface, edges, c, even_odd)
 }
 
-pub fn soft_path_stroke(ref<soft_surface_t> surface,
-                        [soft_path_seg_t] segs, int width, color_t c) {
-    if c.a == 0 || width <= 0 {
+fn soft_path_stroke_width(ref<soft_surface_t> surface,
+                          [soft_path_seg_t] segs, float width, color_t c) {
+    if c.a == 0 || width <= 0.0 {
         return
     }
     var flat = soft_flatten_path(segs)
     var edges = soft_flat_stroke_edges(flat, surface.transform, width)
     soft_fill_edges(surface, edges, c, false)
+}
+
+pub fn soft_path_stroke(ref<soft_surface_t> surface,
+                        [soft_path_seg_t] segs, int width, color_t c) {
+    soft_path_stroke_width(surface, segs, width as float, c)
+}
+
+type soft_svg_header_t = struct {
+    bool ok
+    float view_x
+    float view_y
+    float view_w
+    float view_h
+}
+
+type soft_svg_number_t = struct {
+    bool ok
+    int pos
+    float value
+}
+
+type soft_svg_path_t = struct {
+    bool ok
+    [soft_path_seg_t] segs
+}
+
+fn soft_svg_is_sep(u8 c):bool {
+    return c == 32 || c == 9 || c == 10 || c == 13 || c == 44
+}
+
+fn soft_svg_skip(string s, int start):int {
+    var i = start
+    for i < s.len() && soft_svg_is_sep(s[i]) {
+        i += 1
+    }
+    return i
+}
+
+fn soft_svg_read_number(string s, int start):soft_svg_number_t {
+    var i = soft_svg_skip(s, start)
+    var begin = i
+    if i < s.len() && (s[i] == 43 || s[i] == 45) {
+        i += 1
+    }
+    var digits = 0
+    for i < s.len() && s[i] >= 48 && s[i] <= 57 {
+        i += 1
+        digits += 1
+    }
+    if i < s.len() && s[i] == 46 {
+        i += 1
+        for i < s.len() && s[i] >= 48 && s[i] <= 57 {
+            i += 1
+            digits += 1
+        }
+    }
+    if digits == 0 {
+        return soft_svg_number_t{ok: false, pos: start, value: 0.0}
+    }
+    if i < s.len() && (s[i] == 101 || s[i] == 69) {
+        var exp_at = i
+        i += 1
+        if i < s.len() && (s[i] == 43 || s[i] == 45) {
+            i += 1
+        }
+        var exp_digits = 0
+        for i < s.len() && s[i] >= 48 && s[i] <= 57 {
+            i += 1
+            exp_digits += 1
+        }
+        if exp_digits == 0 {
+            i = exp_at
+        }
+    }
+    var value = s.slice(begin, i).to_float() catch e {
+        return soft_svg_number_t{ok: false, pos: start, value: 0.0}
+    }
+    if value != value || value > 1000000.0 || value < -1000000.0 {
+        return soft_svg_number_t{ok: false, pos: start, value: 0.0}
+    }
+    return soft_svg_number_t{ok: true, pos: i, value: value}
+}
+
+fn soft_svg_parse_header(string line):soft_svg_header_t {
+    var parts = line.split(' ')
+    if parts.len() < 6 || parts[0] != 'NAXSVG' || parts[1] != '1' {
+        return soft_svg_header_t{
+            ok: false, view_x: 0.0, view_y: 0.0, view_w: 0.0, view_h: 0.0,
+        }
+    }
+    var x = parts[2].to_float() catch e { 0.0 }
+    var y = parts[3].to_float() catch e { 0.0 }
+    var w = parts[4].to_float() catch e { 0.0 }
+    var h = parts[5].to_float() catch e { 0.0 }
+    if w <= 0.0 || h <= 0.0 {
+        return soft_svg_header_t{
+            ok: false, view_x: x, view_y: y, view_w: w, view_h: h,
+        }
+    }
+    return soft_svg_header_t{
+        ok: true, view_x: x, view_y: y, view_w: w, view_h: h,
+    }
+}
+
+fn soft_svg_parse_path(string d):soft_svg_path_t {
+    var segs = vec<soft_path_seg_t>.cap_of(16)
+    var i = 0
+    var command = 0
+    var ok = true
+    for ok && i < d.len() {
+        i = soft_svg_skip(d, i)
+        if i >= d.len() {
+            break
+        }
+        var c = d[i] as int
+        if c >= 65 && c <= 90 {
+            command = c
+            i += 1
+            if c == 90 {
+                segs.push(soft_path_close())
+                command = 0
+            }
+            continue
+        }
+        if command == 0 {
+            ok = false
+            break
+        }
+        if command == 77 || command == 76 {
+            var x = soft_svg_read_number(d, i)
+            if !x.ok {
+                ok = false
+                break
+            }
+            var y = soft_svg_read_number(d, x.pos)
+            if !y.ok {
+                ok = false
+                break
+            }
+            if command == 77 {
+                segs.push(soft_path_move(x.value, y.value))
+                command = 76
+            } else {
+                segs.push(soft_path_line(x.value, y.value))
+            }
+            i = y.pos
+        } else if command == 81 {
+            var cx = soft_svg_read_number(d, i)
+            if !cx.ok { ok = false; break }
+            var cy = soft_svg_read_number(d, cx.pos)
+            if !cy.ok { ok = false; break }
+            var x = soft_svg_read_number(d, cy.pos)
+            if !x.ok { ok = false; break }
+            var y = soft_svg_read_number(d, x.pos)
+            if !y.ok { ok = false; break }
+            segs.push(soft_path_quad(cx.value, cy.value, x.value, y.value))
+            i = y.pos
+        } else if command == 67 {
+            var c1x = soft_svg_read_number(d, i)
+            if !c1x.ok { ok = false; break }
+            var c1y = soft_svg_read_number(d, c1x.pos)
+            if !c1y.ok { ok = false; break }
+            var c2x = soft_svg_read_number(d, c1y.pos)
+            if !c2x.ok { ok = false; break }
+            var c2y = soft_svg_read_number(d, c2x.pos)
+            if !c2y.ok { ok = false; break }
+            var x = soft_svg_read_number(d, c2y.pos)
+            if !x.ok { ok = false; break }
+            var y = soft_svg_read_number(d, x.pos)
+            if !y.ok { ok = false; break }
+            segs.push(soft_path_cubic(c1x.value, c1y.value, c2x.value,
+                                      c2y.value, x.value, y.value))
+            i = y.pos
+        } else {
+            ok = false
+            break
+        }
+        if segs.len() > 2048 {
+            ok = false
+            break
+        }
+    }
+    if !ok {
+        return soft_svg_path_t{
+            ok: false, segs: vec<soft_path_seg_t>.cap_of(0),
+        }
+    }
+    return soft_svg_path_t{ok: true, segs: segs}
+}
+
+fn soft_svg_alpha(u8 alpha, int opacity):u8 {
+    if opacity >= 255 {
+        return alpha
+    }
+    if opacity <= 0 {
+        return 0 as u8
+    }
+    return (((alpha as int) * opacity + 127) / 255) as u8
 }
 
 fn soft_surface_t.text(&self, int x, int y, string s, int size,
@@ -1197,7 +1395,130 @@ fn soft_surface_t.image(&self, int x, int y, int w, int h,
 
 fn soft_surface_t.svg(&self, int x, int y, int w, int h,
                       string commands, int opacity):bool {
-    return false
+    if opacity <= 0 || w <= 0 || h <= 0 || commands.len() == 0 {
+        return opacity <= 0
+    }
+    var lines = commands.split('\n')
+    if lines.len() == 0 {
+        return false
+    }
+    var header = soft_svg_parse_header(
+        lines[0].trim([' ', '\t', '\r']))
+    if !header.ok {
+        return false
+    }
+    var scale = (w as float) / header.view_w
+    var scale_y = (h as float) / header.view_h
+    if scale_y < scale {
+        scale = scale_y
+    }
+    if scale <= 0.0 {
+        return false
+    }
+    var fit_x = ((w as float) - header.view_w * scale) * 0.5
+    var fit_y = ((h as float) - header.view_h * scale) * 0.5
+    var matrix = soft_affine_t{
+        a: (scale * SOFT_MATRIX_SCALE_F) as i64,
+        b: 0,
+        c: 0,
+        d: (scale * SOFT_MATRIX_SCALE_F) as i64,
+        tx: ((x as float) + fit_x - header.view_x * scale) as i64,
+        ty: ((y as float) + fit_y - header.view_y * scale) as i64,
+    }
+    var fill_on = false
+    var stroke_on = false
+    var fill_r = 0 as u8
+    var fill_g = 0 as u8
+    var fill_b = 0 as u8
+    var fill_a = 0 as u8
+    var stroke_r = 0 as u8
+    var stroke_g = 0 as u8
+    var stroke_b = 0 as u8
+    var stroke_a = 0 as u8
+    var stroke_width = 1.0
+    var i = 1
+    for i < lines.len() {
+        var line = lines[i].trim([' ', '\t', '\r'])
+        i += 1
+        if line.len() == 0 || line == 'DONE' {
+            if line == 'DONE' {
+                break
+            }
+            continue
+        }
+        if line == 'SHP' {
+            fill_on = false
+            stroke_on = false
+            stroke_width = 1.0
+            continue
+        }
+        if line == 'END' {
+            continue
+        }
+        if line.starts_with('FILL ') || line.starts_with('STROKE ') {
+            var parts = line.split(' ')
+            if parts.len() < 6 {
+                continue
+            }
+            var on = (parts[1].to_int() catch e { 0 }) != 0
+            var r = (parts[2].to_int() catch e { 0 }) as u8
+            var g = (parts[3].to_int() catch e { 0 }) as u8
+            var b = (parts[4].to_int() catch e { 0 }) as u8
+            var a = (parts[5].to_int() catch e { 0 }) as u8
+            if parts[0] == 'FILL' {
+                fill_on = on
+                fill_r = r
+                fill_g = g
+                fill_b = b
+                fill_a = a
+            } else {
+                stroke_on = on
+                stroke_r = r
+                stroke_g = g
+                stroke_b = b
+                stroke_a = a
+            }
+            continue
+        }
+        if line.starts_with('WIDTH ') {
+            stroke_width = line.slice(6, line.len()).to_float() catch e { 1.0 }
+            if stroke_width < 0.0 {
+                stroke_width = 0.0
+            }
+            continue
+        }
+        if !line.starts_with('D ') {
+            continue
+        }
+        var parsed = soft_svg_parse_path(line.slice(2, line.len()))
+        if !parsed.ok {
+            return false
+        }
+        if parsed.segs.len() == 0 {
+            continue
+        }
+        var old_overflow = self.clip_overflow
+        self.push_clip(x, y, w, h)
+        if self.clip_overflow == old_overflow {
+            var saved = self.transform
+            self.transform = soft_compose(saved, matrix)
+            if fill_on {
+                soft_path_fill(self, parsed.segs, color_t{
+                    r: fill_r, g: fill_g, b: fill_b,
+                    a: soft_svg_alpha(fill_a, opacity),
+                }, false)
+            }
+            if stroke_on && stroke_width > 0.0 {
+                soft_path_stroke_width(self, parsed.segs, stroke_width, color_t{
+                    r: stroke_r, g: stroke_g, b: stroke_b,
+                    a: soft_svg_alpha(stroke_a, opacity),
+                })
+            }
+            self.transform = saved
+        }
+        self.pop_clip()
+    }
+    return true
 }
 
 fn soft_surface_t.push_clip(&self, int x, int y, int w, int h) {
