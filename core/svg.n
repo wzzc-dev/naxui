@@ -2,6 +2,7 @@ mod core
 
 import fmt
 import fs
+import libc
 import syscall
 
 // Bounded, non-executable SVG subset.
@@ -20,6 +21,12 @@ const SVG_MAX_PATH_SEGS = 2048
 const SVG_MAX_ATTRS = 32
 const SVG_MAX_POINTS = 256
 const SVG_MAX_NUMBER = 1000000.0
+const SVG_MAX_ARC_SEGS = 24
+const SVG_ARC_SEG_PIXELS = 64.0
+const SVG_PI = 3.141592653589793
+const SVG_HALF_PI = 1.5707963267948966
+const SVG_TAU = 6.283185307179586
+const SVG_CURVE_K = 0.5522847498
 const SVG_DEFAULT_WIDTH = 240.0
 const SVG_DEFAULT_HEIGHT = 160.0
 
@@ -254,6 +261,21 @@ fn svg_min(float a, float b):float {
         return a
     }
     return b
+}
+
+fn svg_max(float a, float b):float {
+    if a > b {
+        return a
+    }
+    return b
+}
+
+fn svg_arc_sin(float angle):float {
+    return libc.cos(angle - SVG_HALF_PI)
+}
+
+fn svg_finite(float v):bool {
+    return v == v && svg_abs(v) <= SVG_MAX_NUMBER * 1000.0
 }
 
 fn svg_clamp01(float v):float {
@@ -539,10 +561,14 @@ fn svg_attr_known(string tag, string name):bool {
         return true
     }
     if tag == 'rect' {
-        return name == 'x' || name == 'y' || name == 'width' || name == 'height'
+        return name == 'x' || name == 'y' || name == 'width' || name == 'height' ||
+            name == 'rx' || name == 'ry'
     }
     if tag == 'circle' {
         return name == 'cx' || name == 'cy' || name == 'r'
+    }
+    if tag == 'ellipse' {
+        return name == 'cx' || name == 'cy' || name == 'rx' || name == 'ry'
     }
     if tag == 'line' {
         return name == 'x1' || name == 'y1' || name == 'x2' || name == 'y2'
@@ -860,8 +886,45 @@ fn svg_rect_segs(svg_transform_t t, float x, float y, float w, float h):[svg_seg
     return segs
 }
 
+fn svg_rounded_rect_segs(svg_transform_t t, float x, float y, float w, float h,
+                         float rx, float ry):[svg_seg_t] {
+    var k = SVG_CURVE_K
+    var segs = vec<svg_seg_t>.cap_of(10)
+    segs.push(svg_seg_point(svg_op_t.MOVE, svg_bake_x(t, x + rx), svg_bake_y(t, y)))
+    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x + w - rx), svg_bake_y(t, y)))
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, x + w - rx + k * rx), b: svg_bake_y(t, y),
+        c: svg_bake_x(t, x + w), d: svg_bake_y(t, y + ry - k * ry),
+        e: svg_bake_x(t, x + w), f: svg_bake_y(t, y + ry),
+    })
+    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x + w), svg_bake_y(t, y + h - ry)))
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, x + w), b: svg_bake_y(t, y + h - ry + k * ry),
+        c: svg_bake_x(t, x + w - rx + k * rx), d: svg_bake_y(t, y + h),
+        e: svg_bake_x(t, x + w - rx), f: svg_bake_y(t, y + h),
+    })
+    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x + rx), svg_bake_y(t, y + h)))
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, x + rx - k * rx), b: svg_bake_y(t, y + h),
+        c: svg_bake_x(t, x), d: svg_bake_y(t, y + h - ry + k * ry),
+        e: svg_bake_x(t, x), f: svg_bake_y(t, y + h - ry),
+    })
+    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x), svg_bake_y(t, y + ry)))
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, x), b: svg_bake_y(t, y + ry - k * ry),
+        c: svg_bake_x(t, x + rx - k * rx), d: svg_bake_y(t, y),
+        e: svg_bake_x(t, x + rx), f: svg_bake_y(t, y),
+    })
+    segs.push(svg_seg_close())
+    return segs
+}
+
 fn svg_circle_segs(svg_transform_t t, float cx, float cy, float r):[svg_seg_t] {
-    var k = 0.5522847498
+    var k = SVG_CURVE_K
     var segs = vec<svg_seg_t>.cap_of(6)
     segs.push(svg_seg_point(svg_op_t.MOVE, svg_bake_x(t, cx + r), svg_bake_y(t, cy)))
     segs.push(svg_seg_t{
@@ -889,6 +952,183 @@ fn svg_circle_segs(svg_transform_t t, float cx, float cy, float r):[svg_seg_t] {
         e: svg_bake_x(t, cx + r), f: svg_bake_y(t, cy),
     })
     segs.push(svg_seg_close())
+    return segs
+}
+
+fn svg_ellipse_segs(svg_transform_t t, float cx, float cy, float rx, float ry):[svg_seg_t] {
+    var k = SVG_CURVE_K
+    var segs = vec<svg_seg_t>.cap_of(6)
+    segs.push(svg_seg_point(svg_op_t.MOVE, svg_bake_x(t, cx + rx), svg_bake_y(t, cy)))
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, cx + rx), b: svg_bake_y(t, cy + k * ry),
+        c: svg_bake_x(t, cx + k * rx), d: svg_bake_y(t, cy + ry),
+        e: svg_bake_x(t, cx), f: svg_bake_y(t, cy + ry),
+    })
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, cx - k * rx), b: svg_bake_y(t, cy + ry),
+        c: svg_bake_x(t, cx - rx), d: svg_bake_y(t, cy + k * ry),
+        e: svg_bake_x(t, cx - rx), f: svg_bake_y(t, cy),
+    })
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, cx - rx), b: svg_bake_y(t, cy - k * ry),
+        c: svg_bake_x(t, cx - k * rx), d: svg_bake_y(t, cy - ry),
+        e: svg_bake_x(t, cx), f: svg_bake_y(t, cy - ry),
+    })
+    segs.push(svg_seg_t{
+        op: svg_op_t.CUBIC,
+        a: svg_bake_x(t, cx + k * rx), b: svg_bake_y(t, cy - ry),
+        c: svg_bake_x(t, cx + rx), d: svg_bake_y(t, cy - k * ry),
+        e: svg_bake_x(t, cx + rx), f: svg_bake_y(t, cy),
+    })
+    segs.push(svg_seg_close())
+    return segs
+}
+
+fn svg_arc_segs(ref<svg_state_t> st, float x1, float y1, float rx, float ry,
+                float rotation, int large_arc, int sweep, float x2, float y2,
+                svg_transform_t t):[svg_seg_t] {
+    var segs = vec<svg_seg_t>.cap_of(4)
+    if !st.ok {
+        return segs
+    }
+    if rx < 0.0 || ry < 0.0 {
+        svg_fail(st, 'arc radii must not be negative')
+        return segs
+    }
+    if large_arc != 0 && large_arc != 1 {
+        svg_fail(st, 'arc large-arc flag must be 0 or 1')
+        return segs
+    }
+    if sweep != 0 && sweep != 1 {
+        svg_fail(st, 'arc sweep flag must be 0 or 1')
+        return segs
+    }
+    if x1 == x2 && y1 == y2 {
+        return segs
+    }
+    if rx == 0.0 || ry == 0.0 {
+        segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x2), svg_bake_y(t, y2)))
+        return segs
+    }
+    var turns = (rotation / 360.0) as int
+    var phi = (rotation - (turns as float) * 360.0) * SVG_PI / 180.0
+    var cos_phi = libc.cos(phi)
+    var sin_phi = svg_arc_sin(phi)
+    var dx2 = (x1 - x2) * 0.5
+    var dy2 = (y1 - y2) * 0.5
+    var x1p = cos_phi * dx2 + sin_phi * dy2
+    var y1p = -sin_phi * dx2 + cos_phi * dy2
+    var rx2 = rx * rx
+    var ry2 = ry * ry
+    var lambda = x1p * x1p / rx2 + y1p * y1p / ry2
+    if lambda > 1.0 {
+        var radius_scale = libc.sqrt(lambda)
+        rx = rx * radius_scale
+        ry = ry * radius_scale
+        if rx > SVG_MAX_NUMBER || ry > SVG_MAX_NUMBER {
+            svg_fail(st, 'arc radii exceed the numeric limit')
+            return segs
+        }
+        rx2 = rx * rx
+        ry2 = ry * ry
+    }
+    var numerator = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p
+    if numerator < 0.0 {
+        numerator = 0.0
+    }
+    var denominator = rx2 * y1p * y1p + ry2 * x1p * x1p
+    if denominator <= 0.0 {
+        svg_fail(st, 'arc geometry is degenerate')
+        return segs
+    }
+    var sign = -1.0
+    if large_arc != sweep {
+        sign = 1.0
+    }
+    var coefficient = sign * libc.sqrt(numerator / denominator)
+    var cxp = coefficient * rx * y1p / ry
+    var cyp = coefficient * (-ry * x1p / rx)
+    var cx = cos_phi * cxp - sin_phi * cyp + (x1 + x2) * 0.5
+    var cy = sin_phi * cxp + cos_phi * cyp + (y1 + y2) * 0.5
+    var ux = (x1p - cxp) / rx
+    var uy = (y1p - cyp) / ry
+    var vx = (-x1p - cxp) / rx
+    var vy = (-y1p - cyp) / ry
+    var start_angle = libc.atan2(uy, ux)
+    var delta = libc.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
+    if sweep == 0 && delta > 0.0 {
+        delta = delta - SVG_TAU
+    } else if sweep == 1 && delta < 0.0 {
+        delta = delta + SVG_TAU
+    }
+    var span = svg_abs(delta)
+    if span < 0.000000001 {
+        return segs
+    }
+    var count = (span / SVG_HALF_PI) as int
+    if (count as float) * SVG_HALF_PI < span - 0.000000001 {
+        count += 1
+    }
+    if count < 1 {
+        count = 1
+    }
+    var arc_length = span * svg_max(rx, ry)
+    var by_length = (arc_length / SVG_ARC_SEG_PIXELS) as int
+    if (by_length as float) * SVG_ARC_SEG_PIXELS < arc_length - 0.000000001 {
+        by_length += 1
+    }
+    if by_length > count {
+        count = by_length
+    }
+    if count > SVG_MAX_ARC_SEGS {
+        count = SVG_MAX_ARC_SEGS
+    }
+    var step = delta / (count as float)
+    var cos_step = libc.cos(step)
+    var sin_step = svg_arc_sin(step)
+    var quarter = step * 0.25
+    var alpha = (4.0 / 3.0) * (svg_arc_sin(quarter) / libc.cos(quarter))
+    var cos1 = libc.cos(start_angle)
+    var sin1 = svg_arc_sin(start_angle)
+    var i = 0
+    for i < count {
+        var cos2 = cos1 * cos_step - sin1 * sin_step
+        var sin2 = sin1 * cos_step + cos1 * sin_step
+        var px1 = cx + cos_phi * rx * cos1 - sin_phi * ry * sin1
+        var py1 = cy + sin_phi * rx * cos1 + cos_phi * ry * sin1
+        var ax1 = -rx * sin1
+        var ay1 = ry * cos1
+        var deriv1x = cos_phi * ax1 - sin_phi * ay1
+        var deriv1y = sin_phi * ax1 + cos_phi * ay1
+        var cp1x = px1 + alpha * deriv1x
+        var cp1y = py1 + alpha * deriv1y
+        var px2 = cx + cos_phi * rx * cos2 - sin_phi * ry * sin2
+        var py2 = cy + sin_phi * rx * cos2 + cos_phi * ry * sin2
+        var ax2 = -rx * sin2
+        var ay2 = ry * cos2
+        var deriv2x = cos_phi * ax2 - sin_phi * ay2
+        var deriv2y = sin_phi * ax2 + cos_phi * ay2
+        var cp2x = px2 - alpha * deriv2x
+        var cp2y = py2 - alpha * deriv2y
+        if !svg_finite(px1) || !svg_finite(py1) || !svg_finite(px2) ||
+           !svg_finite(py2) || !svg_finite(cp1x) || !svg_finite(cp1y) ||
+           !svg_finite(cp2x) || !svg_finite(cp2y) {
+            svg_fail(st, 'arc geometry exceeds numeric limits')
+            return segs
+        }
+        segs.push(svg_seg_t{
+            op: svg_op_t.CUBIC,
+            a: svg_bake_x(t, cp1x), b: svg_bake_y(t, cp1y),
+            c: svg_bake_x(t, cp2x), d: svg_bake_y(t, cp2y),
+            e: svg_bake_x(t, px2), f: svg_bake_y(t, py2),
+        })
+        cos1 = cos2
+        sin1 = sin2
+        i += 1
+    }
     return segs
 }
 
@@ -943,32 +1183,69 @@ fn svg_points_segs(ref<svg_state_t> st, string points, bool close_shape, svg_tra
     return segs
 }
 
+fn svg_read_arc_flag(string s, int start):svg_number_t {
+    var pos = svg_skip_sep(s, start)
+    if pos >= s.len() {
+        return svg_number_t{ok: false, pos: start, value: 0.0}
+    }
+    var c = s[pos] as int
+    if c == 48 {
+        return svg_number_t{ok: true, pos: pos + 1, value: 0.0}
+    }
+    if c == 49 {
+        return svg_number_t{ok: true, pos: pos + 1, value: 1.0}
+    }
+    return svg_number_t{ok: false, pos: start, value: 0.0}
+}
+
 fn svg_parse_path(ref<svg_state_t> st, string d, svg_transform_t t):[svg_seg_t] {
     var segs = vec<svg_seg_t>.cap_of(8)
     var pos = 0
     var started = false
+    var cx = 0.0
+    var cy = 0.0
+    var sub_x = 0.0
+    var sub_y = 0.0
+    var previous = 0
+    var cubic_x = 0.0
+    var cubic_y = 0.0
+    var quad_x = 0.0
+    var quad_y = 0.0
     for st.ok {
         pos = svg_skip_sep(d, pos)
         if pos >= d.len() {
             break
         }
         var c = d[pos] as int
-        if c >= 97 && c <= 122 {
-            svg_fail(st, 'relative path commands are not supported')
-            return segs
+        var relative = c >= 97 && c <= 122
+        var cmd = c
+        if relative {
+            cmd = c - 32
         }
-        if c != 77 && c != 76 && c != 67 && c != 81 && c != 90 {
+        if cmd != 77 && cmd != 76 && cmd != 67 && cmd != 81 && cmd != 90 &&
+           cmd != 72 && cmd != 86 && cmd != 83 && cmd != 84 && cmd != 65 {
             svg_fail(st, 'unsupported path command ' + d.slice(pos, pos + 1))
             return segs
         }
         pos += 1
-        if c == 90 {
+        if cmd == 90 {
             if !started {
                 svg_fail(st, 'path must start with M')
                 return segs
             }
             segs.push(svg_seg_close())
+            cx = sub_x
+            cy = sub_y
+            previous = 90
+            if segs.len() > SVG_MAX_PATH_SEGS {
+                svg_fail(st, 'path has too many commands')
+                return segs
+            }
             continue
+        }
+        if !started && cmd != 77 {
+            svg_fail(st, 'path must start with M')
+            return segs
         }
         var groups = 0
         for st.ok {
@@ -976,53 +1253,235 @@ fn svg_parse_path(ref<svg_state_t> st, string d, svg_transform_t t):[svg_seg_t] 
             if next >= d.len() || !svg_is_num_start(d[next]) {
                 break
             }
-            if c == 77 {
+            if cmd == 77 || cmd == 76 {
                 var g = svg_read_group(d, next, 2)
                 if !g.ok {
-                    svg_fail(st, 'M needs two numbers')
+                    if cmd == 77 {
+                        svg_fail(st, 'M needs two numbers')
+                    } else {
+                        svg_fail(st, 'L needs two numbers')
+                    }
                     return segs
+                }
+                var x = g.values[0]
+                var y = g.values[1]
+                if relative {
+                    x = cx + x
+                    y = cy + y
                 }
                 var op = svg_op_t.LINE
-                if groups == 0 {
+                if cmd == 77 && groups == 0 {
                     op = svg_op_t.MOVE
                     started = true
+                    sub_x = x
+                    sub_y = y
                 }
-                segs.push(svg_seg_point(op, svg_bake_x(t, g.values[0]), svg_bake_y(t, g.values[1])))
+                segs.push(svg_seg_point(op, svg_bake_x(t, x), svg_bake_y(t, y)))
+                cx = x
+                cy = y
+                previous = cmd
                 pos = g.pos
-            } else if c == 76 {
-                var g = svg_read_group(d, next, 2)
-                if !g.ok {
-                    svg_fail(st, 'L needs two numbers')
-                    return segs
-                }
-                segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, g.values[0]), svg_bake_y(t, g.values[1])))
-                pos = g.pos
-            } else if c == 67 {
+            } else if cmd == 67 {
                 var g = svg_read_group(d, next, 6)
                 if !g.ok {
                     svg_fail(st, 'C needs six numbers')
                     return segs
                 }
+                var c1x = g.values[0]
+                var c1y = g.values[1]
+                var c2x = g.values[2]
+                var c2y = g.values[3]
+                var ex = g.values[4]
+                var ey = g.values[5]
+                if relative {
+                    c1x = cx + c1x
+                    c1y = cy + c1y
+                    c2x = cx + c2x
+                    c2y = cy + c2y
+                    ex = cx + ex
+                    ey = cy + ey
+                }
                 segs.push(svg_seg_t{
                     op: svg_op_t.CUBIC,
-                    a: svg_bake_x(t, g.values[0]), b: svg_bake_y(t, g.values[1]),
-                    c: svg_bake_x(t, g.values[2]), d: svg_bake_y(t, g.values[3]),
-                    e: svg_bake_x(t, g.values[4]), f: svg_bake_y(t, g.values[5]),
+                    a: svg_bake_x(t, c1x), b: svg_bake_y(t, c1y),
+                    c: svg_bake_x(t, c2x), d: svg_bake_y(t, c2y),
+                    e: svg_bake_x(t, ex), f: svg_bake_y(t, ey),
                 })
+                cubic_x = c2x
+                cubic_y = c2y
+                cx = ex
+                cy = ey
+                previous = 67
                 pos = g.pos
-            } else if c == 81 {
+            } else if cmd == 81 {
                 var g = svg_read_group(d, next, 4)
                 if !g.ok {
                     svg_fail(st, 'Q needs four numbers')
                     return segs
                 }
+                var qx = g.values[0]
+                var qy = g.values[1]
+                var ex = g.values[2]
+                var ey = g.values[3]
+                if relative {
+                    qx = cx + qx
+                    qy = cy + qy
+                    ex = cx + ex
+                    ey = cy + ey
+                }
                 segs.push(svg_seg_t{
                     op: svg_op_t.QUAD,
-                    a: svg_bake_x(t, g.values[0]), b: svg_bake_y(t, g.values[1]),
-                    c: svg_bake_x(t, g.values[2]), d: svg_bake_y(t, g.values[3]),
+                    a: svg_bake_x(t, qx), b: svg_bake_y(t, qy),
+                    c: svg_bake_x(t, ex), d: svg_bake_y(t, ey),
                     e: 0.0, f: 0.0,
                 })
+                quad_x = qx
+                quad_y = qy
+                cx = ex
+                cy = ey
+                previous = 81
                 pos = g.pos
+            } else if cmd == 72 || cmd == 86 {
+                var g = svg_read_group(d, next, 1)
+                if !g.ok {
+                    svg_fail(st, 'H/V needs one number')
+                    return segs
+                }
+                if cmd == 72 {
+                    var x = g.values[0]
+                    if relative {
+                        x = cx + x
+                    }
+                    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, x), svg_bake_y(t, cy)))
+                    cx = x
+                } else {
+                    var y = g.values[0]
+                    if relative {
+                        y = cy + y
+                    }
+                    segs.push(svg_seg_point(svg_op_t.LINE, svg_bake_x(t, cx), svg_bake_y(t, y)))
+                    cy = y
+                }
+                previous = cmd
+                pos = g.pos
+            } else if cmd == 83 {
+                var g = svg_read_group(d, next, 4)
+                if !g.ok {
+                    svg_fail(st, 'S needs four numbers')
+                    return segs
+                }
+                var c1x = cx
+                var c1y = cy
+                if previous == 67 || previous == 83 {
+                    c1x = cx * 2.0 - cubic_x
+                    c1y = cy * 2.0 - cubic_y
+                }
+                var c2x = g.values[0]
+                var c2y = g.values[1]
+                var ex = g.values[2]
+                var ey = g.values[3]
+                if relative {
+                    c2x = cx + c2x
+                    c2y = cy + c2y
+                    ex = cx + ex
+                    ey = cy + ey
+                }
+                segs.push(svg_seg_t{
+                    op: svg_op_t.CUBIC,
+                    a: svg_bake_x(t, c1x), b: svg_bake_y(t, c1y),
+                    c: svg_bake_x(t, c2x), d: svg_bake_y(t, c2y),
+                    e: svg_bake_x(t, ex), f: svg_bake_y(t, ey),
+                })
+                cubic_x = c2x
+                cubic_y = c2y
+                cx = ex
+                cy = ey
+                previous = 83
+                pos = g.pos
+            } else if cmd == 84 {
+                var g = svg_read_group(d, next, 2)
+                if !g.ok {
+                    svg_fail(st, 'T needs two numbers')
+                    return segs
+                }
+                var qx = cx
+                var qy = cy
+                if previous == 81 || previous == 84 {
+                    qx = cx * 2.0 - quad_x
+                    qy = cy * 2.0 - quad_y
+                }
+                var ex = g.values[0]
+                var ey = g.values[1]
+                if relative {
+                    ex = cx + ex
+                    ey = cy + ey
+                }
+                segs.push(svg_seg_t{
+                    op: svg_op_t.QUAD,
+                    a: svg_bake_x(t, qx), b: svg_bake_y(t, qy),
+                    c: svg_bake_x(t, ex), d: svg_bake_y(t, ey),
+                    e: 0.0, f: 0.0,
+                })
+                quad_x = qx
+                quad_y = qy
+                cx = ex
+                cy = ey
+                previous = 84
+                pos = g.pos
+            } else if cmd == 65 {
+                var p = svg_read_number(d, next)
+                if !p.ok {
+                    svg_fail(st, 'A needs rx')
+                    return segs
+                }
+                var rx = p.value
+                p = svg_read_number(d, p.pos)
+                if !p.ok {
+                    svg_fail(st, 'A needs ry')
+                    return segs
+                }
+                var ry = p.value
+                p = svg_read_number(d, p.pos)
+                if !p.ok {
+                    svg_fail(st, 'A needs rotation')
+                    return segs
+                }
+                var rotation = p.value
+                var large = svg_read_arc_flag(d, p.pos)
+                if !large.ok {
+                    svg_fail(st, 'A large-arc flag must be 0 or 1')
+                    return segs
+                }
+                var sweep = svg_read_arc_flag(d, large.pos)
+                if !sweep.ok {
+                    svg_fail(st, 'A sweep flag must be 0 or 1')
+                    return segs
+                }
+                p = svg_read_number(d, sweep.pos)
+                if !p.ok {
+                    svg_fail(st, 'A needs x')
+                    return segs
+                }
+                var ex = p.value
+                p = svg_read_number(d, p.pos)
+                if !p.ok {
+                    svg_fail(st, 'A needs y')
+                    return segs
+                }
+                var ey = p.value
+                if relative {
+                    ex = cx + ex
+                    ey = cy + ey
+                }
+                var arc = svg_arc_segs(st, cx, cy, rx, ry, rotation,
+                                       large.value as int, sweep.value as int, ex, ey, t)
+                for arc_seg in arc {
+                    segs.push(arc_seg)
+                }
+                cx = ex
+                cy = ey
+                previous = 65
+                pos = p.pos
             }
             groups += 1
             if segs.len() > SVG_MAX_PATH_SEGS {
@@ -1197,13 +1656,13 @@ fn svg_tag_active(string name):bool {
 
 fn svg_tag_shape(string name):bool {
     return name == 'rect' || name == 'circle' || name == 'line' ||
-        name == 'polyline' || name == 'polygon' || name == 'path'
+        name == 'ellipse' || name == 'polyline' || name == 'polygon' || name == 'path'
 }
 
 fn svg_tag_ignored(string name):bool {
     var low = name.to_lower()
     return low == 'text' || low == 'tspan' || low == 'textpath' ||
-           low == 'ellipse' || low == 'defs' || low == 'lineargradient' ||
+           low == 'defs' || low == 'lineargradient' ||
            low == 'radialgradient' || low == 'gradient' || low == 'clippath' ||
            low == 'mask' || low == 'filter' || low == 'pattern' ||
            low == 'animate' || low == 'animatetransform' || low == 'animatemotion' ||
@@ -1287,11 +1746,40 @@ fn svg_handle_shape(ref<svg_state_t> st, string tag, svg_attrs_t attrs, svg_styl
         var y = svg_read_geometry(st, attrs, 'y', 0.0)
         var w = svg_read_geometry(st, attrs, 'width', 0.0)
         var h = svg_read_geometry(st, attrs, 'height', 0.0)
+        var rx_idx = svg_attr_index(attrs, 'rx')
+        var ry_idx = svg_attr_index(attrs, 'ry')
+        var rx = 0.0
+        var ry = 0.0
+        if rx_idx >= 0 {
+            rx = svg_read_number_exact(st, attrs.values[rx_idx])
+        }
+        if ry_idx >= 0 {
+            ry = svg_read_number_exact(st, attrs.values[ry_idx])
+        }
         if st.ok && (w <= 0.0 || h <= 0.0) {
             svg_fail(st, 'rect width/height must be positive')
         }
+        if st.ok && (rx < 0.0 || ry < 0.0) {
+            svg_fail(st, 'rect corner radii must not be negative')
+        }
         if st.ok {
-            svg_add_shape(st, baked, svg_rect_segs(baked.transform, x, y, w, h), false)
+            if rx_idx >= 0 && ry_idx < 0 {
+                ry = rx
+            } else if ry_idx >= 0 && rx_idx < 0 {
+                rx = ry
+            }
+            if rx > w * 0.5 {
+                rx = w * 0.5
+            }
+            if ry > h * 0.5 {
+                ry = h * 0.5
+            }
+            if rx <= 0.0 || ry <= 0.0 {
+                svg_add_shape(st, baked, svg_rect_segs(baked.transform, x, y, w, h), false)
+            } else {
+                svg_add_shape(st, baked,
+                    svg_rounded_rect_segs(baked.transform, x, y, w, h, rx, ry), false)
+            }
         }
     } else if tag == 'circle' {
         var cx = svg_read_geometry(st, attrs, 'cx', 0.0)
@@ -1302,6 +1790,17 @@ fn svg_handle_shape(ref<svg_state_t> st, string tag, svg_attrs_t attrs, svg_styl
         }
         if st.ok {
             svg_add_shape(st, baked, svg_circle_segs(baked.transform, cx, cy, r), false)
+        }
+    } else if tag == 'ellipse' {
+        var cx = svg_read_geometry(st, attrs, 'cx', 0.0)
+        var cy = svg_read_geometry(st, attrs, 'cy', 0.0)
+        var rx = svg_read_geometry(st, attrs, 'rx', 0.0)
+        var ry = svg_read_geometry(st, attrs, 'ry', 0.0)
+        if st.ok && (rx <= 0.0 || ry <= 0.0) {
+            svg_fail(st, 'ellipse rx/ry must be positive')
+        }
+        if st.ok {
+            svg_add_shape(st, baked, svg_ellipse_segs(baked.transform, cx, cy, rx, ry), false)
         }
     } else if tag == 'line' {
         var x1 = svg_read_geometry(st, attrs, 'x1', 0.0)
