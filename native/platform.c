@@ -7,11 +7,221 @@
 
 #include "platform.h"
 #include <stddef.h>
+#include <stdlib.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <string.h>
 
 #if !defined(NAXUI_PORTABLE)
 #include "image.h"
+#endif
+
+enum {
+    NU_RENDER_SELECTION_AUTO = 0,
+    NU_RENDER_SELECTION_REFERENCE = 1,
+    NU_RENDER_SELECTION_SOFT = 2,
+    NU_RENDER_SELECTION_INVALID = 3
+};
+
+static int naxui_render_selection(void) {
+    const char *value = getenv("NAXUI_RENDER_BACKEND");
+    if (!value || value[0] == '\0' || strcmp(value, "auto") == 0) {
+        return NU_RENDER_SELECTION_AUTO;
+    }
+    if (strcmp(value, "reference") == 0) {
+        return NU_RENDER_SELECTION_REFERENCE;
+    }
+    if (strcmp(value, "soft") == 0) {
+        return NU_RENDER_SELECTION_SOFT;
+    }
+    return NU_RENDER_SELECTION_INVALID;
+}
+
+#if defined(__linux__) && !defined(NAXUI_PORTABLE)
+int nu_linux_render_prepare_window(void);
+int nu_linux_render_prepare_snapshot(int width, int height);
+int nu_linux_render_accept_window(int id);
+int nu_linux_render_active(void);
+const char *nu_linux_render_name(void);
+const char *nu_linux_render_reason(void);
+int nu_linux_render_window_active(int id);
+int nu_linux_render_window_verified(int id);
+int nu_linux_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                               int64_t height);
+int nu_linux_soft_snapshot_end(const uint32_t *pixels, int64_t width,
+                               int64_t height, const char *path);
+
+int nu_render_backend_prepare_window(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) return 0;
+    if (selection == NU_RENDER_SELECTION_SOFT) {
+        return nu_linux_render_prepare_window();
+    }
+    return 1;
+}
+
+int nu_render_backend_prepare_snapshot(int width, int height) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) return -1;
+    if (selection != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_render_prepare_snapshot(width, height);
+}
+
+int nu_render_backend_accept_window(int id) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) return 0;
+    if (selection == NU_RENDER_SELECTION_SOFT) {
+        return nu_linux_render_accept_window(id);
+    }
+    return 1;
+}
+
+int nu_render_backend_window_active(int id) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_render_window_active(id);
+}
+
+int nu_render_backend_window_verified(int id) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_render_window_verified(id);
+}
+
+int nu_render_backend_active(void) {
+    int selection = naxui_render_selection();
+    if (selection != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_render_active();
+}
+
+const char *nu_render_backend_name(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) {
+        return "fail-closed";
+    }
+    if (selection == NU_RENDER_SELECTION_AUTO ||
+        selection == NU_RENDER_SELECTION_REFERENCE) {
+        return "reference";
+    }
+    return nu_linux_render_name();
+}
+
+const char *nu_render_backend_reason(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) {
+        return "invalid-render-backend";
+    }
+    if (selection == NU_RENDER_SELECTION_AUTO) return "auto-default";
+    if (selection == NU_RENDER_SELECTION_REFERENCE) {
+        return "reference-explicit";
+    }
+    return nu_linux_render_reason();
+}
+
+int nu_render_backend_soft_selected(void) {
+    return naxui_render_selection() == NU_RENDER_SELECTION_SOFT;
+}
+
+int nu_render_backend_invalid_selected(void) {
+    return naxui_render_selection() == NU_RENDER_SELECTION_INVALID;
+}
+
+int nu_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                         int64_t height) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_soft_frame_upload(pixels, width, height);
+}
+
+int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
+                         const char *path) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return -1;
+    return nu_linux_soft_snapshot_end(pixels, width, height, path);
+}
+#else
+int nu_render_backend_prepare_window(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID ||
+        selection == NU_RENDER_SELECTION_SOFT) {
+        return 0;
+    }
+    return 1;
+}
+
+int nu_render_backend_prepare_snapshot(int width, int height) {
+    (void) width;
+    (void) height;
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID ||
+        selection == NU_RENDER_SELECTION_SOFT) {
+        return -1;
+    }
+    return 0;
+}
+
+int nu_render_backend_accept_window(int id) {
+    (void) id;
+    return nu_render_backend_prepare_window();
+}
+
+int nu_render_backend_window_active(int id) {
+    (void) id;
+    return 0;
+}
+
+int nu_render_backend_window_verified(int id) {
+    (void) id;
+    return 0;
+}
+
+int nu_render_backend_active(void) {
+    return 0;
+}
+
+const char *nu_render_backend_name(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID ||
+        selection == NU_RENDER_SELECTION_SOFT) {
+        return "fail-closed";
+    }
+    return "reference";
+}
+
+const char *nu_render_backend_reason(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID) {
+        return "invalid-render-backend";
+    }
+    if (selection == NU_RENDER_SELECTION_SOFT) {
+        return "soft-cpu-unavailable";
+    }
+    if (selection == NU_RENDER_SELECTION_REFERENCE) {
+        return "reference-explicit";
+    }
+    return "auto-default";
+}
+
+int nu_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                         int64_t height) {
+    (void) pixels;
+    (void) width;
+    (void) height;
+    return 0;
+}
+
+int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
+                         const char *path) {
+    (void) pixels;
+    (void) width;
+    (void) height;
+    (void) path;
+    return -1;
+}
+
+int nu_render_backend_soft_selected(void) {
+    return naxui_render_selection() == NU_RENDER_SELECTION_SOFT;
+}
+
+int nu_render_backend_invalid_selected(void) {
+    return naxui_render_selection() == NU_RENDER_SELECTION_INVALID;
+}
 #endif
 
 void nu_rect(int x, int y, int width, int height, int rgb, int alpha, int radius);

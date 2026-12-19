@@ -262,6 +262,36 @@ fn nu_present_region(anyptr rects, int count):int
 #linkid nu_present_preserves_frame
 fn nu_present_preserves_frame():int
 
+#linkid nu_render_backend_prepare_window
+fn nu_render_backend_prepare_window():int
+
+#linkid nu_render_backend_accept_window
+fn nu_render_backend_accept_window(int id):int
+
+#linkid nu_render_backend_window_active
+fn nu_render_backend_window_active(int id):int
+
+#linkid nu_render_backend_window_verified
+fn nu_render_backend_window_verified(int id):int
+
+#linkid nu_render_backend_prepare_snapshot
+fn nu_render_backend_prepare_snapshot(int width, int height):int
+
+#linkid nu_render_backend_active
+fn nu_render_backend_active():int
+
+#linkid nu_render_backend_name
+fn nu_render_backend_name():libc.cstr
+
+#linkid nu_render_backend_reason
+fn nu_render_backend_reason():libc.cstr
+
+#linkid nu_soft_frame_upload
+fn nu_soft_frame_upload(anyptr pixels, int width, int height):int
+
+#linkid nu_snapshot_soft_end
+fn nu_snapshot_soft_end(anyptr pixels, int width, int height, libc.cstr path):int
+
 #linkid nu_poll
 fn nu_poll():int
 
@@ -455,6 +485,30 @@ pub fn present_backend_reason():string {
     return nu_present_backend_reason().to_string()
 }
 
+pub fn render_backend_active():bool {
+    return nu_render_backend_active() == 1
+}
+
+pub fn render_backend_name():string {
+    return nu_render_backend_name().to_string()
+}
+
+pub fn render_backend_reason():string {
+    return nu_render_backend_reason().to_string()
+}
+
+pub fn window_soft_active(int id):bool {
+    return nu_render_backend_window_active(id) == 1
+}
+
+pub fn window_soft_verified(int id):bool {
+    return nu_render_backend_window_verified(id) == 1
+}
+
+pub fn present_preserves_frame():bool {
+    return nu_render_backend_active() == 1 || nu_present_preserves_frame() == 1
+}
+
 // Color emoji capability selected by the native text stack. Linux reports
 // whether fontconfig selected a color font and whether Pango/Cairo actually
 // produced saturated pixels; it never reports color for a silent monochrome
@@ -483,6 +537,24 @@ int g_frame_skipped_frames = 0
 int g_frame_interval_ms = 16
 bool g_frame_override_read = false
 int g_frame_override_ms = 0
+pub type soft_frame_stats_t = struct {
+    int frames
+    int full_frames
+    int damaged_frames
+    int skipped_frames
+    int last_area
+    int last_rects
+    int upload_failures
+    int partial_present_frames
+}
+int g_soft_frames = 0
+int g_soft_full_frames = 0
+int g_soft_damaged_frames = 0
+int g_soft_skipped_frames = 0
+int g_soft_last_area = 0
+int g_soft_last_rects = 0
+int g_soft_upload_failures = 0
+int g_soft_partial_present_frames = 0
 
 fn parse_frame_interval_ms(string text):int {
     var parsed = text.to_int() catch e {
@@ -521,6 +593,19 @@ pub fn frame_stats():ui.frame_stats_t {
         presented_frames: g_frame_presented_frames,
         skipped_frames: g_frame_skipped_frames,
         interval_ms: g_frame_interval_ms,
+    }
+}
+
+pub fn soft_frame_stats():soft_frame_stats_t {
+    return soft_frame_stats_t{
+        frames: g_soft_frames,
+        full_frames: g_soft_full_frames,
+        damaged_frames: g_soft_damaged_frames,
+        skipped_frames: g_soft_skipped_frames,
+        last_area: g_soft_last_area,
+        last_rects: g_soft_last_rects,
+        upload_failures: g_soft_upload_failures,
+        partial_present_frames: g_soft_partial_present_frames,
     }
 }
 
@@ -714,55 +799,68 @@ fn memory_trace_tick(int now, bool animation_pending, bool scheduled_work) {
 }
 
 fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
+    if nu_render_backend_active() == 1 { return }
     nu_clear(w, h, bg.pack())
 }
 
 fn surface_t.rect(&self, int x, int y, int w, int h, int radius, ui.color_t c) {
+    if nu_render_backend_active() == 1 { return }
     nu_rect(x, y, w, h, c.pack(), c.a as int, radius)
 }
 
 fn surface_t.stroke(&self, int x, int y, int w, int h, int radius, int width, ui.color_t c) {
+    if nu_render_backend_active() == 1 { return }
     nu_stroke(x, y, w, h, c.pack(), c.a as int, radius, width)
 }
 
 fn surface_t.line(&self, int x1, int y1, int x2, int y2, int width, ui.color_t c) {
+    if nu_render_backend_active() == 1 { return }
     nu_line(x1, y1, x2, y2, c.pack(), c.a as int, width)
 }
 
 fn surface_t.text(&self, int x, int y, string s, int size, int weight, ui.color_t c) {
+    if nu_render_backend_active() == 1 { return }
     nu_text(x, y, s.to_cstr(), size, weight, c.pack(), c.a as int)
 }
 
 fn surface_t.image(&self, int x, int y, int w, int h, string path, int opacity):bool {
+    if nu_render_backend_active() == 1 { return true }
     return nu_image(x, y, w, h, path.to_cstr(), opacity) == 1
 }
 
 fn surface_t.svg(&self, int x, int y, int w, int h, string commands, int opacity):bool {
+    if nu_render_backend_active() == 1 { return true }
     return nu_svg(x, y, w, h, commands.to_cstr(), opacity) == 1
 }
 
 fn surface_t.push_clip(&self, int x, int y, int w, int h) {
+    if nu_render_backend_active() == 1 { return }
     nu_push_clip(x, y, w, h)
 }
 
 fn surface_t.pop_clip(&self) {
+    if nu_render_backend_active() == 1 { return }
     nu_pop_clip()
 }
 
 fn surface_t.push_transform(&self, int center_x, int center_y, int translate_x, int translate_y,
                             int scale_milli, int rotate_milli) {
+    if nu_render_backend_active() == 1 { return }
     nu_push_transform(center_x, center_y, translate_x, translate_y, scale_milli, rotate_milli)
 }
 
 fn surface_t.pop_transform(&self) {
+    if nu_render_backend_active() == 1 { return }
     nu_pop_transform()
 }
 
 fn surface_t.push_affine(&self, int a, int b, int c, int d, int tx, int ty) {
+    if nu_render_backend_active() == 1 { return }
     nu_push_affine(a, b, c, d, tx, ty)
 }
 
 fn surface_t.pop_affine(&self) {
+    if nu_render_backend_active() == 1 { return }
     nu_pop_affine()
 }
 
@@ -1011,7 +1109,9 @@ fn paint_select_popup(ui.node_t root, ui.box_t box, ui.canvas_t canvas, string p
             match ui.node_at_path(root, path) {
                 is ui.node_t node -> {
                     var row = select_row_height(node.style)
-                    nu_flush_text()
+                    if nu_render_backend_active() != 1 {
+                        nu_flush_text()
+                    }
                     canvas.push_clip(24, 24, vw, vh)
                     canvas.rect(popup.x + 2, popup.y + 3, popup.w, popup.h, 8, ui.rgba(0, 0, 0, 42))
                     canvas.rect(popup.x, popup.y, popup.w, popup.h, 8, ui.card_color())
@@ -1343,6 +1443,7 @@ fn native_measure_rich_styled(string s, int size, bool bold, bool italic,
 
 fn native_draw_paragraph(int x, int y, string s, int size, int weight, int width,
                          int line_height, ui.align_t align, ui.color_t color):bool {
+    if nu_render_backend_active() == 1 { return false }
     var alignment = 0
     if align == ui.align_t.CENTER { alignment = 1 }
     if align == ui.align_t.END || align == ui.align_t.RIGHT { alignment = 2 }
@@ -1356,6 +1457,7 @@ fn native_draw_paragraph(int x, int y, string s, int size, int weight, int width
 
 fn native_draw_rich(int x, int y, string s, int size, bool bold, bool italic,
                     ui.color_t c, int alpha):int {
+    if nu_render_backend_active() == 1 { return 0 }
     var weight = 0
     var slant = 0
     if bold {
@@ -1370,6 +1472,7 @@ fn native_draw_rich(int x, int y, string s, int size, bool bold, bool italic,
 
 fn native_draw_text_styled(int x, int y, string s, int size, int weight,
                            string family, int spacing, ui.color_t c):int {
+    if nu_render_backend_active() == 1 { return 0 }
     return nu_text_styled_ex(
         x, y, s.to_cstr(), size, weight, 0, c.pack(), c.a as int,
         family.to_cstr(), spacing,
@@ -1379,6 +1482,7 @@ fn native_draw_text_styled(int x, int y, string s, int size, int weight,
 fn native_draw_rich_styled(int x, int y, string s, int size, bool bold,
                            bool italic, string family, int spacing,
                            ui.color_t c, int alpha):int {
+    if nu_render_backend_active() == 1 { return 0 }
     var weight = 400
     var slant = 0
     if bold {
@@ -1430,7 +1534,9 @@ fn native_now_ms():int {
 }
 
 fn native_styled_supported():bool {
-    return backend_name().starts_with('linux-')
+    if nu_render_backend_active() == 1 { return true }
+    if backend_name().starts_with('linux-') { return true }
+    return nu_render_backend_name().to_string().starts_with('linux-')
 }
 
 fn use_native_metrics() {
@@ -1441,18 +1547,88 @@ fn use_native_metrics() {
     }
     ui.set_text_metrics(native_measure_metric)
     ui.set_rich_text_metrics(native_measure_rich)
-    ui.set_rich_text_draw(native_draw_rich)
     ui.set_soft_image_loader(native_soft_image_load)
     if native_styled_supported() {
         ui.set_text_measure_styled(native_measure_styled)
         ui.set_text_metrics_styled(native_measure_metric_styled)
         ui.set_rich_text_metrics_styled(native_measure_rich_styled)
-        ui.set_text_draw_styled(native_draw_text_styled)
-        ui.set_rich_text_draw_styled(native_draw_rich_styled)
     }
-    ui.set_paint_flush(nu_flush_text)
+    if nu_render_backend_active() != 1 {
+        ui.set_rich_text_draw(native_draw_rich)
+        if native_styled_supported() {
+            ui.set_text_draw_styled(native_draw_text_styled)
+            ui.set_rich_text_draw_styled(native_draw_rich_styled)
+        }
+        ui.set_paint_flush(nu_flush_text)
+    }
     ui.set_soft_text_loader(native_soft_text_load)
     ui.set_soft_text_styled_loader(native_soft_text_styled_load)
+}
+
+fn clear_soft_draw_hooks() {
+    ui.clear_text_draw_styled()
+    ui.clear_rich_text_draw()
+    ui.clear_rich_text_draw_styled()
+    ui.clear_paint_flush()
+}
+
+fn clear_native_hooks() {
+    ui.clear_text_measure()
+    ui.clear_text_metrics()
+    ui.clear_rich_text_hooks()
+    clear_soft_draw_hooks()
+    ui.clear_soft_image_loader()
+    ui.clear_soft_text_loader()
+    ui.clear_soft_text_styled_loader()
+}
+
+fn sync_soft_presenter_stats(ref<ui.soft_presenter_t> presenter) {
+    presenter.frames = presenter.state.frames
+    presenter.full_frames = presenter.state.full_frames
+    presenter.damaged_frames = presenter.state.damaged_frames
+    presenter.skipped_frames = presenter.state.skipped_frames
+    presenter.last_area = presenter.state.last_area
+    presenter.last_rects = presenter.state.last_rects
+}
+
+fn reset_soft_stats() {
+    g_soft_frames = 0
+    g_soft_full_frames = 0
+    g_soft_damaged_frames = 0
+    g_soft_skipped_frames = 0
+    g_soft_last_area = 0
+    g_soft_last_rects = 0
+    g_soft_upload_failures = 0
+    g_soft_partial_present_frames = 0
+}
+
+fn sync_soft_stats([ref<run_window_t>] windows) {
+    var frames = 0
+    var full_frames = 0
+    var damaged_frames = 0
+    var skipped_frames = 0
+    var last_area = 0
+    var last_rects = 0
+    for w in windows {
+        if w.soft_presenter is ref<ui.soft_presenter_t> {
+            var presenter = w.soft_presenter as ref<ui.soft_presenter_t>
+            frames += presenter.state.frames
+            full_frames += presenter.state.full_frames
+            damaged_frames += presenter.state.damaged_frames
+            skipped_frames += presenter.state.skipped_frames
+            if presenter.state.frames > 0 {
+                last_area = presenter.state.last_area
+                last_rects = presenter.state.last_rects
+            }
+        }
+    }
+    g_soft_frames = frames
+    g_soft_full_frames = full_frames
+    g_soft_damaged_frames = damaged_frames
+    g_soft_skipped_frames = skipped_frames
+    g_soft_last_area = last_area
+    g_soft_last_rects = last_rects
+    g_soft_partial_present_frames = 0
 }
 
 type select_ui_state_t = struct {
@@ -1503,11 +1679,17 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                  string open_select, select_ui_state_t popup,
                  string tooltip_path, ui.scrollbar_paint_state_t scrollbar,
                  int hash_epoch, [ui.hit_t] hits, bool focus_ring,
-                 ref<ui.present_state_t>? presenter):bool {
+                 ref<ui.present_state_t>? presenter,
+                 ref<ui.soft_presenter_t>? soft_presenter):bool {
     // Only a damaged plan may use the partial-present entry point. Every
     // other path (including the C composited-list shortcut) presents whole.
     g_present_damage = null
-    if focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
+    var soft_mode = nu_render_backend_active() == 1
+    if soft_mode && !(soft_presenter is ref<ui.soft_presenter_t>) {
+        return false
+    }
+    if !soft_mode &&
+       focus.len() == 0 && open_select.len() == 0 && tooltip_path.len() == 0 &&
        draw_composited_list(node, box, w, h, scrollbar) {
         if presenter is ref<ui.present_state_t> {
             ui.present_state_invalidate(presenter as ref<ui.present_state_t>)
@@ -1520,6 +1702,11 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
     }
     var surface = new surface_t()
     ui.canvas_t canvas = surface
+    if soft_mode {
+        canvas = ui.soft_presenter_surface(
+            soft_presenter as ref<ui.soft_presenter_t>,
+        )
+    }
     var inset = 0
     var width = w
     var height = h
@@ -1532,6 +1719,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         open_select.len() > 0 || tooltip_path.len() > 0
     var use_presenter = presenter is ref<ui.present_state_t> &&
         !overlay_active && hash_epoch != 0
+    var use_soft_presenter = soft_mode && !overlay_active && hash_epoch != 0
     var scene = ui.paint_scene_invalid()
     var plan = ui.present_plan_t{
         action: ui.PRESENT_FULL,
@@ -1540,7 +1728,26 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         area: w * h,
         rects: 0,
     }
-    if use_presenter {
+    if use_soft_presenter {
+        var sp = soft_presenter as ref<ui.soft_presenter_t>
+        if sp.width != w || sp.height != h {
+            ui.soft_presenter_resize(sp, w, h)
+        }
+        scene = ui.paint_scene_capture_viewport(
+            node, box, inset, inset, width, height, hash_epoch, scrollbar,
+        )
+        plan = ui.present_plan(
+            sp.state, scene, w, h, inset, inset, width, height, 0,
+        )
+        if (plan.action == ui.PRESENT_DAMAGE ||
+            plan.action == ui.PRESENT_SKIP) &&
+           nu_present_preserves_frame() == 0 {
+            plan.action = ui.PRESENT_FULL
+            plan.region = ui.damage_region()
+            plan.area = w * h
+            plan.rects = 0
+        }
+    } else if use_presenter {
         scene = ui.paint_scene_capture_viewport(
             node, box, inset, inset, width, height, hash_epoch, scrollbar,
         )
@@ -1558,9 +1765,15 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         }
     }
     if plan.action == ui.PRESENT_SKIP {
-        ui.present_commit(
-            presenter as ref<ui.present_state_t>, scene, plan, 0, w, h,
-        )
+        if soft_mode {
+            var sp = soft_presenter as ref<ui.soft_presenter_t>
+            ui.present_commit(sp.state, scene, plan, 0, w, h)
+            sync_soft_presenter_stats(sp)
+        } else {
+            ui.present_commit(
+                presenter as ref<ui.present_state_t>, scene, plan, 0, w, h,
+            )
+        }
         return false
     }
     if plan.action == ui.PRESENT_DAMAGE {
@@ -1569,7 +1782,7 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             hash_epoch, scrollbar, plan.region,
         )
         g_present_damage = plan.region
-    } else if hash_epoch == 0 {
+    } else if !soft_mode && hash_epoch == 0 {
         var previous = ui.set_paragraph_draw(native_draw_paragraph as ui.paragraph_draw_fn_t)
         ui.paint_retained_viewport(node, box, canvas, w, h, inset, inset, width, height,
                                    scrollbar, nu_replay_paint as ui.paint_replay_fn_t)
@@ -1716,7 +1929,30 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                         var preedit_caret = nu_preedit_caret()
                         var preedit_caret_x = ui.x_for_caret(preedit, preedit_caret, style.font_size)
                         var text_w = ui.text_width(preedit, style.font_size)
-                        nu_preedit_draw(preedit_x, preedit_y, style.font_size, preedit_caret_x, text_w)
+                        if soft_mode {
+                            var ink = ui.rgba(31, 35, 43, 255)
+                            canvas.text(
+                                preedit_x, preedit_y, preedit,
+                                style.font_size, 400, ink,
+                            )
+                            canvas.line(
+                                preedit_x,
+                                preedit_y + style.font_size + 3,
+                                preedit_x + text_w,
+                                preedit_y + style.font_size + 3,
+                                1, ink,
+                            )
+                            if preedit_caret_x >= 0 {
+                                var cx = preedit_x + preedit_caret_x
+                                canvas.line(
+                                    cx, preedit_y + 2,
+                                    cx, preedit_y + style.font_size + 2,
+                                    2, ink,
+                                )
+                            }
+                        } else {
+                            nu_preedit_draw(preedit_x, preedit_y, style.font_size, preedit_caret_x, text_w)
+                        }
                     }
                 }
             }
@@ -1762,7 +1998,9 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
                             vw = viewport_width(w)
                             vh = viewport_height(h)
                         }
-                        nu_flush_text()
+                        if nu_render_backend_active() != 1 {
+                            nu_flush_text()
+                        }
                         ui.paint_tooltip(tip.tooltip_text, anchor, canvas, w, h, vx, vy, vw, vh)
                     }
                     is null -> {
@@ -1773,7 +2011,14 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
             }
         }
     }
-    if use_presenter {
+    if soft_mode {
+        var sp = soft_presenter as ref<ui.soft_presenter_t>
+        ui.present_commit(sp.state, scene, plan, 0, w, h)
+        if !use_soft_presenter {
+            ui.soft_presenter_invalidate(sp)
+        }
+        sync_soft_presenter_stats(sp)
+    } else if use_presenter {
         ui.present_commit(
             presenter as ref<ui.present_state_t>, scene, plan, 0, w, h,
         )
@@ -1783,7 +2028,8 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
     return true
 }
 
-fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret, int scroll_y) {
+fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
+              int scroll_y, ref<ui.soft_presenter_t>? soft_presenter) {
     var box = layout_root_scrolled(node, w, h, scroll_y)
     memory_trace_after_snapshot_layout()
     var layout_epoch = ui.layout_epoch()
@@ -1800,12 +2046,13 @@ fn draw_state(ui.node_t node, int w, int h, string focus, int anchor, int caret,
                   layout_epoch,
                   [],
                   true,
-                  null)
+                  null,
+                  soft_presenter)
     memory_trace_after_snapshot_paint()
 }
 
 fn draw_plain(ui.node_t node, int w, int h, string focus) {
-    draw_state(node, w, h, focus, 0, -1, 0)
+    draw_state(node, w, h, focus, 0, -1, 0, null)
 }
 
 // Fixed-width ABI shared with nu_ax_record in macos.m. The backend copies
@@ -1966,8 +2213,9 @@ fn print_snapshot_diagnostics(ui.node_t node, int w, int h) {
     var box = layout_tree(node, w, h)
     var stats = ui.paint_cache_stats()
     println(fmt.sprintf(
-        '[snapshot] backend=%s text=%s root x=%d y=%d w=%d h=%d',
+        '[snapshot] backend=%s text=%s root x=%d y=%d w=%d h=%d render=%s render_reason=%s',
         backend_name(), color_emoji_state(), box.x, box.y, box.w, box.h,
+        render_backend_name(), render_backend_reason(),
     ))
     println(fmt.sprintf(
         '[paint] hits=%d misses=%d evictions=%d size=%d capacity=%d recorded=%d replayed=%d animated_bypasses=%d',
@@ -1977,10 +2225,46 @@ fn print_snapshot_diagnostics(ui.node_t node, int w, int h) {
     ))
 }
 
+fn publish_soft_snapshot_stats(ref<ui.soft_presenter_t> presenter) {
+    g_soft_frames = presenter.state.frames
+    g_soft_full_frames = presenter.state.full_frames
+    g_soft_damaged_frames = presenter.state.damaged_frames
+    g_soft_skipped_frames = presenter.state.skipped_frames
+    g_soft_last_area = presenter.state.last_area
+    g_soft_last_rects = presenter.state.last_rects
+    g_soft_partial_present_frames = 0
+}
+
 pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
     memory_trace_begin('snapshot')
     memory_trace_after_snapshot_view()
+    reset_soft_stats()
+    var prepared = nu_render_backend_prepare_snapshot(w, h)
+    if prepared < 0 {
+        clear_native_hooks()
+        return false
+    }
+    if prepared == 1 {
+        use_native_metrics()
+        var presenter = ui.soft_presenter(w, h)
+        draw_state(node, w, h, '', 0, -1, 0, presenter)
+        if snapshot_diagnostics_enabled() {
+            print_snapshot_diagnostics(node, w, h)
+        }
+        var status = nu_snapshot_soft_end(
+            presenter.surface.pixels.ref() as anyptr,
+            w,
+            h,
+            path.to_cstr(),
+        )
+        if status == 0 {
+            publish_soft_snapshot_stats(presenter)
+        }
+        clear_native_hooks()
+        return status == 0
+    }
     if nu_snapshot_begin(w, h) == 0 {
+        clear_native_hooks()
         return false
     }
     use_native_metrics()
@@ -1989,10 +2273,7 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
         print_snapshot_diagnostics(node, w, h)
     }
     var status = nu_snapshot_end(path.to_cstr())
-    ui.clear_text_measure()
-    ui.clear_text_metrics()
-    ui.clear_rich_text_hooks()
-    ui.clear_paint_flush()
+    clear_native_hooks()
     return status == 0
 }
 
@@ -2085,10 +2366,7 @@ pub fn snapshot_main(fn():ui.node_t view, int default_width, int default_height)
 pub fn layout_tree(ui.node_t node, int w, int h):ui.box_t {
     use_native_metrics()
     var box = layout_root_scrolled(node, w, h, 0)
-    ui.clear_text_measure()
-    ui.clear_text_metrics()
-    ui.clear_rich_text_hooks()
-    ui.clear_paint_flush()
+    clear_native_hooks()
     return box
 }
 
@@ -2559,6 +2837,7 @@ type run_window_t = struct {
     int layout_epoch
     int painted_epoch
     ref<ui.present_state_t> presenter = ui.present_state(1, 1)
+    ref<ui.soft_presenter_t>? soft_presenter = null
     [ui.hit_t] hits
     bool hits_valid
     bool check_toasts
@@ -3169,7 +3448,17 @@ fn make_run_window(int id, window_spec_t spec):ref<run_window_t> {
     var height = spec.height
     if width < 1 { width = 480 }
     if height < 1 { height = 620 }
+    var soft_window = nu_render_backend_active() == 1 && window_soft_active(id)
+    if soft_window {
+        var actual_width = nu_window_width(id)
+        var actual_height = nu_window_height(id)
+        if actual_width > 0 { width = actual_width }
+        if actual_height > 0 { height = actual_height }
+    }
     w.state = window_model.new_window_state(id, spec.title, width, height)
+    if soft_window {
+        w.soft_presenter = ui.soft_presenter(width, height)
+    }
     w.view = spec.view as window_view_fn_t
     w.reactive = spec.reactive
     w.update_frame = spec.update_frame
@@ -3221,11 +3510,27 @@ pub fn run_windows([window_spec_t] specs):bool {
         println(fmt.sprintf('[NaxUI] run_windows supports at most 16 windows; got %d', specs.len()))
         return false
     }
+    if nu_render_backend_prepare_window() != 1 {
+        println(fmt.sprintf(
+            '[NaxUI] render backend %s could not prepare window rendering (%s); request failed closed',
+            render_backend_name(), render_backend_reason(),
+        ))
+        nu_close()
+        return false
+    }
     var opened = vec<int>.cap_of(specs.len())
+    var opened_specs = vec<window_spec_t>.cap_of(specs.len())
     var i = 0
     for spec in specs {
+        var width = spec.width
+        var height = spec.height
+        if width < 1 { width = 480 }
+        if height < 1 { height = 620 }
+        var effective = spec
+        effective.width = width
+        effective.height = height
         nu_select_window(-1)
-        if nu_window_open(i, spec.width, spec.height, spec.title.to_cstr()) == 0 {
+        if nu_window_open(i, width, height, spec.title.to_cstr()) == 0 {
             println(fmt.sprintf(
                 '[NaxUI] backend %s could not create window id=%d title=%s; multi-window request failed closed',
                 backend_name(), i, spec.title,
@@ -3237,6 +3542,24 @@ pub fn run_windows([window_spec_t] specs):bool {
             return false
         }
         opened.push(i)
+        if nu_render_backend_accept_window(i) != 1 {
+            println(fmt.sprintf(
+                '[NaxUI] render backend %s rejected window id=%d (%s); request failed closed',
+                render_backend_name(), i, render_backend_reason(),
+            ))
+            for opened_id in opened {
+                nu_window_close(opened_id)
+            }
+            nu_close()
+            return false
+        }
+        if nu_render_backend_active() == 1 {
+            var actual_width = nu_window_width(i)
+            var actual_height = nu_window_height(i)
+            if actual_width > 0 { effective.width = actual_width }
+            if actual_height > 0 { effective.height = actual_height }
+        }
+        opened_specs.push(effective)
         var configured = true
         if spec.x >= 0 || spec.y >= 0 {
             if spec.x < 0 || spec.y < 0 ||
@@ -3265,7 +3588,7 @@ pub fn run_windows([window_spec_t] specs):bool {
         }
         i += 1
     }
-    return run_open_windows(specs)
+    return run_open_windows(opened_specs)
 }
 
 pub fn run_all([window_spec_t] specs):bool {
@@ -3481,6 +3804,7 @@ fn run_open_windows([window_spec_t] specs):bool {
     g_frame_interval_ms = 16
     g_frame_override_read = false
     g_frame_override_ms = 0
+    reset_soft_stats()
     ui.set_signal_invalidation(nu_wake_views)
     ui.set_view_invalidation(invalidate_native_frame)
     ui.set_motion_reduced(nu_reduce_motion() == 1)
@@ -3499,6 +3823,7 @@ fn run_open_windows([window_spec_t] specs):bool {
         windows.push(make_run_window(i, spec))
         i += 1
     }
+    sync_soft_stats(windows)
     var key_id = 0
     if windows.len() > 0 {
         key_id = windows[windows.len() - 1].state.id
@@ -3519,6 +3844,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 }
             }
             windows = next
+            sync_soft_stats(windows)
             if windows.len() == 0 { break }
         }
         if nu_window_exists(key_id) == 0 {
@@ -3554,6 +3880,7 @@ fn run_open_windows([window_spec_t] specs):bool {
             if !w.state.open {
                 continue
             }
+            var soft_mode = nu_render_backend_active() == 1
             if assets_changed {
                 // The scene carries the asset epoch, so retained present can
                 // damage only image bounds instead of skipping the frame.
@@ -3663,7 +3990,8 @@ fn run_open_windows([window_spec_t] specs):bool {
                 (w.focus_tip.armed && !w.focus_tip.shown) ||
                 w.accessibility_dirty || ui.signal_updates_pending(w.signals)
             var animating = false
-            if (w.state.dirty || w.state.was_animating) && !(w.decimal_grid is ref<ui.decimal_grid_t>) {
+            if (w.state.dirty || w.state.was_animating) &&
+               !(!soft_mode && w.decimal_grid is ref<ui.decimal_grid_t>) {
                 animating = ui.animations_active_at(w.root, now)
             }
             if animating || w.state.was_animating {
@@ -3676,7 +4004,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                     continue
                 }
                 var drew_grid = false
-                if w.decimal_grid is ref<ui.decimal_grid_t> {
+                if !soft_mode && w.decimal_grid is ref<ui.decimal_grid_t> {
                     var grid = w.decimal_grid as ref<ui.decimal_grid_t>
                     nu_decimal_values(grid as anyptr, grid.values.ref(), grid.values.len())
                     if w.state.focus.len() == 0 && w.state.open_select.len() == 0 &&
@@ -3684,13 +4012,21 @@ fn run_open_windows([window_spec_t] specs):bool {
                         drew_grid = draw_decimal_grid(grid)
                     }
                 }
-                if drew_grid {
+                if !soft_mode && drew_grid {
                     // The C composited-grid shortcut writes pixels that are
                     // not in the core display list.
                     ui.present_state_invalidate(w.presenter)
                 }
                 if !drew_grid {
                     if w.state.focus.len() > 0 || active_tooltip.len() > 0 { ensure_window_hits(w) }
+                    if soft_mode && !window_soft_verified(w.state.id) {
+                        ui.present_state_invalidate(w.presenter)
+                        if w.soft_presenter is ref<ui.soft_presenter_t> {
+                            ui.soft_presenter_invalidate(
+                                w.soft_presenter as ref<ui.soft_presenter_t>,
+                            )
+                        }
+                    }
                     // Paint a changing tree directly. Only record a display list when
                     // the same layout survives for another repaint (e.g. hover).
                     var hash_epoch = 0
@@ -3721,8 +4057,12 @@ fn run_open_windows([window_spec_t] specs):bool {
                         w.hits,
                         w.focus_visible || w.state.focus_editable,
                         w.presenter,
+                        w.soft_presenter,
                     )
                     w.painted_epoch = w.layout_epoch
+                    if soft_mode {
+                        sync_soft_stats(windows)
+                    }
                     if !painted {
                         g_frame_skipped_frames += 1
                         w.state.dirty = false
@@ -3731,26 +4071,75 @@ fn run_open_windows([window_spec_t] specs):bool {
                     }
                 }
                 var presented = 1
-                if g_present_damage is ref<ui.damage_region_t> {
-                    var damage = g_present_damage as ref<ui.damage_region_t>
-                    var count = ui.damage_region_count(damage)
-                    if count > 0 {
-                        presented = nu_present_region(damage.rects.ref(), count)
+                if soft_mode {
+                    var uploaded = 0
+                    if w.soft_presenter is ref<ui.soft_presenter_t> {
+                        var sp = w.soft_presenter as ref<ui.soft_presenter_t>
+                        var host_width = nu_window_width(w.state.id)
+                        var host_height = nu_window_height(w.state.id)
+                        if sp.width == w.state.width &&
+                           sp.height == w.state.height &&
+                           host_width == w.state.width &&
+                           host_height == w.state.height {
+                            uploaded = nu_soft_frame_upload(
+                                sp.surface.pixels.ref() as anyptr,
+                                sp.width,
+                                sp.height,
+                            )
+                        }
+                    }
+                    if uploaded == 1 {
+                        presented = nu_present()
+                        if presented == 0 {
+                            ui.present_state_invalidate(w.presenter)
+                            if w.soft_presenter is ref<ui.soft_presenter_t> {
+                                ui.soft_presenter_invalidate(
+                                    w.soft_presenter as ref<ui.soft_presenter_t>,
+                                )
+                            }
+                        } else {
+                            g_frame_presented_frames += 1
+                            if !window_soft_verified(w.state.id) &&
+                               w.soft_presenter is ref<ui.soft_presenter_t> {
+                                ui.soft_presenter_invalidate(
+                                    w.soft_presenter as ref<ui.soft_presenter_t>,
+                                )
+                            }
+                        }
+                    } else {
+                        g_soft_upload_failures += 1
+                        presented = 0
+                        ui.present_state_invalidate(w.presenter)
+                        if w.soft_presenter is ref<ui.soft_presenter_t> {
+                            ui.soft_presenter_invalidate(
+                                w.soft_presenter as ref<ui.soft_presenter_t>,
+                            )
+                        }
+                    }
+                    g_present_damage = null
+                    sync_soft_stats(windows)
+                } else {
+                    if g_present_damage is ref<ui.damage_region_t> {
+                        var damage = g_present_damage as ref<ui.damage_region_t>
+                        var count = ui.damage_region_count(damage)
+                        if count > 0 {
+                            presented = nu_present_region(damage.rects.ref(), count)
+                        } else {
+                            presented = nu_present()
+                        }
                     } else {
                         presented = nu_present()
                     }
-                } else {
-                    presented = nu_present()
-                }
-                if presented == 0 {
-                    // The presenter committed the scene before the native
-                    // call. A failed submit must not leave a later frame
-                    // eligible to skip against pixels that were never shown.
-                    ui.present_state_invalidate(w.presenter)
-                }
-                g_present_damage = null
-                if presented == 1 {
-                    g_frame_presented_frames += 1
+                    if presented == 0 {
+                        // The presenter committed the scene before the native
+                        // call. A failed submit must not leave a later frame
+                        // eligible to skip against pixels that were never shown.
+                        ui.present_state_invalidate(w.presenter)
+                    }
+                    g_present_damage = null
+                    if presented == 1 {
+                        g_frame_presented_frames += 1
+                    }
                 }
                 if w.state.id == 0 {
                     memory_trace_capture_view(w)
@@ -3813,6 +4202,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 nu_window_close(event_id)
             }
             windows = drop_window(windows, event_id)
+            sync_soft_stats(windows)
             var previous_key = key_id
             key_id = key_after_close_window(windows, event_id, key_id)
             if key_id >= 0 && key_id != previous_key {
@@ -3851,13 +4241,11 @@ fn run_open_windows([window_spec_t] specs):bool {
     for w in windows {
         dispose_window_bindings(w)
     }
+    sync_soft_stats(windows)
     nu_take_paint_frames()
     nu_close()
     ui.clear_view_invalidation()
-    ui.clear_text_measure()
-    ui.clear_text_metrics()
-    ui.clear_rich_text_hooks()
-    ui.clear_paint_flush()
+    clear_native_hooks()
     if installed_clock {
         ui.clear_clock()
     }
@@ -3954,11 +4342,21 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
         // The compositor is asking for pixels even when the display list did
         // not change; a retained diff must not turn this into a skipped frame.
         ui.present_state_invalidate(w.presenter)
+        if w.soft_presenter is ref<ui.soft_presenter_t> {
+            ui.soft_presenter_invalidate(
+                w.soft_presenter as ref<ui.soft_presenter_t>,
+            )
+        }
         w.state.dirty = true
         return
     }
     if ev == 7 {
         ui.present_state_invalidate(w.presenter)
+        if w.soft_presenter is ref<ui.soft_presenter_t> {
+            ui.soft_presenter_invalidate(
+                w.soft_presenter as ref<ui.soft_presenter_t>,
+            )
+        }
         var next_w = nu_event_width()
         var next_h = nu_event_height()
         if next_w > 0 && next_h > 0 &&
@@ -3966,6 +4364,11 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
             w.state.width = next_w
             w.state.height = next_h
             nu_resize(w.state.width, w.state.height)
+            if w.soft_presenter is ref<ui.soft_presenter_t> {
+                var sp = w.soft_presenter as ref<ui.soft_presenter_t>
+                ui.soft_presenter_resize(sp, next_w, next_h)
+                ui.soft_presenter_invalidate(sp)
+            }
             var box = layout_window_root(w)
             var limited = clamp_scroll(
                 w.state.scroll_y, scroll_limit(box, w.state.height),
@@ -3976,6 +4379,7 @@ fn handle_window_event(ref<run_window_t> w, int ev) {
             }
             install_window_layout(w, box)
         }
+        w.state.dirty = true
         return
     }
     if ev == 5 {

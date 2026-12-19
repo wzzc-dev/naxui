@@ -1,0 +1,45 @@
+mod soft_window_gate_probe
+
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native as native
+
+fn flag(bool value):int {
+    if value { return 1 }
+    return 0
+}
+
+fn report(string stage, int opened) {
+    println(fmt.sprintf(
+        '[soft-window-gate-probe] stage=%s opened=%d render=%s render_reason=%s active=%d soft_active=%d soft_verified=%d backend=%s present=%s',
+        stage,
+        opened,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        flag(native.render_backend_active()),
+        flag(native.window_soft_active(0)),
+        flag(native.window_soft_verified(0)),
+        native.backend_name(),
+        native.present_backend_name(),
+    ))
+}
+
+fn main() {
+    var view = fn():ui.node_t {
+        return ui.column().pad(24).gap(12).fill().with_children([
+            ui.heading('NaxUI soft window gate probe'),
+            ui.primary_button('Target'),
+        ])
+    }
+    report('before', -1)
+    var opened = 0
+    if native.run('NaxUI Soft Window Gate Probe', 420, 360, view) {
+        opened = 1
+    }
+    report('after', opened)
+    if opened != 0 {
+        return
+    }
+    libc.exit(3)
+}
