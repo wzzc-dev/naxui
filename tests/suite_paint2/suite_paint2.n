@@ -13,6 +13,43 @@ int g_styled_draw_calls = 0
 string g_styled_draw_family = ''
 int g_styled_draw_spacing = 0
 int g_styled_draw_weight = 0
+int g_fake_image_loads = 0
+
+fn fake_argb(int a, int r, int g, int b):u32 {
+    return ((a as u32) << 24) | ((r as u32) << 16) |
+           ((g as u32) << 8) | (b as u32)
+}
+
+fn fake_soft_image(string path):ref<ui.soft_image_t>? {
+    g_fake_image_loads += 1
+    if path == 'missing' {
+        return null
+    }
+    if path == 'zero' {
+        return new ui.soft_image_t(
+            width = 0, height = 0, pixels = vec<u32>.cap_of(0))
+    }
+    var pixels = vec<u32>.new(0 as u32, 4)
+    pixels[0] = fake_argb(255, 255, 0, 0)
+    pixels[1] = fake_argb(255, 0, 255, 0)
+    pixels[2] = fake_argb(255, 0, 0, 255)
+    pixels[3] = 0 as u32
+    return new ui.soft_image_t(width = 2, height = 2, pixels = pixels)
+}
+
+fn epoch_soft_image(string path):ref<ui.soft_image_t>? {
+    g_fake_image_loads += 1
+    var pixels = vec<u32>.new(0 as u32, 1)
+    var epoch = ui.asset_epoch()
+    if epoch == 0 {
+        pixels[0] = fake_argb(255, 255, 0, 0)
+    } else if epoch == 1 {
+        pixels[0] = fake_argb(255, 0, 255, 0)
+    } else {
+        pixels[0] = fake_argb(255, 0, 0, 255)
+    }
+    return new ui.soft_image_t(width = 1, height = 1, pixels = pixels)
+}
 
 fn counting_text_measure(string s, int size, int weight):int {
     g_text_measure_calls += 1
@@ -1469,6 +1506,128 @@ test 'soft presenter viewport repaints only inside the viewport' {
     }
     testing.assert(surface.pixel_rgb(5, 145) == ui.rgb(9, 9, 9).pack())
     ui.reset_paint_cache()
+}
+
+test 'soft surface composites a 1:1 image' {
+    ui.set_soft_image_loader(fake_soft_image)
+    var surface = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(canvas.image(0, 0, 2, 2, 'rgba', 255))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(1, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(surface.pixel_rgb(0, 1) == ui.rgb(0, 0, 255).pack())
+    testing.assert(surface.pixel_rgb(1, 1) == ui.rgb(255, 255, 255).pack())
+    testing.assert(surface.pixel_alpha(0, 0) == 255)
+    ui.clear_soft_image_loader()
+}
+
+test 'soft surface scales images with nearest sampling' {
+    ui.set_soft_image_loader(fake_soft_image)
+    var surface = ui.soft_surface(4, 4, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(canvas.image(0, 0, 4, 4, 'rgba', 255))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(surface.pixel_rgb(3, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(surface.pixel_rgb(0, 3) == ui.rgb(0, 0, 255).pack())
+    testing.assert(surface.pixel_rgb(3, 3) == ui.rgb(255, 255, 255).pack())
+
+    var down = ui.soft_surface(1, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t down_canvas = down
+    testing.assert(down_canvas.image(0, 0, 1, 2, 'rgba', 255))
+    testing.assert(down.pixel_rgb(0, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(down.pixel_rgb(0, 1) == ui.rgb(255, 255, 255).pack())
+    ui.clear_soft_image_loader()
+}
+
+test 'soft surface applies image opacity and transparent pixels' {
+    ui.set_soft_image_loader(fake_soft_image)
+    var surface = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(canvas.image(0, 0, 2, 2, 'rgba', 128))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 127, 127).pack())
+    testing.assert(surface.pixel_alpha(0, 0) == 255)
+    testing.assert(surface.pixel_rgb(1, 1) == ui.rgb(255, 255, 255).pack())
+
+    var zero_opacity = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t zero_canvas = zero_opacity
+    testing.assert(zero_canvas.image(0, 0, 2, 2, 'rgba', 0))
+    testing.assert(zero_opacity.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    ui.clear_soft_image_loader()
+}
+
+test 'soft surface clips and transforms images' {
+    ui.set_soft_image_loader(fake_soft_image)
+    var clipped = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t clipped_canvas = clipped
+    clipped_canvas.push_clip(0, 0, 1, 1)
+    testing.assert(clipped_canvas.image(0, 0, 2, 2, 'rgba', 255))
+    clipped_canvas.pop_clip()
+    testing.assert(clipped.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(clipped.pixel_rgb(1, 0) == ui.rgb(255, 255, 255).pack())
+    testing.assert(clipped.pixel_rgb(0, 1) == ui.rgb(255, 255, 255).pack())
+
+    var scaled = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t scaled_canvas = scaled
+    scaled_canvas.push_transform(0, 0, 0, 0, 2000, 0)
+    testing.assert(scaled_canvas.image(0, 0, 1, 1, 'rgba', 255))
+    testing.assert(scaled.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(scaled.pixel_rgb(1, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(scaled.pixel_rgb(0, 1) == ui.rgb(0, 0, 255).pack())
+    testing.assert(scaled.pixel_rgb(1, 1) == ui.rgb(255, 255, 255).pack())
+    ui.clear_soft_image_loader()
+}
+
+test 'soft image draw fails closed without a usable loader' {
+    ui.clear_soft_image_loader()
+    var surface = ui.soft_surface(2, 2, ui.rgb(255, 255, 255))
+    ui.canvas_t canvas = surface
+    testing.assert(!canvas.image(0, 0, 2, 2, 'rgba', 255))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+
+    ui.set_soft_image_loader(fake_soft_image)
+    testing.assert(!canvas.image(0, 0, 2, 2, 'missing', 255))
+    testing.assert(!canvas.image(0, 0, 2, 2, 'zero', 255))
+    testing.assert(canvas.image(0, 0, 0, 2, 'rgba', 255))
+    testing.assert(canvas.image(0, 0, -1, 2, 'rgba', 255))
+    testing.assert(canvas.image(100, 100, 2, 2, 'rgba', 255))
+    testing.assert(surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    ui.clear_soft_image_loader()
+}
+
+test 'soft image cache invalidates when the asset epoch changes' {
+    ui.set_asset_epoch(0)
+    ui.clear_soft_image_loader()
+    g_fake_image_loads = 0
+    ui.set_soft_image_loader(epoch_soft_image)
+
+    var first = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t first_canvas = first
+    testing.assert(first_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(first.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(g_fake_image_loads == 1)
+
+    var cache_hit = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t cache_hit_canvas = cache_hit
+    testing.assert(cache_hit_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(cache_hit.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(g_fake_image_loads == 1)
+
+    ui.set_asset_epoch(1)
+    var replaced = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t replaced_canvas = replaced
+    testing.assert(replaced_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(replaced.pixel_rgb(0, 0) == ui.rgb(0, 255, 0).pack())
+    testing.assert(g_fake_image_loads == 2)
+
+    ui.set_asset_epoch(2)
+    var latest = ui.soft_surface(1, 1, ui.rgb(255, 255, 255))
+    ui.canvas_t latest_canvas = latest
+    testing.assert(latest_canvas.image(0, 0, 1, 1, 'epoch.png', 255))
+    testing.assert(latest.pixel_rgb(0, 0) == ui.rgb(0, 0, 255).pack())
+    testing.assert(g_fake_image_loads == 3)
+
+    ui.set_asset_epoch(0)
+    ui.clear_soft_image_loader()
 }
 
 

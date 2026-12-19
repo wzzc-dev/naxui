@@ -1331,6 +1331,52 @@ int naxui_image_decode_memory(const unsigned char *data, size_t length,
     return 1;
 }
 
+int naxui_soft_image_load(const char *path, unsigned int **pixels,
+                          int *width, int *height) {
+    naxui_image_t decoded;
+    size_t count;
+    size_t i;
+    unsigned int *copy;
+
+    if (!pixels || !width || !height) return 0;
+    *pixels = NULL;
+    *width = 0;
+    *height = 0;
+    if (!path || !path[0]) return 0;
+    if (!naxui_image_decode(path, &decoded)) return 0;
+    if (decoded.width <= 0 || decoded.height <= 0 || !decoded.rgba) {
+        naxui_image_release(&decoded);
+        return 0;
+    }
+    count = (size_t) decoded.width * (size_t) decoded.height;
+    if (count == 0 || count > NAXUI_SOFT_IMAGE_MAX_PIXELS ||
+        count > (SIZE_MAX / sizeof(unsigned int))) {
+        naxui_image_release(&decoded);
+        return 0;
+    }
+    copy = (unsigned int *) malloc(count * sizeof(unsigned int));
+    if (!copy) {
+        naxui_image_release(&decoded);
+        return 0;
+    }
+    for (i = 0; i < count; ++i) {
+        unsigned int a = decoded.rgba[i * 4 + 3];
+        unsigned int r = (unsigned int) decoded.rgba[i * 4 + 0] * a / 255U;
+        unsigned int g = (unsigned int) decoded.rgba[i * 4 + 1] * a / 255U;
+        unsigned int b = (unsigned int) decoded.rgba[i * 4 + 2] * a / 255U;
+        copy[i] = (a << 24) | (r << 16) | (g << 8) | b;
+    }
+    *pixels = copy;
+    *width = decoded.width;
+    *height = decoded.height;
+    naxui_image_release(&decoded);
+    return 1;
+}
+
+void naxui_soft_image_free(unsigned int *pixels) {
+    free(pixels);
+}
+
 int naxui_image_retain(naxui_image_t *image) {
     naxui_image_cache_entry_t *entry;
     if (!image || image->owned || !image->rgba || !image->cache_entry) return 0;

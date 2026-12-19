@@ -229,6 +229,19 @@ int nu_text_styled_ex(int x, int y, const char *text, int size, int weight,
 
 #if defined(NAXUI_PORTABLE)
 
+int naxui_soft_image_load(const char *path, unsigned int **pixels,
+                          int *width, int *height) {
+    (void)path;
+    if (pixels != NULL) *pixels = NULL;
+    if (width != NULL) *width = 0;
+    if (height != NULL) *height = 0;
+    return 0;
+}
+
+void naxui_soft_image_free(unsigned int *pixels) {
+    (void)pixels;
+}
+
 const char *nu_backend_name(void) {
     return "portable-stub";
 }
