@@ -1542,8 +1542,9 @@ fn soft_svg_alpha(u8 alpha, int opacity):u8 {
 
 fn soft_surface_t.text(&self, int x, int y, string s, int size,
                        int weight, color_t c) {
-    // Text shaping and glyph rasterization stay in the platform text stack.
-    // The soft backend will composite a glyph atlas in a later stage.
+    // Shaping and rasterization stay in the platform text stack; the coverage
+    // bitmap is composited here so the soft backend owns every source pixel.
+    soft_text_draw(self, x, y, s, size, weight, c)
 }
 
 fn soft_surface_t.image(&self, int x, int y, int w, int h,

@@ -155,6 +155,7 @@ jobs:
           bash -n tests/smoke/wayland_atspi_smoke_inner.sh
           bash -n tests/smoke/fcitx5_ime_smoke.sh
           bash -n tests/smoke/fcitx5_ime_smoke_inner.sh
+          bash -n tests/smoke/soft_text_linux_smoke.sh
           bash -n scripts/ci/linux-rss-ratchet.sh
           bash -n scripts/audit-linux-orca-a11y.sh
           python3 - <<'PY'
@@ -715,6 +716,9 @@ jobs:
 
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh
+
+      - name: Soft CPU text bitmap smoke
+        run: ./tests/smoke/soft_text_linux_smoke.sh
 
       - name: GTK IME and a11y runtime smoke
         run: ./tests/smoke/gtk_ime_a11y_smoke.sh

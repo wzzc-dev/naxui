@@ -9920,6 +9920,76 @@ int nu_measure_text_styled(const char *text, int size, int bold, int italic,
     return nui_measure_text_lines(text, size, bold, italic, selector);
 }
 
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    nu_surface_t surface;
+    unsigned char *bytes;
+    unsigned char *coverage;
+    size_t stride;
+    size_t length;
+    int width;
+    int ascent;
+    int descent;
+    int height;
+    int baseline;
+    int px;
+    int py;
+    if (!out) return 0;
+    out->width = 0;
+    out->height = 0;
+    out->baseline = 0;
+    out->coverage = NULL;
+    if (!text || !text[0] || size <= 0 || size > 1024) return 0;
+    width = nu_measure_text(text, size, weight);
+    ascent = nu_measure_text_metric(text, size, weight, 1);
+    descent = nu_measure_text_metric(text, size, weight, 2);
+    if (width <= 0 || ascent <= 0 || descent < 0) return 0;
+    if (width > 8191) width = 8191;
+    width += 1;
+    height = ascent + descent + 2;
+    if (width < 1 || height < 1 || (int64_t) width * height > 16777216) return 0;
+    baseline = ascent;
+    memset(&surface, 0, sizeof(surface));
+    if (!nui_surface_alloc(&surface, width, height, 1)) return 0;
+    bytes = (unsigned char *) CGBitmapContextGetData(surface.ctx);
+    stride = (size_t) CGBitmapContextGetBytesPerRow(surface.ctx);
+    length = stride * (size_t) height;
+    if (!bytes || stride < (size_t) width * 4U) {
+        nui_surface_free(&surface);
+        return 0;
+    }
+    memset(bytes, 0, length);
+    nui_draw_text_on_surface(&surface, 0, 0, text, size, weight,
+                             italic, 0xFFFFFF, 255,
+                             nui_full_clip(&surface));
+    coverage = (unsigned char *) malloc((size_t) width * (size_t) height);
+    if (!coverage) {
+        nui_surface_free(&surface);
+        return 0;
+    }
+    for (py = 0; py < height; py++) {
+        const unsigned char *row = bytes + (size_t) py * stride;
+        for (px = 0; px < width; px++)
+            coverage[(size_t) py * (size_t) width + (size_t) px] =
+                row[(size_t) px * 4U + 3U];
+    }
+    nui_surface_free(&surface);
+    out->width = width;
+    out->height = height;
+    out->baseline = baseline;
+    out->coverage = coverage;
+    return 1;
+}
+
+void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
+    if (!bitmap) return;
+    free(bitmap->coverage);
+    bitmap->width = 0;
+    bitmap->height = 0;
+    bitmap->baseline = 0;
+    bitmap->coverage = NULL;
+}
+
 void nu_push_clip(int x, int y, int width, int height) {
     CGRect next;
     CGRect add;

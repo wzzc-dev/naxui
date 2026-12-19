@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "platform.h"
+
 typedef struct _cairo cairo_t;
 typedef struct _cairo_surface cairo_surface_t;
 typedef struct _PangoLayout PangoLayout;
@@ -745,6 +747,89 @@ int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int siz
                             const char *family, int spacing_milli) {
     return ntx_draw_text_impl_ex(
         cr, text, x, y, size, bold, italic, rgb, alpha, family, spacing_milli);
+}
+
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    cairo_surface_t *surface;
+    cairo_t *cr;
+    unsigned char *data;
+    unsigned char *coverage;
+    int stride;
+    int width;
+    int ascent;
+    int descent;
+    int height;
+    int baseline;
+    int px;
+    int py;
+    if (!out) return 0;
+    (void) italic;
+    out->width = 0;
+    out->height = 0;
+    out->baseline = 0;
+    out->coverage = NULL;
+    if (!text || !text[0] || size <= 0 || size > 1024) return 0;
+    width = ntx_measure_text(text, size, weight);
+    ascent = nu_measure_text_metric(text, size, weight, 1);
+    descent = nu_measure_text_metric(text, size, weight, 2);
+    if (width <= 0 || ascent <= 0 || descent < 0) return 0;
+    if (width > 8191) width = 8191;
+    width += 1;
+    height = ascent + descent + 2;
+    if (width < 1 || height < 1 || (int64_t) width * height > 16777216) return 0;
+    baseline = ascent;
+    surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+    if (!surface) return 0;
+    cr = cairo_create(surface);
+    if (!cr) {
+        cairo_surface_destroy(surface);
+        return 0;
+    }
+    cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
+    cairo_paint(cr);
+    // Pango treats the Cairo current point as the line-box top, which matches
+    // the core canvas contract; the baseline sits `ascent` rows into the bitmap.
+    ntx_draw_text(cr, text, 0, 0, size, weight, 0xFFFFFF, 255);
+    cairo_surface_flush(surface);
+    data = cairo_image_surface_get_data(surface);
+    stride = cairo_image_surface_get_stride(surface);
+    if (!data || stride < width * 4) {
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        return 0;
+    }
+    coverage = (unsigned char *) malloc((size_t) width * (size_t) height);
+    if (!coverage) {
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        return 0;
+    }
+    for (py = 0; py < height; py++) {
+        const unsigned char *row = data + (size_t) py * (size_t) stride;
+        for (px = 0; px < width; px++) {
+            uint32_t pixel;
+            memcpy(&pixel, row + (size_t) px * 4U, sizeof(pixel));
+            coverage[(size_t) py * (size_t) width + (size_t) px] =
+                (unsigned char) ((pixel >> 24) & 0xFFU);
+        }
+    }
+    cairo_destroy(cr);
+    cairo_surface_destroy(surface);
+    out->width = width;
+    out->height = height;
+    out->baseline = baseline;
+    out->coverage = coverage;
+    return 1;
+}
+
+void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
+    if (!bitmap) return;
+    free(bitmap->coverage);
+    bitmap->width = 0;
+    bitmap->height = 0;
+    bitmap->baseline = 0;
+    bitmap->coverage = NULL;
 }
 
 // Render one text run to a premultiplied RGBA image for the GL texture cache.

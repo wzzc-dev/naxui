@@ -225,6 +225,31 @@ int nu_text_styled_ex(int x, int y, const char *text, int size, int weight,
     (void)spacing;
     return 0;
 }
+
+#if defined(_WIN32) || defined(NAXUI_PORTABLE)
+int nu_text_bitmap(const char *text, int size, int weight, int italic,
+                   naxui_text_bitmap_t *out) {
+    (void)text;
+    (void)size;
+    (void)weight;
+    (void)italic;
+    if (out) {
+        out->width = 0;
+        out->height = 0;
+        out->baseline = 0;
+        out->coverage = NULL;
+    }
+    return 0;
+}
+
+void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
+    if (!bitmap) return;
+    bitmap->width = 0;
+    bitmap->height = 0;
+    bitmap->baseline = 0;
+    bitmap->coverage = NULL;
+}
+#endif
 #endif
 
 #if defined(NAXUI_PORTABLE)
