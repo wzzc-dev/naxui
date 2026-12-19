@@ -1,0 +1,129 @@
+mod native
+
+import libc
+import runtime
+
+pub const CLIPBOARD_FORMAT_TEXT = 1
+pub const CLIPBOARD_FORMAT_HTML = 2
+pub const CLIPBOARD_TEXT_MAX = 1048576
+pub const CLIPBOARD_HTML_MAX = 2097152
+
+#linkid nu_clipboard_version
+fn nu_clipboard_version():int
+
+#linkid nu_clipboard_begin
+fn nu_clipboard_begin():int
+
+#linkid nu_clipboard_commit
+fn nu_clipboard_commit():int
+
+#linkid nu_clipboard_abort
+fn nu_clipboard_abort()
+
+#linkid nu_clipboard_add_text
+fn nu_clipboard_add_text(libc.cstr utf8):int
+
+#linkid nu_clipboard_add_html
+fn nu_clipboard_add_html(libc.cstr html):int
+
+#linkid nu_clipboard_formats
+fn nu_clipboard_formats():int
+
+#linkid nu_clipboard_text_size
+fn nu_clipboard_text_size():int
+
+#linkid nu_clipboard_html_size
+fn nu_clipboard_html_size():int
+
+#linkid nu_clipboard_read_text
+fn nu_clipboard_read_text():libc.cstr
+
+#linkid nu_clipboard_read_html
+fn nu_clipboard_read_html():libc.cstr
+
+#linkid nu_clipboard_release
+fn nu_clipboard_release():int
+
+pub fn clipboard_version():int {
+    return nu_clipboard_version()
+}
+
+pub fn clipboard_set_text(string text):bool {
+    if nu_clipboard_begin() != 0 { return false }
+    if nu_clipboard_add_text(text.to_cstr()) != 0 {
+        nu_clipboard_abort()
+        return false
+    }
+    if nu_clipboard_commit() != 0 {
+        nu_clipboard_abort()
+        return false
+    }
+    return true
+}
+
+// An empty fallback lets the native layer derive plain text from the HTML
+// fragment. A non-empty fallback must match the HTML's visible text ignoring
+// ASCII whitespace.
+pub fn clipboard_set_html(string html, string fallback_text):bool {
+    if nu_clipboard_begin() != 0 { return false }
+    if fallback_text.len() > 0 {
+        if nu_clipboard_add_text(fallback_text.to_cstr()) != 0 {
+            nu_clipboard_abort()
+            return false
+        }
+    }
+    if nu_clipboard_add_html(html.to_cstr()) != 0 {
+        nu_clipboard_abort()
+        return false
+    }
+    if nu_clipboard_commit() != 0 {
+        nu_clipboard_abort()
+        return false
+    }
+    return true
+}
+
+// Opens a bounded read snapshot. Call clipboard_release() when the returned
+// format mask is no longer needed. Prefer clipboard_text()/clipboard_html(),
+// which open and release the snapshot for one copied string.
+pub fn clipboard_formats():int {
+    return nu_clipboard_formats()
+}
+
+pub fn clipboard_release():int {
+    return nu_clipboard_release()
+}
+
+pub fn clipboard_text():string {
+    var formats = nu_clipboard_formats()
+    if formats < 0 { return '' }
+    var text = ''
+    if (formats & CLIPBOARD_FORMAT_TEXT) != 0 {
+        var size = nu_clipboard_text_size()
+        if size > 0 {
+            var data = nu_clipboard_read_text()
+            if data != null {
+                text = runtime.string_ref_new(data as anyptr, size)
+            }
+        }
+    }
+    nu_clipboard_release()
+    return text
+}
+
+pub fn clipboard_html():string {
+    var formats = nu_clipboard_formats()
+    if formats < 0 { return '' }
+    var html = ''
+    if (formats & CLIPBOARD_FORMAT_HTML) != 0 {
+        var size = nu_clipboard_html_size()
+        if size > 0 {
+            var data = nu_clipboard_read_html()
+            if data != null {
+                html = runtime.string_ref_new(data as anyptr, size)
+            }
+        }
+    }
+    nu_clipboard_release()
+    return html
+}

@@ -172,6 +172,7 @@ jobs:
           PY
           for file in native/shim.c native/gl.c native/image.c native/portable.c \
                       native/platform.c native/text.c native/diagnostics.c \
+                      native/clipboard.c native/clipboard_codec.c \
                       gpu/shim.c \
                       webview/shim.c tests/smoke/x11_ctl.c \
                       tests/smoke/x11_capture.c \

@@ -5,9 +5,9 @@ ASan/UBSan and runs deterministic truncations, bit flips, crafted headers and
 20,000 pseudo-random byte streams. It also exercises the synchronous image
 cache, the bounded asynchronous prefetch/poll/cancel lifecycle, the diagnostics
 smoke test, a concurrent first-use worker-init test, a platform-hook retry
-test, and the Win32 transform-arithmetic smoke under sanitizers. The job
-needs only a C compiler and does not require the pinned Nax toolchain, X11 or a
-display.
+test, the Win32 transform-arithmetic smoke, and the clipboard UTF-8/CF_HTML
+codec plus transaction smoke under sanitizers. The job needs only a C compiler
+and does not require the pinned Nax toolchain, X11 or a display.
 
 The Nax-level corpus lives in `fuzz.n` and is included in
 `scripts/test-nax.sh`. It covers malformed/truncated SVG, Markdown and rich

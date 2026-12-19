@@ -35,6 +35,8 @@
 #include <string.h>
 
 #include "image.h"
+#include "clipboard_backend.h"
+#include "clipboard_codec.h"
 #include "platform.h"
 #include "transform.h"
 #include "win32_dpi.h"
@@ -8460,6 +8462,264 @@ void nu_request_paste(void) {
         }
     }
     CloseClipboard();
+}
+
+static HGLOBAL clipboard_global_bytes(const void *data, size_t bytes) {
+    HGLOBAL memory;
+    void *target;
+    if (!data || bytes == 0) return NULL;
+    memory = GlobalAlloc(GMEM_MOVEABLE, (SIZE_T) bytes);
+    if (!memory) return NULL;
+    target = GlobalLock(memory);
+    if (!target) {
+        GlobalFree(memory);
+        return NULL;
+    }
+    memcpy(target, data, bytes);
+    GlobalUnlock(memory);
+    return memory;
+}
+
+static HGLOBAL clipboard_global_wide(const wchar_t *wide, int units) {
+    size_t bytes;
+    HGLOBAL memory;
+    void *target;
+    if (!wide || units < 0) return NULL;
+    bytes = ((size_t) units + 1U) * sizeof(wchar_t);
+    memory = GlobalAlloc(GMEM_MOVEABLE, (SIZE_T) bytes);
+    if (!memory) return NULL;
+    target = GlobalLock(memory);
+    if (!target) {
+        GlobalFree(memory);
+        return NULL;
+    }
+    memcpy(target, wide, (size_t) units * sizeof(wchar_t));
+    ((wchar_t *) target)[units] = 0;
+    GlobalUnlock(memory);
+    return memory;
+}
+
+static wchar_t *clipboard_wide_alloc(const char *text, int text_len,
+                                     int *units_out) {
+    int units;
+    int written;
+    wchar_t *wide;
+    *units_out = 0;
+    if (!text || text_len <= 0) return NULL;
+    units = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text,
+                                text_len, NULL, 0);
+    if (units <= 0) return NULL;
+    wide = (wchar_t *) malloc(((size_t) units + 1U) * sizeof(wchar_t));
+    if (!wide) return NULL;
+    written = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text,
+                                  text_len, wide, units);
+    if (written != units) {
+        free(wide);
+        return NULL;
+    }
+    wide[units] = 0;
+    *units_out = units;
+    return wide;
+}
+
+static int clipboard_wide_to_utf8(const wchar_t *wide, int units,
+                                  char *out, int cap, int *out_len) {
+    int bytes;
+    int written;
+    if (!out || !out_len || cap <= 0) return NU_CLIPBOARD_ERR_INVALID;
+    out[0] = 0;
+    *out_len = 0;
+    if (!wide || units <= 0) return NU_CLIPBOARD_OK;
+    bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, units,
+                                NULL, 0, NULL, NULL);
+    if (bytes <= 0) return NU_CLIPBOARD_ERR_INVALID;
+    if (bytes >= cap) return NU_CLIPBOARD_ERR_TOO_LARGE;
+    written = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, units,
+                                  out, cap, NULL, NULL);
+    if (written != bytes) {
+        out[0] = 0;
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    out[written] = 0;
+    *out_len = written;
+    return NU_CLIPBOARD_OK;
+}
+
+int nu_clipboard_backend_publish(const char *text, int text_len,
+                                 const char *html, int html_len) {
+    HGLOBAL text_memory = NULL;
+    HGLOBAL html_memory = NULL;
+    UINT html_format = 0;
+    wchar_t *wide = NULL;
+    char *cf_html = NULL;
+    int wide_units = 0;
+    int cf_len = 0;
+    int status = NU_CLIPBOARD_OK;
+    if ((text_len > 0 && !text) || (html_len > 0 && !html) ||
+        text_len < 0 || html_len < 0) {
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    if (text && text_len > 0) {
+        wide = clipboard_wide_alloc(text, text_len, &wide_units);
+        if (!wide) return NU_CLIPBOARD_ERR_INVALID;
+        text_memory = clipboard_global_wide(wide, wide_units);
+        if (!text_memory) {
+            free(wide);
+            return NU_CLIPBOARD_ERR_NOMEM;
+        }
+    }
+    if (html && html_len > 0) {
+        html_format = RegisterClipboardFormatW(L"HTML Format");
+        if (!html_format) {
+            free(wide);
+            if (text_memory) GlobalFree(text_memory);
+            return NU_CLIPBOARD_ERR_OS;
+        }
+        status = nu_clipboard_codec_cf_html_encode(html, html_len, NULL, 0,
+                                                   &cf_len);
+        if (status != NU_CLIPBOARD_OK) {
+            free(wide);
+            if (text_memory) GlobalFree(text_memory);
+            return status;
+        }
+        cf_html = (char *) malloc((size_t) cf_len + 1U);
+        if (!cf_html) {
+            free(wide);
+            if (text_memory) GlobalFree(text_memory);
+            return NU_CLIPBOARD_ERR_NOMEM;
+        }
+        status = nu_clipboard_codec_cf_html_encode(html, html_len, cf_html,
+                                                   cf_len + 1, &cf_len);
+        if (status != NU_CLIPBOARD_OK) {
+            free(cf_html);
+            free(wide);
+            if (text_memory) GlobalFree(text_memory);
+            return status;
+        }
+        html_memory = clipboard_global_bytes(cf_html, (size_t) cf_len + 1U);
+        if (!html_memory) {
+            free(cf_html);
+            free(wide);
+            if (text_memory) GlobalFree(text_memory);
+            return NU_CLIPBOARD_ERR_NOMEM;
+        }
+    }
+    if (!OpenClipboard(g_hwnd)) {
+        status = NU_CLIPBOARD_ERR_OS;
+    } else {
+        if (!EmptyClipboard()) {
+            status = NU_CLIPBOARD_ERR_OS;
+        } else {
+            if (text_memory) {
+                if (SetClipboardData(CF_UNICODETEXT, text_memory)) {
+                    text_memory = NULL;
+                } else {
+                    status = NU_CLIPBOARD_ERR_OS;
+                }
+            }
+            if (html_memory) {
+                if (SetClipboardData(html_format, html_memory)) {
+                    html_memory = NULL;
+                } else {
+                    status = NU_CLIPBOARD_ERR_OS;
+                }
+            }
+        }
+        CloseClipboard();
+    }
+    free(cf_html);
+    free(wide);
+    if (text_memory) GlobalFree(text_memory);
+    if (html_memory) GlobalFree(html_memory);
+    return status;
+}
+
+int nu_clipboard_backend_read(char *text, int text_cap, int *text_len,
+                              char *html, int html_cap, int *html_len) {
+    int text_status = NU_CLIPBOARD_OK;
+    int html_status = NU_CLIPBOARD_OK;
+    int found_text = 0;
+    int found_html = 0;
+    if (!text || !html || !text_len || !html_len) {
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    text[0] = 0;
+    html[0] = 0;
+    *text_len = 0;
+    *html_len = 0;
+    if (!OpenClipboard(g_hwnd)) return NU_CLIPBOARD_ERR_OS;
+    {
+        HANDLE handle = GetClipboardData(CF_UNICODETEXT);
+        if (handle) {
+            found_text = 1;
+            wchar_t *wide = (wchar_t *) GlobalLock(handle);
+            if (wide) {
+                SIZE_T bytes = GlobalSize(handle);
+                if (bytes < sizeof(wchar_t)) {
+                    text_status = NU_CLIPBOARD_ERR_INVALID;
+                } else if (bytes > (SIZE_T) INT_MAX) {
+                    text_status = NU_CLIPBOARD_ERR_TOO_LARGE;
+                } else {
+                    int units_cap = (int) (bytes / sizeof(wchar_t));
+                    int units = 0;
+                    while (units < units_cap && wide[units] != 0) units++;
+                    text_status =
+                        units == units_cap
+                            ? NU_CLIPBOARD_ERR_INVALID
+                            : clipboard_wide_to_utf8(wide, units, text,
+                                                     text_cap, text_len);
+                }
+                GlobalUnlock(handle);
+            } else {
+                text_status = NU_CLIPBOARD_ERR_INVALID;
+            }
+        }
+    }
+    {
+        UINT html_format = RegisterClipboardFormatW(L"HTML Format");
+        HANDLE handle = html_format ? GetClipboardData(html_format) : NULL;
+        if (handle) {
+            found_html = 1;
+            char *data = (char *) GlobalLock(handle);
+            if (data) {
+                SIZE_T bytes = GlobalSize(handle);
+                int required = 0;
+                if (bytes > 0 && bytes <= (SIZE_T) INT_MAX) {
+                    html_status = nu_clipboard_codec_cf_html_decode(
+                        data, (int) bytes, NULL, 0, &required);
+                    if (html_status == NU_CLIPBOARD_OK) {
+                        if (required >= html_cap) {
+                            html_status = NU_CLIPBOARD_ERR_TOO_LARGE;
+                        } else {
+                            html_status = nu_clipboard_codec_cf_html_decode(
+                                data, (int) bytes, html, html_cap, html_len);
+                        }
+                    }
+                } else {
+                    html_status = NU_CLIPBOARD_ERR_TOO_LARGE;
+                }
+                GlobalUnlock(handle);
+            } else {
+                html_status = NU_CLIPBOARD_ERR_INVALID;
+            }
+        }
+    }
+    CloseClipboard();
+    if (found_text && text_status != NU_CLIPBOARD_OK) {
+        *text_len = 0;
+        text[0] = 0;
+    }
+    if (found_html && html_status != NU_CLIPBOARD_OK) {
+        *html_len = 0;
+        html[0] = 0;
+    }
+    if (!found_text && !found_html) return NU_CLIPBOARD_OK;
+    if (*text_len == 0 && *html_len == 0) {
+        if (found_text && text_status != NU_CLIPBOARD_OK) return text_status;
+        if (found_html && html_status != NU_CLIPBOARD_OK) return html_status;
+        return NU_CLIPBOARD_OK;
+    }
+    return NU_CLIPBOARD_OK;
 }
 
 int nu_preedit_active(void) { return g_preedit_active; }

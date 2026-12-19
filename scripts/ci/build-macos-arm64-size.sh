@@ -70,8 +70,12 @@ xcrun clang -arch arm64 -O2 -Wall -Wextra \
     -c "$ROOT/native/platform.c" -o "$OBJ_DIR/platform.o"
 xcrun clang -arch arm64 -O2 -Wall -Wextra \
     -c "$ROOT/native/diagnostics.c" -o "$OBJ_DIR/diagnostics.o"
+xcrun clang -arch arm64 -O2 -Wall -Wextra \
+    -c "$ROOT/native/clipboard.c" -o "$OBJ_DIR/clipboard.o"
+xcrun clang -arch arm64 -O2 -Wall -Wextra \
+    -c "$ROOT/native/clipboard_codec.c" -o "$OBJ_DIR/clipboard_codec.o"
 
-LINK_FLAGS="$OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o $OBJ_DIR/diagnostics.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+LINK_FLAGS="$OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o $OBJ_DIR/diagnostics.o $OBJ_DIR/clipboard.o $OBJ_DIR/clipboard_codec.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
 
 cd "$ROOT"
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 \

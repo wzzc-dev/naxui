@@ -44,8 +44,14 @@ xcrun clang ${CLANG_ARCH_ARGS[@]+"${CLANG_ARCH_ARGS[@]}"} \
 xcrun clang ${CLANG_ARCH_ARGS[@]+"${CLANG_ARCH_ARGS[@]}"} \
     -O2 -Wall -Wextra -c "$ROOT/native/diagnostics.c" \
     -o "$OBJ_DIR/diagnostics.o"
+xcrun clang ${CLANG_ARCH_ARGS[@]+"${CLANG_ARCH_ARGS[@]}"} \
+    -O2 -Wall -Wextra -c "$ROOT/native/clipboard.c" \
+    -o "$OBJ_DIR/clipboard.o"
+xcrun clang ${CLANG_ARCH_ARGS[@]+"${CLANG_ARCH_ARGS[@]}"} \
+    -O2 -Wall -Wextra -c "$ROOT/native/clipboard_codec.c" \
+    -o "$OBJ_DIR/clipboard_codec.o"
 
-LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
+LINK_FLAGS="$OBJ_DIR/diagnostics.o $OBJ_DIR/clipboard.o $OBJ_DIR/clipboard_codec.o $OBJ_DIR/macos.o $OBJ_DIR/glyph_atlas.o $OBJ_DIR/image.o $OBJ_DIR/platform.o -framework Cocoa -framework Carbon -framework CoreText -framework ImageIO -framework IOSurface -framework Metal -framework QuartzCore -framework ServiceManagement -framework UserNotifications -lobjc"
 if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
     python3 "$ROOT/scripts/ci/check-native-closure-roots.py" \
         --nax-source "$ROOT/benchmarks/ui/ui.n" \
@@ -54,6 +60,8 @@ if [[ "${NAXUI_COMPILER_LIVENESS_ACTIVE:-1}" == "1" ]]; then
         --native-input "$OBJ_DIR/glyph_atlas.o" \
         --native-input "$OBJ_DIR/image.o" \
         --native-input "$OBJ_DIR/platform.o" \
+        --native-input "$OBJ_DIR/clipboard.o" \
+        --native-input "$OBJ_DIR/clipboard_codec.o" \
         --nax-bin "$NAX_BIN" \
         --nax-root "$NAX_ROOT" \
         --project-root "$ROOT" \

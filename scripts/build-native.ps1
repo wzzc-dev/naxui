@@ -168,8 +168,10 @@ $env:PATH = "$(Split-Path $zig);$env:PATH"
 
 if ($SingleTarget -or $ProjectDir) {
     $objDir = Join-Path $ProjectRoot '.naxui\build\native\win32\gnu'
+    $objLinkDir = '.naxui/build/native/win32/gnu'
 } else {
     $objDir = Join-Path $Root 'native\lib\win32\gnu'
+    $objLinkDir = 'native/lib/win32/gnu'
 }
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 $sdkDir = Join-Path $Root '.toolchain\sdk'
@@ -197,7 +199,8 @@ $cxxFlags = $flags + @('-fno-exceptions', '-fno-rtti')
 Write-Host "== zig =="
 & $zig version
 foreach ($shimSource in @('native\win32.c', 'native\image.c', 'native\platform.c',
-                          'native\diagnostics.c')) {
+                          'native\diagnostics.c', 'native\clipboard.c',
+                          'native\clipboard_codec.c')) {
     $name = [System.IO.Path]::GetFileNameWithoutExtension($shimSource)
     $obj = Join-Path $objDir "$name.obj"
     Write-Host "== compile $shimSource =="
@@ -217,11 +220,13 @@ if (-not $SingleTarget) {
 }
 
 $ldflags = @(
-    (Join-Path $objDir 'win32.obj'),
-    (Join-Path $objDir 'image.obj'),
-    (Join-Path $objDir 'platform.obj'),
-    (Join-Path $objDir 'diagnostics.obj'),
-    (Join-Path $objDir 'windows_text.obj'),
+    (Join-Path $objLinkDir 'win32.obj'),
+    (Join-Path $objLinkDir 'image.obj'),
+    (Join-Path $objLinkDir 'platform.obj'),
+    (Join-Path $objLinkDir 'diagnostics.obj'),
+    (Join-Path $objLinkDir 'clipboard.obj'),
+    (Join-Path $objLinkDir 'clipboard_codec.obj'),
+    (Join-Path $objLinkDir 'windows_text.obj'),
     (Join-Path $sdkDir 'gdi32.lib'),
     (Join-Path $sdkDir 'comdlg32.lib'),
     (Join-Path $sdkDir 'shell32.lib')

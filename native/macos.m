@@ -55,6 +55,7 @@
 
 #include "glyph_atlas.h"
 #include "image.h"
+#include "clipboard_backend.h"
 #include "platform.h"
 
 #define NU_EVENT_MAX_TEXT 1024
@@ -10685,6 +10686,106 @@ void nu_request_paste(void) {
         int window_id = nui_focused_window_id();
         if (value.length > 0 && window_id >= 0)
             nui_event_push_paste(window_id, value.UTF8String);
+    }
+}
+
+static int pasteboard_copy_utf8(NSString *value, char *out, int cap,
+                                int *out_len) {
+    NSUInteger bytes;
+    NSUInteger used = 0;
+    if (!out || !out_len || cap <= 0) return NU_CLIPBOARD_ERR_INVALID;
+    out[0] = 0;
+    *out_len = 0;
+    if (!value) return NU_CLIPBOARD_OK;
+    bytes = [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+    if (bytes > (NSUInteger) INT_MAX) return NU_CLIPBOARD_ERR_TOO_LARGE;
+    if (bytes + 1U > (NSUInteger) cap) return NU_CLIPBOARD_ERR_TOO_LARGE;
+    if (![value getBytes:out
+               maxLength:(NSUInteger) cap - 1U
+                usedLength:&used
+                  encoding:NSUTF8StringEncoding
+                   options:0
+                     range:NSMakeRange(0, value.length)
+            remainingRange:NULL]) {
+        out[0] = 0;
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    if (used >= (NSUInteger) cap) return NU_CLIPBOARD_ERR_TOO_LARGE;
+    out[used] = 0;
+    *out_len = (int) used;
+    return NU_CLIPBOARD_OK;
+}
+
+int nu_clipboard_backend_publish(const char *text, int text_len,
+                                 const char *html, int html_len) {
+    @autoreleasepool {
+        NSString *text_value = nil;
+        NSString *html_value = nil;
+        NSPasteboard *pasteboard;
+        BOOL ok = YES;
+        if ((text_len > 0 && !text) || (html_len > 0 && !html) ||
+            text_len < 0 || html_len < 0) {
+            return NU_CLIPBOARD_ERR_INVALID;
+        }
+        if (text && text_len > 0) {
+            text_value = [[NSString alloc] initWithBytes:text
+                                                  length:(NSUInteger) text_len
+                                                encoding:NSUTF8StringEncoding];
+            if (!text_value) return NU_CLIPBOARD_ERR_INVALID;
+        }
+        if (html && html_len > 0) {
+            html_value = [[NSString alloc] initWithBytes:html
+                                                  length:(NSUInteger) html_len
+                                                encoding:NSUTF8StringEncoding];
+            if (!html_value) return NU_CLIPBOARD_ERR_INVALID;
+        }
+        if (!text_value && !html_value) return NU_CLIPBOARD_ERR_EMPTY;
+        pasteboard = [NSPasteboard generalPasteboard];
+        [pasteboard clearContents];
+        if (text_value) {
+            ok = [pasteboard setString:text_value
+                               forType:NSPasteboardTypeString] && ok;
+        }
+        if (html_value) {
+            ok = [pasteboard setString:html_value
+                               forType:NSPasteboardTypeHTML] && ok;
+        }
+        return ok ? NU_CLIPBOARD_OK : NU_CLIPBOARD_ERR_OS;
+    }
+}
+
+int nu_clipboard_backend_read(char *text, int text_cap, int *text_len,
+                              char *html, int html_cap, int *html_len) {
+    @autoreleasepool {
+        NSPasteboard *pasteboard = [NSPasteboard generalPasteboard];
+        NSString *text_value = [pasteboard stringForType:NSPasteboardTypeString];
+        NSString *html_value = [pasteboard stringForType:NSPasteboardTypeHTML];
+        int text_status = NU_CLIPBOARD_OK;
+        int html_status = NU_CLIPBOARD_OK;
+        if (!text || !html || !text_len || !html_len) {
+            return NU_CLIPBOARD_ERR_INVALID;
+        }
+        text[0] = 0;
+        html[0] = 0;
+        *text_len = 0;
+        *html_len = 0;
+        if (text_value) {
+            text_status = pasteboard_copy_utf8(text_value, text,
+                                               text_cap, text_len);
+        }
+        if (html_value) {
+            html_status = pasteboard_copy_utf8(html_value, html,
+                                               html_cap, html_len);
+        }
+        if (text_status == NU_CLIPBOARD_ERR_TOO_LARGE ||
+            html_status == NU_CLIPBOARD_ERR_TOO_LARGE) {
+            return NU_CLIPBOARD_ERR_TOO_LARGE;
+        }
+        if (text_status != NU_CLIPBOARD_OK) *text_len = 0;
+        if (html_status != NU_CLIPBOARD_OK) *html_len = 0;
+        if (!text_value && !html_value) return NU_CLIPBOARD_OK;
+        if (!*text_len && !*html_len) return NU_CLIPBOARD_ERR_INVALID;
+        return NU_CLIPBOARD_OK;
     }
 }
 

@@ -14,10 +14,14 @@ xcrun clang -O2 -Wall -Wextra -DNAXUI_PORTABLE -c "$ROOT/native/portable.c" \
     -o "$OBJ_DIR/portable.o"
 xcrun clang -O2 -Wall -Wextra -DNAXUI_PORTABLE -c "$ROOT/native/platform.c" \
     -o "$OBJ_DIR/platform_portable.o"
+xcrun clang -O2 -Wall -Wextra -DNAXUI_PORTABLE -c "$ROOT/native/clipboard.c" \
+    -o "$OBJ_DIR/clipboard_portable.o"
+xcrun clang -O2 -Wall -Wextra -DNAXUI_PORTABLE -c "$ROOT/native/clipboard_codec.c" \
+    -o "$OBJ_DIR/clipboard_codec_portable.o"
 
 cd "$ROOT"
 NAX_ROOT="$NAX_ROOT" "$NAX_BIN" build --target darwin_arm64 -o "$OUTPUT" \
-    --ldflags "$OBJ_DIR/portable.o $OBJ_DIR/platform_portable.o" "$SOURCE"
+    --ldflags "$OBJ_DIR/portable.o $OBJ_DIR/platform_portable.o $OBJ_DIR/clipboard_portable.o $OBJ_DIR/clipboard_codec_portable.o" "$SOURCE"
 
 file "$OUTPUT"
 echo "built $(basename "$OUTPUT") ($(stat -f%z "$OUTPUT") bytes)"

@@ -9,6 +9,8 @@ extern "C" {
 
 #include <stdint.h>
 
+#include "clipboard.h"
+
 const char *nu_backend_name(void);
 int nu_backend_runtime_verified(void);
 // Whether the backend's draw target keeps the previous frame between paints.

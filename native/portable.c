@@ -7,13 +7,17 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
+#include "clipboard_backend.h"
 #include "platform.h"
 
 // Nax's linker statically pulls glibc pieces that reference this crtbegin
 // symbol; the native/GPU/WebView shims provide the same definition.
+#ifndef NAXUI_TEST_NO_DSO_HANDLE
 void *__dso_handle = 0;
+#endif
 
 static int g_preedit_active = 0;
 static char g_preedit[512] = "";
@@ -217,6 +221,76 @@ void nu_set_a11y_selection(const char *path, int byte_anchor, int byte_caret,
 }
 void nu_set_clipboard(const char *text) { (void) text; }
 void nu_request_paste(void) {}
+static char *g_clipboard_text = NULL;
+static int g_clipboard_text_len = 0;
+static char *g_clipboard_html = NULL;
+static int g_clipboard_html_len = 0;
+
+static int portable_clipboard_copy(const char *value, int len, char **out) {
+    char *copy;
+    if (!value || len <= 0) {
+        *out = NULL;
+        return 0;
+    }
+    copy = (char *) malloc((size_t) len + 1U);
+    if (!copy) return NU_CLIPBOARD_ERR_NOMEM;
+    memcpy(copy, value, (size_t) len);
+    copy[len] = 0;
+    *out = copy;
+    return 0;
+}
+
+int nu_clipboard_backend_publish(const char *text, int text_len,
+                                 const char *html, int html_len) {
+    char *next_text = NULL;
+    char *next_html = NULL;
+    int status;
+    status = portable_clipboard_copy(text, text_len, &next_text);
+    if (status == 0) {
+        status = portable_clipboard_copy(html, html_len, &next_html);
+    }
+    if (status != 0) {
+        free(next_text);
+        free(next_html);
+        return status;
+    }
+    free(g_clipboard_text);
+    free(g_clipboard_html);
+    g_clipboard_text = next_text;
+    g_clipboard_text_len = next_text ? text_len : 0;
+    g_clipboard_html = next_html;
+    g_clipboard_html_len = next_html ? html_len : 0;
+    return NU_CLIPBOARD_OK;
+}
+
+int nu_clipboard_backend_read(char *text, int text_cap, int *text_len,
+                              char *html, int html_cap, int *html_len) {
+    if (!text || !html || !text_len || !html_len) {
+        return NU_CLIPBOARD_ERR_INVALID;
+    }
+    if (g_clipboard_text_len >= text_cap ||
+        g_clipboard_html_len >= html_cap) {
+        return NU_CLIPBOARD_ERR_TOO_LARGE;
+    }
+    if (g_clipboard_text && g_clipboard_text_len > 0) {
+        memcpy(text, g_clipboard_text, (size_t) g_clipboard_text_len);
+        text[g_clipboard_text_len] = 0;
+        *text_len = g_clipboard_text_len;
+    } else {
+        text[0] = 0;
+        *text_len = 0;
+    }
+    if (g_clipboard_html && g_clipboard_html_len > 0) {
+        memcpy(html, g_clipboard_html, (size_t) g_clipboard_html_len);
+        html[g_clipboard_html_len] = 0;
+        *html_len = g_clipboard_html_len;
+    } else {
+        html[0] = 0;
+        *html_len = 0;
+    }
+    return NU_CLIPBOARD_OK;
+}
+
 int nu_preedit_active(void) { return g_preedit_active; }
 const char *nu_preedit_text(void) { return g_preedit; }
 int nu_preedit_caret(void) { return g_preedit_caret; }
