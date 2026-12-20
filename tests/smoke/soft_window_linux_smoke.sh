@@ -943,8 +943,8 @@ run_damage_probe() {
 }
 
 run_damage_probe damage-gtk "$OUTDIR/damage-gtk" \
-    linux-gtk3-opengl+soft 1 \
-    soft-cpu-gl-subimage-full-present soft-cpu-gl-upload-full-frame \
+    linux-gtk3-opengl+soft 2 \
+    soft-cpu-gl-subimage-damage-present soft-cpu-gl-upload-full-frame \
     NAXUI_RENDER_BACKEND=soft NAXUI_GL_DEBUG=1 "$DAMAGE_BIN"
 run_damage_probe damage-cairo "$OUTDIR/damage-cairo" \
     linux-x11-cairo+soft 2 \

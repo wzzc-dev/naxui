@@ -41,8 +41,9 @@ int nu_render_backend_active(void);
 const char *nu_render_backend_name(void);
 const char *nu_render_backend_reason(void);
 // Completed soft-window partial transfers: 0 none, 1 transfer only, 2 transfer
-// plus partial present. GTK retains the CPU frame and uploads damaged
-// rectangles into one texture but still draws one full quad (capability 1).
+// plus partial present. GTK retains the CPU frame, uploads damaged rectangles
+// into one texture, and scissors the full-quad draw to those rectangles
+// (capability 2); GtkGLArea still composites the retained widget surface.
 // X11 Cairo copies damaged rectangles into its retained surface and advances
 // the damaged clip (capability 2).
 int nu_soft_region_capability(void);

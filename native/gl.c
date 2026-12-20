@@ -1637,14 +1637,17 @@ static int ng_soft_patch_texture(void) {
         g_soft_width != g_width || g_soft_height != g_height) {
         return 0;
     }
-    ng_drain_gl_errors();
-    gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
     for (int i = 0; i < g_soft_pending_rect_count; ++i) {
         rect_t rect = g_soft_pending_rects[i];
         if (rect.x < 0 || rect.y < 0 || rect.w < 1 || rect.h < 1 ||
             rect.x + rect.w > g_width || rect.y + rect.h > g_height) {
             return 0;
         }
+    }
+    ng_drain_gl_errors();
+    gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
+    for (int i = 0; i < g_soft_pending_rect_count; ++i) {
+        rect_t rect = g_soft_pending_rects[i];
         size_t size = 0;
         unsigned char *rgba = ng_pack_soft_rect(&rect, &size);
         if (!rgba) return 0;
@@ -1712,10 +1715,23 @@ static int ng_soft_upload_texture(void) {
     return 1;
 }
 
-static int ng_soft_draw_texture(void) {
+static int ng_soft_draw_texture(int damage_only) {
     if (!g_soft_texture || g_soft_width != g_width ||
         g_soft_height != g_height) {
         return 0;
+    }
+    if (damage_only) {
+        if (g_soft_pending_rect_count < 1 || g_soft_pending_rect_count > 3 ||
+            !gl_scissor) {
+            return 0;
+        }
+        for (int i = 0; i < g_soft_pending_rect_count; ++i) {
+            rect_t rect = g_soft_pending_rects[i];
+            if (rect.x < 0 || rect.y < 0 || rect.w < 1 || rect.h < 1 ||
+                rect.x + rect.w > g_width || rect.y + rect.h > g_height) {
+                return 0;
+            }
+        }
     }
     ng_drain_gl_errors();
     gl_viewport(0, 0, g_width, g_height);
@@ -1747,7 +1763,17 @@ static int ng_soft_draw_texture(void) {
     write_text_vertex(quad, &at, identity, x0, y1, 0.0f, 1.0f);
     gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
     gl_buffer_data(GL_ARRAY_BUFFER, (intptr_t) sizeof(quad), quad, GL_STATIC_DRAW);
-    gl_draw_arrays(GL_TRIANGLES, 0, 6);
+    if (damage_only) {
+        gl_enable(GL_SCISSOR_TEST);
+        for (int i = 0; i < g_soft_pending_rect_count; ++i) {
+            rect_t rect = g_soft_pending_rects[i];
+            gl_scissor(rect.x, g_height - (rect.y + rect.h),
+                       rect.w, rect.h);
+            gl_draw_arrays(GL_TRIANGLES, 0, 6);
+        }
+    } else {
+        gl_draw_arrays(GL_TRIANGLES, 0, 6);
+    }
     GLenum error = gl_get_error ? gl_get_error() : 0;
     gl_disable(GL_SCISSOR_TEST);
     gl_enable(GL_BLEND);
@@ -2451,12 +2477,12 @@ void ng_present(void) {
         int kind = g_soft_callback_transfer;
         if (kind == 1) {
             if (!g_soft_pending || !ng_soft_upload_texture() ||
-                !ng_soft_draw_texture()) {
+                !ng_soft_draw_texture(0)) {
                 ng_soft_fail_transfer(&g_windows[g_current]);
                 return;
             }
         } else if (kind == 2) {
-            if (!ng_soft_patch_texture() || !ng_soft_draw_texture()) {
+            if (!ng_soft_patch_texture() || !ng_soft_draw_texture(1)) {
                 ng_soft_fail_transfer(&g_windows[g_current]);
                 return;
             }

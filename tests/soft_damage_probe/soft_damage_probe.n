@@ -91,7 +91,7 @@ fn wait_initial(ref<probe_state_t> state):bool {
                stats.partial_present_frames == 0 {
                 state.capability = native.soft_region_capability()
                 state.initial_full_frames = stats.full_frames
-                if state.capability > 0 { return true }
+                if state.capability == 2 { return true }
             }
         }
         co.sleep(20)

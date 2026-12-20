@@ -1583,8 +1583,9 @@ static gboolean gtk_draw_cb(void *area, void *cr, void *data) {
     } else {
         if (consumed == 2) {
             g_soft_partial_transfer_frames += 1;
-            nax_render_soft_reason_set(
-                "soft-cpu-gl-subimage-full-present");
+            g_soft_partial_present_frames += 1;
+            g_windows[id].soft_partial_upload = 0;
+            nax_render_soft_reason_set("soft-cpu-gl-subimage-damage-present");
         } else if (consumed == 1) {
             nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
         }
@@ -2218,7 +2219,7 @@ int nu_linux_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
         g_windows[id].soft_verified = 0;
         g_windows[id].soft_partial_upload = kind == 2 ? 1 : 0;
         nax_render_soft_reason_set(
-            kind == 2 ? "soft-cpu-gl-subimage-full-present"
+            kind == 2 ? "soft-cpu-gl-subimage-damage-present"
                       : "soft-cpu-gl-upload-full-frame");
         if (g_gtk_area && gtk_widget_queue_draw) {
             gtk_widget_queue_draw(g_gtk_area);
@@ -2622,7 +2623,7 @@ int nu_linux_soft_region_capability(void) {
         return 0;
     }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
-        return 1;
+        return 2;
     }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO && !g_use_gl) {
         return 2;
