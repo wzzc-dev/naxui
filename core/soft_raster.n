@@ -392,47 +392,8 @@ fn soft_float_max(float a, float b):float {
     return b
 }
 
-fn soft_transform_bounds(soft_affine_t m,
-                         float x0, float y0, float x1, float y1):damage_rect_t {
-    var p0 = soft_transform_point(m, x0, y0)
-    var p1 = soft_transform_point(m, x1, y0)
-    var p2 = soft_transform_point(m, x1, y1)
-    var p3 = soft_transform_point(m, x0, y1)
-    var min_x = soft_float_min(
-        soft_float_min(p0.x, p1.x), soft_float_min(p2.x, p3.x),
-    )
-    var max_x = soft_float_max(
-        soft_float_max(p0.x, p1.x), soft_float_max(p2.x, p3.x),
-    )
-    var min_y = soft_float_min(
-        soft_float_min(p0.y, p1.y), soft_float_min(p2.y, p3.y),
-    )
-    var max_y = soft_float_max(
-        soft_float_max(p0.y, p1.y), soft_float_max(p2.y, p3.y),
-    )
-    var left = (min_x as int) - 1
-    var top = (min_y as int) - 1
-    var right = (max_x as int) + 2
-    var bottom = (max_y as int) + 2
-    return damage_rect_t{x: left, y: top, w: right - left, h: bottom - top}
-}
-
-fn soft_clip_bounds(soft_clip_t clip):damage_rect_t {
-    if clip.w <= 0 || clip.h <= 0 {
-        return damage_empty_rect()
-    }
-    var x0 = clip.x as float
-    var y0 = clip.y as float
-    var x1 = (clip.x + clip.w) as float
-    var y1 = (clip.y + clip.h) as float
-    var ax = clip.a * x0 + clip.c * y0 + clip.tx
-    var ay = clip.b * x0 + clip.d * y0 + clip.ty
-    var bx = clip.a * x1 + clip.c * y0 + clip.tx
-    var by = clip.b * x1 + clip.d * y0 + clip.ty
-    var cx = clip.a * x1 + clip.c * y1 + clip.tx
-    var cy = clip.b * x1 + clip.d * y1 + clip.ty
-    var dx = clip.a * x0 + clip.c * y1 + clip.tx
-    var dy = clip.b * x0 + clip.d * y1 + clip.ty
+fn soft_bounds_from_corners(float ax, float ay, float bx, float by,
+                            float cx, float cy, float dx, float dy):damage_rect_t {
     var min_x = ax
     var max_x = ax
     var min_y = ay
@@ -454,6 +415,35 @@ fn soft_clip_bounds(soft_clip_t clip):damage_rect_t {
     var right = (max_x as int) + 2
     var bottom = (max_y as int) + 2
     return damage_rect_t{x: left, y: top, w: right - left, h: bottom - top}
+}
+
+fn soft_transform_bounds(soft_affine_t m,
+                         float x0, float y0, float x1, float y1):damage_rect_t {
+    var p0 = soft_transform_point(m, x0, y0)
+    var p1 = soft_transform_point(m, x1, y0)
+    var p2 = soft_transform_point(m, x1, y1)
+    var p3 = soft_transform_point(m, x0, y1)
+    return soft_bounds_from_corners(
+        p0.x, p0.y, p1.x, p1.y, p2.x, p2.y, p3.x, p3.y)
+}
+
+fn soft_clip_bounds(soft_clip_t clip):damage_rect_t {
+    if clip.w <= 0 || clip.h <= 0 {
+        return damage_empty_rect()
+    }
+    var x0 = clip.x as float
+    var y0 = clip.y as float
+    var x1 = (clip.x + clip.w) as float
+    var y1 = (clip.y + clip.h) as float
+    var ax = clip.a * x0 + clip.c * y0 + clip.tx
+    var ay = clip.b * x0 + clip.d * y0 + clip.ty
+    var bx = clip.a * x1 + clip.c * y0 + clip.tx
+    var by = clip.b * x1 + clip.d * y0 + clip.ty
+    var cx = clip.a * x1 + clip.c * y1 + clip.tx
+    var cy = clip.b * x1 + clip.d * y1 + clip.ty
+    var dx = clip.a * x0 + clip.c * y1 + clip.tx
+    var dy = clip.b * x0 + clip.d * y1 + clip.ty
+    return soft_bounds_from_corners(ax, ay, bx, by, cx, cy, dx, dy)
 }
 
 fn soft_clip_make(soft_affine_t m, int x, int y, int w, int h):soft_clip_t {
