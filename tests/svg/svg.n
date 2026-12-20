@@ -1,6 +1,8 @@
 mod svg
 
 import fmt
+import libc
+import syscall
 import testing
 import naxui.core as ui
 import naxui.web.html
@@ -93,6 +95,68 @@ fn svg_close(float a, float b):bool {
 
 fn svg_close_xy(float x, float y, float expected_x, float expected_y):bool {
     return svg_close(x, expected_x) && svg_close(y, expected_y)
+}
+
+fn svg_temp_dir():string {
+    var value = syscall.get_env('TMPDIR')
+    if value.len() == 0 {
+        value = syscall.get_env('TEMP')
+    }
+    if value.len() == 0 {
+        value = syscall.get_env('TMP')
+    }
+    if value.len() == 0 {
+        value = '/tmp'
+    }
+    for value.len() > 0 {
+        var last = value[value.len() - 1] as int
+        if last == 47 || last == 92 {
+            value = value.slice(0, value.len() - 1)
+        } else {
+            break
+        }
+    }
+    return value
+}
+
+fn svg_temp_path(string name):string {
+    return fmt.sprintf(
+        '%s/naxui-svg-%d-%s.svg',
+        svg_temp_dir(),
+        libc.getpid() as int,
+        name,
+    )
+}
+
+fn write_svg_file(string path, string content):bool {
+    var fd = syscall.open(
+        path,
+        syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC,
+        0o600,
+    ) catch err {
+        return false
+    }
+    var bytes = content as [u8]
+    var offset = 0
+    var failed = false
+    for offset < bytes.len() {
+        var chunk = bytes.slice(offset, bytes.len())
+        var written = syscall.write(fd, chunk.ref(), chunk.len()) catch err {
+            failed = true
+            break
+        }
+        if written <= 0 {
+            failed = true
+            break
+        }
+        offset += written
+    }
+    syscall.close(fd) catch err {}
+    return !failed
+}
+
+fn remove_svg_file(string path) {
+    syscall.unlink(path) catch err {}
 }
 
 test 'shape subset and canonical paths' {
@@ -629,4 +693,146 @@ test 'embedded file loader uses the same bounded path' {
     var missing = ui.svg_file('tests/svg/does-not-exist.svg')
     testing.assert(!missing.svg_doc.ok)
     testing.assert(missing.svg_error().contains('opened'))
+}
+
+test 'file-backed svg refresh reports visual and layout changes' {
+    var path = svg_temp_path('refresh')
+    var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>'
+    testing.assert(write_svg_file(path, initial))
+    var inline_markup = '<svg viewBox="0 0 20 20"><rect width="10" height="10"/></svg>'
+    var root = ui.column().with_children([
+        ui.svg(inline_markup),
+        ui.svg_file(path).w(160),
+        ui.button('tail'),
+    ])
+    var inline_commands = root.children[0].svg_doc.commands
+    var box = ui.layout(root, 0, 0, 480)
+    var file_box = ui.box_at_path(box, '0.1')
+    var tail_box = ui.box_at_path(box, '0.2')
+    match file_box {
+        is ui.box_t child -> {
+            testing.assert(child.w == 160)
+            testing.assert(child.h == 80)
+        }
+        is null -> { testing.assert(false) }
+    }
+    testing.assert(root.children[1].svg_doc.ok)
+    testing.assert(root.children[1].style.aspect_w == 2)
+    testing.assert(root.children[1].style.aspect_h == 1)
+
+    var same = ui.refresh_svg_files(root)
+    testing.assert(!same.changed)
+    testing.assert(same.visual_count == 0)
+    testing.assert(same.layout_count == 0)
+
+    var warned = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red" data-extra="1"/></svg>'
+    testing.assert(write_svg_file(path, warned))
+    var warning = ui.refresh_svg_files(root)
+    testing.assert(warning.changed)
+    testing.assert(warning.visual_count == 0)
+    testing.assert(warning.layout_count == 0)
+    root = warning.node
+    testing.assert(root.children[1].svg_warnings().contains('data-extra'))
+    testing.assert(root.children[1].style.aspect_w == 2)
+    testing.assert(root.children[1].style.aspect_h == 1)
+
+    var commands_before = root.children[1].svg_doc.commands
+    var geometry = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="30" height="18" fill="blue"/></svg>'
+    testing.assert(write_svg_file(path, geometry))
+    var visual = ui.refresh_svg_files(root)
+    testing.assert(visual.changed)
+    testing.assert(visual.visual_count == 1)
+    testing.assert(visual.layout_count == 0)
+    root = visual.node
+    testing.assert(root.children[1].svg_doc.commands != commands_before)
+    testing.assert(root.children[1].svg_doc.ok)
+    testing.assert(root.children[1].style.width == 160)
+    box = ui.layout(root, 0, 0, 480)
+    match ui.box_at_path(box, '0.1') {
+        is ui.box_t child -> {
+            testing.assert(child.w == 160)
+            testing.assert(child.h == 80)
+        }
+        is null -> { testing.assert(false) }
+    }
+
+    var square = '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="30" height="18" fill="green"/></svg>'
+    testing.assert(write_svg_file(path, square))
+    var resized = ui.refresh_svg_files(root)
+    testing.assert(resized.changed)
+    testing.assert(resized.visual_count == 1)
+    testing.assert(resized.layout_count == 1)
+    root = resized.node
+    testing.assert(root.children[1].style.aspect_w == 1)
+    testing.assert(root.children[1].style.aspect_h == 1)
+    var before_tail_y = -1
+    match tail_box {
+        is ui.box_t child -> { before_tail_y = child.y }
+        is null -> { testing.assert(false) }
+    }
+    box = ui.layout(root, 0, 0, 480)
+    match ui.box_at_path(box, '0.1') {
+        is ui.box_t child -> {
+            testing.assert(child.w == 160)
+            testing.assert(child.h == 160)
+        }
+        is null -> { testing.assert(false) }
+    }
+    match ui.box_at_path(box, '0.2') {
+        is ui.box_t child -> {
+            testing.assert(child.y > before_tail_y)
+            testing.assert(child.y == before_tail_y + 80)
+        }
+        is null -> { testing.assert(false) }
+    }
+    testing.assert(root.children[2].text == 'tail')
+    testing.assert(root.children[0].svg_doc.commands == inline_commands)
+
+    var invalid = '<svg viewBox="0 0 40 40"><script>alert(1)</script></svg>'
+    testing.assert(write_svg_file(path, invalid))
+    var rejected = ui.refresh_svg_files(root)
+    testing.assert(rejected.changed)
+    testing.assert(rejected.visual_count == 1)
+    testing.assert(rejected.layout_count == 1)
+    root = rejected.node
+    testing.assert(!root.children[1].svg_doc.ok)
+    testing.assert(root.children[1].svg_error().contains('active element'))
+    testing.assert(root.children[1].style.aspect_w == 0)
+    testing.assert(root.children[1].style.aspect_h == 0)
+    testing.assert(root.children[0].svg_doc.commands == inline_commands)
+    testing.assert(root.children[2].text == 'tail')
+
+    remove_svg_file(path)
+    var missing = ui.refresh_svg_files(root)
+    testing.assert(missing.changed)
+    testing.assert(missing.visual_count == 1)
+    testing.assert(missing.layout_count == 1)
+    root = missing.node
+    testing.assert(root.children[1].svg_error().contains('opened'))
+    testing.assert(root.children[1].style.aspect_w == 0)
+    testing.assert(root.children[1].style.aspect_h == 0)
+    var missing_again = ui.refresh_svg_files(root)
+    testing.assert(!missing_again.changed)
+    testing.assert(missing_again.visual_count == 0)
+    testing.assert(missing_again.layout_count == 0)
+
+    var restored = '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="30" height="18" fill="green"/></svg>'
+    testing.assert(write_svg_file(path, restored))
+    var back = ui.refresh_svg_files(root)
+    testing.assert(back.changed)
+    testing.assert(back.visual_count == 1)
+    testing.assert(back.layout_count == 1)
+    root = back.node
+    testing.assert(root.children[1].svg_doc.ok)
+    testing.assert(root.children[1].svg_error() == '')
+    testing.assert(root.children[1].image_path == path)
+    testing.assert(root.children[1].style.aspect_w == 1)
+    testing.assert(root.children[1].style.aspect_h == 1)
+    testing.assert(root.children[0].svg_doc.commands == inline_commands)
+    testing.assert(root.children[2].text == 'tail')
+    var settled = ui.refresh_svg_files(root)
+    testing.assert(!settled.changed)
+    testing.assert(settled.visual_count == 0)
+    testing.assert(settled.layout_count == 0)
+    remove_svg_file(path)
 }

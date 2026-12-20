@@ -5717,6 +5717,82 @@ pub fn svg_file(string path):node_t {
     return n
 }
 
+pub type svg_refresh_t = struct {
+    node_t node
+    bool changed
+    int visual_count
+    int layout_count
+}
+
+fn refresh_svg_files_at(node_t node):svg_refresh_t {
+    var changed = false
+    var visual = 0
+    var layout = 0
+    if node.kind == kind_t.SVG && node.image_path.len() > 0 {
+        var previous = node.svg_doc
+        var next = refresh_svg_doc(node.image_path, previous)
+        var visual_changed = previous.ok != next.ok ||
+            previous.error != next.error ||
+            previous.commands != next.commands ||
+            previous.body != next.body
+        var layout_changed = previous.ok != next.ok ||
+            previous.view_w != next.view_w ||
+            previous.view_h != next.view_h ||
+            previous.ratio_w != next.ratio_w ||
+            previous.ratio_h != next.ratio_h
+        var doc_changed = previous.source_fingerprint != next.source_fingerprint ||
+            previous.warnings != next.warnings ||
+            previous.ignored != next.ignored ||
+            visual_changed || layout_changed
+        if doc_changed {
+            node.svg_doc = next
+            changed = true
+            if visual_changed { visual += 1 }
+            if layout_changed {
+                layout += 1
+                if next.ok && next.ratio_w > 0 && next.ratio_h > 0 {
+                    node.style.aspect_w = next.ratio_w
+                    node.style.aspect_h = next.ratio_h
+                } else {
+                    node.style.aspect_w = 0
+                    node.style.aspect_h = 0
+                }
+            }
+        }
+    }
+    var children = node.children
+    var copied = false
+    var i = 0
+    for child in children {
+        var child_result = refresh_svg_files_at(child)
+        if child_result.changed {
+            if !copied {
+                var next_children = vec<node_t>.cap_of(children.len())
+                next_children.append(children)
+                children = next_children
+                copied = true
+            }
+            children[i] = child_result.node
+            changed = true
+            visual += child_result.visual_count
+            layout += child_result.layout_count
+        }
+        i += 1
+    }
+    if copied { node.children = children }
+    if changed && layout > 0 { invalidate_retained_layout(node) }
+    return svg_refresh_t{
+        node: node,
+        changed: changed,
+        visual_count: visual,
+        layout_count: layout,
+    }
+}
+
+pub fn refresh_svg_files(node_t root):svg_refresh_t {
+    return refresh_svg_files_at(root)
+}
+
 pub fn node_t.svg_error(self):string {
     return self.svg_doc.error
 }

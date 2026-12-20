@@ -3339,6 +3339,21 @@ fn settle_window_tree(ref<run_window_t> w, ui.node_t previous_root) {
     w.state.dirty = true
 }
 
+fn refresh_window_svg_files(ref<run_window_t> w) {
+    var previous_root = w.root
+    var refreshed = ui.refresh_svg_files(w.root)
+    if !refreshed.changed { return }
+    w.root = refreshed.node
+    if refreshed.visual_count > 0 {
+        ui.reset_paint_hash_cache()
+        w.state.dirty = true
+    }
+    if refreshed.layout_count > 0 {
+        relayout_window(w)
+        settle_window_tree(w, previous_root)
+    }
+}
+
 fn settle_window_event(ref<run_window_t> w) {
     if w.reactive {
         refresh_window(w, false)
@@ -3908,8 +3923,10 @@ fn run_open_windows([window_spec_t] specs):bool {
         var next_image_version = nu_image_version()
         image_version = next_image_version
         var next_asset_version = nu_asset_version()
+        var poll_files = false
         if now - asset_poll_ms >= 500 {
             asset_poll_ms = now
+            poll_files = true
             if nu_asset_poll() > 0 {
                 next_asset_version = nu_asset_version()
             }
@@ -3954,6 +3971,9 @@ fn run_open_windows([window_spec_t] specs):bool {
             }
             if !w.state.open {
                 continue
+            }
+            if poll_files {
+                refresh_window_svg_files(w)
             }
             if (paint_frames & (1 as u32 << w.state.id as u32)) != 0 {
                 if nu_select_window(w.state.id) != 0 { update_window_frame(w) }
