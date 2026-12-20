@@ -14,6 +14,8 @@ pub type soft_text_bitmap_t = struct {
     int width
     int height
     int baseline
+    int origin_x
+    int origin_y
     [u8] coverage
 }
 
@@ -41,6 +43,11 @@ pub type soft_text_cache_stats_t = struct {
     int bytes
     int hits
     int misses
+    int raster_calls
+    int raster_failures
+    int blit_calls
+    int blit_pixels
+    int composited_pixels
     int capacity
     int budget
 }
@@ -50,6 +57,11 @@ int g_soft_text_cache_at = 0
 int g_soft_text_cache_bytes = 0
 int g_soft_text_cache_hits = 0
 int g_soft_text_cache_misses = 0
+int g_soft_text_raster_calls = 0
+int g_soft_text_raster_failures = 0
+int g_soft_text_blit_calls = 0
+int g_soft_text_blit_pixels = 0
+int g_soft_text_composited_pixels = 0
 
 pub fn clear_soft_text_cache() {
     var i = 0
@@ -63,6 +75,11 @@ pub fn clear_soft_text_cache() {
     g_soft_text_cache_bytes = 0
     g_soft_text_cache_hits = 0
     g_soft_text_cache_misses = 0
+    g_soft_text_raster_calls = 0
+    g_soft_text_raster_failures = 0
+    g_soft_text_blit_calls = 0
+    g_soft_text_blit_pixels = 0
+    g_soft_text_composited_pixels = 0
 }
 
 pub fn soft_text_cache_stats():soft_text_cache_stats_t {
@@ -79,6 +96,11 @@ pub fn soft_text_cache_stats():soft_text_cache_stats_t {
         bytes: g_soft_text_cache_bytes,
         hits: g_soft_text_cache_hits,
         misses: g_soft_text_cache_misses,
+        raster_calls: g_soft_text_raster_calls,
+        raster_failures: g_soft_text_raster_failures,
+        blit_calls: g_soft_text_blit_calls,
+        blit_pixels: g_soft_text_blit_pixels,
+        composited_pixels: g_soft_text_composited_pixels,
         capacity: SOFT_TEXT_CACHE_MAX,
         budget: SOFT_TEXT_CACHE_BUDGET,
     }
@@ -170,11 +192,13 @@ fn soft_text_cache_store(string key, ref<soft_text_bitmap_t> bitmap,
 fn soft_text_cache_loaded(string key,
                           ref<soft_text_bitmap_t>? loaded):ref<soft_text_bitmap_t>? {
     if !(loaded is ref<soft_text_bitmap_t>) {
+        g_soft_text_raster_failures += 1
         return null
     }
     var bitmap = loaded as ref<soft_text_bitmap_t>
     if bitmap.width <= 0 || bitmap.height <= 0 ||
        bitmap.coverage.len() < bitmap.width * bitmap.height {
+        g_soft_text_raster_failures += 1
         return null
     }
     soft_text_cache_store(
@@ -192,9 +216,13 @@ fn soft_text_load_cached(string s, int size, int weight, bool italic,
     if styled {
         kind = 2
         if !(g_soft_text_styled_loader is soft_text_styled_load_fn_t) {
+            g_soft_text_raster_calls += 1
+            g_soft_text_raster_failures += 1
             return null
         }
     } else if !(g_soft_text_loader is soft_text_load_fn_t) {
+        g_soft_text_raster_calls += 1
+        g_soft_text_raster_failures += 1
         return null
     }
     var key = soft_text_cache_key(
@@ -204,6 +232,7 @@ fn soft_text_load_cached(string s, int size, int weight, bool italic,
     if hit is ref<soft_text_bitmap_t> {
         return hit as ref<soft_text_bitmap_t>
     }
+    g_soft_text_raster_calls += 1
     if styled {
         var load = g_soft_text_styled_loader as soft_text_styled_load_fn_t
         var loaded = load(s, size, weight, italic, family, spacing)
@@ -224,9 +253,12 @@ fn soft_text_floor(float v):int {
 
 fn soft_text_blit(ref<soft_surface_t> surface, int x, int y,
                   ref<soft_text_bitmap_t> bitmap, color_t c):bool {
+    g_soft_text_blit_calls += 1
+    var origin_x = x + bitmap.origin_x
+    var origin_y = y + bitmap.origin_y
     var bounds = soft_transform_bounds(
-        surface.transform, x as float, y as float,
-        (x + bitmap.width) as float, (y + bitmap.height) as float)
+        surface.transform, origin_x as float, origin_y as float,
+        (origin_x + bitmap.width) as float, (origin_y + bitmap.height) as float)
     bounds = damage_intersection(bounds, surface.visible_bounds())
     if damage_is_empty(bounds) {
         return false
@@ -245,11 +277,12 @@ fn soft_text_blit(ref<soft_surface_t> surface, int x, int y,
         var sy = (py as float) + 0.5
         var px = x0
         for px < x1 {
+            g_soft_text_blit_pixels += 1
             var sx = (px as float) + 0.5
             var lx = soft_inverse_x(inverse, sx, sy)
             var ly = soft_inverse_y(inverse, sx, sy)
-            var ix = soft_text_floor(lx - (x as float))
-            var iy = soft_text_floor(ly - (y as float))
+            var ix = soft_text_floor(lx - (origin_x as float))
+            var iy = soft_text_floor(ly - (origin_y as float))
             if ix >= 0 && iy >= 0 && ix < bitmap.width && iy < bitmap.height {
                 var coverage = bitmap.coverage[iy * bitmap.width + ix] as int
                 var alpha = coverage * (c.a as int) / 255
@@ -257,6 +290,7 @@ fn soft_text_blit(ref<soft_surface_t> surface, int x, int y,
                     surface.blend_at(px, py, color_t{
                         r: c.r, g: c.g, b: c.b, a: alpha as u8,
                     })
+                    g_soft_text_composited_pixels += 1
                     drew = true
                 }
             }
@@ -268,10 +302,11 @@ fn soft_text_blit(ref<soft_surface_t> surface, int x, int y,
 }
 
 // Draw `s` with its line-box top at (x, y), matching the platform canvas
-// contract; `bitmap.baseline` rows down is the text baseline. Returns true
-// when at least one destination pixel was blended. Missing loaders, invalid
-// bitmaps, and fully clipped/offscreen runs fail closed and leave the surface
-// untouched.
+// contract. Signed bitmap origin offsets preserve glyph ink that overhangs
+// left/up of that line box; `bitmap.baseline` remains baseline metadata.
+// Returns true when at least one destination pixel was blended. Missing
+// loaders, invalid bitmaps, and fully clipped/offscreen runs fail closed and
+// leave the surface untouched.
 pub fn soft_text_draw(ref<soft_surface_t> surface, int x, int y,
                       string s, int size, int weight, color_t c):bool {
     return soft_text_draw_styled(

@@ -1,0 +1,55 @@
+mod soft_text_snapshot_probe
+
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native as native
+
+fn make_view():fn():ui.node_t {
+    return fn():ui.node_t {
+        var plain = ui.text('NaxUI soft text parity')
+            .font(28).fg(ui.white()).w(312)
+        var styled = ui.text('Styled tracking')
+            .font(24).fg(ui.white()).w(312)
+            .font_family('Noto Sans CJK SC').letter_spacing_milli(80)
+        var rich = ui.rich_text([
+            ui.text_run('jelly ffi').bold().italic().fg(ui.white()),
+        ]).font(24).w(312)
+        var content = ui.column().fill().pad(24).gap(8).bg(ui.rgb(0, 0, 0))
+        content = content.with_children([plain, styled, rich])
+        return ui.layer(content)
+    }
+}
+
+fn report(string stage) {
+    var active = 0
+    if native.render_backend_active() { active = 1 }
+    var stats = native.soft_frame_stats()
+    println(fmt.sprintf(
+        '[soft-text-snapshot-probe] stage=%s render=%s reason=%s active=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_transfer_frames=%d partial_present_frames=%d',
+        stage,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        active,
+        stats.frames,
+        stats.full_frames,
+        stats.damaged_frames,
+        stats.skipped_frames,
+        stats.last_area,
+        stats.last_rects,
+        stats.upload_failures,
+        stats.partial_transfer_frames,
+        stats.partial_present_frames,
+    ))
+}
+
+fn main() {
+    var view = make_view()
+    report('before')
+    if native.snapshot_main(view, 360, 180) {
+        report('after')
+        return
+    }
+    println('[soft-text-snapshot-probe] missing --snapshot')
+    libc.exit(2)
+}

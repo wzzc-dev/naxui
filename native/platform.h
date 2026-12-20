@@ -98,13 +98,15 @@ int nu_present_region(const nu_present_rect_t *rects, int64_t count);
 
 // Top-down coverage bitmap for one shaped text run. The platform text stack
 // shapes and rasterizes the run; the soft renderer composites the bitmap and
-// applies its own clip/affine stack. The bitmap origin is the line-box top,
-// matching the canvas contract; `baseline` records the baseline row inside
-// `coverage` as metadata.
+// applies its own clip/affine stack. `origin_x`/`origin_y` are signed pixel
+// offsets from the line-box top, preserving ink that overhangs left/up;
+// `baseline` records the baseline row inside `coverage` as metadata.
 typedef struct {
     int width;
     int height;
     int baseline;
+    int origin_x;
+    int origin_y;
     unsigned char *coverage;
 } naxui_text_bitmap_t;
 

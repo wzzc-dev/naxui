@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 source "$ROOT/scripts/lib.sh"
 SNAPSHOT_BIN="${NAXUI_SMOKE_SNAPSHOT_BIN:-$ROOT/build-linux/soft-snapshot-probe}"
+TEXT_SNAPSHOT_BIN="${NAXUI_SMOKE_TEXT_SNAPSHOT_BIN:-$ROOT/build-linux/soft-text-snapshot-probe}"
 GATE_BIN="${NAXUI_SMOKE_GATE_BIN:-$ROOT/build-linux/soft-window-gate-probe}"
 WINDOW_BIN="${NAXUI_SMOKE_BIN:-$ROOT/build-linux/window-state-probe}"
 DAMAGE_BIN="${NAXUI_SMOKE_DAMAGE_BIN:-$ROOT/build-linux/soft-damage-probe}"
@@ -44,6 +45,27 @@ X11_CTL="$HELPERS/x11_ctl"
 X11_CAPTURE="$HELPERS/x11_capture"
 PNG_COMPARE="$HELPERS/png_rgb_compare"
 
+FC_CONF_DIR="$(pkg-config --variable=confdir fontconfig 2>/dev/null || true)"
+if [[ -z "$FC_CONF_DIR" || ! -f "$FC_CONF_DIR/fonts.conf" ]]; then
+    FC_CONF_DIR="/etc/fonts"
+fi
+if [[ ! -f "$FC_CONF_DIR/fonts.conf" ]]; then
+    echo "error: fontconfig fonts.conf was not found" >&2
+    exit 2
+fi
+FONTCONFIG_GRAY="$OUTDIR/fontconfig-gray.conf"
+cat >"$FONTCONFIG_GRAY" <<EOF
+<fontconfig>
+  <include ignore_missing="yes">$FC_CONF_DIR/fonts.conf</include>
+  <match target="font">
+    <edit name="antialias" mode="assign"><bool>true</bool></edit>
+    <edit name="rgba" mode="assign"><const>none</const></edit>
+    <edit name="hinting" mode="assign"><bool>true</bool></edit>
+    <edit name="hintstyle" mode="assign"><const>hintslight</const></edit>
+  </match>
+</fontconfig>
+EOF
+
 ensure_probe() {
     local bin="$1"
     local source="$2"
@@ -53,6 +75,8 @@ ensure_probe() {
     fi
 }
 ensure_probe "$SNAPSHOT_BIN" "$ROOT/tests/soft_snapshot_probe/soft_snapshot_probe.n"
+ensure_probe "$TEXT_SNAPSHOT_BIN" \
+    "$ROOT/tests/soft_text_snapshot_probe/soft_text_snapshot_probe.n"
 ensure_probe "$GATE_BIN" "$ROOT/tests/soft_window_gate_probe/soft_window_gate_probe.n"
 ensure_probe "$WINDOW_BIN" "$ROOT/examples/window_state_probe/window_state_probe.n"
 ensure_probe "$DAMAGE_BIN" "$ROOT/tests/soft_damage_probe/soft_damage_probe.n"
@@ -187,6 +211,26 @@ compare_png() {
     expect_field "$line" rect "$rect" "$label"
     expect_field "$line" compared "$compared" "$label"
     expect_field "$line" mismatched 0 "$label"
+    printf 'soft-runtime %s %s\n' "$label" "$line"
+}
+
+coverage_png() {
+    local label="$1"
+    local png="$2"
+    local dimensions="$3"
+    local minimum_ink="$4"
+    local minimum_partial="$5"
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$OUTDIR/coverage.log"
+    CURRENT_ERR="$OUTDIR/coverage.err"
+    local line=""
+    if ! line="$("$PNG_COMPARE" --coverage "$png")" 2>"$CURRENT_ERR"; then
+        fail "PNG coverage inspection failed"
+    fi
+    printf '%s\n' "$line" >"$CURRENT_OUT"
+    expect_field "$line" dimensions "$dimensions" "$label"
+    expect_number_at_least "$line" ink "$minimum_ink" "$label"
+    expect_number_at_least "$line" partial "$minimum_partial" "$label"
     printf 'soft-runtime %s %s\n' "$label" "$line"
 }
 
@@ -428,7 +472,7 @@ expect_damage_base() {
     expect_field "$line" upload_failures 0 "$label"
 }
 
-mkdir -p "$OUTDIR/snapshot" "$OUTDIR/fail-closed" \
+mkdir -p "$OUTDIR/snapshot" "$OUTDIR/snapshot-text" "$OUTDIR/fail-closed" \
     "$OUTDIR/gate-gtk" "$OUTDIR/gate-cairo" \
     "$OUTDIR/window-gtk" "$OUTDIR/window-cairo" \
     "$OUTDIR/damage-gtk" "$OUTDIR/damage-cairo"
@@ -495,6 +539,81 @@ compare_png "snapshot-reference-parity" \
 compare_png "snapshot-auto-parity" \
     "$OUTDIR/snapshot/auto.png" "$OUTDIR/snapshot/soft.png" \
     200x144 0,0,200,144 28800
+
+run_success "text-snapshot-auto" \
+    "$OUTDIR/snapshot-text/auto.out" "$OUTDIR/snapshot-text/auto.err" \
+    env -u NAXUI_NATIVE -u GDK_SCALE FONTCONFIG_FILE="$FONTCONFIG_GRAY" \
+    NAXUI_RENDER_BACKEND=auto \
+    "$TEXT_SNAPSHOT_BIN" --snapshot "$OUTDIR/snapshot-text/auto.png"
+run_success "text-snapshot-reference" \
+    "$OUTDIR/snapshot-text/reference.out" "$OUTDIR/snapshot-text/reference.err" \
+    env -u NAXUI_NATIVE -u GDK_SCALE FONTCONFIG_FILE="$FONTCONFIG_GRAY" \
+    NAXUI_RENDER_BACKEND=reference \
+    "$TEXT_SNAPSHOT_BIN" --snapshot "$OUTDIR/snapshot-text/reference.png"
+run_success "text-snapshot-soft" \
+    "$OUTDIR/snapshot-text/soft.out" "$OUTDIR/snapshot-text/soft.err" \
+    env -u NAXUI_NATIVE -u GDK_SCALE FONTCONFIG_FILE="$FONTCONFIG_GRAY" \
+    NAXUI_RENDER_BACKEND=soft \
+    "$TEXT_SNAPSHOT_BIN" --snapshot "$OUTDIR/snapshot-text/soft.png"
+
+text_auto_before="$(grep -F 'stage=before ' "$OUTDIR/snapshot-text/auto.out" | tail -1 || true)"
+text_auto_after="$(grep -F 'stage=after ' "$OUTDIR/snapshot-text/auto.out" | tail -1 || true)"
+text_reference_before="$(grep -F 'stage=before ' "$OUTDIR/snapshot-text/reference.out" | tail -1 || true)"
+text_reference_after="$(grep -F 'stage=after ' "$OUTDIR/snapshot-text/reference.out" | tail -1 || true)"
+text_soft_before="$(grep -F 'stage=before ' "$OUTDIR/snapshot-text/soft.out" | tail -1 || true)"
+text_soft_after="$(grep -F 'stage=after ' "$OUTDIR/snapshot-text/soft.out" | tail -1 || true)"
+for line in "$text_auto_before" "$text_auto_after" \
+            "$text_reference_before" "$text_reference_after" \
+            "$text_soft_before" "$text_soft_after"; do
+    if [[ -z "$line" ]]; then
+        CURRENT_LABEL="text-snapshot-report"
+        CURRENT_OUT="$OUTDIR/snapshot-text/soft.out"
+        fail "text snapshot probe omitted a stage report"
+    fi
+done
+
+expect_field "$text_auto_before" render reference text-auto-before
+expect_field "$text_auto_before" reason auto-default text-auto-before
+expect_field "$text_auto_before" active 0 text-auto-before
+expect_field "$text_auto_after" render reference text-auto-after
+expect_field "$text_auto_after" reason auto-default text-auto-after
+expect_field "$text_auto_after" active 0 text-auto-after
+expect_field "$text_reference_before" render reference text-reference-before
+expect_field "$text_reference_before" reason reference-explicit text-reference-before
+expect_field "$text_reference_before" active 0 text-reference-before
+expect_field "$text_reference_after" render reference text-reference-after
+expect_field "$text_reference_after" reason reference-explicit text-reference-after
+expect_field "$text_reference_after" active 0 text-reference-after
+expect_field "$text_soft_before" render fail-closed text-soft-before
+expect_field "$text_soft_before" reason soft-cpu-unavailable text-soft-before
+expect_field "$text_soft_before" active 0 text-soft-before
+expect_field "$text_soft_after" render soft-cpu text-soft-after
+expect_field "$text_soft_after" reason soft-cpu-png text-soft-after
+expect_field "$text_soft_after" active 1 text-soft-after
+expect_field "$text_soft_after" frames 1 text-soft-after
+expect_field "$text_soft_after" full_frames 1 text-soft-after
+expect_field "$text_soft_after" damaged_frames 0 text-soft-after
+expect_field "$text_soft_after" skipped_frames 0 text-soft-after
+expect_field "$text_soft_after" last_area 64800 text-soft-after
+expect_field "$text_soft_after" last_rects 0 text-soft-after
+expect_field "$text_soft_after" upload_failures 0 text-soft-after
+expect_field "$text_soft_after" partial_transfer_frames 0 text-soft-after
+expect_field "$text_soft_after" partial_present_frames 0 text-soft-after
+
+compare_png "text-snapshot-reference-parity" \
+    "$OUTDIR/snapshot-text/reference.png" \
+    "$OUTDIR/snapshot-text/soft.png" \
+    360x180 0,0,360,180 64800
+compare_png "text-snapshot-auto-parity" \
+    "$OUTDIR/snapshot-text/auto.png" \
+    "$OUTDIR/snapshot-text/soft.png" \
+    360x180 0,0,360,180 64800
+coverage_png "text-snapshot-auto-coverage" \
+    "$OUTDIR/snapshot-text/auto.png" 360x180 1000 1000
+coverage_png "text-snapshot-reference-coverage" \
+    "$OUTDIR/snapshot-text/reference.png" 360x180 1000 1000
+coverage_png "text-snapshot-soft-coverage" \
+    "$OUTDIR/snapshot-text/soft.png" 360x180 1000 1000
 
 run_fail_closed "fail-invalid-selector" invalid-render-backend \
     "$OUTDIR/fail-closed/invalid.out" "$OUTDIR/fail-closed/invalid.err" \

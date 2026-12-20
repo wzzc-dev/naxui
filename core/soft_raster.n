@@ -13,6 +13,10 @@ import libc
 const SOFT_STACK_MAX = 64
 const SOFT_MATRIX_SCALE = 1000000
 const SOFT_MATRIX_SCALE_F = 1000000.0
+const SOFT_AA_STEPS = 4
+const SOFT_AA_SAMPLES = 16
+const SOFT_AA_SAMPLE_STEP_F = 0.25
+const SOFT_AA_SAMPLE_OFFSET_F = 0.125
 
 // Decoded bitmap used by the CPU backend. Pixels are premultiplied ARGB in
 // the same layout the soft surface stores; loaders own decoding and return
@@ -363,38 +367,38 @@ fn soft_bounds_max(int a, int b):int {
     return b
 }
 
+fn soft_float_min(float a, float b):float {
+    if a < b {
+        return a
+    }
+    return b
+}
+
+fn soft_float_max(float a, float b):float {
+    if a > b {
+        return a
+    }
+    return b
+}
+
 fn soft_transform_bounds(soft_affine_t m,
                          float x0, float y0, float x1, float y1):damage_rect_t {
-    var a = (m.a as float) / SOFT_MATRIX_SCALE_F
-    var b = (m.b as float) / SOFT_MATRIX_SCALE_F
-    var c = (m.c as float) / SOFT_MATRIX_SCALE_F
-    var d = (m.d as float) / SOFT_MATRIX_SCALE_F
-    var tx = m.tx as float
-    var ty = m.ty as float
-    var ax = a * x0 + c * y0 + tx
-    var ay = b * x0 + d * y0 + ty
-    var bx = a * x1 + c * y0 + tx
-    var by = b * x1 + d * y0 + ty
-    var cx = a * x1 + c * y1 + tx
-    var cy = b * x1 + d * y1 + ty
-    var dx = a * x0 + c * y1 + tx
-    var dy = b * x0 + d * y1 + ty
-    var min_x = ax
-    var max_x = ax
-    var min_y = ay
-    var max_y = ay
-    if bx < min_x { min_x = bx }
-    if bx > max_x { max_x = bx }
-    if by < min_y { min_y = by }
-    if by > max_y { max_y = by }
-    if cx < min_x { min_x = cx }
-    if cx > max_x { max_x = cx }
-    if cy < min_y { min_y = cy }
-    if cy > max_y { max_y = cy }
-    if dx < min_x { min_x = dx }
-    if dx > max_x { max_x = dx }
-    if dy < min_y { min_y = dy }
-    if dy > max_y { max_y = dy }
+    var p0 = soft_transform_point(m, x0, y0)
+    var p1 = soft_transform_point(m, x1, y0)
+    var p2 = soft_transform_point(m, x1, y1)
+    var p3 = soft_transform_point(m, x0, y1)
+    var min_x = soft_float_min(
+        soft_float_min(p0.x, p1.x), soft_float_min(p2.x, p3.x),
+    )
+    var max_x = soft_float_max(
+        soft_float_max(p0.x, p1.x), soft_float_max(p2.x, p3.x),
+    )
+    var min_y = soft_float_min(
+        soft_float_min(p0.y, p1.y), soft_float_min(p2.y, p3.y),
+    )
+    var max_y = soft_float_max(
+        soft_float_max(p0.y, p1.y), soft_float_max(p2.y, p3.y),
+    )
     var left = (min_x as int) - 1
     var top = (min_y as int) - 1
     var right = (max_x as int) + 2
@@ -448,6 +452,74 @@ fn soft_clip_make(soft_affine_t m, int x, int y, int w, int h):soft_clip_t {
         a: f.a, b: f.b, c: f.c, d: f.d,
         tx: f.tx, ty: f.ty, det: f.det,
     }
+}
+
+fn soft_float_is_integer(float v):bool {
+    var i = v as int
+    return (i as float) == v
+}
+
+fn soft_crisp_transform_scale(soft_affine_t m):int {
+    if m.b != 0 || m.c != 0 || m.a <= 0 || m.d <= 0 || m.a != m.d ||
+       m.a % SOFT_MATRIX_SCALE != 0 {
+        return -1
+    }
+    return (m.a / SOFT_MATRIX_SCALE) as int
+}
+
+fn soft_crisp_clip_scale(soft_clip_t clip):int {
+    if clip.w <= 0 || clip.h <= 0 || clip.det == 0.0 ||
+       clip.a <= 0.0 || clip.d != clip.a ||
+       clip.b != 0.0 || clip.c != 0.0 ||
+       !soft_float_is_integer(clip.a) ||
+       !soft_float_is_integer(clip.tx) ||
+       !soft_float_is_integer(clip.ty) {
+        return -1
+    }
+    return clip.a as int
+}
+
+fn soft_surface_t.rect_is_crisp(&self):bool {
+    if soft_crisp_transform_scale(self.transform) < 0 {
+        return false
+    }
+    var i = 0
+    for i < self.clip_depth {
+        if soft_crisp_clip_scale(self.clips[i]) < 0 {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+fn soft_surface_t.crisp_rect_bounds(&self, int x, int y,
+                                    int w, int h):damage_rect_t {
+    var scale = soft_crisp_transform_scale(self.transform)
+    var left = x * scale + (self.transform.tx as int)
+    var top = y * scale + (self.transform.ty as int)
+    var bounds = damage_intersection(
+        damage_rect(left, top, w * scale, h * scale),
+        damage_rect(0, 0, self.width, self.height),
+    )
+    var i = 0
+    for i < self.clip_depth {
+        var clip = self.clips[i]
+        var clip_scale = soft_crisp_clip_scale(clip)
+        var clip_x = clip.x * clip_scale + (clip.tx as int)
+        var clip_y = clip.y * clip_scale + (clip.ty as int)
+        bounds = damage_intersection(
+            bounds,
+            damage_rect(
+                clip_x, clip_y, clip.w * clip_scale, clip.h * clip_scale,
+            ),
+        )
+        if damage_is_empty(bounds) {
+            return bounds
+        }
+        i += 1
+    }
+    return bounds
 }
 
 fn soft_pack(color_t c):u32 {
@@ -718,9 +790,76 @@ fn soft_surface_t.blend_at(&self, int x, int y, color_t c) {
     self.pixels[at] = soft_blend(self.pixels[at], c)
 }
 
+fn soft_surface_t.shape_coverage(&self, soft_float_affine_t inv,
+                                 int px, int py,
+                                 int x, int y, int w, int h,
+                                 int radius, bool stroke,
+                                 int stroke_width):int {
+    var hits = 0
+    var oy = 0
+    for oy < SOFT_AA_STEPS {
+        var sy = (py as float) + SOFT_AA_SAMPLE_OFFSET_F +
+                 (oy as float) * SOFT_AA_SAMPLE_STEP_F
+        var ox = 0
+        for ox < SOFT_AA_STEPS {
+            var sx = (px as float) + SOFT_AA_SAMPLE_OFFSET_F +
+                     (ox as float) * SOFT_AA_SAMPLE_STEP_F
+            var lx = soft_inverse_x(inv, sx, sy)
+            var ly = soft_inverse_y(inv, sx, sy)
+            var inside = false
+            if stroke {
+                inside = soft_inside_stroke(
+                    lx, ly, x, y, w, h, radius, stroke_width,
+                )
+            } else {
+                inside = soft_inside_rounded(lx, ly, x, y, w, h, radius)
+            }
+            if inside && self.point_visible(sx, sy) {
+                hits += 1
+            }
+            ox += 1
+        }
+        oy += 1
+    }
+    return hits
+}
+
+fn soft_surface_t.shape_blend(&self, int px, int py, int hits,
+                              color_t c) {
+    if hits <= 0 {
+        return
+    }
+    var alpha = (c.a as int * hits + SOFT_AA_SAMPLES / 2) /
+                SOFT_AA_SAMPLES
+    if alpha > 255 {
+        alpha = 255
+    }
+    if alpha > 0 {
+        self.blend_at(px, py, color_t{
+            r: c.r, g: c.g, b: c.b, a: alpha as u8,
+        })
+    }
+}
+
 fn soft_surface_t.fill_rect_local(&self, int x, int y, int w, int h,
                                   int radius, color_t c, bool stroke, int stroke_width) {
     if w <= 0 || h <= 0 || c.a == 0 {
+        return
+    }
+    if !stroke && radius == 0 && self.rect_is_crisp() {
+        var crisp = self.crisp_rect_bounds(x, y, w, h)
+        var y0 = crisp.y
+        var y1 = crisp.y + crisp.h
+        var py = y0
+        for py < y1 {
+            var px = crisp.x
+            var x1 = crisp.x + crisp.w
+            for px < x1 {
+                self.blend_at(px, py, c)
+                px += 1
+            }
+            py += 1
+        }
         return
     }
     var bounds = soft_transform_bounds(
@@ -740,21 +879,12 @@ fn soft_surface_t.fill_rect_local(&self, int x, int y, int w, int h,
     var y1 = soft_bounds_min(self.height, bounds.y + bounds.h)
     var py = y0
     for py < y1 {
-        var sy = (py as float) + 0.5
         var px = x0
         for px < x1 {
-            var sx = (px as float) + 0.5
-            var lx = soft_inverse_x(inv, sx, sy)
-            var ly = soft_inverse_y(inv, sx, sy)
-            var inside = false
-            if stroke {
-                inside = soft_inside_stroke(lx, ly, x, y, w, h, radius, stroke_width)
-            } else {
-                inside = soft_inside_rounded(lx, ly, x, y, w, h, radius)
-            }
-            if inside && self.point_visible(sx, sy) {
-                self.blend_at(px, py, c)
-            }
+            var hits = self.shape_coverage(
+                inv, px, py, x, y, w, h, radius, stroke, stroke_width,
+            )
+            self.shape_blend(px, py, hits, c)
             px += 1
         }
         py += 1
@@ -809,16 +939,28 @@ fn soft_surface_t.line(&self, int x1, int y1, int x2, int y2,
     var y1b = soft_bounds_min(self.height, bounds.y + bounds.h)
     var py = y0
     for py < y1b {
-        var sy = (py as float) + 0.5
         var px = x0
         for px < x1b {
-            var sx = (px as float) + 0.5
-            var lx = soft_inverse_x(inv, sx, sy)
-            var ly = soft_inverse_y(inv, sx, sy)
-            if soft_inside_line(lx, ly, x1, y1, x2, y2, width) &&
-               self.point_visible(sx, sy) {
-                self.blend_at(px, py, c)
+            var hits = 0
+            var oy = 0
+            for oy < SOFT_AA_STEPS {
+                var sy = (py as float) + SOFT_AA_SAMPLE_OFFSET_F +
+                         (oy as float) * SOFT_AA_SAMPLE_STEP_F
+                var ox = 0
+                for ox < SOFT_AA_STEPS {
+                    var sx = (px as float) + SOFT_AA_SAMPLE_OFFSET_F +
+                             (ox as float) * SOFT_AA_SAMPLE_STEP_F
+                    var lx = soft_inverse_x(inv, sx, sy)
+                    var ly = soft_inverse_y(inv, sx, sy)
+                    if soft_inside_line(lx, ly, x1, y1, x2, y2, width) &&
+                       self.point_visible(sx, sy) {
+                        hits += 1
+                    }
+                    ox += 1
+                }
+                oy += 1
             }
+            self.shape_blend(px, py, hits, c)
             px += 1
         }
         py += 1

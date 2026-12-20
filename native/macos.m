@@ -9939,6 +9939,8 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     out->width = 0;
     out->height = 0;
     out->baseline = 0;
+    out->origin_x = 0;
+    out->origin_y = 0;
     out->coverage = NULL;
     if ((family && family[0]) || spacing_milli != 0) return 0;
     if (!text || !text[0] || size <= 0 || size > 1024) return 0;
@@ -9979,6 +9981,8 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     out->width = width;
     out->height = height;
     out->baseline = baseline;
+    out->origin_x = 0;
+    out->origin_y = 0;
     out->coverage = coverage;
     return 1;
 }
@@ -9994,6 +9998,8 @@ void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
     bitmap->width = 0;
     bitmap->height = 0;
     bitmap->baseline = 0;
+    bitmap->origin_x = 0;
+    bitmap->origin_y = 0;
     bitmap->coverage = NULL;
 }
 

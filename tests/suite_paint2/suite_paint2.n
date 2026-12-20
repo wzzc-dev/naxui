@@ -1008,6 +1008,103 @@ test 'soft surface applies affine matrices and strokes rings' {
     testing.assert(ring.pixel_rgb(9, 9) == ui.rgb(0, 0, 255).pack())
 }
 
+test 'soft surface antialiases transformed rects, rounded corners, strokes, lines, and clips' {
+    var rect_surface = ui.soft_surface(8, 8, ui.rgb(255, 255, 255))
+    ui.canvas_t rect_canvas = rect_surface
+    rect_canvas.push_transform(0, 0, 0, 0, 1500, 0)
+    rect_canvas.rect(0, 0, 3, 3, 0, ui.rgb(255, 0, 0))
+    rect_canvas.pop_transform()
+    testing.assert(rect_surface.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    testing.assert(rect_surface.pixel_rgb(3, 3) == ui.rgb(255, 0, 0).pack())
+    var horizontal_edge = rect_surface.pixel_rgb(4, 3)
+    var horizontal_g = (horizontal_edge >> 8) & 255
+    testing.assert(horizontal_g > 0 && horizontal_g < 255)
+    testing.assert(horizontal_edge == ui.rgb(255, 127, 127).pack())
+    var corner_edge = rect_surface.pixel_rgb(4, 4)
+    var corner_g = (corner_edge >> 8) & 255
+    testing.assert(corner_g > horizontal_g && corner_g < 255)
+    testing.assert(corner_edge == ui.rgb(255, 191, 191).pack())
+    testing.assert(rect_surface.pixel_rgb(5, 3) == ui.rgb(255, 255, 255).pack())
+
+    var round_surface = ui.soft_surface(12, 12, ui.rgb(255, 255, 255))
+    ui.canvas_t round_canvas = round_surface
+    round_canvas.rect(0, 0, 10, 10, 8, ui.rgb(0, 0, 255))
+    testing.assert(round_surface.pixel_rgb(0, 0) == ui.rgb(255, 255, 255).pack())
+    testing.assert(round_surface.pixel_rgb(2, 2) == ui.rgb(0, 0, 255).pack())
+    testing.assert(round_surface.pixel_rgb(5, 5) == ui.rgb(0, 0, 255).pack())
+    var round_edge = round_surface.pixel_rgb(1, 1)
+    var round_r = (round_edge >> 16) & 255
+    testing.assert(round_r > 0 && round_r < 255)
+    testing.assert(round_edge == ui.rgb(96, 96, 255).pack())
+
+    var stroke_surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t stroke_canvas = stroke_surface
+    stroke_canvas.push_transform(0, 0, 0, 0, 1500, 0)
+    stroke_canvas.stroke(0, 0, 4, 4, 0, 1, ui.rgb(0, 0, 255))
+    stroke_canvas.pop_transform()
+    testing.assert(stroke_surface.pixel_rgb(0, 0) == ui.rgb(0, 0, 255).pack())
+    testing.assert(stroke_surface.pixel_rgb(2, 2) == ui.rgb(255, 255, 255).pack())
+    testing.assert(stroke_surface.pixel_rgb(5, 5) == ui.rgb(0, 0, 255).pack())
+    testing.assert(stroke_surface.pixel_rgb(6, 5) == ui.rgb(255, 255, 255).pack())
+    var stroke_edge = stroke_surface.pixel_rgb(1, 1)
+    var stroke_r = (stroke_edge >> 16) & 255
+    testing.assert(stroke_r > 0 && stroke_r < 255)
+    testing.assert(stroke_edge == ui.rgb(64, 64, 255).pack())
+
+    var line_surface = ui.soft_surface(12, 8, ui.rgb(255, 255, 255))
+    ui.canvas_t line_canvas = line_surface
+    line_canvas.push_transform(0, 0, 0, 0, 1500, 0)
+    line_canvas.line(0, 3, 6, 3, 1, ui.rgb(255, 0, 0))
+    line_canvas.pop_transform()
+    testing.assert(line_surface.pixel_rgb(4, 4) == ui.rgb(255, 0, 0).pack())
+    var line_edge = line_surface.pixel_rgb(4, 3)
+    var line_g = (line_edge >> 8) & 255
+    testing.assert(line_g > 0 && line_g < 255)
+    testing.assert(line_edge == ui.rgb(255, 191, 191).pack())
+    testing.assert(line_surface.pixel_rgb(4, 2) == ui.rgb(255, 255, 255).pack())
+
+    var clip_surface = ui.soft_surface(8, 6, ui.rgb(255, 255, 255))
+    ui.canvas_t clip_canvas = clip_surface
+    clip_canvas.push_transform(0, 0, 0, 0, 1500, 0)
+    clip_canvas.push_clip(0, 0, 1, 6)
+    clip_canvas.rect(0, 0, 8, 6, 0, ui.rgb(255, 0, 0))
+    clip_canvas.pop_clip()
+    clip_canvas.pop_transform()
+    testing.assert(clip_surface.pixel_rgb(0, 0) == ui.rgb(255, 0, 0).pack())
+    var clip_edge = clip_surface.pixel_rgb(1, 0)
+    var clip_g = (clip_edge >> 8) & 255
+    testing.assert(clip_g > 0 && clip_g < 255)
+    testing.assert(clip_edge == ui.rgb(255, 127, 127).pack())
+    testing.assert(clip_surface.pixel_rgb(2, 0) == ui.rgb(255, 255, 255).pack())
+}
+
+test 'soft surface keeps integer transforms and clips crisp' {
+    var translated = ui.soft_surface(12, 10, ui.rgb(255, 255, 255))
+    ui.canvas_t translated_canvas = translated
+    translated_canvas.push_transform(0, 0, 3, 2, 1000, 0)
+    translated_canvas.push_clip(1, 2, 3, 2)
+    translated_canvas.rect(0, 0, 4, 3, 0, ui.rgb(0, 0, 255))
+    translated_canvas.pop_clip()
+    translated_canvas.pop_transform()
+    testing.assert(translated.pixel_rgb(4, 4) == ui.rgb(0, 0, 255).pack())
+    testing.assert(translated.pixel_rgb(6, 4) == ui.rgb(0, 0, 255).pack())
+    testing.assert(translated.pixel_rgb(7, 4) == ui.rgb(255, 255, 255).pack())
+    testing.assert(translated.pixel_rgb(4, 5) == ui.rgb(255, 255, 255).pack())
+    testing.assert(translated.pixel_rgb(3, 4) == ui.rgb(255, 255, 255).pack())
+
+    var scaled = ui.soft_surface(12, 12, ui.rgb(255, 255, 255))
+    ui.canvas_t scaled_canvas = scaled
+    scaled_canvas.push_transform(0, 0, 2, 1, 2000, 0)
+    scaled_canvas.push_clip(0, 0, 2, 2)
+    scaled_canvas.rect(0, 0, 3, 2, 0, ui.rgb(0, 0, 255))
+    scaled_canvas.pop_clip()
+    scaled_canvas.pop_transform()
+    testing.assert(scaled.pixel_rgb(2, 1) == ui.rgb(0, 0, 255).pack())
+    testing.assert(scaled.pixel_rgb(5, 4) == ui.rgb(0, 0, 255).pack())
+    testing.assert(scaled.pixel_rgb(6, 4) == ui.rgb(255, 255, 255).pack())
+    testing.assert(scaled.pixel_rgb(2, 5) == ui.rgb(255, 255, 255).pack())
+}
+
 test 'soft surface draws a round-capped line' {
     var surface = ui.soft_surface(10, 10, ui.rgb(255, 255, 255))
     ui.canvas_t canvas = surface
@@ -1695,7 +1792,17 @@ fn fake_soft_bitmap(int width, int height, int baseline,
     var coverage = vec<u8>.new(value as u8, width * height)
     return new ui.soft_text_bitmap_t(
         width = width, height = height, baseline = baseline,
+        origin_x = 0, origin_y = 0,
         coverage = coverage,
+    )
+}
+
+fn fake_origin_text(string s, int size,
+                    int weight):ref<ui.soft_text_bitmap_t>? {
+    return new ui.soft_text_bitmap_t(
+        width = 1, height = 1, baseline = 1,
+        origin_x = -1, origin_y = -2,
+        coverage = vec<u8>.new(255 as u8, 1),
     )
 }
 
@@ -1747,6 +1854,8 @@ fn fake_counting_plain_text(string s, int size,
         width = g_soft_bitmap_width,
         height = g_soft_bitmap_height,
         baseline = 1,
+        origin_x = 0,
+        origin_y = 0,
         coverage = coverage,
     )
 }
@@ -1767,6 +1876,8 @@ fn fake_counting_styled_text(string s, int size, int weight, bool italic,
         width = g_soft_bitmap_width,
         height = g_soft_bitmap_height,
         baseline = 1,
+        origin_x = 0,
+        origin_y = 0,
         coverage = coverage,
     )
 }
@@ -1797,6 +1908,69 @@ test 'soft text composites coverage from the line-box top' {
     testing.assert(surface.pixel_rgb(5, 9) == ui.rgb(0, 0, 0).pack())
     testing.assert(surface.pixel_rgb(5, 12) == ui.rgb(0, 0, 0).pack())
     ui.clear_soft_text_loader()
+}
+
+test 'soft text counters distinguish cold raster, warm cache, and compositing' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_square_text)
+    var surface = ui.soft_surface(20, 12, ui.rgb(0, 0, 0))
+    var white = ui.rgb(255, 255, 255)
+    testing.assert(ui.soft_text_draw(surface, 5, 2, 'Hi', 16, 400, white))
+    var cold = ui.soft_text_cache_stats()
+    testing.assert(cold.entries == 1)
+    testing.assert(cold.bytes > 0)
+    testing.assert(cold.hits == 0)
+    testing.assert(cold.misses == 1)
+    testing.assert(cold.raster_calls == 1)
+    testing.assert(cold.raster_failures == 0)
+    testing.assert(cold.blit_calls == 1)
+    testing.assert(cold.blit_pixels == 25)
+    testing.assert(cold.composited_pixels == 4)
+
+    testing.assert(ui.soft_text_draw(surface, 5, 2, 'Hi', 16, 400, white))
+    var warm = ui.soft_text_cache_stats()
+    testing.assert(warm.entries == 1)
+    testing.assert(warm.bytes == cold.bytes)
+    testing.assert(warm.hits == 1)
+    testing.assert(warm.misses == 1)
+    testing.assert(warm.raster_calls == 1)
+    testing.assert(warm.raster_failures == 0)
+    testing.assert(warm.blit_calls == 2)
+    testing.assert(warm.blit_pixels == 50)
+    testing.assert(warm.composited_pixels == 8)
+
+    ui.set_soft_text_loader(fake_null_text)
+    testing.assert(!ui.soft_text_draw(
+        surface, 1, 1, 'null', 16, 400, white,
+    ))
+    var rejected = ui.soft_text_cache_stats()
+    testing.assert(rejected.entries == 0)
+    testing.assert(rejected.misses == 1)
+    testing.assert(rejected.raster_calls == 1)
+    testing.assert(rejected.raster_failures == 1)
+    testing.assert(rejected.blit_calls == 0)
+    testing.assert(rejected.composited_pixels == 0)
+
+    ui.set_soft_text_loader(fake_empty_text)
+    testing.assert(!ui.soft_text_draw(
+        surface, 1, 1, 'empty', 16, 400, white,
+    ))
+    var invalid = ui.soft_text_cache_stats()
+    testing.assert(invalid.entries == 0)
+    testing.assert(invalid.raster_calls == 1)
+    testing.assert(invalid.raster_failures == 1)
+    testing.assert(invalid.blit_calls == 0)
+    ui.clear_soft_text_loader()
+    testing.assert(!ui.soft_text_draw(
+        surface, 1, 1, 'missing', 16, 400, white,
+    ))
+    var missing = ui.soft_text_cache_stats()
+    testing.assert(missing.entries == 0)
+    testing.assert(missing.misses == 0)
+    testing.assert(missing.raster_calls == 1)
+    testing.assert(missing.raster_failures == 1)
+    testing.assert(missing.blit_calls == 0)
+    testing.assert(missing.composited_pixels == 0)
 }
 
 test 'soft text applies tint alpha over the destination' {
@@ -1872,6 +2046,22 @@ test 'soft text handles negative coordinates and offscreen runs' {
                                       ui.rgb(255, 255, 255)))
     testing.assert(!ui.soft_text_draw(surface, 100, 100, 'off', 16, 400,
                                       ui.rgb(255, 255, 255)))
+    ui.clear_soft_text_loader()
+}
+
+test 'soft text applies signed bitmap origin offsets' {
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_origin_text)
+    var surface = ui.soft_surface(10, 10, ui.rgb(0, 0, 0))
+    testing.assert(ui.soft_text_draw(
+        surface, 5, 5, 'overhang', 16, 700, ui.rgb(255, 255, 255),
+    ))
+    testing.assert(surface.pixel_rgb(4, 3) == 16777215)
+    testing.assert(surface.pixel_rgb(5, 5) == 0)
+    var stats = ui.soft_text_cache_stats()
+    testing.assert(stats.blit_calls == 1)
+    testing.assert(stats.blit_pixels == 16)
+    testing.assert(stats.composited_pixels == 1)
     ui.clear_soft_text_loader()
 }
 
@@ -2076,6 +2266,11 @@ test 'soft text capability passes styled rich and alpha arguments through' {
     testing.assert(stats.entries == 3)
     testing.assert(stats.hits == 0)
     testing.assert(stats.misses == 3)
+    testing.assert(stats.raster_calls == 3)
+    testing.assert(stats.raster_failures == 0)
+    testing.assert(stats.blit_calls == 3)
+    testing.assert(stats.blit_pixels == 48)
+    testing.assert(stats.composited_pixels == 3)
     ui.clear_soft_text_loader()
     ui.clear_soft_text_styled_loader()
 }
