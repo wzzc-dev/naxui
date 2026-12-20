@@ -825,10 +825,11 @@ fn paint_replay_cmds([paint_cmd_t] commands, canvas_t c) {
 // runs are replayed conservatively because their shaped extents are owned by
 // the backend's text stack, not by the display list.
 fn paint_cmd_cullable(paint_cmd_t cmd):bool {
-    return cmd.kind == PAINT_CMD_RECT || cmd.kind == PAINT_CMD_STROKE ||
+    return cmd.fallback.len() == 0 &&
+        (cmd.kind == PAINT_CMD_RECT || cmd.kind == PAINT_CMD_STROKE ||
         cmd.kind == PAINT_CMD_LINE || cmd.kind == PAINT_CMD_IMAGE ||
         cmd.kind == PAINT_CMD_SVG || cmd.kind == PAINT_CMD_TEXT ||
-        cmd.kind == PAINT_CMD_RICH_SEGMENT
+        cmd.kind == PAINT_CMD_RICH_SEGMENT)
 }
 
 fn paint_cmd_bounds(paint_cmd_t cmd):damage_rect_t {
@@ -842,33 +843,22 @@ fn paint_replay_cmds_damaged([paint_cmd_t] commands, canvas_t c,
         if cmd.kind == PAINT_CMD_PUSH_TRANSFORM || cmd.kind == PAINT_CMD_PUSH_AFFINE {
             transform_depth += 1
             paint_replay_cmd(cmd, c)
-            continue
         } else if cmd.kind == PAINT_CMD_POP_TRANSFORM || cmd.kind == PAINT_CMD_POP_AFFINE {
             if transform_depth > 0 {
                 transform_depth -= 1
             }
             paint_replay_cmd(cmd, c)
-            continue
         } else if cmd.kind == PAINT_CMD_CLEAR {
             // The damaged root repaints only the declared area. Replaying a
             // full clear here would erase the retained frame outside it.
-            continue
+        } else if transform_depth == 0 && paint_cmd_cullable(cmd) &&
+                  !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
+            // Culled: neither the primitive nor its deferred fallback can
+            // touch the damaged area. Fallback-bearing commands are never
+            // marked cullable by paint_cmd_cullable.
+        } else {
+            paint_replay_cmd(cmd, c)
         }
-        if transform_depth == 0 && paint_cmd_cullable(cmd) &&
-           !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
-            var fallback_touched = false
-            for fallback in cmd.fallback {
-                if damage_region_intersects(damage, paint_cmd_bounds(fallback)) {
-                    fallback_touched = true
-                }
-            }
-            if !fallback_touched {
-                // Culled: neither the primitive nor its deferred fallback can
-                // touch the damaged area.
-                continue
-            }
-        }
-        paint_replay_cmd(cmd, c)
     }
 }
 
