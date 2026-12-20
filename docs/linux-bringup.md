@@ -1132,10 +1132,13 @@ snapshots. Their reports keep `render=fail-closed`, `active=0`,
 Retained damage transport is enabled on both accepted hosts:
 
 - GTK3 transfers damaged rectangles through `glTexSubImage2D` into its one
-  per-window texture, then draws one full quad. `soft_region_capability()`
-  reports 1; `partial_transfer_frames` is counted only after the asynchronous
-  GL draw succeeds, while `partial_present_frames` remains 0. This is partial
-  upload, not true GPU partial present.
+  per-window texture and scissors the full-screen quad draw to those damage
+  rectangles. `soft_region_capability()` reports 2; both
+  `partial_transfer_frames` and `partial_present_frames` advance only after
+  the asynchronous GL draw succeeds. GtkGLArea still composites the retained
+  widget surface to the window after GL rendering, so this is damage-scissored
+  retained present at the renderer layer, not OS-level dirty-rect swap-chain
+  presentation.
 - X11 Cairo copies the clipped damaged rectangles into the retained surface
   and presents those damaged clips. `soft_region_capability()` reports 2, and
   both `partial_transfer_frames` and `partial_present_frames` advance after a
@@ -1175,7 +1178,7 @@ The smoke verifies:
 - normal GTK and Cairo gate close lifecycles;
 - live GTK and Cairo soft windows across resize and unmap/map expose cycles,
   including exact RGB parity between the resize and expose captures.
-- both GTK (`capability=1`) and Cairo (`capability=2`) damage probes for the
+- both GTK and Cairo (`capability=2`) damage probes for the
   initial full frame, paint-only `update_frame` damage, binding-update damage,
   retained label text and foreground-color damage, partial transfer/present
   counters, and full-frame re-upload after unmap/map expose, with screenshot
@@ -1201,4 +1204,5 @@ standalone text smoke writes artifacts under
 `test-results/linux-runtime/soft-text/`. Text parity is scoped to the opaque
 white Latin fixture under grayscale AA, not Cairo LCD subpixel AA or arbitrary
 font/layout coverage. It does not claim general AA parity, performance targets,
-a universal CPU backend, a glyph atlas, or true GPU partial present.
+a universal CPU backend, a glyph atlas, or OS-level dirty-rect swap-chain
+presentation.
