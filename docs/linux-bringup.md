@@ -1113,11 +1113,12 @@ presenter; it does not replace the default platform adapters.
 
 Soft transport is accepted only on Linux GTK3 + `GtkGLArea` and X11 Cairo:
 
-- GTK3 uploads the complete CPU-painted frame to a per-window texture. The draw
-  callback queues rendering; `verified=1` is reported only after that callback
-  actually presents the uploaded frame.
-- X11 Cairo, selected with `NAXUI_NATIVE=cairo`, copies the complete frame
-  synchronously into the retained Xlib surface and marks it verified immediately.
+- GTK3 retains the complete CPU-painted shadow surface and uploads into a
+  per-window texture. The draw callback queues rendering; `verified=1` is
+  reported only after that callback actually presents the uploaded frame.
+- X11 Cairo, selected with `NAXUI_NATIVE=cairo`, retains the Xlib surface.
+  Full-frame uploads copy synchronously and mark it verified immediately;
+  retained damage copies clipped damaged rectangles and presents those clips.
 - An offscreen snapshot writes premultiplied ARGB pixels directly to PNG.
 
 Unsupported requests fail closed without falling back: invalid selectors,
@@ -1126,9 +1127,30 @@ Unsupported requests fail closed without falling back: invalid selectors,
 snapshots. Their reports keep `render=fail-closed`, `active=0`,
 `soft_active=0` and `soft_verified=0`.
 
-Phase 1 always transfers a complete frame after CPU damage-aware replay, even
-when the CPU painted only damaged rectangles. `partial_present_frames` remains
-0; this is not partial GPU present or retained-frame GPU damage replacement.
+Retained damage transport is enabled on both accepted hosts:
+
+- GTK3 transfers damaged rectangles through `glTexSubImage2D` into its one
+  per-window texture, then draws one full quad. `soft_region_capability()`
+  reports 1; `partial_transfer_frames` is counted only after the asynchronous
+  GL draw succeeds, while `partial_present_frames` remains 0. This is partial
+  upload, not true GPU partial present.
+- X11 Cairo copies the clipped damaged rectangles into the retained surface
+  and presents those damaged clips. `soft_region_capability()` reports 2, and
+  both `partial_transfer_frames` and `partial_present_frames` advance after a
+  successful flush.
+
+Invalid rectangles, resize/expose invalidation, GL context invalidation, or a
+partial transfer/draw/flush failure force a complete-frame fallback/re-upload
+and wake the native presenter to repaint a full frame. GTK pending damage
+coalesces up to three distinct rectangles before transfer. The CPU shadow
+remains authoritative; invalidation clears retained readiness
+(`window_soft_ready`) so later frames cannot diff or skip against pixels that
+were not actually shown.
+
+Paint-only fixed-size `update_frame` mutations and binding updates preserve the
+layout epoch and reset only the paint hash cache, enabling retained damage
+plans instead of forcing a full frame. Composited-list scroll remains
+unsupported under soft transport and stays outside this retained damage path.
 
 ### 12.2 Runtime smoke and evidence
 
@@ -1144,8 +1166,13 @@ The smoke verifies:
 - normal GTK and Cairo gate close lifecycles;
 - live GTK and Cairo soft windows across resize and unmap/map expose cycles,
   including exact RGB parity between the resize and expose captures.
+- both GTK (`capability=1`) and Cairo (`capability=2`) damage probes for the
+  initial full frame, paint-only `update_frame` damage, binding-update damage,
+  partial transfer/present counters, and full-frame re-upload after unmap/map
+  expose, with screenshot diffs and binding/expose parity.
 
-Linux CI builds the probes and uploads artifacts under
-`test-results/linux-runtime/soft-render-core/`. The pixel evidence in this slice
-is limited to the integer/aligned smoke primitives and does not claim general
-text/anti-aliasing parity, performance targets, or partial GPU present.
+Linux CI builds the snapshot, gate, and `build-linux/soft-damage-probe` probes
+and uploads artifacts under `test-results/linux-runtime/soft-render-core/`. The
+pixel evidence in this slice is limited to the integer/aligned smoke primitives
+and damage counters; it does not claim general text/anti-aliasing parity,
+performance targets, a universal CPU backend, or true GPU partial present.

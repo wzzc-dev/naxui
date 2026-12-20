@@ -46,8 +46,16 @@ const char *nu_linux_render_name(void);
 const char *nu_linux_render_reason(void);
 int nu_linux_render_window_active(int id);
 int nu_linux_render_window_verified(int id);
+int nu_linux_render_window_ready(int id);
 int nu_linux_soft_frame_upload(const uint32_t *pixels, int64_t width,
                                int64_t height);
+int nu_linux_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                      int64_t height,
+                                      const nu_present_rect_t *rects,
+                                      int64_t count);
+int nu_linux_soft_region_capability(void);
+int nu_linux_soft_partial_transfer_frames(void);
+int nu_linux_soft_partial_present_frames(void);
 int nu_linux_soft_snapshot_end(const uint32_t *pixels, int64_t width,
                                int64_t height, const char *path);
 
@@ -86,6 +94,11 @@ int nu_render_backend_window_verified(int id) {
     return nu_linux_render_window_verified(id);
 }
 
+int nu_render_backend_window_ready(int id) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_render_window_ready(id);
+}
+
 int nu_render_backend_active(void) {
     int selection = naxui_render_selection();
     if (selection != NU_RENDER_SELECTION_SOFT) return 0;
@@ -116,6 +129,25 @@ const char *nu_render_backend_reason(void) {
     return nu_linux_render_reason();
 }
 
+int nu_soft_region_capability(void) {
+    int selection = naxui_render_selection();
+    if (selection == NU_RENDER_SELECTION_INVALID ||
+        selection != NU_RENDER_SELECTION_SOFT) {
+        return 0;
+    }
+    return nu_linux_soft_region_capability();
+}
+
+int nu_render_backend_soft_partial_transfer_frames(void) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_soft_partial_transfer_frames();
+}
+
+int nu_render_backend_soft_partial_present_frames(void) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_soft_partial_present_frames();
+}
+
 int nu_render_backend_soft_selected(void) {
     return naxui_render_selection() == NU_RENDER_SELECTION_SOFT;
 }
@@ -128,6 +160,15 @@ int nu_soft_frame_upload(const uint32_t *pixels, int64_t width,
                          int64_t height) {
     if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
     return nu_linux_soft_frame_upload(pixels, width, height);
+}
+
+int nu_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                int64_t height,
+                                const nu_present_rect_t *rects,
+                                int64_t count) {
+    if (naxui_render_selection() != NU_RENDER_SELECTION_SOFT) return 0;
+    return nu_linux_soft_frame_upload_region(pixels, width, height, rects,
+                                             count);
 }
 
 int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
@@ -171,6 +212,11 @@ int nu_render_backend_window_verified(int id) {
     return 0;
 }
 
+int nu_render_backend_window_ready(int id) {
+    (void) id;
+    return 0;
+}
+
 int nu_render_backend_active(void) {
     return 0;
 }
@@ -198,11 +244,35 @@ const char *nu_render_backend_reason(void) {
     return "auto-default";
 }
 
+int nu_soft_region_capability(void) {
+    return 0;
+}
+
+int nu_render_backend_soft_partial_transfer_frames(void) {
+    return 0;
+}
+
+int nu_render_backend_soft_partial_present_frames(void) {
+    return 0;
+}
+
 int nu_soft_frame_upload(const uint32_t *pixels, int64_t width,
                          int64_t height) {
     (void) pixels;
     (void) width;
     (void) height;
+    return 0;
+}
+
+int nu_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                int64_t height,
+                                const nu_present_rect_t *rects,
+                                int64_t count) {
+    (void) pixels;
+    (void) width;
+    (void) height;
+    (void) rects;
+    (void) count;
     return 0;
 }
 

@@ -238,7 +238,7 @@ fn apply_binding_updates(ref<run_window_t> w, ref<binding_updates_t> updates,
         relayout_window(w)
         settle_window_tree(w, previous)
     } else {
-        if result.changed { w.layout_epoch = 0 }
+        if result.changed { ui.reset_paint_hash_cache() }
         if result.changed && w.decimal_grid is ref<ui.decimal_grid_t> {
             w.decimal_grid = window_decimal_grid(w.root, w.box, w.state.width, w.state.height)
             w.accessibility_dirty = true

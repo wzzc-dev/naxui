@@ -122,7 +122,16 @@ void ng_close(void);
 int ng_soft_enable(int id);
 void ng_soft_invalidate(int id);
 int ng_soft_frame_upload(const uint32_t *pixels, int64_t width, int64_t height);
+int ng_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                int64_t height,
+                                const nu_present_rect_t *rects,
+                                int64_t count);
+int ng_soft_window_ready(int id);
 int ng_soft_window_verified(int id);
+int ng_soft_window_has_retained(int id);
+int ng_soft_callback_transfer_kind(int id);
+int ng_soft_take_callback_transfer(int id);
+int ng_observe_external_context(void *context);
 int ng_soft_needs_draw(int id);
 
 #ifdef NAXUI_GTK_A11Y
@@ -482,6 +491,7 @@ typedef struct {
     int destroy_requested;
     int soft_active;
     int soft_verified;
+    int soft_partial_upload;
 } nu_gtk_window_t;
 
 static nu_gtk_window_t g_windows[NU_MAX_WINDOWS];
@@ -503,6 +513,8 @@ static int g_render_soft_snapshot = 0;
 static int g_render_soft_failed = 0;
 static int g_render_soft_snapshot_width = 0;
 static int g_render_soft_snapshot_height = 0;
+static int g_soft_partial_transfer_frames = 0;
+static int g_soft_partial_present_frames = 0;
 static char g_render_soft_reason[64] = "soft-cpu-unavailable";
 static GdkAtom g_gtk_clipboard_atom = NULL;
 
@@ -516,6 +528,8 @@ static void nax_render_soft_reset(void) {
     g_render_soft_snapshot = 0;
     g_render_soft_snapshot_width = 0;
     g_render_soft_snapshot_height = 0;
+    g_soft_partial_transfer_frames = 0;
+    g_soft_partial_present_frames = 0;
     if (!g_render_soft_failed) {
         nax_render_soft_reason_set("soft-cpu-unavailable");
     }
@@ -577,6 +591,12 @@ static int nax_emit_signal_event(void *data, int event) {
     g_event_window = id;
     g_event = event;
     return id;
+}
+
+static void nax_soft_wake_repaint(int id) {
+    if (id >= 0 && id < NU_MAX_WINDOWS) {
+        nax_emit_signal_event(nax_window_signal_data(id), 8);
+    }
 }
 
 int nu_open(int w, int h, const char *title);
@@ -1519,10 +1539,57 @@ static gboolean gtk_draw_cb(void *area, void *cr, void *data) {
     gtk_gl_area_make_current(area);
     if (gtk_gl_area_get_error && gtk_gl_area_get_error(area)) {
         fprintf(stderr, "native: GtkGLArea context is not available\n");
+        if (g_windows[id].soft_active) {
+            ng_soft_invalidate(id);
+            g_windows[id].soft_verified = 0;
+            g_windows[id].soft_partial_upload = 0;
+            nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+            nax_emit_signal_event(data, 8);
+        }
         return 0;
     }
+    void *context = NULL;
+    if (gtk_gl_area_get_context) context = gtk_gl_area_get_context(area);
+    int context_changed = ng_observe_external_context(context);
+    if (context_changed && g_windows[id].soft_active) {
+        ng_soft_invalidate(id);
+        g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+        nax_emit_signal_event(data, 8);
+        return 1;
+    }
+    int kind = ng_soft_callback_transfer_kind(id);
+    if (g_windows[id].soft_active && kind == 0 &&
+        ng_soft_window_has_retained(id)) {
+        // GtkGLArea invokes render for compositor/unmap-map exposes, not only
+        // for queued soft uploads. Treat those as invalidation and ask NaxUI
+        // for a complete repaint instead of trusting the retained texture.
+        ng_soft_invalidate(id);
+        g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+        nax_emit_signal_event(data, 8);
+        return 1;
+    }
     ng_present();
-    g_windows[id].soft_verified = ng_soft_window_verified(id);
+    int consumed = ng_soft_take_callback_transfer(id);
+    if (kind != 0 && consumed == 0 && g_windows[id].soft_active) {
+        ng_soft_invalidate(id);
+        g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+        nax_emit_signal_event(data, 8);
+    } else {
+        if (consumed == 2) {
+            g_soft_partial_transfer_frames += 1;
+            nax_render_soft_reason_set(
+                "soft-cpu-gl-subimage-full-present");
+        } else if (consumed == 1) {
+            nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
+        }
+        g_windows[id].soft_verified = ng_soft_window_verified(id);
+    }
     if (ng_soft_needs_draw(id) && gtk_widget_queue_draw) {
         gtk_widget_queue_draw(area);
     }
@@ -1730,6 +1797,8 @@ static void gtk_size_allocate_cb(void *widget, GdkRectangle *alloc, void *data) 
         ng_select_window(id);
         ng_resize(alloc->width, alloc->height);
         g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
     }
     g_event_width = alloc->width;
     g_event_height = alloc->height;
@@ -1939,6 +2008,81 @@ static int nax_cairo_copy_soft_frame(int id, const uint32_t *pixels,
     return status == CAIRO_STATUS_SUCCESS ? 1 : 0;
 }
 
+static int nax_soft_rects_valid(const nu_present_rect_t *rects, int64_t count,
+                                int64_t width, int64_t height) {
+    if (!rects || count < 1 || count > 3 || width < 1 || height < 1) return 0;
+    for (int64_t i = 0; i < count; ++i) {
+        int64_t x = rects[i].x;
+        int64_t y = rects[i].y;
+        int64_t w = rects[i].w;
+        int64_t h = rects[i].h;
+        if (x < 0 || y < 0 || w < 1 || h < 1) return 0;
+        if (x >= width || y >= height) return 0;
+        if (w > width - x || h > height - y) return 0;
+    }
+    return 1;
+}
+
+static int nax_cairo_flush_soft_surface(void) {
+    if (!g_surface) return 0;
+    cairo_surface_flush(g_surface);
+    if (g_dpy) XFlush(g_dpy);
+    return cairo_surface_status(g_surface) == CAIRO_STATUS_SUCCESS;
+}
+
+static int nax_cairo_copy_soft_region(int id, const uint32_t *pixels,
+                                      int64_t width, int64_t height,
+                                      const nu_present_rect_t *rects,
+                                      int64_t count) {
+    if (id != 0 || !pixels || width < 1 || height < 1 ||
+        g_linux_backend != NAXUI_LINUX_BACKEND_X11_CAIRO ||
+        !g_windows[0].open || !g_windows[0].soft_active ||
+        width != g_width || height != g_height || !g_surface ||
+        !nax_soft_rects_valid(rects, count, width, height)) {
+        return 0;
+    }
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) return 0;
+    cairo_surface_t *source = cairo_image_surface_create_for_data(
+        (unsigned char *) pixels, CAIRO_FORMAT_ARGB32, (int) width, (int) height,
+        (int) width * 4);
+    if (!source || cairo_surface_status(source) != CAIRO_STATUS_SUCCESS) {
+        if (source) cairo_surface_destroy(source);
+        return 0;
+    }
+    cairo_surface_mark_dirty(source);
+    cairo_t *cr = cairo_create(g_surface);
+    if (!cr || cairo_status(cr) != CAIRO_STATUS_SUCCESS) {
+        if (cr) cairo_destroy(cr);
+        cairo_surface_destroy(source);
+        return 0;
+    }
+    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+    cairo_identity_matrix(cr);
+    cairo_reset_clip(cr);
+    cairo_set_source_surface(cr, source, 0.0, 0.0);
+    for (int64_t i = 0; i < count; ++i) {
+        cairo_save(cr);
+        cairo_rectangle(cr, (double) rects[i].x, (double) rects[i].y,
+                        (double) rects[i].w, (double) rects[i].h);
+        cairo_clip(cr);
+        cairo_identity_matrix(cr);
+        cairo_paint(cr);
+        cairo_restore(cr);
+        if (cairo_status(cr) != CAIRO_STATUS_SUCCESS) break;
+    }
+    cairo_surface_flush(g_surface);
+    if (g_dpy) XFlush(g_dpy);
+    int status = cairo_status(cr);
+    if (cairo_surface_status(g_surface) != CAIRO_STATUS_SUCCESS ||
+        cairo_surface_status(source) != CAIRO_STATUS_SUCCESS) {
+        status = -1;
+    }
+    cairo_destroy(cr);
+    cairo_surface_destroy(source);
+    return status == CAIRO_STATUS_SUCCESS ? 1 : 0;
+}
+
 static int nax_cairo_soft_snapshot(const uint32_t *pixels, int64_t width,
                                    int64_t height, const char *path) {
     if (!pixels || !path || width < 1 || height < 1) return -1;
@@ -1962,47 +2106,153 @@ static int nax_cairo_soft_snapshot(const uint32_t *pixels, int64_t width,
     return status == CAIRO_STATUS_SUCCESS ? 0 : status;
 }
 
-int nu_linux_soft_frame_upload(const uint32_t *pixels, int64_t width,
-                               int64_t height) {
-    if (!nu_render_backend_soft_selected() || !pixels || width < 1 ||
-        height < 1 || g_render_soft_failed || g_render_soft_snapshot ||
-        !g_render_soft_prepared || g_current_window < 0 ||
-        g_current_window >= NU_MAX_WINDOWS) {
-        return 0;
-    }
-    int id = g_current_window;
-    if (!g_windows[id].open || !g_windows[id].soft_active) return 0;
-    if (width != g_windows[id].width || height != g_windows[id].height) {
-        if (ng_select_window(id)) ng_soft_invalidate(id);
-        g_windows[id].soft_verified = 0;
+static int nax_soft_dimensions_valid(int64_t width, int64_t height) {
+    if (width < 1 || height < 1 || width > 268435456 ||
+        height > 268435456) {
         return 0;
     }
     uint64_t count64 = (uint64_t) width * (uint64_t) height;
-    if (count64 == 0 || count64 > 268435456U) {
-        if (ng_select_window(id)) ng_soft_invalidate(id);
-        g_windows[id].soft_verified = 0;
+    return count64 > 0 && count64 <= 268435456U;
+}
+
+static void nax_soft_transport_invalidate(int id, const char *reason) {
+    if (id < 0 || id >= NU_MAX_WINDOWS) return;
+    if (ng_select_window(id)) ng_soft_invalidate(id);
+    g_windows[id].soft_verified = 0;
+    g_windows[id].soft_partial_upload = 0;
+    nax_render_soft_reason_set(reason);
+    nax_soft_wake_repaint(id);
+}
+
+static const char *nax_soft_full_reason(void) {
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
+        return "soft-cpu-cairo-copy-full-frame";
+    }
+    return "soft-cpu-gl-upload-full-frame";
+}
+
+int nu_linux_soft_frame_upload(const uint32_t *pixels, int64_t width,
+                               int64_t height) {
+    if (!nu_render_backend_soft_selected() || !pixels ||
+        g_render_soft_failed || g_render_soft_snapshot ||
+        !g_render_soft_prepared) {
+        return 0;
+    }
+    int id = g_current_window;
+    if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].open ||
+        !g_windows[id].soft_active) {
+        return 0;
+    }
+    if (!nax_soft_dimensions_valid(width, height) ||
+        width != g_windows[id].width || height != g_windows[id].height) {
+        nax_soft_transport_invalidate(id, nax_soft_full_reason());
         return 0;
     }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
         if (!ng_select_window(id) ||
             !ng_soft_frame_upload(pixels, width, height)) {
-            if (ng_select_window(id)) ng_soft_invalidate(id);
-            g_windows[id].soft_verified = 0;
+            nax_soft_transport_invalidate(id,
+                                          "soft-cpu-gl-upload-full-frame");
             return 0;
         }
         g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
         if (g_gtk_area && gtk_widget_queue_draw) {
             gtk_widget_queue_draw(g_gtk_area);
+            return 1;
         }
-        return 1;
+        nax_soft_transport_invalidate(id, "soft-cpu-gl-upload-full-frame");
+        return 0;
     }
     if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
         !g_use_gl && g_current_window == 0) {
         int ok = nax_cairo_copy_soft_frame(0, pixels, width, height);
         g_windows[0].soft_verified = ok ? 1 : 0;
+        g_windows[0].soft_partial_upload = 0;
+        if (ok) {
+            nax_render_soft_reason_set("soft-cpu-cairo-copy-full-frame");
+        } else {
+            nax_soft_transport_invalidate(
+                0, "soft-cpu-cairo-copy-full-frame");
+        }
         return ok;
     }
-    g_windows[id].soft_verified = 0;
+    nax_soft_transport_invalidate(id, nax_soft_full_reason());
+    return 0;
+}
+
+int nu_linux_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                      int64_t height,
+                                      const nu_present_rect_t *rects,
+                                      int64_t count) {
+    if (!nu_render_backend_soft_selected() || !pixels ||
+        g_render_soft_failed || g_render_soft_snapshot ||
+        !g_render_soft_prepared) {
+        return 0;
+    }
+    int id = g_current_window;
+    if (id < 0 || id >= NU_MAX_WINDOWS || !g_windows[id].open ||
+        !g_windows[id].soft_active) {
+        return 0;
+    }
+    if (!nax_soft_dimensions_valid(width, height) ||
+        width != g_windows[id].width || height != g_windows[id].height) {
+        nax_soft_transport_invalidate(id, nax_soft_full_reason());
+        return 0;
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+        if (!ng_select_window(id) ||
+            !ng_soft_frame_upload_region(pixels, width, height, rects,
+                                         count)) {
+            nax_soft_transport_invalidate(id,
+                                          "soft-cpu-gl-upload-full-frame");
+            return 0;
+        }
+        int kind = ng_soft_callback_transfer_kind(id);
+        if (kind != 1 && kind != 2) {
+            nax_soft_transport_invalidate(id,
+                                          "soft-cpu-gl-upload-full-frame");
+            return 0;
+        }
+        g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = kind == 2 ? 1 : 0;
+        nax_render_soft_reason_set(
+            kind == 2 ? "soft-cpu-gl-subimage-full-present"
+                      : "soft-cpu-gl-upload-full-frame");
+        if (g_gtk_area && gtk_widget_queue_draw) {
+            gtk_widget_queue_draw(g_gtk_area);
+            return 1;
+        }
+        nax_soft_transport_invalidate(id, "soft-cpu-gl-upload-full-frame");
+        return 0;
+    }
+    if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+        !g_use_gl && g_current_window == 0) {
+        int partial = g_windows[0].soft_verified &&
+                      nax_soft_rects_valid(rects, count, width, height);
+        if (partial) {
+            int ok = nax_cairo_copy_soft_region(0, pixels, width, height,
+                                                rects, count);
+            if (ok) {
+                g_windows[0].soft_verified = 1;
+                g_windows[0].soft_partial_upload = 1;
+                nax_render_soft_reason_set("soft-cpu-cairo-copy-damage");
+                return 1;
+            }
+        }
+        g_windows[0].soft_partial_upload = 0;
+        int ok = nax_cairo_copy_soft_frame(0, pixels, width, height);
+        g_windows[0].soft_verified = ok ? 1 : 0;
+        if (ok) {
+            nax_render_soft_reason_set("soft-cpu-cairo-copy-full-frame");
+        } else {
+            nax_soft_transport_invalidate(
+                0, "soft-cpu-cairo-copy-full-frame");
+        }
+        return ok;
+    }
+    nax_soft_transport_invalidate(id, nax_soft_full_reason());
     return 0;
 }
 
@@ -2298,6 +2548,8 @@ int nu_linux_render_prepare_window(void) {
     g_render_soft_prepared = 1;
     g_render_soft_snapshot = 0;
     g_render_soft_failed = 0;
+    g_soft_partial_transfer_frames = 0;
+    g_soft_partial_present_frames = 0;
     const char *requested = getenv("NAXUI_NATIVE");
     if (requested &&
         (strcmp(requested, "gl") == 0 || strcmp(requested, "x11") == 0)) {
@@ -2328,6 +2580,8 @@ int nu_linux_render_prepare_snapshot(int width, int height) {
     g_render_soft_prepared = 1;
     g_render_soft_snapshot = 1;
     g_render_soft_failed = 0;
+    g_soft_partial_transfer_frames = 0;
+    g_soft_partial_present_frames = 0;
     g_render_soft_snapshot_width = width;
     g_render_soft_snapshot_height = height;
     nax_render_soft_reason_set("soft-cpu-png");
@@ -2349,6 +2603,41 @@ int nu_linux_render_window_verified(int id) {
            g_windows[id].soft_verified;
 }
 
+int nu_linux_render_window_ready(int id) {
+    if (g_render_soft_failed || id < 0 || id >= NU_MAX_WINDOWS) return 0;
+    if (!g_windows[id].open || !g_windows[id].soft_active) return 0;
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+        return ng_soft_window_ready(id);
+    }
+    if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+        !g_use_gl) {
+        return g_windows[0].soft_verified;
+    }
+    return 0;
+}
+
+int nu_linux_soft_region_capability(void) {
+    if (g_render_soft_failed || g_render_soft_snapshot ||
+        !g_render_soft_prepared || nax_render_soft_window_count() == 0) {
+        return 0;
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+        return 1;
+    }
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO && !g_use_gl) {
+        return 2;
+    }
+    return 0;
+}
+
+int nu_linux_soft_partial_transfer_frames(void) {
+    return g_soft_partial_transfer_frames;
+}
+
+int nu_linux_soft_partial_present_frames(void) {
+    return g_soft_partial_present_frames;
+}
+
 const char *nu_linux_render_name(void) {
     if (g_render_soft_failed) return "fail-closed";
     if (g_render_soft_snapshot || nax_render_soft_window_count() > 0 ||
@@ -2362,12 +2651,7 @@ const char *nu_linux_render_reason(void) {
     if (g_render_soft_failed) return g_render_soft_reason;
     if (g_render_soft_snapshot) return "soft-cpu-png";
     if (nax_render_soft_window_count() > 0) {
-        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
-            return "soft-cpu-gl-upload-full-frame";
-        }
-        if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
-            return "soft-cpu-cairo-copy-full-frame";
-        }
+        return g_render_soft_reason;
     }
     if (g_render_soft_prepared) return "soft-cpu-awaiting-window";
     return "soft-cpu-unavailable";
@@ -2434,12 +2718,7 @@ const char *nu_present_backend_reason(void) {
     if (g_render_soft_failed) return g_render_soft_reason;
     if (g_render_soft_snapshot) return "soft-cpu-png";
     if (nax_render_soft_window_count() > 0) {
-        if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
-            return "soft-cpu-gl-upload-full-frame";
-        }
-        if (g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO) {
-            return "soft-cpu-cairo-copy-full-frame";
-        }
+        return g_render_soft_reason;
     }
     if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL) {
         return "gl-pbuffer";
@@ -2904,6 +3183,7 @@ int nu_open(int w, int h, const char *title) {
     g_windows[g_current_window].height = h;
     g_windows[g_current_window].soft_active = 0;
     g_windows[g_current_window].soft_verified = 0;
+    g_windows[g_current_window].soft_partial_upload = 0;
     int want_gtk = 1;
     int force_gtk = 0;
     if (requested) {
@@ -2932,6 +3212,7 @@ int nu_open(int w, int h, const char *title) {
             g_window_count += 1;
             g_windows[g_current_window].soft_active = 0;
             g_windows[g_current_window].soft_verified = 0;
+            g_windows[g_current_window].soft_partial_upload = 0;
             snprintf(g_window_title, sizeof(g_window_title), "%s",
                      title ? title : "NaxUI");
             return 1;
@@ -2949,6 +3230,7 @@ int nu_open(int w, int h, const char *title) {
             g_event = 0;
             g_windows[g_current_window].soft_active = 0;
             g_windows[g_current_window].soft_verified = 0;
+            g_windows[g_current_window].soft_partial_upload = 0;
             ng_close();
         }
         if (g_current_window != 0) {
@@ -3009,6 +3291,7 @@ int nu_open(int w, int h, const char *title) {
         g_window_count += 1;
         g_windows[g_current_window].soft_active = 0;
         g_windows[g_current_window].soft_verified = 0;
+        g_windows[g_current_window].soft_partial_upload = 0;
         snprintf(g_window_title, sizeof(g_window_title), "%s",
                  title ? title : "NaxUI");
         return 1;
@@ -3022,6 +3305,7 @@ int nu_open(int w, int h, const char *title) {
     g_window_count += 1;
     g_windows[g_current_window].soft_active = 0;
     g_windows[g_current_window].soft_verified = 0;
+    g_windows[g_current_window].soft_partial_upload = 0;
     snprintf(g_window_title, sizeof(g_window_title), "%s",
              title ? title : "NaxUI");
     return 1;
@@ -3092,6 +3376,7 @@ int nu_window_close(int id) {
         g_windows[id].borderless = 0;
         g_windows[id].soft_active = 0;
         g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
         if (g_window_count > 0) g_window_count -= 1;
         if (g_event_window == id) {
             g_event_window = -1;
@@ -3980,6 +4265,7 @@ int nu_linux_render_accept_window(int id) {
         }
         g_windows[id].soft_active = 1;
         g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
         nax_render_soft_reason_set("soft-cpu-gl-upload-full-frame");
         return 1;
     }
@@ -3995,6 +4281,7 @@ int nu_linux_render_accept_window(int id) {
         }
         g_windows[0].soft_active = 1;
         g_windows[0].soft_verified = 0;
+        g_windows[0].soft_partial_upload = 0;
         nax_render_soft_reason_set("soft-cpu-cairo-copy-full-frame");
         return 1;
     }
@@ -4285,8 +4572,12 @@ int nu_present(void) {
         }
         int id = g_current_window;
         if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
-            if (!ng_soft_needs_draw(id) || !g_gtk_area ||
-                !gtk_widget_queue_draw) {
+            if (!ng_soft_needs_draw(id)) {
+                return 0;
+            }
+            if (!g_gtk_area || !gtk_widget_queue_draw) {
+                nax_soft_transport_invalidate(
+                    id, "soft-cpu-gl-upload-full-frame");
                 return 0;
             }
             gtk_widget_queue_draw(g_gtk_area);
@@ -4294,13 +4585,15 @@ int nu_present(void) {
         }
         if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
             !g_use_gl) {
-            if (!g_cr || !g_surface) {
-                g_windows[0].soft_verified = 0;
+            g_windows[0].soft_partial_upload = 0;
+            if (!g_windows[0].soft_verified || !g_cr || !g_surface ||
+                !nax_cairo_flush_soft_surface()) {
+                nax_soft_transport_invalidate(
+                    0, "soft-cpu-cairo-copy-full-frame");
                 return 0;
             }
-            cairo_surface_flush(g_surface);
-            if (g_dpy) XFlush(g_dpy);
-            return g_windows[0].soft_verified ? 1 : 0;
+            nax_render_soft_reason_set("soft-cpu-cairo-copy-full-frame");
+            return 1;
         }
         return 0;
     }
@@ -4320,10 +4613,39 @@ int nu_present(void) {
 }
 
 int nu_present_region(const nu_present_rect_t *rects, int64_t count) {
-    (void) rects;
-    (void) count;
-    // GTK/EGL swap the whole buffer; X11/Cairo already writes incrementally
-    // into the retained surface. Both paths use the same full-frame entry.
+    if (!nax_render_host_paint_suppressed()) return nu_present();
+    if (nu_render_backend_invalid_selected() || g_render_soft_failed ||
+        g_render_soft_snapshot || g_current_window < 0 ||
+        g_current_window >= NU_MAX_WINDOWS ||
+        !g_windows[g_current_window].open ||
+        !g_windows[g_current_window].soft_active) {
+        return 0;
+    }
+    int id = g_current_window;
+    if (g_linux_backend == NAXUI_LINUX_BACKEND_GTK3_GL && g_use_gtk) {
+        return nu_present();
+    }
+    if (id == 0 && g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
+        !g_use_gl) {
+        if (g_windows[0].soft_partial_upload &&
+            g_windows[0].soft_verified &&
+            nax_soft_rects_valid(rects, count,
+                                 g_windows[0].width,
+                                 g_windows[0].height)) {
+            if (!nax_cairo_flush_soft_surface()) {
+                nax_soft_transport_invalidate(
+                    0, "soft-cpu-cairo-copy-full-frame");
+                return 0;
+            }
+            g_soft_partial_transfer_frames += 1;
+            g_soft_partial_present_frames += 1;
+            g_windows[0].soft_partial_upload = 0;
+            nax_render_soft_reason_set("soft-cpu-cairo-copy-damage");
+            return 1;
+        }
+        g_windows[0].soft_partial_upload = 0;
+        return nu_present();
+    }
     return nu_present();
 }
 
@@ -4384,6 +4706,9 @@ int nu_poll(void) {
                 g_windows[0].width = width;
                 g_windows[0].height = height;
                 g_windows[0].soft_verified = 0;
+                g_windows[0].soft_partial_upload = 0;
+                nax_render_soft_reason_set(
+                    "soft-cpu-cairo-copy-full-frame");
                 if (g_windows[0].soft_active &&
                     g_linux_backend == NAXUI_LINUX_BACKEND_X11_CAIRO &&
                     !nax_cairo_rebuild_surface(width, height)) {
@@ -4400,6 +4725,9 @@ int nu_poll(void) {
             if (nu_render_backend_soft_selected() &&
                 g_windows[0].open && g_windows[0].soft_active) {
                 g_windows[0].soft_verified = 0;
+                g_windows[0].soft_partial_upload = 0;
+                nax_render_soft_reason_set(
+                    "soft-cpu-cairo-copy-full-frame");
                 g_event = 8;
                 return g_event;
             }
@@ -4583,6 +4911,8 @@ void nu_resize(int w, int h) {
         g_windows[id].width = w;
         g_windows[id].height = h;
         g_windows[id].soft_verified = 0;
+        g_windows[id].soft_partial_upload = 0;
+        nax_render_soft_reason_set(nax_soft_full_reason());
         if (g_use_gl && !g_is_snapshot) {
             ng_select_window(id);
             ng_resize(w, h);
@@ -4821,6 +5151,7 @@ void nu_close(void) {
     g_windows[0].borderless = 0;
     g_windows[0].soft_active = 0;
     g_windows[0].soft_verified = 0;
+    g_windows[0].soft_partial_upload = 0;
     g_event_window = -1;
     g_linux_backend = NAXUI_LINUX_BACKEND_NONE;
     nax_render_soft_reset();

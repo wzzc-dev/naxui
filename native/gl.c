@@ -116,6 +116,8 @@ typedef void (*PFN_glGenTextures)(int, GLuint *);
 typedef void (*PFN_glBindTexture)(GLenum, GLuint);
 typedef void (*PFN_glTexImage2D)(GLenum, int, int, int, int, int, GLenum, GLenum,
                                  const void *);
+typedef void (*PFN_glTexSubImage2D)(GLenum, int, int, int, int, int, GLenum,
+                                    GLenum, const void *);
 typedef void (*PFN_glTexParameteri)(GLenum, GLenum, int);
 typedef void (*PFN_glDeleteTextures)(int, const GLuint *);
 typedef void (*PFN_glDeleteBuffers)(int, const GLuint *);
@@ -310,6 +312,7 @@ static PFN_glScissor gl_scissor;
 static PFN_glGenTextures gl_gen_textures;
 static PFN_glBindTexture gl_bind_texture;
 static PFN_glTexImage2D gl_tex_image_2d;
+static PFN_glTexSubImage2D gl_tex_sub_image_2d;
 static PFN_glTexParameteri gl_tex_parameteri;
 static PFN_glDeleteTextures gl_delete_textures;
 static PFN_glDeleteBuffers gl_delete_buffers;
@@ -333,6 +336,7 @@ typedef struct {
     int external;
     int desktop_gl;
     int gl_ready;
+    void *external_context;
     int width;
     int height;
     int shape_count;
@@ -381,6 +385,10 @@ typedef struct {
     int soft_pending;
     int soft_valid;
     int soft_verified;
+    int soft_ready;
+    rect_t soft_pending_rects[3];
+    int soft_pending_rect_count;
+    int soft_callback_transfer;
     int soft_width;
     int soft_height;
     int soft_capacity;
@@ -399,11 +407,13 @@ static uint64_t g_last_image_asset_version = 0;
 
 static void evict_text_cache(text_cache_t *entry);
 static void evict_image_cache(image_cache_t *entry);
+static void ng_forget_window_gl(ng_window_t *window);
 
 #define g_active (g_windows[g_current].active)
 #define g_external (g_windows[g_current].external)
 #define g_desktop_gl (g_windows[g_current].desktop_gl)
 #define g_gl_ready (g_windows[g_current].gl_ready)
+#define g_external_context (g_windows[g_current].external_context)
 #define g_width (g_windows[g_current].width)
 #define g_height (g_windows[g_current].height)
 #define g_shape_count (g_windows[g_current].shape_count)
@@ -450,6 +460,10 @@ static void evict_image_cache(image_cache_t *entry);
 #define g_soft_pending (g_windows[g_current].soft_pending)
 #define g_soft_valid (g_windows[g_current].soft_valid)
 #define g_soft_verified (g_windows[g_current].soft_verified)
+#define g_soft_ready (g_windows[g_current].soft_ready)
+#define g_soft_pending_rects (g_windows[g_current].soft_pending_rects)
+#define g_soft_pending_rect_count (g_windows[g_current].soft_pending_rect_count)
+#define g_soft_callback_transfer (g_windows[g_current].soft_callback_transfer)
 #define g_soft_width (g_windows[g_current].soft_width)
 #define g_soft_height (g_windows[g_current].soft_height)
 #define g_soft_capacity (g_windows[g_current].soft_capacity)
@@ -608,6 +622,10 @@ static void ng_free_window_memory(ng_window_t *window) {
     window->soft_pending = 0;
     window->soft_valid = 0;
     window->soft_verified = 0;
+    window->external_context = NULL;
+    window->soft_ready = 0;
+    window->soft_pending_rect_count = 0;
+    window->soft_callback_transfer = 0;
     window->soft_width = 0;
     window->soft_height = 0;
     window->soft_capacity = 0;
@@ -648,6 +666,7 @@ static void ng_init_window(ng_window_t *window, int w, int h, int external,
     window->external = external;
     window->desktop_gl = desktop_gl;
     window->gl_ready = 0;
+    window->external_context = NULL;
     window->width = w;
     window->height = h;
     window->shape_count = 0;
@@ -670,6 +689,9 @@ static void ng_init_window(ng_window_t *window, int w, int h, int external,
     window->soft_pending = 0;
     window->soft_valid = 0;
     window->soft_verified = 0;
+    window->soft_ready = 0;
+    window->soft_pending_rect_count = 0;
+    window->soft_callback_transfer = 0;
     window->soft_width = 0;
     window->soft_height = 0;
     window->soft_capacity = 0;
@@ -718,6 +740,52 @@ static int ng_grow_image_cache(ng_window_t *window) {
     window->image_cache = grown;
     window->image_cache_capacity = target;
     g_image_cache_slots_used += target - capacity;
+    return 1;
+}
+
+static void ng_soft_reset_transport(ng_window_t *window) {
+    if (!window) return;
+    window->soft_pending = 0;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    window->soft_ready = 0;
+    window->soft_pending_rect_count = 0;
+    window->soft_callback_transfer = 0;
+}
+
+static void ng_soft_fail_transfer(ng_window_t *window) {
+    ng_soft_reset_transport(window);
+}
+
+static int ng_valid_soft_rect(const nu_present_rect_t *rect, int width,
+                              int height) {
+    if (!rect || width < 1 || height < 1) return 0;
+    if (rect->x < 0 || rect->y < 0 || rect->w < 1 || rect->h < 1) return 0;
+    if (rect->x >= width || rect->y >= height) return 0;
+    if (rect->w > (int64_t) width - rect->x ||
+        rect->h > (int64_t) height - rect->y) {
+        return 0;
+    }
+    return 1;
+}
+
+static int ng_soft_store_pixels(ng_window_t *window, const uint32_t *pixels,
+                                int64_t width, int64_t height) {
+    if (!pixels || width < 1 || height < 1) return 0;
+    uint64_t count64 = (uint64_t) width * (uint64_t) height;
+    if (count64 == 0 || count64 > 268435456U) return 0;
+    size_t count = (size_t) count64;
+    if (window->soft_capacity < (int) count64) {
+        uint32_t *grown =
+            (uint32_t *) malloc(count * sizeof(uint32_t));
+        if (!grown) return 0;
+        free(window->soft_pixels);
+        window->soft_pixels = grown;
+        window->soft_capacity = (int) count64;
+    }
+    memcpy(window->soft_pixels, pixels, count * sizeof(uint32_t));
+    window->soft_width = (int) width;
+    window->soft_height = (int) height;
     return 1;
 }
 
@@ -806,6 +874,8 @@ static int load_gles(void) {
     LOAD(gl_get_shader_info_log, "glGetShaderInfoLog");
     LOAD(gl_get_program_info_log, "glGetProgramInfoLog");
     LOAD(gl_get_string, "glGetString");
+    gl_tex_sub_image_2d = (PFN_glTexSubImage2D)
+        load_symbol(g_gles_lib, "glTexSubImage2D");
     if (g_desktop_gl) {
         LOAD(gl_gen_vertex_arrays, "glGenVertexArrays");
         LOAD(gl_bind_vertex_array, "glBindVertexArray");
@@ -1036,6 +1106,56 @@ static void ng_delete_window_gl(ng_window_t *window) {
     window->text_program = 0;
 }
 
+static void ng_forget_window_gl(ng_window_t *window) {
+    if (!window) return;
+    if (window->text_cache) {
+        for (int i = 0; i < window->text_cache_count; ++i) {
+            free(window->text_cache[i].text);
+            memset(&window->text_cache[i], 0, sizeof(text_cache_t));
+        }
+    }
+    if (window->image_cache) {
+        for (int i = 0; i < window->image_cache_count; ++i) {
+            memset(&window->image_cache[i], 0, sizeof(image_cache_t));
+        }
+    }
+    window->text_cache_count = 0;
+    window->text_cache_next = 0;
+    window->image_cache_count = 0;
+    window->image_cache_next = 0;
+    window->solid_program = 0;
+    window->solid_vbo = 0;
+    window->solid_vao = 0;
+    window->solid_pos = 0;
+    window->solid_col = 0;
+    window->text_program = 0;
+    window->text_vbo = 0;
+    window->text_vao = 0;
+    window->text_pos = 0;
+    window->text_uv = 0;
+    window->text_sampler = 0;
+    window->text_opacity = 0;
+    window->image_placeholder = 0;
+    window->soft_texture = 0;
+    window->gl_ready = 0;
+    ng_soft_reset_transport(window);
+}
+
+int ng_observe_external_context(void *context) {
+    if (!context || !g_external) return 0;
+    if (!g_external_context) {
+        g_external_context = context;
+        return 0;
+    }
+    if (g_external_context == context) return 0;
+    // GL object names belong to the context that created them. Do not delete
+    // them against a replacement context; clear the handles and let the next
+    // callback rebuild programs/caches. The CPU soft shadow is preserved.
+    ng_forget_window_gl(&g_windows[g_current]);
+    g_external_context = context;
+    return 1;
+}
+
 static void release_gl(void) {
     ng_window_t *window = &g_windows[g_current];
     ng_delete_window_gl(window);
@@ -1058,9 +1178,7 @@ static void release_gl(void) {
     window->desktop_gl = 0;
     window->gl_ready = 0;
     window->soft_mode = 0;
-    window->soft_pending = 0;
-    window->soft_valid = 0;
-    window->soft_verified = 0;
+    ng_soft_reset_transport(window);
 }
 
 static int open_display(void *native_display) {
@@ -1175,9 +1293,7 @@ void ng_resize(int w, int h) {
     g_width = w;
     g_height = h;
     if (g_soft_mode) {
-        g_soft_pending = 0;
-        g_soft_valid = 0;
-        g_soft_verified = 0;
+        ng_soft_reset_transport(&g_windows[g_current]);
     }
 }
 
@@ -1186,9 +1302,7 @@ int ng_soft_enable(int id) {
     ng_window_t *window = &g_windows[id];
     if (!window->used || !window->active || !window->external) return 0;
     window->soft_mode = 1;
-    window->soft_pending = 0;
-    window->soft_valid = 0;
-    window->soft_verified = 0;
+    ng_soft_reset_transport(window);
     window->soft_width = window->width;
     window->soft_height = window->height;
     return 1;
@@ -1196,10 +1310,7 @@ int ng_soft_enable(int id) {
 
 void ng_soft_invalidate(int id) {
     if (id < 0 || id >= NG_MAX_WINDOWS) return;
-    ng_window_t *window = &g_windows[id];
-    window->soft_pending = 0;
-    window->soft_valid = 0;
-    window->soft_verified = 0;
+    ng_soft_reset_transport(&g_windows[id]);
 }
 
 int ng_soft_frame_upload(const uint32_t *pixels, int64_t width,
@@ -1210,45 +1321,135 @@ int ng_soft_frame_upload(const uint32_t *pixels, int64_t width,
         width != window->width || height != window->height ||
         !window->active || !window->soft_mode) {
         if (window->used && window->soft_mode) {
-            window->soft_pending = 0;
-            window->soft_valid = 0;
-            window->soft_verified = 0;
+            ng_soft_reset_transport(window);
         }
         return 0;
     }
-    uint64_t count64 = (uint64_t) width * (uint64_t) height;
-    if (count64 == 0 || count64 > 268435456U) {
-        window->soft_pending = 0;
-        window->soft_valid = 0;
-        window->soft_verified = 0;
+    if (!ng_soft_store_pixels(window, pixels, width, height)) {
+        ng_soft_reset_transport(window);
         return 0;
     }
-    size_t count = (size_t) count64;
-    if (window->soft_capacity < (int) count64) {
-        uint32_t *grown = (uint32_t *) malloc(count * sizeof(uint32_t));
-        if (!grown) {
-            window->soft_pending = 0;
-            window->soft_valid = 0;
-            window->soft_verified = 0;
-            return 0;
-        }
-        free(window->soft_pixels);
-        window->soft_pixels = grown;
-        window->soft_capacity = (int) count64;
-    }
-    memcpy(window->soft_pixels, pixels, count * sizeof(uint32_t));
-    window->soft_width = (int) width;
-    window->soft_height = (int) height;
     window->soft_pending = 1;
     window->soft_valid = 0;
     window->soft_verified = 0;
+    window->soft_ready = 1;
+    window->soft_pending_rect_count = 0;
+    window->soft_callback_transfer = 1;
     return 1;
+}
+
+int ng_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                int64_t height,
+                                const nu_present_rect_t *rects,
+                                int64_t count) {
+    if (g_current < 0 || g_current >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[g_current];
+    if (!pixels || width < 1 || height < 1 ||
+        width != window->width || height != window->height ||
+        !window->active || !window->soft_mode) {
+        if (window->used && window->soft_mode) {
+            ng_soft_reset_transport(window);
+        }
+        return 0;
+    }
+    if (!ng_soft_store_pixels(window, pixels, width, height)) {
+        ng_soft_reset_transport(window);
+        return 0;
+    }
+    rect_t pending[3];
+    int pending_count = window->soft_pending_rect_count;
+    if (pending_count < 0 || pending_count > 3) pending_count = 0;
+    for (int i = 0; i < pending_count; ++i) {
+        pending[i] = window->soft_pending_rects[i];
+    }
+    int partial = count > 0 && count <= 3 && rects != NULL &&
+                  window->soft_valid && !window->soft_pending &&
+                  window->gl_ready && window->external_context &&
+                  window->soft_texture && gl_tex_sub_image_2d;
+    if (partial) {
+        for (int64_t i = 0; i < count; ++i) {
+            if (!ng_valid_soft_rect(&rects[i], window->width, window->height)) {
+                partial = 0;
+                break;
+            }
+            rect_t rect = {
+                (int) rects[i].x,
+                (int) rects[i].y,
+                (int) rects[i].w,
+                (int) rects[i].h,
+            };
+            int duplicate = 0;
+            for (int j = 0; j < pending_count; ++j) {
+                if (pending[j].x == rect.x && pending[j].y == rect.y &&
+                    pending[j].w == rect.w && pending[j].h == rect.h) {
+                    duplicate = 1;
+                    break;
+                }
+            }
+            if (duplicate) continue;
+            if (pending_count >= 3) {
+                partial = 0;
+                break;
+            }
+            pending[pending_count++] = rect;
+        }
+    }
+    if (partial && pending_count > 0) {
+        for (int i = 0; i < pending_count; ++i) {
+            window->soft_pending_rects[i] = pending[i];
+        }
+        window->soft_pending_rect_count = pending_count;
+        window->soft_pending = 0;
+        window->soft_valid = 1;
+        window->soft_verified = 0;
+        window->soft_ready = 1;
+        window->soft_callback_transfer = 2;
+        return 1;
+    }
+    window->soft_pending = 1;
+    window->soft_valid = 0;
+    window->soft_verified = 0;
+    window->soft_ready = 1;
+    window->soft_pending_rect_count = 0;
+    window->soft_callback_transfer = 1;
+    return 1;
+}
+
+int ng_soft_window_ready(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    return window->active && window->soft_mode && window->soft_ready;
 }
 
 int ng_soft_window_verified(int id) {
     if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
     ng_window_t *window = &g_windows[id];
     return window->active && window->soft_mode && window->soft_verified;
+}
+
+int ng_soft_window_has_retained(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    return window->active && window->soft_mode &&
+           (window->soft_ready || window->soft_valid ||
+            window->soft_verified);
+}
+
+int ng_soft_callback_transfer_kind(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    return g_windows[id].soft_callback_transfer;
+}
+
+int ng_soft_take_callback_transfer(int id) {
+    if (id < 0 || id >= NG_MAX_WINDOWS) return 0;
+    ng_window_t *window = &g_windows[id];
+    int kind = window->soft_callback_transfer;
+    window->soft_callback_transfer = 0;
+    if ((kind == 1 || kind == 2) && window->soft_ready &&
+        window->soft_verified) {
+        return kind;
+    }
+    return 0;
 }
 
 int ng_soft_needs_draw(int id) {
@@ -1405,17 +1606,67 @@ static void ng_drain_gl_errors(void) {
     }
 }
 
+static unsigned char *ng_pack_soft_rect(const rect_t *rect, size_t *out_size) {
+    if (!rect || !g_soft_pixels || rect->w < 1 || rect->h < 1) return NULL;
+    uint64_t pixels64 = (uint64_t) rect->w * (uint64_t) rect->h;
+    uint64_t bytes64 = pixels64 * 4U;
+    if (bytes64 == 0 || bytes64 > (uint64_t) SIZE_MAX) return NULL;
+    unsigned char *rgba = (unsigned char *) malloc((size_t) bytes64);
+    if (!rgba) return NULL;
+    for (int row = 0; row < rect->h; ++row) {
+        size_t source_row = ((size_t) (rect->y + row) * (size_t) g_width +
+                             (size_t) rect->x);
+        size_t target_row = (size_t) row * (size_t) rect->w * 4U;
+        for (int col = 0; col < rect->w; ++col) {
+            uint32_t pixel = g_soft_pixels[source_row + (size_t) col];
+            size_t at = target_row + (size_t) col * 4U;
+            rgba[at + 0U] = (unsigned char) ((pixel >> 16) & 255U);
+            rgba[at + 1U] = (unsigned char) ((pixel >> 8) & 255U);
+            rgba[at + 2U] = (unsigned char) (pixel & 255U);
+            rgba[at + 3U] = (unsigned char) ((pixel >> 24) & 255U);
+        }
+    }
+    *out_size = (size_t) bytes64;
+    return rgba;
+}
+
+static int ng_soft_patch_texture(void) {
+    if (!g_soft_pixels || !g_soft_valid || !g_soft_texture ||
+        !gl_tex_sub_image_2d || g_soft_pending ||
+        g_soft_pending_rect_count < 1 || g_soft_pending_rect_count > 3 ||
+        g_soft_width != g_width || g_soft_height != g_height) {
+        return 0;
+    }
+    ng_drain_gl_errors();
+    gl_bind_texture(GL_TEXTURE_2D, g_soft_texture);
+    for (int i = 0; i < g_soft_pending_rect_count; ++i) {
+        rect_t rect = g_soft_pending_rects[i];
+        if (rect.x < 0 || rect.y < 0 || rect.w < 1 || rect.h < 1 ||
+            rect.x + rect.w > g_width || rect.y + rect.h > g_height) {
+            return 0;
+        }
+        size_t size = 0;
+        unsigned char *rgba = ng_pack_soft_rect(&rect, &size);
+        if (!rgba) return 0;
+        gl_tex_sub_image_2d(GL_TEXTURE_2D, 0, rect.x, rect.y,
+                            rect.w, rect.h, GL_RGBA, GL_UNSIGNED_BYTE,
+                            rgba);
+        GLenum error = gl_get_error ? gl_get_error() : 0;
+        free(rgba);
+        if (error != 0) return 0;
+    }
+    return 1;
+}
+
 static int ng_soft_upload_texture(void) {
     if (!g_soft_pixels || g_soft_width < 1 || g_soft_height < 1 ||
         g_soft_width != g_width || g_soft_height != g_height) {
-        g_soft_pending = 0;
         g_soft_valid = 0;
         g_soft_verified = 0;
         return 0;
     }
     uint64_t count64 = (uint64_t) g_soft_width * (uint64_t) g_soft_height;
     if (count64 > 268435456U) {
-        g_soft_pending = 0;
         g_soft_valid = 0;
         g_soft_verified = 0;
         return 0;
@@ -1451,13 +1702,13 @@ static int ng_soft_upload_texture(void) {
     GLenum error = gl_get_error ? gl_get_error() : 0;
     free(rgba);
     if (error != 0) {
-        g_soft_pending = 1;
         g_soft_valid = 0;
         g_soft_verified = 0;
         return 0;
     }
     g_soft_pending = 0;
     g_soft_valid = 1;
+    g_soft_pending_rect_count = 0;
     return 1;
 }
 
@@ -2193,27 +2444,33 @@ void ng_present(void) {
     if (g_external && !init_external_gl()) {
         // Keep the queued frame. The next GtkGLArea draw will retry once a
         // context is current; dropping it here can leave a static window blank.
+        if (g_soft_mode) ng_soft_fail_transfer(&g_windows[g_current]);
         return;
     }
     if (g_soft_mode) {
-        if (g_soft_pending) {
-            if (!ng_soft_upload_texture()) {
-                g_soft_verified = 0;
+        int kind = g_soft_callback_transfer;
+        if (kind == 1) {
+            if (!g_soft_pending || !ng_soft_upload_texture() ||
+                !ng_soft_draw_texture()) {
+                ng_soft_fail_transfer(&g_windows[g_current]);
                 return;
             }
-        } else if (!g_soft_valid) {
-            g_soft_verified = 0;
-            return;
-        }
-        if (!ng_soft_draw_texture()) {
-            if (g_soft_pending == 0) {
-                g_soft_pending = 1;
-                g_soft_valid = 0;
+        } else if (kind == 2) {
+            if (!ng_soft_patch_texture() || !ng_soft_draw_texture()) {
+                ng_soft_fail_transfer(&g_windows[g_current]);
+                return;
             }
-            g_soft_verified = 0;
+            g_soft_pending_rect_count = 0;
+        } else {
+            // A spontaneous GtkGLArea render has no accepted transfer bound
+            // to it. The host callback decides whether to invalidate retained
+            // state; never promote an old texture to verified here.
             return;
         }
+        g_soft_pending = 0;
+        g_soft_valid = 1;
         g_soft_verified = 1;
+        g_soft_ready = 1;
         return;
     }
     if (g_external) {

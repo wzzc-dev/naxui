@@ -29,29 +29,30 @@ int nu_render_backend_prepare_window(void);
 int nu_render_backend_accept_window(int id);
 int nu_render_backend_window_active(int id);
 int nu_render_backend_window_verified(int id);
+// Whether the accepted soft transport can safely participate in retained
+// damage presentation. GTK reports readiness after the transfer is queued,
+// before the asynchronous render callback completes; callback failure clears
+// readiness and wakes the native presenter to repaint a complete frame.
+int nu_render_backend_window_ready(int id);
 // Returns 1 for an accepted soft offscreen snapshot, 0 for the reference
 // snapshot path, and -1 for an invalid/unsupported selector.
 int nu_render_backend_prepare_snapshot(int width, int height);
 int nu_render_backend_active(void);
 const char *nu_render_backend_name(void);
 const char *nu_render_backend_reason(void);
+// Completed soft-window partial transfers: 0 none, 1 transfer only, 2 transfer
+// plus partial present. GTK retains the CPU frame and uploads damaged
+// rectangles into one texture but still draws one full quad (capability 1).
+// X11 Cairo copies damaged rectangles into its retained surface and advances
+// the damaged clip (capability 2).
+int nu_soft_region_capability(void);
+int nu_render_backend_soft_partial_transfer_frames(void);
+int nu_render_backend_soft_partial_present_frames(void);
 
 // Internal selector queries for platform backends. They keep selection policy
 // in platform.c while shim.c applies the host-specific fail-closed checks.
 int nu_render_backend_soft_selected(void);
 int nu_render_backend_invalid_selected(void);
-
-// Upload one complete premultiplied ARGB frame into the active soft window
-// transport. Dimensions must match the host window exactly. The upload is a
-// full-frame transfer in Phase 1 even when the core painted only damage;
-// partial GPU present is not claimed. Returns 0 on invalid dimensions,
-// allocation failure, or an unsupported host.
-int nu_soft_frame_upload(const uint32_t *pixels, int64_t width, int64_t height);
-
-// Encode a soft CPU premultiplied ARGB surface directly to PNG. The reference
-// snapshot contract uses Cairo and must never silently draw the pixels.
-int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
-                         const char *path);
 
 // One damaged rectangle in window-logical coordinates. Nax `int` is a signed
 // 64-bit integer, so this layout matches core/damage.n `damage_rect_t`
@@ -59,6 +60,28 @@ int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
 typedef struct {
     int64_t x, y, w, h;
 } nu_present_rect_t;
+
+// Upload one complete premultiplied ARGB frame into the active soft window
+// transport. Dimensions must match the host window exactly. The upload is a
+// full-frame transfer. Returns 0 on invalid dimensions, allocation failure,
+// or an unsupported host.
+int nu_soft_frame_upload(const uint32_t *pixels, int64_t width, int64_t height);
+
+// Upload a complete CPU frame while transferring only the supplied damage
+// rectangles when the retained backend state is valid. `pixels` always carries
+// the complete frame so the CPU shadow stays authoritative. Invalid rectangles,
+// unavailable partial support, resize/expose invalidation, or more than three
+// unique rectangles force a complete-frame upload. Returns 1 when either a
+// partial or full transfer was accepted, and 0 on failure.
+int nu_soft_frame_upload_region(const uint32_t *pixels, int64_t width,
+                                int64_t height,
+                                const nu_present_rect_t *rects,
+                                int64_t count);
+
+// Encode a soft CPU premultiplied ARGB surface directly to PNG. The reference
+// snapshot contract uses Cairo and must never silently draw the pixels.
+int nu_snapshot_soft_end(const uint32_t *pixels, int64_t width, int64_t height,
+                         const char *path);
 
 // Present the whole retained frame. Returns 1 when the backend submitted or
 // retained a complete frame, 0 when it could not (including a missing window

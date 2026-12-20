@@ -633,12 +633,14 @@ jobs:
           NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/window-state-x11
         run: ./tests/smoke/window_state_linux_smoke.sh
 
-      - name: Build Linux soft snapshot and window gate probes
+      - name: Build Linux soft snapshot, gate, and damage probes
         run: |
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
             tests/soft_snapshot_probe/soft_snapshot_probe.n build-linux/soft-snapshot-probe
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
             tests/soft_window_gate_probe/soft_window_gate_probe.n build-linux/soft-window-gate-probe
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            tests/soft_damage_probe/soft_damage_probe.n build-linux/soft-damage-probe
 
       - name: Linux opt-in soft-CPU runtime Xvfb smoke
         env:

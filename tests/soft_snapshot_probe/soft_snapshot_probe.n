@@ -26,7 +26,7 @@ fn report(string stage) {
     if native.render_backend_active() { active = 1 }
     var stats = native.soft_frame_stats()
     println(fmt.sprintf(
-        '[soft-snapshot-probe] stage=%s render=%s reason=%s active=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_present_frames=%d',
+        '[soft-snapshot-probe] stage=%s render=%s reason=%s active=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_transfer_frames=%d partial_present_frames=%d',
         stage,
         native.render_backend_name(),
         native.render_backend_reason(),
@@ -38,6 +38,7 @@ fn report(string stage) {
         stats.last_area,
         stats.last_rects,
         stats.upload_failures,
+        stats.partial_transfer_frames,
         stats.partial_present_frames,
     ))
 }

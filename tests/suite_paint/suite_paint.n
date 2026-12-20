@@ -795,6 +795,40 @@ test 'paint hash cache reuses one layout epoch across repaints' {
     testing.assert(hashes.size == 2)
 }
 
+test 'paint hash cache reset repaints paint-only mutations on the same epoch' {
+    ui.reset_paint_cache()
+    var node = ui.column().w(120).h(60).bg(ui.rgb(18, 52, 86))
+    var box = ui.layout(node, 0, 0, 120)
+    var epoch = ui.layout_epoch()
+    var first_canvas = new fake_canvas_t()
+    ui.canvas_t first = first_canvas
+    ui.paint_root_hashed(node, box, first, 120, 60, epoch)
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(hashes.size == 1)
+    var paints = ui.paint_cache_stats()
+    testing.assert(paints.misses == 1)
+    testing.assert(paints.hits == 0)
+    testing.assert(first_canvas.last_rect_color.pack() == ui.rgb(18, 52, 86).pack())
+
+    node.style.bg = ui.rgb(196, 52, 64)
+    testing.assert(ui.layout_epoch() == epoch)
+    ui.reset_paint_hash_cache()
+    var second_canvas = new fake_canvas_t()
+    ui.canvas_t second = second_canvas
+    ui.paint_root_hashed(node, box, second, 120, 60, epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(hashes.size == 1)
+    paints = ui.paint_cache_stats()
+    testing.assert(paints.misses == 2)
+    testing.assert(paints.hits == 0)
+    testing.assert(second_canvas.last_rect_color.pack() == ui.rgb(196, 52, 64).pack())
+    testing.assert(second_canvas.last_rect_color.pack() != first_canvas.last_rect_color.pack())
+}
+
 test 'paint cache invalidates when only line height changes' {
     ui.reset_paint_cache()
     var root = ui.text('ab\ncd').font(16).h(80)
