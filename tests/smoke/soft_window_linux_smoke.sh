@@ -775,8 +775,12 @@ run_damage_probe() {
     local probe_err="$dir/probe.err"
     local marker_dir="$dir/markers"
     mkdir -p "$marker_dir"
-    rm -f "$marker_dir/marker-1" "$marker_dir/marker-2" \
-        "$marker_dir/marker-3"
+    local marker=""
+    for marker in marker-1 marker-2 marker-3 marker-4 marker-5; do
+        if [[ -e "$marker_dir/$marker" ]]; then
+            unlink "$marker_dir/$marker"
+        fi
+    done
 
     CURRENT_LABEL="$label"
     CURRENT_OUT="$probe_out"
@@ -793,9 +797,13 @@ run_damage_probe() {
 
     local first_present=0
     local second_present=0
+    local third_present=0
+    local fourth_present=0
     if [[ "$capability" == "2" ]]; then
         first_present=1
         second_present=2
+        third_present=3
+        fourth_present=4
     fi
 
     wait_damage_report after-initial "$probe_out"
@@ -806,11 +814,11 @@ run_damage_probe() {
     expect_number_at_least "$line" full_frames 1 "$label-initial"
     expect_field "$line" damaged_frames 0 "$label-initial"
     expect_number_at_least "$line" skipped_frames 0 "$label-initial"
-    expect_area_or_skip "$line" 57200 57200 0 "$label-initial"
+    expect_area_or_skip "$line" 72800 72800 0 "$label-initial"
     expect_field "$line" partial_transfer_frames 0 "$label-initial"
     expect_field "$line" partial_present_frames 0 "$label-initial"
     capture_window "$label-initial" "$hex_window" \
-        "$dir/initial.png" 260 220
+        "$dir/initial.png" 260 280
     CURRENT_OUT="$probe_out"
     CURRENT_ERR="$probe_err"
 
@@ -822,12 +830,12 @@ run_damage_probe() {
     expect_number_at_least "$line" frames 2 "$label-update"
     expect_field "$line" damaged_frames 1 "$label-update"
     expect_number_at_least "$line" skipped_frames 0 "$label-update"
-    expect_area_or_skip "$line" 1 28599 1 "$label-update"
+    expect_area_or_skip "$line" 1 36399 1 "$label-update"
     expect_field "$line" partial_transfer_frames 1 "$label-update"
     expect_field "$line" partial_present_frames "$first_present" \
         "$label-update"
     capture_window "$label-update" "$hex_window" \
-        "$dir/update.png" 260 220
+        "$dir/update.png" 260 280
     CURRENT_OUT="$probe_out"
     CURRENT_ERR="$probe_err"
 
@@ -839,47 +847,87 @@ run_damage_probe() {
     expect_number_at_least "$line" frames 3 "$label-binding"
     expect_field "$line" damaged_frames 2 "$label-binding"
     expect_number_at_least "$line" skipped_frames 0 "$label-binding"
-    expect_area_or_skip "$line" 1 28599 1 "$label-binding"
+    expect_area_or_skip "$line" 1 36399 1 "$label-binding"
     expect_field "$line" partial_transfer_frames 2 "$label-binding"
     expect_field "$line" partial_present_frames "$second_present" \
         "$label-binding"
     capture_window "$label-binding" "$hex_window" \
-        "$dir/binding.png" 260 220
+        "$dir/binding.png" 260 280
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    : >"$marker_dir/marker-3"
+    wait_damage_report damage-text "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-text"
+    expect_number_at_least "$line" frames 4 "$label-text"
+    expect_field "$line" damaged_frames 3 "$label-text"
+    expect_number_at_least "$line" skipped_frames 0 "$label-text"
+    expect_area_or_skip "$line" 1 36399 1 "$label-text"
+    expect_field "$line" partial_transfer_frames 3 "$label-text"
+    expect_field "$line" partial_present_frames "$third_present" \
+        "$label-text"
+    capture_window "$label-text" "$hex_window" \
+        "$dir/text.png" 260 280
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    : >"$marker_dir/marker-4"
+    wait_damage_report damage-fg "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-fg"
+    expect_number_at_least "$line" frames 5 "$label-fg"
+    expect_field "$line" damaged_frames 4 "$label-fg"
+    expect_number_at_least "$line" skipped_frames 0 "$label-fg"
+    expect_area_or_skip "$line" 1 36399 1 "$label-fg"
+    expect_field "$line" partial_transfer_frames 4 "$label-fg"
+    expect_field "$line" partial_present_frames "$fourth_present" \
+        "$label-fg"
+    capture_window "$label-fg" "$hex_window" \
+        "$dir/fg.png" 260 280
     CURRENT_OUT="$probe_out"
     CURRENT_ERR="$probe_err"
 
     "$X11_CTL" cycle "$hex_window" || fail "unmap/map cycle failed"
     sleep 0.6
-    : >"$marker_dir/marker-3"
+    : >"$marker_dir/marker-5"
     wait_damage_report full-expose "$probe_out"
     line="$WAIT_REPORT_LINE"
     expect_damage_base "$line" "$backend" "$capability" "$full_reason" \
         "$label-expose"
-    expect_number_at_least "$line" frames 4 "$label-expose"
+    expect_number_at_least "$line" frames 6 "$label-expose"
     expect_number_at_least "$line" full_frames 2 "$label-expose"
-    expect_field "$line" damaged_frames 2 "$label-expose"
+    expect_field "$line" damaged_frames 4 "$label-expose"
     expect_number_at_least "$line" skipped_frames 0 "$label-expose"
-    expect_area_or_skip "$line" 57200 57200 0 "$label-expose"
-    expect_field "$line" partial_transfer_frames 2 "$label-expose"
-    expect_field "$line" partial_present_frames "$second_present" \
+    expect_area_or_skip "$line" 72800 72800 0 "$label-expose"
+    expect_field "$line" partial_transfer_frames 4 "$label-expose"
+    expect_field "$line" partial_present_frames "$fourth_present" \
         "$label-expose"
     capture_window "$label-expose" "$hex_window" \
-        "$dir/expose.png" 260 220
+        "$dir/expose.png" 260 280
     CURRENT_OUT="$probe_out"
     CURRENT_ERR="$probe_err"
 
     compare_png_different "$label-initial-update-diff" \
         "$dir/initial.png" "$dir/update.png" \
-        260x220 0,0,260,220 57200
+        260x280 0,0,260,280 72800
     compare_png_different "$label-update-binding-diff" \
         "$dir/update.png" "$dir/binding.png" \
-        260x220 0,0,260,220 57200
+        260x280 0,0,260,280 72800
+    compare_png_different "$label-binding-text-diff" \
+        "$dir/binding.png" "$dir/text.png" \
+        260x280 0,0,260,280 72800
+    compare_png_different "$label-text-fg-diff" \
+        "$dir/text.png" "$dir/fg.png" \
+        260x280 0,0,260,280 72800
     compare_png_different "$label-initial-binding-diff" \
         "$dir/initial.png" "$dir/binding.png" \
-        260x220 0,0,260,220 57200
-    compare_png "$label-binding-expose-parity" \
-        "$dir/binding.png" "$dir/expose.png" \
-        260x220 0,0,260,220 57200
+        260x280 0,0,260,280 72800
+    compare_png "$label-fg-expose-parity" \
+        "$dir/fg.png" "$dir/expose.png" \
+        260x280 0,0,260,280 72800
     CURRENT_OUT="$probe_out"
     CURRENT_ERR="$probe_err"
 

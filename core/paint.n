@@ -376,9 +376,11 @@ fn paint_text_bounds(int x, int y, string s, int size, int weight,
     // Half an em plus two pixels: covers wide single glyphs whose estimated
     // advance is shorter than the inked box, italic overhang and AA.
     var margin = size / 2 + 2
+    // Canvas text APIs place the line-box top at y, matching platform
+    // backends and soft_text_draw; y is not the baseline.
     return damage_rect(
         x - margin,
-        y - ascent - margin,
+        y - margin,
         width + margin * 2,
         ascent + descent + margin * 2,
     )

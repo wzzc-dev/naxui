@@ -51,6 +51,20 @@ fn fake_soft_image(string path):ref<ui.soft_image_t>? {
     return new ui.soft_image_t(width = 2, height = 2, pixels = pixels)
 }
 
+fn fake_mutation_text(string s, int size,
+                      int weight):ref<ui.soft_text_bitmap_t>? {
+    var coverage_value = 255
+    if s == 'label-b' {
+        coverage_value = 48
+    }
+    var coverage = vec<u8>.new(coverage_value as u8, 4)
+    return new ui.soft_text_bitmap_t(
+        width = 2, height = 2, baseline = 2,
+        origin_x = 0, origin_y = 0,
+        coverage = coverage,
+    )
+}
+
 fn epoch_soft_image(string path):ref<ui.soft_image_t>? {
     g_fake_image_loads += 1
     var pixels = vec<u32>.new(0 as u32, 1)
@@ -1392,6 +1406,47 @@ test 'scene diff localizes a changed label to its own bounds' {
     ui.reset_paint_cache()
 }
 
+test 'scene diff localizes a foreground mutation to the label bounds' {
+    ui.reset_paint_cache()
+    var initial_color = ui.rgb(40, 90, 220)
+    var changed_color = ui.rgb(255, 190, 70)
+    var first_root = ui.column().with_children([
+        ui.text('label').size(120, 24).font(12).fg(initial_color),
+        ui.text('keep').size(120, 24).font(12).fg(ui.rgb(90, 210, 120)),
+    ])
+    var second_root = ui.column().with_children([
+        ui.text('label').size(120, 24).font(12).fg(changed_color),
+        ui.text('keep').size(120, 24).font(12).fg(ui.rgb(90, 210, 120)),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    var first = ui.paint_scene_capture(first_root, first_box, 0)
+    var second = ui.paint_scene_capture(second_root, second_box, 0)
+    testing.assert(first.valid)
+    testing.assert(second.valid)
+    var diff = ui.scene_diff(first.commands, second.commands, 200, 80)
+    testing.assert(!diff.full)
+    testing.assert(ui.damage_region_count(diff.region) == 1)
+    var area = ui.damage_region_area(diff.region)
+    testing.assert(area > 0)
+    testing.assert(area < 200 * 80 / 2)
+    var changed_bounds = ui.damage_rect(0, 0, 0, 0)
+    var found_changed = false
+    for cmd in second.commands {
+        if cmd.text == 'label' && cmd.color.pack() == changed_color.pack() {
+            changed_bounds = ui.damage_rect(
+                cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h,
+            )
+            found_changed = true
+        }
+    }
+    testing.assert(found_changed)
+    testing.assert(changed_bounds.w > 0)
+    testing.assert(ui.damage_intersects(
+        ui.damage_region_rect(diff.region, 0), changed_bounds))
+    ui.reset_paint_cache()
+}
+
 test 'scene diff collapses oversized changes to a whole frame' {
     ui.reset_paint_cache()
     var first_root = ui.button('one')
@@ -1437,6 +1492,7 @@ test 'recorded text commands carry measured damage bounds' {
             testing.assert(cmd.bounds_h > 0)
             testing.assert(cmd.bounds_x <= cmd.x && cmd.x < cmd.bounds_x + cmd.bounds_w)
             testing.assert(cmd.bounds_y <= cmd.y && cmd.y < cmd.bounds_y + cmd.bounds_h)
+            testing.assert(cmd.y - cmd.bounds_y <= cmd.font_size / 2 + 2)
         }
     }
     testing.assert(found)
@@ -1497,6 +1553,57 @@ test 'soft presenter diffs, skips and repaints only the changed frame' {
     ui.soft_presenter_resize(presenter, 120, 80)
     testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
     testing.assert(presenter.full_frames == 3)
+    ui.reset_paint_cache()
+}
+
+test 'soft presenter text mutation preserves a sentinel outside localized damage' {
+    ui.reset_paint_cache()
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_mutation_text)
+    var first_root = ui.column().with_children([
+        ui.text('label-a').size(160, 24).font(12).fg(ui.rgb(20, 40, 120)),
+    ])
+    var first_box = ui.layout(first_root, 0, 0, 200)
+    var presenter = ui.soft_presenter(200, 160)
+    testing.assert(ui.soft_presenter_present(presenter, first_root, first_box, 0, 0))
+    testing.assert(presenter.full_frames == 1)
+
+    var surface = ui.soft_presenter_surface(presenter)
+    var initial_pixel = surface.pixel_rgb(0, 0)
+    ui.canvas_t live = surface
+    live.rect(190, 150, 6, 6, 0, ui.rgb(1, 2, 3))
+
+    var second_root = ui.column().with_children([
+        ui.text('label-b').size(160, 24).font(12).fg(ui.rgb(20, 40, 120)),
+    ])
+    var second_box = ui.layout(second_root, 0, 0, 200)
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.damaged_frames == 1)
+    testing.assert(presenter.last_area > 0)
+    testing.assert(presenter.last_area < 200 * 160 / 2)
+    testing.assert(presenter.last_rects == 1)
+    testing.assert(surface.pixel_rgb(192, 152) == ui.rgb(1, 2, 3).pack())
+
+    var fresh = ui.soft_surface(200, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root_hashed(second_root, second_box, fresh_canvas, 200, 160, 0)
+    var y = 0
+    for y < 160 {
+        var x = 0
+        for x < 200 {
+            var sentinel = x >= 190 && x < 196 && y >= 150 && y < 156
+            if !sentinel {
+                testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+                testing.assert(fresh.pixel_alpha(x, y) == surface.pixel_alpha(x, y))
+            }
+            x += 1
+        }
+        y += 1
+    }
+    testing.assert(surface.pixel_rgb(0, 0) == fresh.pixel_rgb(0, 0))
+    testing.assert(surface.pixel_rgb(0, 0) != initial_pixel)
+
+    ui.clear_soft_text_loader()
     ui.reset_paint_cache()
 }
 
