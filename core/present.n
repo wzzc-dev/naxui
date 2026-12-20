@@ -208,30 +208,35 @@ fn paint_transform_depth([paint_cmd_t] commands, int end):int {
     return depth
 }
 
-fn present_add_bounds(ref<damage_region_t> region, paint_cmd_t cmd,
-                      int w, int h) {
+fn present_add_primary_bounds(ref<damage_region_t> region, paint_cmd_t cmd,
+                              int w, int h) {
     var bounds = present_inflate(paint_cmd_bounds(cmd), PRESENT_REACH)
     var visible = damage_intersection(bounds, damage_rect(0, 0, w, h))
-    if damage_is_empty(visible) {
-        // Fully off-screen: no pixel of the retained target changed.
-        return
+    if !damage_is_empty(visible) {
+        damage_region_add(region, visible)
     }
-    damage_region_add(region, visible)
+}
+
+fn present_add_bounds(ref<damage_region_t> region, paint_cmd_t cmd,
+                      int w, int h) {
+    present_add_primary_bounds(region, cmd, w, h)
+    for fallback in cmd.fallback {
+        present_add_bounds(region, fallback, w, h)
+    }
 }
 
 // An asset revision can change image/SVG pixels without changing any command.
-// Add those bounds whenever the scene epoch moves; command diffing still
-// covers paths and geometry that changed at the same time.
+// Image refreshes stay bounded to the primitive while SVG fallbacks can extend
+// outside the SVG box; command diffing still covers changed fallback geometry.
 fn present_add_asset_bounds(ref<damage_region_t> region, [paint_cmd_t] commands,
                             int w, int h) {
     var i = 0
     for i < commands.len() {
         var cmd = commands[i]
-        if cmd.kind == PAINT_CMD_IMAGE || cmd.kind == PAINT_CMD_SVG {
+        if cmd.kind == PAINT_CMD_IMAGE {
+            present_add_primary_bounds(region, cmd, w, h)
+        } else if cmd.kind == PAINT_CMD_SVG {
             present_add_bounds(region, cmd, w, h)
-        }
-        if cmd.fallback.len() > 0 {
-            present_add_asset_bounds(region, cmd.fallback, w, h)
         }
         i += 1
     }

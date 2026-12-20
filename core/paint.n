@@ -842,21 +842,33 @@ fn paint_replay_cmds_damaged([paint_cmd_t] commands, canvas_t c,
         if cmd.kind == PAINT_CMD_PUSH_TRANSFORM || cmd.kind == PAINT_CMD_PUSH_AFFINE {
             transform_depth += 1
             paint_replay_cmd(cmd, c)
+            continue
         } else if cmd.kind == PAINT_CMD_POP_TRANSFORM || cmd.kind == PAINT_CMD_POP_AFFINE {
             if transform_depth > 0 {
                 transform_depth -= 1
             }
             paint_replay_cmd(cmd, c)
+            continue
         } else if cmd.kind == PAINT_CMD_CLEAR {
             // The damaged root repaints only the declared area. Replaying a
             // full clear here would erase the retained frame outside it.
-        } else if transform_depth == 0 && paint_cmd_cullable(cmd) &&
-                  !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
-            // Culled: neither the primitive nor its deferred fallback can
-            // touch the damaged area.
-        } else {
-            paint_replay_cmd(cmd, c)
+            continue
         }
+        if transform_depth == 0 && paint_cmd_cullable(cmd) &&
+           !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
+            var fallback_touched = false
+            for fallback in cmd.fallback {
+                if damage_region_intersects(damage, paint_cmd_bounds(fallback)) {
+                    fallback_touched = true
+                }
+            }
+            if !fallback_touched {
+                // Culled: neither the primitive nor its deferred fallback can
+                // touch the damaged area.
+                continue
+            }
+        }
+        paint_replay_cmd(cmd, c)
     }
 }
 

@@ -1196,10 +1196,14 @@ signed text-bitmap origins that preserve italic ink overhang beyond the line
 box, legacy rich bold weight `700` parity, text damage bounds honoring the
 canvas line-box top contract, and conservative italic/combining-mark damage
 margins with full-em italic/combining slack and loss-free styled fallbacks.
-`scene_diff` and the retained soft
-presenter localize label text and foreground mutations to their text bounds;
-`suite_paint2` passes `85/85`, while `suite_paint` and `suite_layout` pass
-`22/22` and `29/29`.
+Invalid SVG fallbacks contribute their own bounds to scene diff and replay
+culling, so localized damage clears stale fallback ink outside the SVG box and
+replays fallbacks whose ink overlaps unrelated damage; SVG asset revisions
+include fallback bounds, while image asset revisions stay bounded to the image
+primitive and present reach. `scene_diff` and the retained soft presenter
+localize label text and foreground mutations to their text bounds;
+`suite_paint2` passes `88/88`, while `suite_paint` and
+`suite_layout` pass `22/22` and `29/29`.
 
 Linux CI builds the snapshot, text snapshot, gate, and damage probes and
 uploads artifacts under `test-results/linux-runtime/soft-render-core/`; the
