@@ -723,6 +723,7 @@ GL 文本仍按原始字号生成 Pango 纹理，再由变换后的 quad 缩放/
 | Native 事件传播 | 是 | GTK3+GtkGLArea 与 X11/EGL 真实点击通过 | `tests/smoke/event_linux_smoke.sh` 使用 `xdotool` 验证 capture → target → bubble、capture `stop()` 阻断 target/bubble；证据在 [`docs/evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md) |
 | Native color emoji | 是 | Xvfb + 本地解包 Noto Color Emoji 像素检查通过 | `state=color`、简单 😀 黄色连通域；空 fontconfig 对照 `state=monochrome`；ZWJ family 受该字体灰度占位限制 |
 | Native transform | 是 | Xvfb 中 GTK3+GL、X11/EGL、Cairo 均通过 | `tests/smoke/transform_linux_smoke.sh` 校验像素和两次真实点击；旋转 clip 为保守 AABB，GL 文本为纹理仿射 |
+| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
 | 硬件 GPU / DRM Wayland | 探针可用 | 本机受阻 | `card0=bochs-drm`、无 `renderD*`、无 seat、renderer=llvmpipe；不声称硬件证据 |
 | portable ABI | 是 | 启动输出 scaffold | 不是窗口后端 |
 | macOS（独立验证） | 见 `docs/macos-bringup.md` | 已在 macOS 26.3 arm64 验证 Cocoa + CoreGraphics 窗口、截图、点击/键盘、resize 和 WKWebView 载体 | 非本轮 Linux 结果 |
@@ -756,8 +757,9 @@ GL 文本仍按原始字号生成 Pango 纹理，再由变换后的 quad 缩放/
   `tests/tests.n` 和 `tests/alignment/alignment.n` 两个文件运行。
 - Linux CI 工作流定义在 `.github/workflows/linux.yml`，已加入 WebView、
   GTK IME/a11y、真实 IBus/libpinyin、AT-SPI、Wayland AT-SPI、GPU 主机探针
-  和 Weston Wayland smoke，并上传 `test-results/linux-runtime` 证据；CI 的
-  最终状态以对应 PR check 为准。
+  和 Weston Wayland smoke，并构建 opt-in soft-CPU 的 damage/text snapshot
+  probe、运行独立 text bitmap smoke，上传 `test-results/linux-runtime`
+  证据；CI 的最终状态以对应 PR check 为准。
 - Playwright Chromium/Firefox/WebKit 浏览器 E2E 由独立的
   `.github/workflows/web.yml` 运行，不能与本文的 GTK/WebKitGTK 结果混为一谈。
 
@@ -1157,11 +1159,18 @@ unsupported under soft transport and stays outside this retained damage path.
 ```bash
 NAXUI_SMOKE_OUTDIR="$PWD/build-linux/smoke/soft-runtime" \
   ./tests/smoke/soft_window_linux_smoke.sh
+NAXUI_SOFT_TEXT_OUT_DIR="$PWD/build-linux/soft-text-smoke" \
+  ./tests/smoke/soft_text_linux_smoke.sh
 ```
 
 The smoke verifies:
 
 - `auto`/`reference` snapshot identity and exact RGB parity against `soft`;
+- a separate text-bearing 360×180 fixture under controlled grayscale AA
+  (`fontconfig rgba=none`): plain Latin text, styled family/tracking, and
+  bold-italic `jelly ffi` all match exactly between `auto`, `reference`, and
+  `soft` (`0/64,800` RGB mismatches), with identical nonblank AA coverage
+  (`ink=4530`, `partial=2874`) on all three paths;
 - all five fail-closed paths above, with expected reasons and zero active flags;
 - normal GTK and Cairo gate close lifecycles;
 - live GTK and Cairo soft windows across resize and unmap/map expose cycles,
@@ -1171,8 +1180,20 @@ The smoke verifies:
   partial transfer/present counters, and full-frame re-upload after unmap/map
   expose, with screenshot diffs and binding/expose parity.
 
-Linux CI builds the snapshot, gate, and `build-linux/soft-damage-probe` probes
-and uploads artifacts under `test-results/linux-runtime/soft-render-core/`. The
-pixel evidence in this slice is limited to the integer/aligned smoke primitives
-and damage counters; it does not claim general text/anti-aliasing parity,
-performance targets, a universal CPU backend, or true GPU partial present.
+The standalone `soft_text_probe` passes with real platform shaping/rasterization
+(`plain=1693 partial=1361 tracked=208 rich=1467`, cache misses/hits/raster calls
+and blit/composited counters) and confirms that the bounded cache stores one
+full-run text bitmap per key rather than a per-glyph atlas. Core tests add
+deterministic 4×4 AA coverage for transformed rects, rounded corners, strokes,
+lines, and clips, plus a crisp integer fast path for aligned rects/clips,
+signed text-bitmap origins that preserve italic ink overhang beyond the line
+box, and legacy rich bold weight `700` parity. `suite_paint2` passes
+`82/82`, while `suite_paint` and `suite_layout` pass `22/22` and `29/29`.
+
+Linux CI builds the snapshot, text snapshot, gate, and damage probes and
+uploads artifacts under `test-results/linux-runtime/soft-render-core/`; the
+standalone text smoke writes artifacts under
+`test-results/linux-runtime/soft-text/`. Text parity is scoped to the opaque
+white Latin fixture under grayscale AA, not Cairo LCD subpixel AA or arbitrary
+font/layout coverage. It does not claim general AA parity, performance targets,
+a universal CPU backend, a glyph atlas, or true GPU partial present.

@@ -520,6 +520,8 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
         out->width = 0;
         out->height = 0;
         out->baseline = 0;
+        out->origin_x = 0;
+        out->origin_y = 0;
         out->coverage = NULL;
     }
     return 0;
@@ -535,6 +537,8 @@ void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
     bitmap->width = 0;
     bitmap->height = 0;
     bitmap->baseline = 0;
+    bitmap->origin_x = 0;
+    bitmap->origin_y = 0;
     bitmap->coverage = NULL;
 }
 #endif

@@ -21,6 +21,27 @@ fn painted_count(ref<ui.soft_surface_t> surface):int {
     return painted
 }
 
+fn partial_coverage_count(ref<ui.soft_surface_t> surface):int {
+    var partial = 0
+    var y = 0
+    for y < surface.height {
+        var x = 0
+        for x < surface.width {
+            var rgb = surface.pixel_rgb(x, y)
+            var r = (rgb >> 16) & 255
+            var g = (rgb >> 8) & 255
+            var b = rgb & 255
+            if r > 0 && g > 0 && b > 0 &&
+               (r < 255 || g < 255 || b < 255) {
+                partial += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    return partial
+}
+
 fn rightmost_painted(ref<ui.soft_surface_t> surface):int {
     var right = -1
     var y = 0
@@ -53,6 +74,50 @@ fn main() {
     if painted < 24 {
         println(fmt.sprintf(
             '[soft-text] FAIL: coverage too sparse (painted=%d)', painted,
+        ))
+        libc.exit(1)
+    }
+    var partial = partial_coverage_count(plain)
+    if partial == 0 {
+        println('[soft-text] FAIL: native text bitmap produced no partial AA pixels')
+        libc.exit(1)
+    }
+
+    var cold = ui.soft_text_cache_stats()
+    if cold.entries != 1 || cold.bytes <= 0 || cold.misses != 1 ||
+       cold.hits != 0 || cold.raster_calls != 1 ||
+       cold.raster_failures != 0 || cold.blit_calls != 1 ||
+       cold.blit_pixels <= 0 || cold.composited_pixels != painted {
+        println(fmt.sprintf(
+            '[soft-text] FAIL: cold cache counters entries=%d bytes=%d misses=%d hits=%d raster_calls=%d raster_failures=%d blit_calls=%d blit_pixels=%d composited=%d',
+            cold.entries, cold.bytes, cold.misses, cold.hits,
+            cold.raster_calls, cold.raster_failures,
+            cold.blit_calls, cold.blit_pixels, cold.composited_pixels,
+        ))
+        libc.exit(1)
+    }
+
+    var warm = ui.soft_surface(200, 64, ui.rgb(0, 0, 0))
+    if !ui.soft_text_draw(
+        warm, 8, 8, 'NaxUI soft text', 28, 400, white,
+    ) {
+        println('[soft-text] FAIL: warm cached draw returned no coverage')
+        libc.exit(1)
+    }
+    var warmed = ui.soft_text_cache_stats()
+    if warmed.entries != 1 || warmed.bytes != cold.bytes ||
+       warmed.misses != cold.misses || warmed.hits != 1 ||
+       warmed.raster_calls != cold.raster_calls ||
+       warmed.raster_failures != cold.raster_failures ||
+       warmed.blit_calls != 2 ||
+       warmed.blit_pixels != cold.blit_pixels * 2 ||
+       warmed.composited_pixels != cold.composited_pixels * 2 {
+        println(fmt.sprintf(
+            '[soft-text] FAIL: warm cache counters entries=%d bytes=%d misses=%d hits=%d raster_calls=%d raster_failures=%d blit_calls=%d blit_pixels=%d composited=%d',
+            warmed.entries, warmed.bytes, warmed.misses, warmed.hits,
+            warmed.raster_calls, warmed.raster_failures,
+            warmed.blit_calls, warmed.blit_pixels,
+            warmed.composited_pixels,
         ))
         libc.exit(1)
     }
@@ -115,16 +180,24 @@ fn main() {
 
     var stats = ui.soft_text_cache_stats()
     if stats.entries <= 0 || stats.bytes <= 0 || stats.hits <= 0 ||
+       stats.misses <= 0 || stats.raster_calls <= 0 ||
+       stats.raster_failures != 0 || stats.blit_calls <= 0 ||
+       stats.blit_pixels <= 0 || stats.composited_pixels <= 0 ||
        stats.capacity != 256 || stats.budget != 16777216 {
         println(fmt.sprintf(
-            '[soft-text] FAIL: cache stats entries=%d bytes=%d hits=%d capacity=%d budget=%d',
-            stats.entries, stats.bytes, stats.hits, stats.capacity, stats.budget,
+            '[soft-text] FAIL: cache stats entries=%d bytes=%d misses=%d hits=%d raster_calls=%d raster_failures=%d blit_calls=%d blit_pixels=%d composited=%d capacity=%d budget=%d',
+            stats.entries, stats.bytes, stats.misses, stats.hits,
+            stats.raster_calls, stats.raster_failures, stats.blit_calls,
+            stats.blit_pixels, stats.composited_pixels,
+            stats.capacity, stats.budget,
         ))
         libc.exit(1)
     }
     println(fmt.sprintf(
-        '[soft-text] PASS plain=%d tracked=%d rich=%d cache_entries=%d cache_bytes=%d cache_hits=%d',
-        painted, right_tracked, rich_painted,
-        stats.entries, stats.bytes, stats.hits,
+        '[soft-text] PASS plain=%d partial=%d tracked=%d rich=%d cache_entries=%d cache_bytes=%d cache_misses=%d cache_hits=%d raster_calls=%d raster_failures=%d blit_calls=%d blit_pixels=%d composited_pixels=%d',
+        painted, partial, right_tracked, rich_painted,
+        stats.entries, stats.bytes, stats.misses, stats.hits,
+        stats.raster_calls, stats.raster_failures, stats.blit_calls,
+        stats.blit_pixels, stats.composited_pixels,
     ))
 }

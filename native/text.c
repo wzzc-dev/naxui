@@ -76,6 +76,7 @@ extern void cairo_text_extents(cairo_t *, const char *, cairo_text_extents_t *);
 #define CAIRO_FONT_SLANT_NORMAL 0
 #define CAIRO_FONT_SLANT_ITALIC 2
 #define PANGO_SCALE 1024.0
+#define PANGO_SCALE_INT 1024
 #define PANGO_WEIGHT_NORMAL 400
 #define PANGO_WEIGHT_BOLD 700
 #define PANGO_STYLE_NORMAL 0
@@ -749,6 +750,51 @@ int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y, int siz
         cr, text, x, y, size, bold, italic, rgb, alpha, family, spacing_milli);
 }
 
+typedef struct {
+    int logical_right;
+    int logical_bottom;
+    int ink_left;
+    int ink_right;
+    int ink_top;
+    int ink_bottom;
+} text_bitmap_extents_t;
+
+static int floor_pango_units(int64_t units) {
+    if (units >= 0) return (int) (units / PANGO_SCALE_INT);
+    return (int) -((-units + PANGO_SCALE_INT - 1) / PANGO_SCALE_INT);
+}
+
+static int ceil_pango_units(int64_t units) {
+    if (units >= 0) {
+        return (int) ((units + PANGO_SCALE_INT - 1) / PANGO_SCALE_INT);
+    }
+    return (int) -((-units) / PANGO_SCALE_INT);
+}
+
+static int text_bitmap_extents(const char *text, int size, int weight,
+                               int italic, const char *family,
+                               int spacing_milli,
+                               text_bitmap_extents_t *out) {
+    PangoRectangle ink;
+    PangoRectangle logical;
+    PangoLayout *layout;
+    if (!out) return 0;
+    memset(out, 0, sizeof(*out));
+    if (!load_pango() || !ensure_measure_context()) return 0;
+    layout = make_layout(
+        g_measure_cr, text, size, weight, italic, family, spacing_milli);
+    if (!layout) return 0;
+    pango_layout_get_extents(layout, &ink, &logical);
+    out->logical_right = ceil_pango_units((int64_t) logical.x + logical.width);
+    out->logical_bottom = ceil_pango_units((int64_t) logical.y + logical.height);
+    out->ink_left = floor_pango_units(ink.x);
+    out->ink_right = ceil_pango_units((int64_t) ink.x + ink.width);
+    out->ink_top = floor_pango_units(ink.y);
+    out->ink_bottom = ceil_pango_units((int64_t) ink.y + ink.height);
+    g_object_unref(layout);
+    return 1;
+}
+
 int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
                       const char *family, int spacing_milli,
                       naxui_text_bitmap_t *out) {
@@ -762,12 +808,19 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     int descent;
     int height;
     int baseline;
+    int origin_x;
+    int origin_y;
+    int logical_width;
+    int base_height;
     int px;
     int py;
+    text_bitmap_extents_t extents;
     if (!out) return 0;
     out->width = 0;
     out->height = 0;
     out->baseline = 0;
+    out->origin_x = 0;
+    out->origin_y = 0;
     out->coverage = NULL;
     if (!text || !text[0] || size <= 0 || size > 1024) return 0;
     width = nu_measure_text_ex(
@@ -778,10 +831,35 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
         text, size, weight, italic, 2, family, spacing_milli);
     if (width <= 0 || ascent <= 0 || descent < 0) return 0;
     if (width > 8191) width = 8191;
-    width += 1;
-    height = ascent + descent + 2;
+    logical_width = width + 1;
+    base_height = ascent + descent + 2;
+    origin_x = 0;
+    origin_y = 0;
+    height = base_height;
+    // Pango ink can overhang its logical advance, especially for bold italic
+    // glyphs. Keep the line-box origin stable and carry negative overhang in
+    // origin_x/origin_y instead of clipping it at the bitmap edge.
+    if (text_bitmap_extents(
+        text, size, weight, italic, family, spacing_milli, &extents)) {
+        if (extents.ink_left < 0) origin_x = extents.ink_left;
+        if (extents.ink_top < 0) origin_y = extents.ink_top;
+        if (extents.logical_right > logical_width) {
+            logical_width = extents.logical_right;
+        }
+        if (extents.ink_right > logical_width) {
+            logical_width = extents.ink_right;
+        }
+        if (extents.logical_bottom > base_height) {
+            base_height = extents.logical_bottom;
+        }
+        if (extents.ink_bottom > base_height) {
+            base_height = extents.ink_bottom;
+        }
+    }
+    width = logical_width - origin_x;
+    height = base_height - origin_y;
     if (width < 1 || height < 1 || (int64_t) width * height > 16777216) return 0;
-    baseline = ascent;
+    baseline = ascent - origin_y;
     surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
     if (!surface) return 0;
     cr = cairo_create(surface);
@@ -792,9 +870,10 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
     cairo_paint(cr);
     // Pango treats the Cairo current point as the line-box top, which matches
-    // the core canvas contract; the baseline sits `ascent` rows into the bitmap.
+    // the core canvas contract. Negative ink overhang shifts the bitmap pixel
+    // origin while preserving that line-box origin.
     if (ntx_draw_text_impl_ex(
-        cr, text, 0, 0, size, weight, italic, 0xFFFFFF, 255,
+        cr, text, -origin_x, -origin_y, size, weight, italic, 0xFFFFFF, 255,
         family, spacing_milli) == 0) {
         cairo_destroy(cr);
         cairo_surface_destroy(surface);
@@ -828,6 +907,8 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     out->width = width;
     out->height = height;
     out->baseline = baseline;
+    out->origin_x = origin_x;
+    out->origin_y = origin_y;
     out->coverage = coverage;
     return 1;
 }
@@ -843,6 +924,8 @@ void nu_text_bitmap_free(naxui_text_bitmap_t *bitmap) {
     bitmap->width = 0;
     bitmap->height = 0;
     bitmap->baseline = 0;
+    bitmap->origin_x = 0;
+    bitmap->origin_y = 0;
     bitmap->coverage = NULL;
 }
 

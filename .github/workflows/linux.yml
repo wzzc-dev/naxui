@@ -633,10 +633,12 @@ jobs:
           NAXUI_SMOKE_OUTDIR: test-results/linux-runtime/window-state-x11
         run: ./tests/smoke/window_state_linux_smoke.sh
 
-      - name: Build Linux soft snapshot, gate, and damage probes
+      - name: Build Linux soft snapshot, text snapshot, gate, and damage probes
         run: |
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
             tests/soft_snapshot_probe/soft_snapshot_probe.n build-linux/soft-snapshot-probe
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            tests/soft_text_snapshot_probe/soft_text_snapshot_probe.n build-linux/soft-text-snapshot-probe
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
             tests/soft_window_gate_probe/soft_window_gate_probe.n build-linux/soft-window-gate-probe
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
@@ -734,6 +736,8 @@ jobs:
         run: ./scripts/bootstrap-nax.sh
 
       - name: Soft CPU text bitmap smoke
+        env:
+          NAXUI_SOFT_TEXT_OUT_DIR: test-results/linux-runtime/soft-text
         run: ./tests/smoke/soft_text_linux_smoke.sh
 
       - name: GTK IME and a11y runtime smoke

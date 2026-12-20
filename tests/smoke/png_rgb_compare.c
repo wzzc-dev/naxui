@@ -1,7 +1,8 @@
 // Compare the RGB pixels of two PNG images, either across the full image or
-// inside one rectangle. Alpha is ignored so Cairo ARGB32 and soft premultiplied
-// ARGB encodings can be compared on opaque primitive regions without treating
-// alpha-channel byte differences as failures.
+// inside one rectangle, or report text ink and antialias coverage for one image.
+// Alpha is ignored so Cairo ARGB32 and soft premultiplied ARGB encodings can be
+// compared on opaque primitive regions without treating alpha-channel byte
+// differences as failures.
 
 #include <png.h>
 
@@ -124,7 +125,10 @@ static int decode_png(const char *path, decoded_png_t *out) {
 }
 
 static void usage(const char *argv0) {
-    fprintf(stderr, "usage: %s <left.png> <right.png> [x,y,w,h]\n", argv0);
+    fprintf(stderr,
+            "usage: %s <left.png> <right.png> [x,y,w,h]\n"
+            "       %s --coverage <png>\n",
+            argv0, argv0);
 }
 
 int main(int argc, char **argv) {
@@ -132,6 +136,33 @@ int main(int argc, char **argv) {
         usage(argv[0]);
         return 2;
     }
+    if (argc == 3 && strcmp(argv[1], "--coverage") == 0) {
+        decoded_png_t image;
+        if (!decode_png(argv[2], &image)) return 2;
+        long ink = 0;
+        long partial = 0;
+        for (int py = 0; py < image.height; ++py) {
+            const unsigned char *row =
+                image.pixels + (size_t) py * image.row_bytes;
+            for (int px = 0; px < image.width; ++px) {
+                const unsigned char *pixel =
+                    row + (size_t) px * (size_t) image.channels;
+                unsigned char r = pixel[0];
+                unsigned char g = pixel[1];
+                unsigned char b = pixel[2];
+                if (r != 0 || g != 0 || b != 0) ink += 1;
+                if (r > 0 && g > 0 && b > 0 &&
+                    (r < 255 || g < 255 || b < 255)) {
+                    partial += 1;
+                }
+            }
+        }
+        printf("dimensions=%dx%d ink=%ld partial=%ld\n",
+               image.width, image.height, ink, partial);
+        decoded_png_free(&image);
+        return 0;
+    }
+
     int rect_requested = argc == 4;
     int x = 0, y = 0, w = 0, h = 0;
     if (rect_requested &&
