@@ -1499,6 +1499,123 @@ test 'recorded text commands carry measured damage bounds' {
     ui.reset_paint_cache()
 }
 
+test 'rich text damage bounds cover italic, styled, and combining text' {
+    ui.reset_paint_cache()
+    ui.clear_rich_text_hooks()
+    var fallback_root = ui.rich_text([
+        ui.text_run('Fallback swash').italic(),
+    ]).font_family('Mono').letter_spacing_milli(1000).w(400)
+    var fallback_box = ui.layout(fallback_root, 0, 0, 400)
+    ui.wrap_rich_text_with_line_height_styled(
+        fallback_root.runs,
+        fallback_root.style.font_size,
+        fallback_root.style.bold,
+        400,
+        ui.rgb(0, 0, 0),
+        fallback_root.style.line_height,
+        fallback_root.style.font_family,
+        fallback_root.style.letter_spacing,
+    )
+    ui.reset_text_style_loss()
+    ui.reset_rich_text_style_loss()
+    var fallback_clusters = ui.text_cluster_count('Fallback swash')
+    var fallback_scene = ui.paint_scene_capture(fallback_root, fallback_box, 0)
+    var fallback_found = false
+    for cmd in fallback_scene.commands {
+        if cmd.text == 'Fallback swash' {
+            fallback_found = true
+            testing.assert(cmd.y - cmd.bounds_y == cmd.font_size + 2)
+            testing.assert(cmd.x - cmd.bounds_x == cmd.font_size + 2)
+            testing.assert(cmd.bounds_w > cmd.font_size)
+            testing.assert(cmd.bounds_h > cmd.font_size * 2)
+        }
+    }
+    testing.assert(fallback_found)
+    testing.assert(ui.text_style_loss_count() == fallback_clusters * 2)
+    testing.assert(ui.rich_text_style_loss_count() == fallback_clusters * 2)
+
+    ui.set_rich_text_metrics(counting_rich_metrics)
+    ui.set_rich_text_metrics_styled(counting_rich_metrics_styled)
+    var root = ui.rich_text([
+        ui.text_run('Italic swash').italic(),
+    ]).w(400)
+    var box = ui.layout(root, 0, 0, 400)
+    ui.wrap_rich_text_with_line_height_styled(
+        root.runs,
+        root.style.font_size,
+        root.style.bold,
+        400,
+        ui.rgb(0, 0, 0),
+        root.style.line_height,
+        root.style.font_family,
+        root.style.letter_spacing,
+    )
+    ui.reset_text_style_loss()
+    ui.reset_rich_text_style_loss()
+    var scene = ui.paint_scene_capture(root, box, 0)
+    var found = false
+    for cmd in scene.commands {
+        if cmd.text == 'Italic swash' {
+            found = true
+            // The italic path uses one-em damage slack instead of half an em.
+            testing.assert(cmd.y - cmd.bounds_y == cmd.font_size + 2)
+            testing.assert(cmd.x - cmd.bounds_x == cmd.font_size + 2)
+            testing.assert(cmd.bounds_w > cmd.font_size)
+            testing.assert(cmd.bounds_h > cmd.font_size * 2)
+        }
+    }
+    testing.assert(found)
+    testing.assert(ui.text_style_loss_count() == 0)
+    testing.assert(ui.rich_text_style_loss_count() == 0)
+
+    var styled_root = ui.rich_text([
+        ui.text_run('Italic swash').italic(),
+    ]).font_family('Mono').letter_spacing_milli(1000).w(400)
+    var styled_box = ui.layout(styled_root, 0, 0, 400)
+    ui.wrap_rich_text_with_line_height_styled(
+        styled_root.runs,
+        styled_root.style.font_size,
+        styled_root.style.bold,
+        400,
+        ui.rgb(0, 0, 0),
+        styled_root.style.line_height,
+        styled_root.style.font_family,
+        styled_root.style.letter_spacing,
+    )
+    ui.reset_text_style_loss()
+    ui.reset_rich_text_style_loss()
+    var styled_scene = ui.paint_scene_capture(styled_root, styled_box, 0)
+    var styled_found = false
+    for cmd in styled_scene.commands {
+        if cmd.text == 'Italic swash' {
+            styled_found = true
+            testing.assert(cmd.y - cmd.bounds_y == cmd.font_size + 2)
+            testing.assert(cmd.x - cmd.bounds_x == cmd.font_size + 2)
+            testing.assert(cmd.bounds_w > cmd.font_size)
+            testing.assert(cmd.bounds_h > cmd.font_size * 2)
+        }
+    }
+    testing.assert(styled_found)
+    testing.assert(ui.text_style_loss_count() == 0)
+    testing.assert(ui.rich_text_style_loss_count() == 0)
+
+    g_rich_metric_calls = 0
+    var decomposed = ui.text('é').w(400).font(24)
+    var decomposed_box = ui.layout(decomposed, 0, 0, 400)
+    var decomposed_scene = ui.paint_scene_capture(decomposed, decomposed_box, 0)
+    var decomposed_found = false
+    for cmd in decomposed_scene.commands {
+        if cmd.text == 'é' {
+            decomposed_found = true
+            testing.assert(cmd.y - cmd.bounds_y == cmd.font_size + 2)
+            testing.assert(cmd.x - cmd.bounds_x == cmd.font_size + 2)
+        }
+    }
+    testing.assert(decomposed_found)
+    ui.clear_rich_text_hooks()
+    ui.reset_paint_cache()
+}
+
 test 'soft presenter diffs, skips and repaints only the changed frame' {
     ui.reset_paint_cache()
     var first_root = ui.column().with_children([
