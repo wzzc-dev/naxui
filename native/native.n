@@ -274,6 +274,18 @@ fn nu_render_backend_window_active(int id):int
 #linkid nu_render_backend_window_verified
 fn nu_render_backend_window_verified(int id):int
 
+#linkid nu_render_backend_window_ready
+fn nu_render_backend_window_ready(int id):int
+
+#linkid nu_soft_region_capability
+fn nu_soft_region_capability():int
+
+#linkid nu_render_backend_soft_partial_transfer_frames
+fn nu_render_backend_soft_partial_transfer_frames():int
+
+#linkid nu_render_backend_soft_partial_present_frames
+fn nu_render_backend_soft_partial_present_frames():int
+
 #linkid nu_render_backend_prepare_snapshot
 fn nu_render_backend_prepare_snapshot(int width, int height):int
 
@@ -288,6 +300,10 @@ fn nu_render_backend_reason():libc.cstr
 
 #linkid nu_soft_frame_upload
 fn nu_soft_frame_upload(anyptr pixels, int width, int height):int
+
+#linkid nu_soft_frame_upload_region
+fn nu_soft_frame_upload_region(anyptr pixels, int width, int height,
+                               anyptr rects, int count):int
 
 #linkid nu_snapshot_soft_end
 fn nu_snapshot_soft_end(anyptr pixels, int width, int height, libc.cstr path):int
@@ -505,6 +521,14 @@ pub fn window_soft_verified(int id):bool {
     return nu_render_backend_window_verified(id) == 1
 }
 
+pub fn window_soft_ready(int id):bool {
+    return nu_render_backend_window_ready(id) == 1
+}
+
+pub fn soft_region_capability():int {
+    return nu_soft_region_capability()
+}
+
 pub fn present_preserves_frame():bool {
     return nu_render_backend_active() == 1 || nu_present_preserves_frame() == 1
 }
@@ -545,6 +569,7 @@ pub type soft_frame_stats_t = struct {
     int last_area
     int last_rects
     int upload_failures
+    int partial_transfer_frames
     int partial_present_frames
 }
 int g_soft_frames = 0
@@ -554,6 +579,7 @@ int g_soft_skipped_frames = 0
 int g_soft_last_area = 0
 int g_soft_last_rects = 0
 int g_soft_upload_failures = 0
+int g_soft_partial_transfer_frames = 0
 int g_soft_partial_present_frames = 0
 
 fn parse_frame_interval_ms(string text):int {
@@ -597,6 +623,10 @@ pub fn frame_stats():ui.frame_stats_t {
 }
 
 pub fn soft_frame_stats():soft_frame_stats_t {
+    g_soft_partial_transfer_frames =
+        nu_render_backend_soft_partial_transfer_frames()
+    g_soft_partial_present_frames =
+        nu_render_backend_soft_partial_present_frames()
     return soft_frame_stats_t{
         frames: g_soft_frames,
         full_frames: g_soft_full_frames,
@@ -605,6 +635,7 @@ pub fn soft_frame_stats():soft_frame_stats_t {
         last_area: g_soft_last_area,
         last_rects: g_soft_last_rects,
         upload_failures: g_soft_upload_failures,
+        partial_transfer_frames: g_soft_partial_transfer_frames,
         partial_present_frames: g_soft_partial_present_frames,
     }
 }
@@ -1599,6 +1630,7 @@ fn reset_soft_stats() {
     g_soft_last_area = 0
     g_soft_last_rects = 0
     g_soft_upload_failures = 0
+    g_soft_partial_transfer_frames = 0
     g_soft_partial_present_frames = 0
 }
 
@@ -1628,7 +1660,10 @@ fn sync_soft_stats([ref<run_window_t>] windows) {
     g_soft_skipped_frames = skipped_frames
     g_soft_last_area = last_area
     g_soft_last_rects = last_rects
-    g_soft_partial_present_frames = 0
+    g_soft_partial_transfer_frames =
+        nu_render_backend_soft_partial_transfer_frames()
+    g_soft_partial_present_frames =
+        nu_render_backend_soft_partial_present_frames()
 }
 
 type select_ui_state_t = struct {
@@ -1719,7 +1754,12 @@ fn draw_state_ui(ui.node_t node, ui.box_t box, int w, int h, string focus, int a
         open_select.len() > 0 || tooltip_path.len() > 0
     var use_presenter = presenter is ref<ui.present_state_t> &&
         !overlay_active && hash_epoch != 0
-    var use_soft_presenter = soft_mode && !overlay_active && hash_epoch != 0
+    // The soft presenter owns a retained CPU surface, so the initial frame
+    // must record a valid display list even though no prior layout epoch
+    // exists yet. Subsequent stable-layout frames can then diff and damage
+    // only the changed bounds instead of falling back to a full frame.
+    var use_soft_presenter = soft_mode && !overlay_active &&
+        soft_presenter is ref<ui.soft_presenter_t>
     var scene = ui.paint_scene_invalid()
     var plan = ui.present_plan_t{
         action: ui.PRESENT_FULL,
@@ -2232,6 +2272,7 @@ fn publish_soft_snapshot_stats(ref<ui.soft_presenter_t> presenter) {
     g_soft_skipped_frames = presenter.state.skipped_frames
     g_soft_last_area = presenter.state.last_area
     g_soft_last_rects = presenter.state.last_rects
+    g_soft_partial_transfer_frames = 0
     g_soft_partial_present_frames = 0
 }
 
@@ -3763,7 +3804,7 @@ fn update_window_frame(ref<run_window_t> w) {
     if w.update_frame is window_frame_fn_t {
         if (w.update_frame as window_frame_fn_t)(w.root) {
             update_composited_list_scroll(w)
-            w.layout_epoch = 0
+            ui.reset_paint_hash_cache()
             w.state.dirty = true
             var live_values = w.decimal_grid is ref<ui.decimal_grid_t> && nu_compact_a11y() != 0
             w.accessibility_dirty = w.accessibility_dirty || !live_values
@@ -4019,7 +4060,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 }
                 if !drew_grid {
                     if w.state.focus.len() > 0 || active_tooltip.len() > 0 { ensure_window_hits(w) }
-                    if soft_mode && !window_soft_verified(w.state.id) {
+                    if soft_mode && !window_soft_ready(w.state.id) {
                         ui.present_state_invalidate(w.presenter)
                         if w.soft_presenter is ref<ui.soft_presenter_t> {
                             ui.soft_presenter_invalidate(
@@ -4071,7 +4112,13 @@ fn run_open_windows([window_spec_t] specs):bool {
                     }
                 }
                 var presented = 1
+                var retry_frame = false
                 if soft_mode {
+                    var damage_count = 0
+                    if g_present_damage is ref<ui.damage_region_t> {
+                        var region = g_present_damage as ref<ui.damage_region_t>
+                        damage_count = ui.damage_region_count(region)
+                    }
                     var uploaded = 0
                     if w.soft_presenter is ref<ui.soft_presenter_t> {
                         var sp = w.soft_presenter as ref<ui.soft_presenter_t>
@@ -4081,16 +4128,46 @@ fn run_open_windows([window_spec_t] specs):bool {
                            sp.height == w.state.height &&
                            host_width == w.state.width &&
                            host_height == w.state.height {
-                            uploaded = nu_soft_frame_upload(
-                                sp.surface.pixels.ref() as anyptr,
-                                sp.width,
-                                sp.height,
-                            )
+                            if damage_count > 0 {
+                                var region =
+                                    g_present_damage as ref<ui.damage_region_t>
+                                uploaded = nu_soft_frame_upload_region(
+                                    sp.surface.pixels.ref() as anyptr,
+                                    sp.width,
+                                    sp.height,
+                                    region.rects.ref(),
+                                    damage_count,
+                                )
+                            } else {
+                                uploaded = nu_soft_frame_upload(
+                                    sp.surface.pixels.ref() as anyptr,
+                                    sp.width,
+                                    sp.height,
+                                )
+                            }
                         }
                     }
                     if uploaded == 1 {
-                        presented = nu_present()
+                        if damage_count > 0 {
+                            var region =
+                                g_present_damage as ref<ui.damage_region_t>
+                            presented = nu_present_region(
+                                region.rects.ref(), damage_count,
+                            )
+                        } else {
+                            presented = nu_present()
+                        }
                         if presented == 0 {
+                            ui.present_state_invalidate(w.presenter)
+                            if w.soft_presenter is ref<ui.soft_presenter_t> {
+                                ui.soft_presenter_invalidate(
+                                    w.soft_presenter as ref<ui.soft_presenter_t>,
+                                )
+                            }
+                            retry_frame = true
+                        } else if !window_soft_ready(w.state.id) {
+                            presented = 0
+                            retry_frame = true
                             ui.present_state_invalidate(w.presenter)
                             if w.soft_presenter is ref<ui.soft_presenter_t> {
                                 ui.soft_presenter_invalidate(
@@ -4099,16 +4176,11 @@ fn run_open_windows([window_spec_t] specs):bool {
                             }
                         } else {
                             g_frame_presented_frames += 1
-                            if !window_soft_verified(w.state.id) &&
-                               w.soft_presenter is ref<ui.soft_presenter_t> {
-                                ui.soft_presenter_invalidate(
-                                    w.soft_presenter as ref<ui.soft_presenter_t>,
-                                )
-                            }
                         }
                     } else {
                         g_soft_upload_failures += 1
                         presented = 0
+                        retry_frame = true
                         ui.present_state_invalidate(w.presenter)
                         if w.soft_presenter is ref<ui.soft_presenter_t> {
                             ui.soft_presenter_invalidate(
@@ -4135,6 +4207,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                         // call. A failed submit must not leave a later frame
                         // eligible to skip against pixels that were never shown.
                         ui.present_state_invalidate(w.presenter)
+                        retry_frame = true
                     }
                     g_present_damage = null
                     if presented == 1 {
@@ -4145,7 +4218,17 @@ fn run_open_windows([window_spec_t] specs):bool {
                     memory_trace_capture_view(w)
                     memory_trace_after_window_paint()
                 }
-                w.state.dirty = false
+                if retry_frame {
+                    // Backend failures wake through event 8, but pre-backend
+                    // failures (for example a host/presenter size mismatch)
+                    // never reach that path. Keep the frame dirty and request
+                    // another paint turn so the caller cannot go idle on a
+                    // frame that was not actually presented.
+                    w.state.dirty = true
+                    nu_request_paint_frame(w.state.id)
+                } else {
+                    w.state.dirty = false
+                }
             }
             w.state.was_animating = animating
             animation_pending = animation_pending || animating

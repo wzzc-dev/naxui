@@ -1,0 +1,254 @@
+mod soft_damage_probe
+
+import co
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native as native
+
+int WINDOW_WIDTH = 260
+int WINDOW_HEIGHT = 220
+int WINDOW_AREA = 57200
+int DAMAGE_AREA_LIMIT = 28600
+
+type probe_state_t = struct {
+    ref<ui.decimal_grid_t> grid
+    ref<ui.signal_t<ui.color_t>> swatch
+    string marker_root
+    int pending_grid_index = -1
+    int capability = 0
+    int initial_full_frames = 0
+    string error_stage = ''
+}
+
+fn flag(bool value):int {
+    if value { return 1 }
+    return 0
+}
+
+fn report(string stage) {
+    var active = flag(native.render_backend_active())
+    var ready = flag(native.window_soft_ready(0))
+    var verified = flag(native.window_soft_verified(0))
+    var stats = native.soft_frame_stats()
+    println(fmt.sprintf(
+        '[soft-damage-probe] stage=%s render=%s reason=%s active=%d ready=%d verified=%d backend=%s present=%s capability=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_transfer_frames=%d partial_present_frames=%d',
+        stage,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        active,
+        ready,
+        verified,
+        native.backend_name(),
+        native.present_backend_name(),
+        native.soft_region_capability(),
+        stats.frames,
+        stats.full_frames,
+        stats.damaged_frames,
+        stats.skipped_frames,
+        stats.last_area,
+        stats.last_rects,
+        stats.upload_failures,
+        stats.partial_transfer_frames,
+        stats.partial_present_frames,
+    ))
+}
+
+fn abort_stage(ref<probe_state_t> state, string stage) {
+    state.error_stage = stage
+    println(fmt.sprintf('[soft-damage-probe] failure stage=%s', stage))
+    report(stage + '-timeout')
+    native.quit()
+}
+
+fn wait_marker(string path):bool {
+    for int attempt = 0; attempt < 480; attempt += 1 {
+        if libc.access(path.to_cstr(), 0) == 0 {
+            return true
+        }
+        co.sleep(25)
+    }
+    return false
+}
+
+fn wait_initial(ref<probe_state_t> state):bool {
+    for int attempt = 0; attempt < 600; attempt += 1 {
+        if native.window_soft_active(0) &&
+           native.window_soft_ready(0) &&
+           native.window_soft_verified(0) {
+            var stats = native.soft_frame_stats()
+            var area_ok = stats.last_area == WINDOW_AREA ||
+                (stats.last_area == 0 && stats.skipped_frames > 0 &&
+                 stats.full_frames >= 1)
+            if stats.frames >= 1 &&
+               stats.full_frames >= 1 &&
+               stats.damaged_frames == 0 &&
+               area_ok &&
+               stats.last_rects == 0 &&
+               stats.partial_transfer_frames == 0 &&
+               stats.partial_present_frames == 0 {
+                state.capability = native.soft_region_capability()
+                state.initial_full_frames = stats.full_frames
+                if state.capability > 0 { return true }
+            }
+        }
+        co.sleep(20)
+    }
+    return false
+}
+
+fn wait_damage(ref<probe_state_t> state, int damaged_frames,
+               int transfer_frames, int present_frames, int rects):bool {
+    for int attempt = 0; attempt < 600; attempt += 1 {
+        if native.window_soft_ready(0) &&
+           native.window_soft_verified(0) {
+            var stats = native.soft_frame_stats()
+            var damage_area_ok = stats.last_area > 0 &&
+                stats.last_area < DAMAGE_AREA_LIMIT &&
+                stats.last_rects == rects
+            var skipped_after_damage = stats.last_area == 0 &&
+                stats.last_rects == 0 && stats.skipped_frames > 0 &&
+                stats.damaged_frames == damaged_frames
+            if stats.damaged_frames >= damaged_frames &&
+               stats.partial_transfer_frames == transfer_frames &&
+               stats.partial_present_frames == present_frames &&
+               (damage_area_ok || skipped_after_damage) {
+                return true
+            }
+        }
+        co.sleep(20)
+    }
+    return false
+}
+
+fn wait_full_expose(ref<probe_state_t> state, int transfer_frames,
+                    int present_frames):bool {
+    var expected_full = state.initial_full_frames + 1
+    for int attempt = 0; attempt < 600; attempt += 1 {
+        if native.window_soft_ready(0) &&
+           native.window_soft_verified(0) {
+            var stats = native.soft_frame_stats()
+            var area_ok = stats.last_area == WINDOW_AREA ||
+                (stats.last_area == 0 && stats.skipped_frames > 0 &&
+                 stats.full_frames >= expected_full)
+            if stats.full_frames >= expected_full &&
+               stats.damaged_frames == 2 &&
+               stats.last_rects == 0 &&
+               area_ok &&
+               stats.partial_transfer_frames == transfer_frames &&
+               stats.partial_present_frames == present_frames {
+                return true
+            }
+        }
+        co.sleep(20)
+    }
+    return false
+}
+
+fn make_view(ref<probe_state_t> state):fn():ui.node_t {
+    return fn():ui.node_t {
+        var grid = ui.decimal_grid_view(state.grid, null)
+        var swatch = ui.column().size(24, 24).bind_bg(fn():ui.color_t {
+            return state.swatch.get()
+        })
+        var content = ui.column().fill().h(WINDOW_HEIGHT).pad(16).gap(12)
+            .bg(ui.rgb(24, 30, 40))
+            .with_children([grid, swatch])
+        return ui.layer(content)
+    }
+}
+
+fn frame_update(ref<probe_state_t> state):fn(ui.node_t):bool {
+    return fn(ui.node_t root):bool {
+        if state.pending_grid_index >= 0 {
+            var index = state.pending_grid_index
+            state.pending_grid_index = -1
+            state.grid.values[index] = 65000
+            return true
+        }
+        return false
+    }
+}
+
+fn run_probe(ref<probe_state_t> state) {
+    if !wait_initial(state) {
+        abort_stage(state, 'after-initial')
+        return
+    }
+    report('after-initial')
+
+    if !wait_marker(state.marker_root + '/marker-1') {
+        abort_stage(state, 'damage-update')
+        return
+    }
+    state.pending_grid_index = 3
+    native.request_paint_frame(0)
+    var first_present = 0
+    if state.capability == 2 { first_present = 1 }
+    if !wait_damage(state, 1, 1, first_present, 1) {
+        abort_stage(state, 'damage-update')
+        return
+    }
+    report('damage-update')
+
+    if !wait_marker(state.marker_root + '/marker-2') {
+        abort_stage(state, 'damage-binding')
+        return
+    }
+    state.swatch.set(ui.rgb(210, 50, 60))
+    native.request_paint_frame(0)
+    var second_present = 0
+    if state.capability == 2 { second_present = 2 }
+    if !wait_damage(state, 2, 2, second_present, 1) {
+        abort_stage(state, 'damage-binding')
+        return
+    }
+    report('damage-binding')
+
+    if !wait_marker(state.marker_root + '/marker-3') {
+        abort_stage(state, 'full-expose')
+        return
+    }
+    if !wait_full_expose(state, 2, second_present) {
+        abort_stage(state, 'full-expose')
+        return
+    }
+    report('full-expose')
+}
+
+fn main() {
+    var markers = libc.getenv('NAXUI_SOFT_DAMAGE_MARKERS'.to_cstr())
+    if markers == null {
+        println('[soft-damage-probe] failure NAXUI_SOFT_DAMAGE_MARKERS is required')
+        libc.exit(2)
+    }
+    var grid = ui.decimal_grid(2, 4, 50, 50, 11, ui.white(),
+        ui.decimal_palette_t{
+            first_limit: 20000,
+            second_limit: 70000,
+            first: ui.rgb(58, 92, 200),
+            second: ui.rgb(160, 74, 200),
+            third: ui.rgb(220, 100, 60),
+        })
+    for int index = 0; index < grid.values.len(); index += 1 {
+        grid.values[index] = 10000
+    }
+    var swatch = ui.signal<ui.color_t>(ui.rgb(36, 168, 92))
+    var state = new probe_state_t(
+        grid = grid,
+        swatch = swatch,
+        marker_root = markers.to_string(),
+    )
+    var update = frame_update(state) as native.window_frame_fn_t
+    @async(run_probe(state), co.SAME)
+    var opened = native.run_windows([native.window_spec_t{
+        title: 'NaxUI Soft Damage Probe',
+        width: WINDOW_WIDTH,
+        height: WINDOW_HEIGHT,
+        view: make_view(state) as native.window_view_fn_t,
+        update_frame: update,
+    }])
+    if !opened || state.error_stage.len() > 0 {
+        libc.exit(1)
+    }
+}

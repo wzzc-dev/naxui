@@ -2,12 +2,15 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/lib.sh"
 SNAPSHOT_BIN="${NAXUI_SMOKE_SNAPSHOT_BIN:-$ROOT/build-linux/soft-snapshot-probe}"
 GATE_BIN="${NAXUI_SMOKE_GATE_BIN:-$ROOT/build-linux/soft-window-gate-probe}"
 WINDOW_BIN="${NAXUI_SMOKE_BIN:-$ROOT/build-linux/window-state-probe}"
+DAMAGE_BIN="${NAXUI_SMOKE_DAMAGE_BIN:-$ROOT/build-linux/soft-damage-probe}"
 OUTDIR="${NAXUI_SMOKE_OUTDIR:-$ROOT/build-linux/smoke/soft-runtime}"
 TITLE_GATE="NaxUI Soft Window Gate Probe"
 TITLE_WINDOW="NaxUI Window State Probe"
+TITLE_DAMAGE="NaxUI Soft Damage Probe"
 
 for tool in xvfb-run xdotool xprop xwininfo openbox gcc pkg-config; do
     if ! command -v "$tool" >/dev/null 2>&1; then
@@ -44,7 +47,7 @@ PNG_COMPARE="$HELPERS/png_rgb_compare"
 ensure_probe() {
     local bin="$1"
     local source="$2"
-    if [[ ! -x "$bin" ]]; then
+    if ! naxui_target_fresh "$bin" "$source" "$ROOT/native/lib/libnaxui_native.a"; then
         NAXUI_BUILD_SUPPORT_BINARIES=0 "$ROOT/scripts/build-native.sh" \
             "$source" "$bin"
     fi
@@ -52,12 +55,14 @@ ensure_probe() {
 ensure_probe "$SNAPSHOT_BIN" "$ROOT/tests/soft_snapshot_probe/soft_snapshot_probe.n"
 ensure_probe "$GATE_BIN" "$ROOT/tests/soft_window_gate_probe/soft_window_gate_probe.n"
 ensure_probe "$WINDOW_BIN" "$ROOT/examples/window_state_probe/window_state_probe.n"
+ensure_probe "$DAMAGE_BIN" "$ROOT/tests/soft_damage_probe/soft_damage_probe.n"
 
 PROBE_PID=""
 WM_PID=""
 CURRENT_OUT=""
 CURRENT_ERR=""
 CURRENT_LABEL="soft-runtime"
+WAIT_REPORT_LINE=""
 
 cleanup() {
     if [[ -n "$PROBE_PID" ]]; then
@@ -185,6 +190,106 @@ compare_png() {
     printf 'soft-runtime %s %s\n' "$label" "$line"
 }
 
+compare_png_different() {
+    local label="$1"
+    local left="$2"
+    local right="$3"
+    local dimensions="$4"
+    local rect="$5"
+    local compared="$6"
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$OUTDIR/compare.log"
+    CURRENT_ERR="$OUTDIR/compare.err"
+    local line=""
+    local status=0
+    if line="$("$PNG_COMPARE" "$left" "$right")" 2>"$CURRENT_ERR"; then
+        status=0
+    else
+        status=$?
+    fi
+    printf '%s\n' "$line" >"$CURRENT_OUT"
+    if [[ "$status" -ne 1 ]]; then
+        fail "expected RGB pixel differences, comparator exit=$status"
+    fi
+    expect_field "$line" dimensions "$dimensions" "$label"
+    expect_field "$line" rect "$rect" "$label"
+    expect_field "$line" compared "$compared" "$label"
+    local mismatched=""
+    if ! mismatched="$(field_value "$line" mismatched)"; then
+        fail "$label: field mismatched is missing in: $line"
+    fi
+    if [[ ! "$mismatched" =~ ^[0-9]+$ ]]; then
+        fail "$label: mismatched='$mismatched' is not a non-negative integer"
+    fi
+    if (( mismatched <= 0 )); then
+        fail "$label: images unexpectedly match RGB pixels: $line"
+    fi
+    printf 'soft-runtime %s %s\n' "$label" "$line"
+}
+
+expect_number_at_least() {
+    local line="$1"
+    local key="$2"
+    local minimum="$3"
+    local label="$4"
+    local actual=""
+    if ! actual="$(field_value "$line" "$key")"; then
+        fail "$label: field $key is missing in: $line"
+    fi
+    if [[ ! "$actual" =~ ^-?[0-9]+$ ]]; then
+        fail "$label: $key='$actual' is not an integer in: $line"
+    fi
+    if (( actual < minimum )); then
+        fail "$label: $key='$actual', expected at least '$minimum' in: $line"
+    fi
+}
+
+expect_number_between() {
+    local line="$1"
+    local key="$2"
+    local minimum="$3"
+    local maximum="$4"
+    local label="$5"
+    local actual=""
+    if ! actual="$(field_value "$line" "$key")"; then
+        fail "$label: field $key is missing in: $line"
+    fi
+    if [[ ! "$actual" =~ ^-?[0-9]+$ ]]; then
+        fail "$label: $key='$actual' is not an integer in: $line"
+    fi
+    if (( actual < minimum || actual > maximum )); then
+        fail "$label: $key='$actual', expected between '$minimum' and '$maximum' in: $line"
+    fi
+}
+
+expect_area_or_skip() {
+    local line="$1"
+    local minimum="$2"
+    local maximum="$3"
+    local expected_rects="$4"
+    local label="$5"
+    local area rects skipped
+    if ! area="$(field_value "$line" last_area)" ||
+       ! rects="$(field_value "$line" last_rects)" ||
+       ! skipped="$(field_value "$line" skipped_frames)"; then
+        fail "$label: frame bounds fields are missing in: $line"
+    fi
+    if [[ ! "$area" =~ ^-?[0-9]+$ ||
+          ! "$rects" =~ ^-?[0-9]+$ ||
+          ! "$skipped" =~ ^-?[0-9]+$ ]]; then
+        fail "$label: frame bounds fields are not integers in: $line"
+    fi
+    if [[ "$rects" == "$expected_rects" ]] &&
+       (( area >= minimum && area <= maximum )); then
+        return 0
+    fi
+    if [[ "$rects" == "0" ]] && [[ "$area" == "0" ]] &&
+       (( skipped >= 1 )); then
+        return 0
+    fi
+    fail "$label: last_area='$area', last_rects='$rects', skipped_frames='$skipped'; expected rects '$expected_rects' and area '$minimum..$maximum' (or a skipped frame after a valid paint): $line"
+}
+
 wait_for_window() {
     local title="$1"
     local deadline=$((SECONDS + 30))
@@ -286,9 +391,47 @@ capture_window() {
     printf 'soft-runtime %s %s\n' "$label" "$line"
 }
 
+wait_damage_report() {
+    local stage="$1"
+    local out="$2"
+    local deadline=$((SECONDS + 25))
+    local needle="[soft-damage-probe] stage=$stage "
+    while (( SECONDS < deadline )); do
+        local line=""
+        line="$(grep -F "$needle" "$out" | tail -1 || true)"
+        if [[ -n "$line" ]]; then
+            WAIT_REPORT_LINE="$line"
+            return 0
+        fi
+        if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+            fail "probe exited before soft-damage-probe report: $stage"
+        fi
+        sleep 0.1
+    done
+    fail "missing soft-damage-probe report: $stage"
+}
+
+expect_damage_base() {
+    local line="$1"
+    local backend="$2"
+    local capability="$3"
+    local reason="$4"
+    local label="$5"
+    expect_field "$line" render soft-cpu "$label"
+    expect_field "$line" reason "$reason" "$label"
+    expect_field "$line" active 1 "$label"
+    expect_field "$line" ready 1 "$label"
+    expect_field "$line" verified 1 "$label"
+    expect_field "$line" backend "$backend" "$label"
+    expect_field "$line" present soft-cpu "$label"
+    expect_field "$line" capability "$capability" "$label"
+    expect_field "$line" upload_failures 0 "$label"
+}
+
 mkdir -p "$OUTDIR/snapshot" "$OUTDIR/fail-closed" \
     "$OUTDIR/gate-gtk" "$OUTDIR/gate-cairo" \
-    "$OUTDIR/window-gtk" "$OUTDIR/window-cairo"
+    "$OUTDIR/window-gtk" "$OUTDIR/window-cairo" \
+    "$OUTDIR/damage-gtk" "$OUTDIR/damage-cairo"
 
 run_success "snapshot-auto" \
     "$OUTDIR/snapshot/auto.out" "$OUTDIR/snapshot/auto.err" \
@@ -343,6 +486,7 @@ expect_field "$soft_after" skipped_frames 0 snapshot-soft-after
 expect_field "$soft_after" last_area 28800 snapshot-soft-after
 expect_field "$soft_after" last_rects 0 snapshot-soft-after
 expect_field "$soft_after" upload_failures 0 snapshot-soft-after
+expect_field "$soft_after" partial_transfer_frames 0 snapshot-soft-after
 expect_field "$soft_after" partial_present_frames 0 snapshot-soft-after
 
 compare_png "snapshot-reference-parity" \
@@ -499,5 +643,146 @@ run_soft_window window-cairo "$OUTDIR/window-cairo" \
     460 300 138000 \
     -u GDK_SCALE NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
     NAXUI_GL_DEBUG=1 "$WINDOW_BIN"
+
+run_damage_probe() {
+    local label="$1"
+    local dir="$2"
+    local backend="$3"
+    local capability="$4"
+    local partial_reason="$5"
+    local full_reason="$6"
+    shift 6
+    local probe_out="$dir/probe.out"
+    local probe_err="$dir/probe.err"
+    local marker_dir="$dir/markers"
+    mkdir -p "$marker_dir"
+    rm -f "$marker_dir/marker-1" "$marker_dir/marker-2" \
+        "$marker_dir/marker-3"
+
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+    env -u NAXUI_NATIVE -u GDK_SCALE \
+        NAXUI_SOFT_DAMAGE_MARKERS="$marker_dir" "$@" \
+        >"$probe_out" 2>"$probe_err" &
+    PROBE_PID=$!
+    local window=""
+    window="$(wait_for_window "$TITLE_DAMAGE")" || \
+        fail "damage window did not appear"
+    local hex_window=""
+    hex_window="$(printf '0x%x\n' "$window")"
+
+    local first_present=0
+    local second_present=0
+    if [[ "$capability" == "2" ]]; then
+        first_present=1
+        second_present=2
+    fi
+
+    wait_damage_report after-initial "$probe_out"
+    local line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$full_reason" \
+        "$label-initial"
+    expect_number_at_least "$line" frames 1 "$label-initial"
+    expect_number_at_least "$line" full_frames 1 "$label-initial"
+    expect_field "$line" damaged_frames 0 "$label-initial"
+    expect_number_at_least "$line" skipped_frames 0 "$label-initial"
+    expect_area_or_skip "$line" 57200 57200 0 "$label-initial"
+    expect_field "$line" partial_transfer_frames 0 "$label-initial"
+    expect_field "$line" partial_present_frames 0 "$label-initial"
+    capture_window "$label-initial" "$hex_window" \
+        "$dir/initial.png" 260 220
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    : >"$marker_dir/marker-1"
+    wait_damage_report damage-update "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-update"
+    expect_number_at_least "$line" frames 2 "$label-update"
+    expect_field "$line" damaged_frames 1 "$label-update"
+    expect_number_at_least "$line" skipped_frames 0 "$label-update"
+    expect_area_or_skip "$line" 1 28599 1 "$label-update"
+    expect_field "$line" partial_transfer_frames 1 "$label-update"
+    expect_field "$line" partial_present_frames "$first_present" \
+        "$label-update"
+    capture_window "$label-update" "$hex_window" \
+        "$dir/update.png" 260 220
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    : >"$marker_dir/marker-2"
+    wait_damage_report damage-binding "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-binding"
+    expect_number_at_least "$line" frames 3 "$label-binding"
+    expect_field "$line" damaged_frames 2 "$label-binding"
+    expect_number_at_least "$line" skipped_frames 0 "$label-binding"
+    expect_area_or_skip "$line" 1 28599 1 "$label-binding"
+    expect_field "$line" partial_transfer_frames 2 "$label-binding"
+    expect_field "$line" partial_present_frames "$second_present" \
+        "$label-binding"
+    capture_window "$label-binding" "$hex_window" \
+        "$dir/binding.png" 260 220
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    "$X11_CTL" cycle "$hex_window" || fail "unmap/map cycle failed"
+    sleep 0.6
+    : >"$marker_dir/marker-3"
+    wait_damage_report full-expose "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$full_reason" \
+        "$label-expose"
+    expect_number_at_least "$line" frames 4 "$label-expose"
+    expect_number_at_least "$line" full_frames 2 "$label-expose"
+    expect_field "$line" damaged_frames 2 "$label-expose"
+    expect_number_at_least "$line" skipped_frames 0 "$label-expose"
+    expect_area_or_skip "$line" 57200 57200 0 "$label-expose"
+    expect_field "$line" partial_transfer_frames 2 "$label-expose"
+    expect_field "$line" partial_present_frames "$second_present" \
+        "$label-expose"
+    capture_window "$label-expose" "$hex_window" \
+        "$dir/expose.png" 260 220
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    compare_png_different "$label-initial-update-diff" \
+        "$dir/initial.png" "$dir/update.png" \
+        260x220 0,0,260,220 57200
+    compare_png_different "$label-update-binding-diff" \
+        "$dir/update.png" "$dir/binding.png" \
+        260x220 0,0,260,220 57200
+    compare_png_different "$label-initial-binding-diff" \
+        "$dir/initial.png" "$dir/binding.png" \
+        260x220 0,0,260,220 57200
+    compare_png "$label-binding-expose-parity" \
+        "$dir/binding.png" "$dir/expose.png" \
+        260x220 0,0,260,220 57200
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    "$X11_CTL" close "$hex_window" || fail "could not request damage close"
+    wait_for_exit "$PROBE_PID" 10 "$label-close"
+    if [[ "$WAIT_STATUS" -ne 0 ]]; then
+        fail "damage probe exited $WAIT_STATUS after close"
+    fi
+    if grep -E "GL shader setup failed|glCreateShader failed|BadWindow|could not apply" \
+            "$probe_err" >/dev/null; then
+        fail "runtime emitted a GL/X11 error"
+    fi
+}
+
+run_damage_probe damage-gtk "$OUTDIR/damage-gtk" \
+    linux-gtk3-opengl+soft 1 \
+    soft-cpu-gl-subimage-full-present soft-cpu-gl-upload-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_GL_DEBUG=1 "$DAMAGE_BIN"
+run_damage_probe damage-cairo "$OUTDIR/damage-cairo" \
+    linux-x11-cairo+soft 2 \
+    soft-cpu-cairo-copy-damage soft-cpu-cairo-copy-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
+    NAXUI_GL_DEBUG=1 "$DAMAGE_BIN"
 
 echo "soft-window-linux-smoke PASS"
