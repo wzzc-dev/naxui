@@ -1,6 +1,7 @@
 mod core
 
 import fmt
+import "kernels/ascii.x"
 
 // A backend implements this interface to receive a fully laid-out tree.
 // Nax interface dispatch keeps the core renderer independent of any toolkit.
@@ -340,10 +341,11 @@ fn paint_cmd_line(int x1, int y1, int x2, int y2, int width, color_t c):paint_cm
 }
 
 // Text extents come from the injected metrics hooks (the same cache layout
-// already fills). The margin absorbs italic overhang and AA, so a damage
-// rectangle built from this box never under-covers a glyph.
+// already fills). The conservative box margin keeps damage rectangles over,
+// never under, the rasterized glyph ink.
 fn paint_text_bounds(int x, int y, string s, int size, int weight,
-                     string font_family, int letter_spacing):damage_rect_t {
+                     string font_family, int letter_spacing,
+                     bool italic):damage_rect_t {
     var styled = font_family.len() > 0 || letter_spacing != 0
     var width = 0
     var ascent = 0
@@ -373,9 +375,14 @@ fn paint_text_bounds(int x, int y, string s, int size, int weight,
     if ascent <= 0 { ascent = size }
     if descent <= 0 { descent = size / 4 }
     if width <= 0 { width = size }
-    // Half an em plus two pixels: covers wide single glyphs whose estimated
-    // advance is shorter than the inked box, italic overhang and AA.
+    // Half an em plus two pixels covers wide single glyphs whose estimated
+    // advance is shorter than the inked box and ordinary AA edges. Italic
+    // overhang or combining marks can extend farther, so those use a full-em
+    // margin. Over-covering damage is safe; under-covering is not.
     var margin = size / 2 + 2
+    if italic || ascii.control_count(s) < 0 {
+        margin = size + 2
+    }
     // Canvas text APIs place the line-box top at y, matching platform
     // backends and soft_text_draw; y is not the baseline.
     return damage_rect(
@@ -391,7 +398,9 @@ fn paint_cmd_text(int x, int y, string s, int size, int weight,
     var cmd = paint_cmd_new(PAINT_CMD_TEXT)
     cmd.x = x
     cmd.y = y
-    var box = paint_text_bounds(x, y, s, size, weight, font_family, letter_spacing)
+    var box = paint_text_bounds(
+        x, y, s, size, weight, font_family, letter_spacing, false,
+    )
     cmd.bounds_x = box.x
     cmd.bounds_y = box.y
     cmd.bounds_w = box.w
@@ -448,6 +457,7 @@ fn paint_cmd_rich(int x, int y, string s, int size, bool bold, bool italic,
     cmd.y = y
     var box = paint_text_bounds(
         x, y, s, size, weight_for_bold(bold), font_family, letter_spacing,
+        italic,
     )
     cmd.bounds_x = box.x
     cmd.bounds_y = box.y
