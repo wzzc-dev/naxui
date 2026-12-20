@@ -53,7 +53,7 @@ if [[ ! -f "$FC_CONF_DIR/fonts.conf" ]]; then
     echo "error: fontconfig fonts.conf was not found" >&2
     exit 2
 fi
-FONTCONFIG_GRAY="$OUTDIR/fontconfig-gray.conf"
+FONTCONFIG_GRAY="$(cd "$OUTDIR" && pwd)/fontconfig-gray.conf"
 cat >"$FONTCONFIG_GRAY" <<EOF
 <fontconfig>
   <include ignore_missing="yes">$FC_CONF_DIR/fonts.conf</include>
