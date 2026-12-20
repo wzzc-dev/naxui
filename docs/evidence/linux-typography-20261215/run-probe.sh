@@ -7,8 +7,8 @@ OUT="${TMPDIR:-/tmp}/naxui-typography-probe"
 LOG="$HERE/probe_text.log"
 
 gcc -O2 -fPIC -Wall -Wextra \
-    "$HERE/probe_text.c" "$ROOT/native/text.c" \
-    /lib/x86_64-linux-gnu/libcairo.so.2 -ldl \
+    "$HERE/probe_text.c" "$ROOT/native/text.c" "$ROOT/native/glyph_atlas.c" \
+    /lib/x86_64-linux-gnu/libcairo.so.2 -ldl -lm \
     -o "$OUT"
 
 "$OUT" 2>&1 | tee "$LOG"

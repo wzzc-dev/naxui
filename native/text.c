@@ -5,15 +5,18 @@
 // Cairo's toy text API remains as a last-resort fallback.
 
 #include <dlfcn.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "glyph_atlas.h"
 #include "platform.h"
 
 typedef struct _cairo cairo_t;
 typedef struct _cairo_surface cairo_surface_t;
+typedef struct _cairo_scaled_font cairo_scaled_font_t;
 typedef struct _PangoLayout PangoLayout;
 typedef struct _PangoLayoutLine PangoLayoutLine;
 typedef struct _PangoFontDescription PangoFontDescription;
@@ -21,6 +24,19 @@ typedef struct _PangoFontMap PangoFontMap;
 typedef struct _PangoFcFontMap PangoFcFontMap;
 typedef struct _PangoAttribute PangoAttribute;
 typedef struct _PangoAttrList PangoAttrList;
+typedef struct _PangoAttrClass PangoAttrClass;
+typedef struct _PangoFont PangoFont;
+typedef struct _PangoLanguage PangoLanguage;
+typedef struct _PangoLayoutIter PangoLayoutIter;
+typedef struct _PangoGlyphGeometry PangoGlyphGeometry;
+typedef struct _PangoGlyphVisAttr PangoGlyphVisAttr;
+typedef struct _PangoGlyphInfo PangoGlyphInfo;
+typedef struct _PangoGlyphString PangoGlyphString;
+typedef struct _PangoGlyphItem PangoGlyphItem;
+typedef struct _PangoItem PangoItem;
+typedef struct _PangoAnalysis PangoAnalysis;
+typedef struct _PangoCairoFont PangoCairoFont;
+typedef struct _GSList GSList;
 typedef struct _FcConfig FcConfig;
 typedef struct _FcPattern FcPattern;
 typedef struct _FcObjectSet FcObjectSet;
@@ -44,6 +60,12 @@ typedef struct {
 } PangoRectangle;
 
 typedef struct {
+    unsigned long index;
+    double x;
+    double y;
+} cairo_glyph_t;
+
+typedef struct {
     double x_bearing;
     double y_bearing;
     double width;
@@ -52,9 +74,82 @@ typedef struct {
     double y_advance;
 } cairo_text_extents_t;
 
+struct _PangoGlyphGeometry {
+    int32_t width;
+    int32_t x_offset;
+    int32_t y_offset;
+};
+
+struct _PangoGlyphVisAttr {
+    unsigned int is_cluster_start : 1;
+    unsigned int is_color : 1;
+};
+
+struct _PangoGlyphInfo {
+    uint32_t glyph;
+    PangoGlyphGeometry geometry;
+    PangoGlyphVisAttr attr;
+};
+
+struct _PangoGlyphString {
+    int num_glyphs;
+    PangoGlyphInfo *glyphs;
+    int *log_clusters;
+    int space;
+};
+
+struct _GSList {
+    void *data;
+    GSList *next;
+};
+
+struct _PangoAttrClass {
+    int type;
+};
+
+struct _PangoAttribute {
+    const PangoAttrClass *klass;
+    unsigned int start_index;
+    unsigned int end_index;
+};
+
+struct _PangoAnalysis {
+    void *shape_engine;
+    void *lang_engine;
+    PangoFont *font;
+    unsigned char level;
+    unsigned char gravity;
+    unsigned char flags;
+    unsigned char script;
+    PangoLanguage *language;
+    GSList *extra_attrs;
+};
+
+struct _PangoItem {
+    int offset;
+    int length;
+    int num_chars;
+    PangoAnalysis analysis;
+};
+
+struct _PangoGlyphItem {
+    PangoItem *item;
+    PangoGlyphString *glyphs;
+    int y_offset;
+    int start_x_offset;
+    int end_x_offset;
+};
+
+typedef PangoGlyphItem PangoLayoutRun;
+
 extern cairo_surface_t *cairo_image_surface_create(int format, int width, int height);
+extern cairo_surface_t *cairo_image_surface_create_for_data(
+    unsigned char *data, int format, int width, int height, int stride);
 extern unsigned char *cairo_image_surface_get_data(cairo_surface_t *);
 extern int cairo_image_surface_get_stride(cairo_surface_t *);
+extern int cairo_format_stride_for_width(int format, int width);
+extern int cairo_surface_status(cairo_surface_t *);
+extern int cairo_status(cairo_t *);
 extern cairo_t *cairo_create(cairo_surface_t *);
 extern void cairo_destroy(cairo_t *);
 extern void cairo_surface_destroy(cairo_surface_t *);
@@ -69,8 +164,18 @@ extern void cairo_show_text(cairo_t *, const char *);
 extern void cairo_select_font_face(cairo_t *, const char *, int, int);
 extern void cairo_set_font_size(cairo_t *, double);
 extern void cairo_text_extents(cairo_t *, const char *, cairo_text_extents_t *);
+extern void cairo_rectangle(cairo_t *, double, double, double, double);
+extern void cairo_clip(cairo_t *);
+extern void cairo_set_scaled_font(cairo_t *, cairo_scaled_font_t *);
+extern void cairo_show_glyphs(cairo_t *, const cairo_glyph_t *, int);
+extern int cairo_scaled_font_status(cairo_scaled_font_t *);
+extern void cairo_scaled_font_glyph_extents(
+    cairo_scaled_font_t *, const cairo_glyph_t *, int, cairo_text_extents_t *);
+extern void cairo_mask_surface(cairo_t *, cairo_surface_t *, double, double);
 
 #define CAIRO_FORMAT_ARGB32 0
+#define CAIRO_FORMAT_A8 2
+#define CAIRO_STATUS_SUCCESS 0
 #define CAIRO_FONT_WEIGHT_NORMAL 0
 #define CAIRO_FONT_WEIGHT_BOLD 1
 #define CAIRO_FONT_SLANT_NORMAL 0
@@ -81,6 +186,19 @@ extern void cairo_text_extents(cairo_t *, const char *, cairo_text_extents_t *);
 #define PANGO_WEIGHT_BOLD 700
 #define PANGO_STYLE_NORMAL 0
 #define PANGO_STYLE_ITALIC 2
+#define PANGO_GRAVITY_SOUTH 0
+#define PANGO_ANALYSIS_FLAG_CENTERED_BASELINE (1U << 0)
+#define PANGO_SCRIPT_ARABIC 2
+#define PANGO_SCRIPT_HEBREW 16
+#define PANGO_ATTR_LETTER_SPACING 17
+#define PANGO_GLYPH_EMPTY ((uint32_t) 0x0FFFFFFF)
+#define PANGO_GLYPH_UNKNOWN_FLAG ((uint32_t) 0x10000000)
+#define NUX_TEXT_ATLAS_INITIAL_SIZE 1024
+#define NUX_TEXT_ATLAS_MAX_SIZE 4096
+#define NUX_TEXT_ATLAS_MAX_GLYPHS 2048
+#define NUX_TEXT_ATLAS_MAX_PLACEMENTS 8192
+#define NUX_TEXT_ATLAS_MAX_SURFACE 4096
+#define NUX_TEXT_ATLAS_MARGIN 8
 
 typedef PangoFontDescription *(*PFN_pango_font_description_new)(void);
 typedef void (*PFN_pango_font_description_set_family)(PangoFontDescription *, const char *);
@@ -116,6 +234,20 @@ typedef int (*PFN_FcPatternGetString)(FcPattern *, const char *, int, FcChar8 **
 typedef void (*PFN_FcFontSetDestroy)(FcFontSet *);
 typedef void (*PFN_FcObjectSetDestroy)(FcObjectSet *);
 typedef void (*PFN_FcPatternDestroy)(FcPattern *);
+
+typedef PangoLayoutIter *(*PFN_pango_layout_get_iter)(PangoLayout *);
+typedef void (*PFN_pango_layout_iter_free)(PangoLayoutIter *);
+typedef PangoLayoutRun *(*PFN_pango_layout_iter_get_run_readonly)(PangoLayoutIter *);
+typedef void (*PFN_pango_layout_iter_get_line_extents)(
+    PangoLayoutIter *, PangoRectangle *, PangoRectangle *);
+typedef int (*PFN_pango_layout_iter_get_baseline)(PangoLayoutIter *);
+typedef int (*PFN_pango_layout_iter_next_run)(PangoLayoutIter *);
+typedef int (*PFN_pango_layout_iter_next_line)(PangoLayoutIter *);
+typedef int (*PFN_pango_glyph_string_get_width)(PangoGlyphString *);
+typedef PangoFontDescription *(*PFN_pango_font_describe_with_absolute_size)(PangoFont *);
+typedef char *(*PFN_pango_font_description_to_string)(const PangoFontDescription *);
+typedef cairo_scaled_font_t *(*PFN_pango_cairo_font_get_scaled_font)(PangoCairoFont *);
+typedef void (*PFN_g_free)(void *);
 
 static void *g_pango_lib = NULL;
 static void *g_pangocairo_lib = NULL;
@@ -155,14 +287,34 @@ static PFN_FcPatternGetString fc_pattern_get_string;
 static PFN_FcFontSetDestroy fc_font_set_destroy;
 static PFN_FcObjectSetDestroy fc_object_set_destroy;
 static PFN_FcPatternDestroy fc_pattern_destroy;
+static PFN_pango_layout_get_iter pango_layout_get_iter;
+static PFN_pango_layout_iter_free pango_layout_iter_free;
+static PFN_pango_layout_iter_get_run_readonly pango_layout_iter_get_run_readonly;
+static PFN_pango_layout_iter_get_line_extents pango_layout_iter_get_line_extents;
+static PFN_pango_layout_iter_get_baseline pango_layout_iter_get_baseline;
+static PFN_pango_layout_iter_next_run pango_layout_iter_next_run;
+static PFN_pango_layout_iter_next_line pango_layout_iter_next_line;
+static PFN_pango_glyph_string_get_width pango_glyph_string_get_width;
+static PFN_pango_font_describe_with_absolute_size pango_font_describe_with_absolute_size;
+static PFN_pango_font_description_to_string pango_font_description_to_string;
+static PFN_pango_cairo_font_get_scaled_font pango_cairo_font_get_scaled_font;
+static PFN_g_free g_free;
 static int g_text_init_done = 0;
 static int g_pango_ready = 0;
 static int g_idle_cache_symbols_ready = 0;
 static int g_idle_cache_releases = 0;
+static int g_glyph_atlas_symbols_done = 0;
+static int g_glyph_atlas_symbols_ready = 0;
 static int g_fontconfig_init_done = 0;
 static int g_fontconfig_ready = 0;
 static cairo_surface_t *g_measure_surface = NULL;
 static cairo_t *g_measure_cr = NULL;
+static nu_glyph_atlas_t *g_text_glyph_atlas = NULL;
+static int g_text_glyph_atlas_hits = 0;
+static int g_text_glyph_atlas_rasterizations = 0;
+static int g_text_glyph_atlas_fallbacks = 0;
+static int g_text_glyph_atlas_disabled_calls = 0;
+static int g_text_glyph_atlas_idle_destroys = 0;
 
 #define NUX_BASE_FONT_FAMILY "Noto Sans CJK SC"
 #define NUX_COLOR_EMOJI_PROBE "\xF0\x9F\x98\x80"
@@ -265,6 +417,50 @@ static int load_idle_cache_symbols(void) {
         return 0;
     }
     g_idle_cache_symbols_ready = 1;
+    return 1;
+}
+
+static int load_glyph_atlas_symbols(void) {
+    if (g_glyph_atlas_symbols_ready) return 1;
+    if (g_glyph_atlas_symbols_done) return 0;
+    g_glyph_atlas_symbols_done = 1;
+    if (!load_pango()) return 0;
+    *(void **) (&pango_layout_get_iter) =
+        dlsym(g_pango_lib, "pango_layout_get_iter");
+    *(void **) (&pango_layout_iter_free) =
+        dlsym(g_pango_lib, "pango_layout_iter_free");
+    *(void **) (&pango_layout_iter_get_run_readonly) =
+        dlsym(g_pango_lib, "pango_layout_iter_get_run_readonly");
+    *(void **) (&pango_layout_iter_get_line_extents) =
+        dlsym(g_pango_lib, "pango_layout_iter_get_line_extents");
+    *(void **) (&pango_layout_iter_get_baseline) =
+        dlsym(g_pango_lib, "pango_layout_iter_get_baseline");
+    *(void **) (&pango_layout_iter_next_run) =
+        dlsym(g_pango_lib, "pango_layout_iter_next_run");
+    *(void **) (&pango_layout_iter_next_line) =
+        dlsym(g_pango_lib, "pango_layout_iter_next_line");
+    *(void **) (&pango_glyph_string_get_width) =
+        dlsym(g_pango_lib, "pango_glyph_string_get_width");
+    *(void **) (&pango_font_describe_with_absolute_size) =
+        dlsym(g_pango_lib, "pango_font_describe_with_absolute_size");
+    *(void **) (&pango_font_description_to_string) =
+        dlsym(g_pango_lib, "pango_font_description_to_string");
+    *(void **) (&pango_cairo_font_get_scaled_font) =
+        dlsym(g_pangocairo_lib, "pango_cairo_font_get_scaled_font");
+    *(void **) (&g_free) = dlsym(g_gobject_lib, "g_free");
+    if (!pango_layout_get_iter || !pango_layout_iter_free ||
+        !pango_layout_iter_get_run_readonly ||
+        !pango_layout_iter_get_line_extents ||
+        !pango_layout_iter_get_baseline ||
+        !pango_layout_iter_next_run ||
+        !pango_layout_iter_next_line ||
+        !pango_glyph_string_get_width ||
+        !pango_font_describe_with_absolute_size ||
+        !pango_font_description_to_string ||
+        !pango_cairo_font_get_scaled_font || !g_free) {
+        return 0;
+    }
+    g_glyph_atlas_symbols_ready = 1;
     return 1;
 }
 
@@ -828,6 +1024,700 @@ static int text_bitmap_measure_layout(PangoLayout *layout, int *width,
     return 1;
 }
 
+static int text_glyph_atlas_enabled(void) {
+    const char *value = getenv("NAXUI_TEXT_GLYPH_ATLAS");
+    // Opt-in only: the atlas is a parity-proven accelerator, not the default
+    // raster path. Unset, "0" and any other value keep the layout path.
+    return value && strcmp(value, "1") == 0;
+}
+
+static uint64_t text_glyph_hash_string(const char *text) {
+    uint64_t hash = 1469598103934665603ULL;
+    const unsigned char *cursor = (const unsigned char *) text;
+    while (cursor && *cursor != 0) {
+        hash ^= (uint64_t) *cursor;
+        hash *= 1099511628211ULL;
+        cursor++;
+    }
+    return hash;
+}
+
+static uint64_t text_glyph_hash_mix(uint64_t hash, uint32_t value) {
+    hash ^= (uint64_t) value;
+    hash *= 1099511628211ULL;
+    hash ^= hash >> 32;
+    return hash;
+}
+
+static int text_glyph_run_supported(const PangoLayoutRun *run) {
+    const PangoAnalysis *analysis;
+    const GSList *link;
+    int glyph_index;
+    if (!run || !run->item || !run->glyphs) return 0;
+    analysis = &run->item->analysis;
+    if (!analysis->font) return 0;
+    if (analysis->gravity != PANGO_GRAVITY_SOUTH) return 0;
+    if (analysis->flags & PANGO_ANALYSIS_FLAG_CENTERED_BASELINE) return 0;
+    // Arabic and Hebrew runs shape into contextual ligatures whose
+    // per-glyph Cairo rasterization differs from the whole-layout render
+    // by a few subpixel coverage values. Keep them on the layout path
+    // (the caller falls back wholesale) until ligature-aware placement
+    // parity is proven.
+    if (analysis->script == PANGO_SCRIPT_ARABIC ||
+        analysis->script == PANGO_SCRIPT_HEBREW) return 0;
+    for (link = analysis->extra_attrs; link; link = link->next) {
+        const PangoAttribute *attribute =
+            (const PangoAttribute *) link->data;
+        if (!attribute || !attribute->klass ||
+            attribute->klass->type != PANGO_ATTR_LETTER_SPACING) {
+            return 0;
+        }
+    }
+    if (run->glyphs->num_glyphs < 0) return 0;
+    if (run->glyphs->num_glyphs > 0 && !run->glyphs->glyphs) return 0;
+    for (glyph_index = 0; glyph_index < run->glyphs->num_glyphs;
+         glyph_index++) {
+        const PangoGlyphInfo *glyph = &run->glyphs->glyphs[glyph_index];
+        if (glyph->glyph == PANGO_GLYPH_EMPTY) continue;
+        if (glyph->glyph & PANGO_GLYPH_UNKNOWN_FLAG) return 0;
+        if (glyph->attr.is_color) return 0;
+    }
+    return 1;
+}
+
+typedef struct {
+    cairo_scaled_font_t *scaled_font;
+    uint32_t glyph;
+    int rem_x;
+    int rem_y;
+    int rasterized;
+    int failed;
+} text_glyph_request_t;
+
+static int text_glyph_rasterization_fail(text_glyph_request_t *request) {
+    if (request) request->failed = 1;
+    return 0;
+}
+
+static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
+                                int *width, int *height, float *quad_x,
+                                float *quad_y, float *quad_width,
+                                float *quad_height) {
+    text_glyph_request_t *request = (text_glyph_request_t *) user;
+    cairo_glyph_t glyph;
+    cairo_text_extents_t extents;
+    double fraction_x;
+    double fraction_y;
+    double ink_left;
+    double ink_top;
+    double ink_right;
+    double ink_bottom;
+    int min_x;
+    int min_y;
+    int max_x;
+    int max_y;
+    int margin_x;
+    int margin_y;
+    int surface_width;
+    int surface_height;
+    int min_pixel_x;
+    int min_pixel_y;
+    int max_pixel_x;
+    int max_pixel_y;
+    int crop_width;
+    int crop_height;
+    int stride;
+    int pixel_x;
+    int pixel_y;
+    cairo_surface_t *surface;
+    cairo_t *cairo_context;
+    unsigned char *source_data;
+    unsigned char *cropped_pixels;
+    unsigned char *destination;
+    if (!pixels) return 0;
+    *pixels = NULL;
+    *width = 0;
+    *height = 0;
+    *quad_x = 0.0f;
+    *quad_y = 0.0f;
+    *quad_width = 0.0f;
+    *quad_height = 0.0f;
+    if (!request || !request->scaled_font || !width || !height ||
+        !quad_x || !quad_y || !quad_width || !quad_height || scale != 1) {
+        return text_glyph_rasterization_fail(request);
+    }
+    if (cairo_scaled_font_status(request->scaled_font) != CAIRO_STATUS_SUCCESS) {
+        return text_glyph_rasterization_fail(request);
+    }
+    glyph.index = (unsigned long) request->glyph;
+    glyph.x = 0.0;
+    glyph.y = 0.0;
+    cairo_scaled_font_glyph_extents(request->scaled_font, &glyph, 1, &extents);
+    if (cairo_scaled_font_status(request->scaled_font) != CAIRO_STATUS_SUCCESS) {
+        return text_glyph_rasterization_fail(request);
+    }
+    fraction_x = (double) request->rem_x / PANGO_SCALE;
+    fraction_y = (double) request->rem_y / PANGO_SCALE;
+    ink_left = fraction_x + extents.x_bearing;
+    ink_top = fraction_y + extents.y_bearing;
+    ink_right = ink_left + extents.width;
+    ink_bottom = ink_top + extents.height;
+    if (!isfinite(ink_left) || !isfinite(ink_top) ||
+        !isfinite(ink_right) || !isfinite(ink_bottom) ||
+        extents.width < 0.0 || extents.height < 0.0 ||
+        ink_left < -100000.0 || ink_right > 100000.0 ||
+        ink_top < -100000.0 || ink_bottom > 100000.0) {
+        return text_glyph_rasterization_fail(request);
+    }
+    min_x = (int) floor(ink_left);
+    min_y = (int) floor(ink_top);
+    max_x = (int) ceil(ink_right);
+    max_y = (int) ceil(ink_bottom);
+    margin_x = min_x < 0 ? NUX_TEXT_ATLAS_MARGIN - min_x : NUX_TEXT_ATLAS_MARGIN;
+    margin_y = min_y < 0 ? NUX_TEXT_ATLAS_MARGIN - min_y : NUX_TEXT_ATLAS_MARGIN;
+    surface_width = margin_x + max_x + NUX_TEXT_ATLAS_MARGIN;
+    surface_height = margin_y + max_y + NUX_TEXT_ATLAS_MARGIN;
+    if (surface_width < 16) surface_width = 16;
+    if (surface_height < 16) surface_height = 16;
+    if (surface_width > NUX_TEXT_ATLAS_MAX_SURFACE ||
+        surface_height > NUX_TEXT_ATLAS_MAX_SURFACE) {
+        return text_glyph_rasterization_fail(request);
+    }
+    surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, surface_width,
+                                         surface_height);
+    if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        if (surface) cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    cairo_context = cairo_create(surface);
+    if (!cairo_context || cairo_status(cairo_context) != CAIRO_STATUS_SUCCESS) {
+        if (cairo_context) cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    cairo_set_source_rgba(cairo_context, 0.0, 0.0, 0.0, 0.0);
+    cairo_paint(cairo_context);
+    cairo_set_source_rgba(cairo_context, 1.0, 1.0, 1.0, 1.0);
+    cairo_set_scaled_font(cairo_context, request->scaled_font);
+    glyph.x = margin_x + fraction_x;
+    glyph.y = margin_y + fraction_y;
+    cairo_show_glyphs(cairo_context, &glyph, 1);
+    cairo_surface_flush(surface);
+    if (cairo_status(cairo_context) != CAIRO_STATUS_SUCCESS ||
+        cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    source_data = cairo_image_surface_get_data(surface);
+    stride = cairo_image_surface_get_stride(surface);
+    if (!source_data || stride < surface_width * 4) {
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    min_pixel_x = surface_width;
+    min_pixel_y = surface_height;
+    max_pixel_x = -1;
+    max_pixel_y = -1;
+    for (pixel_y = 0; pixel_y < surface_height; pixel_y++) {
+        const unsigned char *row =
+            source_data + (size_t) pixel_y * (size_t) stride;
+        for (pixel_x = 0; pixel_x < surface_width; pixel_x++) {
+            if (row[(size_t) pixel_x * 4U + 3U] != 0) {
+                if (pixel_x < min_pixel_x) min_pixel_x = pixel_x;
+                if (pixel_x > max_pixel_x) max_pixel_x = pixel_x;
+                if (pixel_y < min_pixel_y) min_pixel_y = pixel_y;
+                if (pixel_y > max_pixel_y) max_pixel_y = pixel_y;
+            }
+        }
+    }
+    if (max_pixel_x < min_pixel_x || max_pixel_y < min_pixel_y) {
+        cropped_pixels = (unsigned char *) calloc(1, 1);
+        if (!cropped_pixels) {
+            cairo_destroy(cairo_context);
+            cairo_surface_destroy(surface);
+            return text_glyph_rasterization_fail(request);
+        }
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        *pixels = cropped_pixels;
+        *width = 1;
+        *height = 1;
+        *quad_x = 0.0f;
+        *quad_y = 0.0f;
+        *quad_width = 0.0f;
+        *quad_height = 0.0f;
+        request->rasterized = 1;
+        g_text_glyph_atlas_rasterizations += 1;
+        return 1;
+    }
+    if (min_pixel_x == 0 || min_pixel_y == 0 ||
+        max_pixel_x == surface_width - 1 ||
+        max_pixel_y == surface_height - 1) {
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    crop_width = max_pixel_x - min_pixel_x + 1;
+    crop_height = max_pixel_y - min_pixel_y + 1;
+    cropped_pixels = (unsigned char *) malloc((size_t) crop_width *
+                                              (size_t) crop_height);
+    if (!cropped_pixels) {
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    for (pixel_y = 0; pixel_y < crop_height; pixel_y++) {
+        const unsigned char *row = source_data +
+            (size_t) (min_pixel_y + pixel_y) * (size_t) stride;
+        destination = cropped_pixels +
+            (size_t) pixel_y * (size_t) crop_width;
+        for (pixel_x = 0; pixel_x < crop_width; pixel_x++) {
+            destination[pixel_x] =
+                row[(size_t) (min_pixel_x + pixel_x) * 4U + 3U];
+        }
+    }
+    cairo_destroy(cairo_context);
+    cairo_surface_destroy(surface);
+    *pixels = cropped_pixels;
+    *width = crop_width;
+    *height = crop_height;
+    *quad_x = (float) (min_pixel_x - margin_x);
+    *quad_y = (float) (min_pixel_y - margin_y);
+    *quad_width = (float) crop_width;
+    *quad_height = (float) crop_height;
+    request->rasterized = 1;
+    g_text_glyph_atlas_rasterizations += 1;
+    return 1;
+}
+
+typedef struct {
+    int atlas_x;
+    int atlas_y;
+    int width;
+    int height;
+    int target_x;
+    int target_y;
+} text_glyph_placement_t;
+
+typedef struct {
+    text_glyph_placement_t *items;
+    int count;
+    int capacity;
+} text_glyph_placements_t;
+
+static void text_glyph_placements_free(text_glyph_placements_t *placements) {
+    if (!placements) return;
+    free(placements->items);
+    placements->items = NULL;
+    placements->count = 0;
+    placements->capacity = 0;
+}
+
+static int text_glyph_placements_push(text_glyph_placements_t *placements,
+                                      const text_glyph_placement_t *placement) {
+    int next_capacity;
+    text_glyph_placement_t *next_items;
+    if (!placements || !placement) return 0;
+    if (placements->count >= NUX_TEXT_ATLAS_MAX_PLACEMENTS) return 0;
+    if (placements->count >= placements->capacity) {
+        next_capacity =
+            placements->capacity == 0 ? 64 : placements->capacity * 2;
+        if (next_capacity > NUX_TEXT_ATLAS_MAX_PLACEMENTS) {
+            next_capacity = NUX_TEXT_ATLAS_MAX_PLACEMENTS;
+        }
+        next_items = (text_glyph_placement_t *) malloc(
+            (size_t) next_capacity * sizeof(*next_items));
+        if (!next_items) return 0;
+        if (placements->items && placements->count > 0) {
+            memcpy(next_items, placements->items,
+                   (size_t) placements->count * sizeof(*next_items));
+        }
+        free(placements->items);
+        placements->items = next_items;
+        placements->capacity = next_capacity;
+    }
+    placements->items[placements->count] = *placement;
+    placements->count++;
+    return 1;
+}
+
+static int text_glyph_atlas_compose(const text_glyph_placements_t *placements,
+                                    int width, int height,
+                                    unsigned char **coverage_out) {
+    nu_glyph_atlas_t *atlas = g_text_glyph_atlas;
+    const unsigned char *atlas_pixels;
+    int atlas_width;
+    int atlas_height;
+    int atlas_stride;
+    unsigned char *atlas_buffer = NULL;
+    cairo_surface_t *atlas_surface = NULL;
+    cairo_surface_t *target_surface = NULL;
+    cairo_t *target_context = NULL;
+    unsigned char *target_data;
+    int target_stride;
+    unsigned char *coverage;
+    int row_index;
+    int placement_index;
+    if (!placements || !coverage_out || width < 1 || height < 1 || !atlas) {
+        return 0;
+    }
+    *coverage_out = NULL;
+    if (placements->count == 0) {
+        coverage = (unsigned char *) calloc(
+            (size_t) width * (size_t) height, 1);
+        if (!coverage) return 0;
+        *coverage_out = coverage;
+        return 1;
+    }
+    atlas_pixels = nu_glyph_atlas_pixels(atlas);
+    atlas_width = nu_glyph_atlas_width(atlas);
+    atlas_height = nu_glyph_atlas_height(atlas);
+    if (!atlas_pixels || atlas_width < 1 || atlas_height < 1) return 0;
+    atlas_stride = cairo_format_stride_for_width(CAIRO_FORMAT_A8, atlas_width);
+    if (atlas_stride < atlas_width) return 0;
+    atlas_buffer = (unsigned char *) calloc(
+        (size_t) atlas_stride * (size_t) atlas_height, 1);
+    if (!atlas_buffer) return 0;
+    for (row_index = 0; row_index < atlas_height; row_index++) {
+        memcpy(atlas_buffer + (size_t) row_index * (size_t) atlas_stride,
+               atlas_pixels + (size_t) row_index * (size_t) atlas_width,
+               (size_t) atlas_width);
+    }
+    atlas_surface = cairo_image_surface_create_for_data(
+        atlas_buffer, CAIRO_FORMAT_A8, atlas_width, atlas_height, atlas_stride);
+    if (!atlas_surface ||
+        cairo_surface_status(atlas_surface) != CAIRO_STATUS_SUCCESS) {
+        goto fail;
+    }
+    cairo_surface_mark_dirty(atlas_surface);
+    target_surface = cairo_image_surface_create(CAIRO_FORMAT_A8, width, height);
+    if (!target_surface ||
+        cairo_surface_status(target_surface) != CAIRO_STATUS_SUCCESS) {
+        goto fail;
+    }
+    target_context = cairo_create(target_surface);
+    if (!target_context ||
+        cairo_status(target_context) != CAIRO_STATUS_SUCCESS) {
+        goto fail;
+    }
+    cairo_set_source_rgba(target_context, 0.0, 0.0, 0.0, 0.0);
+    cairo_paint(target_context);
+    for (placement_index = 0; placement_index < placements->count;
+         placement_index++) {
+        const text_glyph_placement_t *placement =
+            &placements->items[placement_index];
+        int64_t right = (int64_t) placement->target_x + placement->width;
+        int64_t bottom = (int64_t) placement->target_y + placement->height;
+        if (placement->width < 1 || placement->height < 1 ||
+            placement->target_x >= width || placement->target_y >= height ||
+            right <= 0 || bottom <= 0) {
+            continue;
+        }
+        cairo_save(target_context);
+        cairo_rectangle(target_context, placement->target_x,
+                        placement->target_y, placement->width,
+                        placement->height);
+        cairo_clip(target_context);
+        cairo_set_source_rgba(target_context, 1.0, 1.0, 1.0, 1.0);
+        cairo_mask_surface(
+            target_context, atlas_surface,
+            (double) placement->target_x - (double) placement->atlas_x,
+            (double) placement->target_y - (double) placement->atlas_y);
+        cairo_restore(target_context);
+    }
+    cairo_surface_flush(target_surface);
+    if (cairo_status(target_context) != CAIRO_STATUS_SUCCESS ||
+        cairo_surface_status(target_surface) != CAIRO_STATUS_SUCCESS) {
+        goto fail;
+    }
+    target_data = cairo_image_surface_get_data(target_surface);
+    target_stride = cairo_image_surface_get_stride(target_surface);
+    if (!target_data || target_stride < width) goto fail;
+    coverage = (unsigned char *) malloc((size_t) width * (size_t) height);
+    if (!coverage) goto fail;
+    for (row_index = 0; row_index < height; row_index++) {
+        memcpy(coverage + (size_t) row_index * (size_t) width,
+               target_data + (size_t) row_index * (size_t) target_stride,
+               (size_t) width);
+    }
+    cairo_destroy(target_context);
+    cairo_surface_destroy(target_surface);
+    cairo_surface_destroy(atlas_surface);
+    free(atlas_buffer);
+    *coverage_out = coverage;
+    return 1;
+fail:
+    if (target_context) cairo_destroy(target_context);
+    if (target_surface) cairo_surface_destroy(target_surface);
+    if (atlas_surface) cairo_surface_destroy(atlas_surface);
+    free(atlas_buffer);
+    return 0;
+}
+
+static int text_glyph_atlas_bitmap(const char *text, int size, int weight,
+                                   int italic, const char *family,
+                                   int spacing_milli, int width, int height,
+                                   int baseline, int origin_x, int origin_y,
+                                   naxui_text_bitmap_t *out) {
+    PangoLayout *layout = NULL;
+    PangoLayoutIter *iterator = NULL;
+    text_glyph_placements_t placements = { NULL, 0, 0 };
+    unsigned char *coverage = NULL;
+    int more_lines = 1;
+    int glyph_occurrences = 0;
+    if (!text_glyph_atlas_enabled()) {
+        g_text_glyph_atlas_disabled_calls += 1;
+        return 0;
+    }
+    if (!load_glyph_atlas_symbols() || !ensure_measure_context()) {
+        goto fallback;
+    }
+    if (!g_text_glyph_atlas) {
+        g_text_glyph_atlas = nu_glyph_atlas_create(
+            NUX_TEXT_ATLAS_INITIAL_SIZE, NUX_TEXT_ATLAS_INITIAL_SIZE,
+            NUX_TEXT_ATLAS_MAX_SIZE, 1);
+        if (!g_text_glyph_atlas) goto fallback;
+    }
+    layout = make_layout(g_measure_cr, text, size, weight, italic, family,
+                         spacing_milli);
+    if (!layout) goto fallback;
+    iterator = pango_layout_get_iter(layout);
+    if (!iterator) goto fallback;
+    while (more_lines) {
+        PangoRectangle line_rect;
+        int line_baseline;
+        int x_offset = 0;
+        PangoLayoutRun *run;
+        pango_layout_iter_get_line_extents(iterator, NULL, &line_rect);
+        line_baseline = pango_layout_iter_get_baseline(iterator);
+        run = pango_layout_iter_get_run_readonly(iterator);
+        while (run) {
+            const PangoAnalysis *analysis;
+            PangoFontDescription *description;
+            char *font_name;
+            uint64_t font_hash;
+            cairo_scaled_font_t *scaled_font;
+            int glyph_string_width;
+            int64_t run_x_units;
+            int64_t run_y_units;
+            int x_position = 0;
+            int glyph_index;
+            if (!text_glyph_run_supported(run)) goto fallback;
+            analysis = &run->item->analysis;
+            description =
+                pango_font_describe_with_absolute_size(analysis->font);
+            if (!description) goto fallback;
+            font_name = pango_font_description_to_string(description);
+            pango_font_description_free(description);
+            if (!font_name || !font_name[0]) {
+                if (font_name) g_free(font_name);
+                goto fallback;
+            }
+            font_hash = text_glyph_hash_string(font_name);
+            g_free(font_name);
+            scaled_font = pango_cairo_font_get_scaled_font(
+                (PangoCairoFont *) analysis->font);
+            if (!scaled_font) goto fallback;
+            glyph_string_width = pango_glyph_string_get_width(run->glyphs);
+            if (glyph_string_width < 0) goto fallback;
+            run_x_units = (int64_t) line_rect.x + (int64_t) x_offset +
+                          (int64_t) run->start_x_offset;
+            run_y_units = (int64_t) line_baseline - (int64_t) run->y_offset;
+            for (glyph_index = 0; glyph_index < run->glyphs->num_glyphs;
+                 glyph_index++) {
+                const PangoGlyphInfo *glyph =
+                    &run->glyphs->glyphs[glyph_index];
+                if (glyph->glyph != PANGO_GLYPH_EMPTY) {
+                    int64_t pen_x_units;
+                    int64_t pen_y_units;
+                    int64_t bitmap_x_units;
+                    int64_t bitmap_y_units;
+                    int anchor_x;
+                    int anchor_y;
+                    int rem_x;
+                    int rem_y;
+                    uint64_t key;
+                    text_glyph_request_t request;
+                    nu_glyph_atlas_entry_t entry;
+                    int count_before;
+                    int quad_x;
+                    int quad_y;
+                    int64_t target_x;
+                    int64_t target_y;
+                    int64_t target_right;
+                    int64_t target_bottom;
+                    text_glyph_placement_t placement;
+                    if (glyph_occurrences >= NUX_TEXT_ATLAS_MAX_PLACEMENTS) {
+                        goto fallback;
+                    }
+                    glyph_occurrences += 1;
+                    if (nu_glyph_atlas_glyph_count(g_text_glyph_atlas) >=
+                        NUX_TEXT_ATLAS_MAX_GLYPHS) {
+                        goto fallback;
+                    }
+                    pen_x_units = run_x_units + (int64_t) x_position +
+                                  (int64_t) glyph->geometry.x_offset;
+                    pen_y_units =
+                        run_y_units + (int64_t) glyph->geometry.y_offset;
+                    bitmap_x_units =
+                        pen_x_units - (int64_t) origin_x * PANGO_SCALE_INT;
+                    bitmap_y_units =
+                        pen_y_units - (int64_t) origin_y * PANGO_SCALE_INT;
+                    if (bitmap_x_units <
+                            (int64_t) INT32_MIN * PANGO_SCALE_INT ||
+                        bitmap_x_units >
+                            (int64_t) INT32_MAX * PANGO_SCALE_INT ||
+                        bitmap_y_units <
+                            (int64_t) INT32_MIN * PANGO_SCALE_INT ||
+                        bitmap_y_units >
+                            (int64_t) INT32_MAX * PANGO_SCALE_INT) {
+                        goto fallback;
+                    }
+                    anchor_x = floor_pango_units(bitmap_x_units);
+                    anchor_y = floor_pango_units(bitmap_y_units);
+                    rem_x = (int) (bitmap_x_units -
+                                   (int64_t) anchor_x * PANGO_SCALE_INT);
+                    rem_y = (int) (bitmap_y_units -
+                                   (int64_t) anchor_y * PANGO_SCALE_INT);
+                    if (rem_x < 0 || rem_x >= PANGO_SCALE_INT ||
+                        rem_y < 0 || rem_y >= PANGO_SCALE_INT) {
+                        goto fallback;
+                    }
+                    key = text_glyph_hash_mix(font_hash, glyph->glyph);
+                    key = text_glyph_hash_mix(key, (uint32_t) rem_x);
+                    key = text_glyph_hash_mix(key, (uint32_t) rem_y);
+                    memset(&request, 0, sizeof(request));
+                    request.scaled_font = scaled_font;
+                    request.glyph = glyph->glyph;
+                    request.rem_x = rem_x;
+                    request.rem_y = rem_y;
+                    memset(&entry, 0, sizeof(entry));
+                    count_before =
+                        nu_glyph_atlas_glyph_count(g_text_glyph_atlas);
+                    if (!nu_glyph_atlas_ensure(
+                            g_text_glyph_atlas, key, &request,
+                            rasterize_text_glyph, &entry)) {
+                        if (!request.rasterized || request.failed) {
+                            goto fallback;
+                        }
+                        if (!nu_glyph_atlas_grow(g_text_glyph_atlas)) {
+                            goto fallback;
+                        }
+                        memset(&request, 0, sizeof(request));
+                        request.scaled_font = scaled_font;
+                        request.glyph = glyph->glyph;
+                        request.rem_x = rem_x;
+                        request.rem_y = rem_y;
+                        count_before =
+                            nu_glyph_atlas_glyph_count(g_text_glyph_atlas);
+                        if (!nu_glyph_atlas_ensure(
+                                g_text_glyph_atlas, key, &request,
+                                rasterize_text_glyph, &entry)) {
+                            goto fallback;
+                        }
+                    }
+                    if (!request.rasterized && !request.failed &&
+                        nu_glyph_atlas_glyph_count(g_text_glyph_atlas) ==
+                            count_before) {
+                        g_text_glyph_atlas_hits += 1;
+                    }
+                    if (entry.quad_width > 0.0f && entry.quad_height > 0.0f) {
+                        if (!isfinite(entry.quad_x) ||
+                            !isfinite(entry.quad_y) ||
+                            !isfinite(entry.quad_width) ||
+                            !isfinite(entry.quad_height)) {
+                            goto fallback;
+                        }
+                        quad_x = (int) entry.quad_x;
+                        quad_y = (int) entry.quad_y;
+                        target_x = (int64_t) anchor_x + (int64_t) quad_x;
+                        target_y = (int64_t) anchor_y + (int64_t) quad_y;
+                        target_right = target_x + (int64_t) entry.width;
+                        target_bottom = target_y + (int64_t) entry.height;
+                        if (entry.width < 1 || entry.height < 1 ||
+                            target_x < INT32_MIN || target_x > INT32_MAX ||
+                            target_y < INT32_MIN || target_y > INT32_MAX ||
+                            target_right < INT32_MIN ||
+                            target_right > INT32_MAX ||
+                            target_bottom < INT32_MIN ||
+                            target_bottom > INT32_MAX) {
+                            goto fallback;
+                        }
+                        placement.atlas_x = entry.x;
+                        placement.atlas_y = entry.y;
+                        placement.width = entry.width;
+                        placement.height = entry.height;
+                        placement.target_x = (int) target_x;
+                        placement.target_y = (int) target_y;
+                        if (!text_glyph_placements_push(&placements,
+                                                        &placement)) {
+                            goto fallback;
+                        }
+                    }
+                }
+                x_position += glyph->geometry.width;
+            }
+            x_offset += glyph_string_width + run->end_x_offset;
+            if (!pango_layout_iter_next_run(iterator)) break;
+            run = pango_layout_iter_get_run_readonly(iterator);
+        }
+        more_lines = pango_layout_iter_next_line(iterator);
+    }
+    pango_layout_iter_free(iterator);
+    iterator = NULL;
+    g_object_unref(layout);
+    layout = NULL;
+    if (!text_glyph_atlas_compose(&placements, width, height, &coverage)) {
+        goto fallback;
+    }
+    out->width = width;
+    out->height = height;
+    out->baseline = baseline;
+    out->origin_x = origin_x;
+    out->origin_y = origin_y;
+    out->coverage = coverage;
+    coverage = NULL;
+    text_glyph_placements_free(&placements);
+    return 1;
+fallback:
+    free(coverage);
+    text_glyph_placements_free(&placements);
+    if (iterator) pango_layout_iter_free(iterator);
+    if (layout) g_object_unref(layout);
+    g_text_glyph_atlas_fallbacks += 1;
+    return 0;
+}
+
+int ntx_text_glyph_atlas_enabled(void) {
+    return text_glyph_atlas_enabled();
+}
+
+int ntx_text_glyph_atlas_hits(void) {
+    return g_text_glyph_atlas_hits;
+}
+
+int ntx_text_glyph_atlas_rasterizations(void) {
+    return g_text_glyph_atlas_rasterizations;
+}
+
+int ntx_text_glyph_atlas_fallbacks(void) {
+    return g_text_glyph_atlas_fallbacks;
+}
+
+int ntx_text_glyph_atlas_glyphs(void) {
+    return nu_glyph_atlas_glyph_count(g_text_glyph_atlas);
+}
+
+int ntx_text_glyph_atlas_disabled_calls(void) {
+    return g_text_glyph_atlas_disabled_calls;
+}
+
+int ntx_text_glyph_atlas_idle_destroys(void) {
+    return g_text_glyph_atlas_idle_destroys;
+}
+
 int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
                       const char *family, int spacing_milli,
                       naxui_text_bitmap_t *out) {
@@ -894,6 +1784,15 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
             return 0;
         }
         baseline = ascent - origin_y;
+        // The atlas re-derives placements from its own layout and only fills
+        // `out` on success, so a failure here falls through to the direct
+        // layout raster below with `layout` still owned by this frame.
+        if (text_glyph_atlas_bitmap(text, size, weight, italic, family,
+                                    spacing_milli, width, height, baseline,
+                                    origin_x, origin_y, out)) {
+            g_object_unref(layout);
+            return 1;
+        }
         surface =
             cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
         cr = surface ? cairo_create(surface) : NULL;
@@ -983,6 +1882,11 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     height = base_height - origin_y;
     if (width < 1 || height < 1 || (int64_t) width * height > 16777216) return 0;
     baseline = ascent - origin_y;
+    if (text_glyph_atlas_bitmap(text, size, weight, italic, family,
+                                spacing_milli, width, height, baseline,
+                                origin_x, origin_y, out)) {
+        return 1;
+    }
     surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
     if (!surface) return 0;
     cr = cairo_create(surface);
@@ -1125,6 +2029,12 @@ int ntx_render_text(const char *text, int size, int bold, int rgb, int alpha,
 // the cached faces. The next measure or paint recreates them lazily.
 int ntx_release_idle_text_caches(void) {
     int released = 0;
+    if (g_text_glyph_atlas) {
+        nu_glyph_atlas_destroy(g_text_glyph_atlas);
+        g_text_glyph_atlas = NULL;
+        g_text_glyph_atlas_idle_destroys += 1;
+        released = 1;
+    }
     if (g_measure_cr) {
         cairo_destroy(g_measure_cr);
         g_measure_cr = NULL;
