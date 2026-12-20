@@ -7,13 +7,15 @@ import naxui.core as ui
 import naxui.native as native
 
 int WINDOW_WIDTH = 260
-int WINDOW_HEIGHT = 220
-int WINDOW_AREA = 57200
-int DAMAGE_AREA_LIMIT = 28600
+int WINDOW_HEIGHT = 280
+int WINDOW_AREA = 72800
+int DAMAGE_AREA_LIMIT = 36400
 
 type probe_state_t = struct {
     ref<ui.decimal_grid_t> grid
     ref<ui.signal_t<ui.color_t>> swatch
+    ref<ui.signal_t<string>> label
+    ref<ui.signal_t<ui.color_t>> text_color
     string marker_root
     int pending_grid_index = -1
     int capability = 0
@@ -132,7 +134,7 @@ fn wait_full_expose(ref<probe_state_t> state, int transfer_frames,
                 (stats.last_area == 0 && stats.skipped_frames > 0 &&
                  stats.full_frames >= expected_full)
             if stats.full_frames >= expected_full &&
-               stats.damaged_frames == 2 &&
+               stats.damaged_frames == 4 &&
                stats.last_rects == 0 &&
                area_ok &&
                stats.partial_transfer_frames == transfer_frames &&
@@ -151,9 +153,16 @@ fn make_view(ref<probe_state_t> state):fn():ui.node_t {
         var swatch = ui.column().size(24, 24).bind_bg(fn():ui.color_t {
             return state.swatch.get()
         })
+        var label = ui.bind_text(fn():string {
+            return state.label.get()
+        }).size(120, 24).font(12).fg(ui.rgb(238, 244, 250))
+        var tint = ui.text('tint label').size(120, 24).font(12)
+            .bind_fg(fn():ui.color_t {
+                return state.text_color.get()
+            })
         var content = ui.column().fill().h(WINDOW_HEIGHT).pad(16).gap(12)
             .bg(ui.rgb(24, 30, 40))
-            .with_children([grid, swatch])
+            .with_children([grid, swatch, label, tint])
         return ui.layer(content)
     }
 }
@@ -206,10 +215,38 @@ fn run_probe(ref<probe_state_t> state) {
     report('damage-binding')
 
     if !wait_marker(state.marker_root + '/marker-3') {
+        abort_stage(state, 'damage-text')
+        return
+    }
+    state.label.set('label-b')
+    native.request_paint_frame(0)
+    var third_present = 0
+    if state.capability == 2 { third_present = 3 }
+    if !wait_damage(state, 3, 3, third_present, 1) {
+        abort_stage(state, 'damage-text')
+        return
+    }
+    report('damage-text')
+
+    if !wait_marker(state.marker_root + '/marker-4') {
+        abort_stage(state, 'damage-fg')
+        return
+    }
+    state.text_color.set(ui.rgb(255, 190, 70))
+    native.request_paint_frame(0)
+    var fourth_present = 0
+    if state.capability == 2 { fourth_present = 4 }
+    if !wait_damage(state, 4, 4, fourth_present, 1) {
+        abort_stage(state, 'damage-fg')
+        return
+    }
+    report('damage-fg')
+
+    if !wait_marker(state.marker_root + '/marker-5') {
         abort_stage(state, 'full-expose')
         return
     }
-    if !wait_full_expose(state, 2, second_present) {
+    if !wait_full_expose(state, 4, fourth_present) {
         abort_stage(state, 'full-expose')
         return
     }
@@ -234,9 +271,13 @@ fn main() {
         grid.values[index] = 10000
     }
     var swatch = ui.signal<ui.color_t>(ui.rgb(36, 168, 92))
+    var label = ui.signal<string>('label-a')
+    var text_color = ui.signal<ui.color_t>(ui.rgb(180, 210, 255))
     var state = new probe_state_t(
         grid = grid,
         swatch = swatch,
+        label = label,
+        text_color = text_color,
         marker_root = markers.to_string(),
     )
     var update = frame_update(state) as native.window_frame_fn_t

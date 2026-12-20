@@ -723,7 +723,7 @@ GL 文本仍按原始字号生成 Pango 纹理，再由变换后的 quad 缩放/
 | Native 事件传播 | 是 | GTK3+GtkGLArea 与 X11/EGL 真实点击通过 | `tests/smoke/event_linux_smoke.sh` 使用 `xdotool` 验证 capture → target → bubble、capture `stop()` 阻断 target/bubble；证据在 [`docs/evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md) |
 | Native color emoji | 是 | Xvfb + 本地解包 Noto Color Emoji 像素检查通过 | `state=color`、简单 😀 黄色连通域；空 fontconfig 对照 `state=monochrome`；ZWJ family 受该字体灰度占位限制 |
 | Native transform | 是 | Xvfb 中 GTK3+GL、X11/EGL、Cairo 均通过 | `tests/smoke/transform_linux_smoke.sh` 校验像素和两次真实点击；旋转 clip 为保守 AABB，GL 文本为纹理仿射 |
-| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
+| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage（含 label 文本/前景局部 damage 与 `fg→expose` parity）、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
 | 硬件 GPU / DRM Wayland | 探针可用 | 本机受阻 | `card0=bochs-drm`、无 `renderD*`、无 seat、renderer=llvmpipe；不声称硬件证据 |
 | portable ABI | 是 | 启动输出 scaffold | 不是窗口后端 |
 | macOS（独立验证） | 见 `docs/macos-bringup.md` | 已在 macOS 26.3 arm64 验证 Cocoa + CoreGraphics 窗口、截图、点击/键盘、resize 和 WKWebView 载体 | 非本轮 Linux 结果 |
@@ -1177,8 +1177,11 @@ The smoke verifies:
   including exact RGB parity between the resize and expose captures.
 - both GTK (`capability=1`) and Cairo (`capability=2`) damage probes for the
   initial full frame, paint-only `update_frame` damage, binding-update damage,
-  partial transfer/present counters, and full-frame re-upload after unmap/map
-  expose, with screenshot diffs and binding/expose parity.
+  retained label text and foreground-color damage, partial transfer/present
+  counters, and full-frame re-upload after unmap/map expose, with screenshot
+  diffs and `fg→expose` parity (`0/72,800` RGB mismatches on both backends).
+- damage markers `marker-1` through `marker-5` are reset with guarded `unlink`
+  before launch so stale files cannot wake later stages early.
 
 The standalone `soft_text_probe` passes with real platform shaping/rasterization
 (`plain=1693 partial=1361 tracked=208 rich=1467`, cache misses/hits/raster calls
@@ -1187,8 +1190,10 @@ full-run text bitmap per key rather than a per-glyph atlas. Core tests add
 deterministic 4×4 AA coverage for transformed rects, rounded corners, strokes,
 lines, and clips, plus a crisp integer fast path for aligned rects/clips,
 signed text-bitmap origins that preserve italic ink overhang beyond the line
-box, and legacy rich bold weight `700` parity. `suite_paint2` passes
-`82/82`, while `suite_paint` and `suite_layout` pass `22/22` and `29/29`.
+box, legacy rich bold weight `700` parity, and text damage bounds honoring the
+canvas line-box top contract. `scene_diff` and the retained soft presenter
+localize label text and foreground mutations to their text bounds; `suite_paint2`
+passes `84/84`, while `suite_paint` and `suite_layout` pass `22/22` and `29/29`.
 
 Linux CI builds the snapshot, text snapshot, gate, and damage probes and
 uploads artifacts under `test-results/linux-runtime/soft-render-core/`; the
