@@ -54,6 +54,11 @@ async function startAuth(dir, bootstrap = true, extraArgs = []) {
   return startServer("web_auth", BIN_DIR, extraArgs, { env });
 }
 
+async function primeAuthDir(dir) {
+  const seeded = await startAuth(dir);
+  await seeded.stop();
+}
+
 function authUserRow(username = USER) {
   const salt = Buffer.from("00112233445566778899aabbccddeeff", "hex");
   const hash = crypto.pbkdf2Sync(PASSWORD, salt, ITERATIONS, 32, "sha256");
@@ -442,6 +447,7 @@ test("restored sessions expire, normalize legacy rows, and honor caps", async ()
   let target;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const rows = [];
     for (let i = 0; i < 9; i += 1) {
@@ -520,6 +526,7 @@ test("malformed trailing-tab user rows are rejected during restore", async () =>
   const dir = tempDir("naxui-web-bad-user-");
   let target;
   try {
+    await primeAuthDir(dir);
     fs.writeFileSync(
       path.join(dir, "users.tsv"),
       ["naxui-web-users-v1", `${authUserRow("bob")}\t`].join("\n") + "\n",
@@ -541,6 +548,7 @@ test("reserved anonymous sentinel username is rejected everywhere", async () => 
   const dir = tempDir("naxui-web-reserved-user-");
   let target;
   try {
+    await primeAuthDir(dir);
     await expect(
       startServer("web_auth", BIN_DIR, [], {
         env: {
@@ -602,6 +610,7 @@ test("anonymous session flood never evicts authenticated sessions", async () => 
   let target;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const authTokens = Array.from({ length: 8 }, (_, index) =>
       hexToken(9000 + index),
@@ -665,6 +674,7 @@ test("full authenticated session cap rejects creation without evicting", async (
   let target;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const rows = [];
     for (let i = 0; i < 513; i += 1) {
@@ -712,6 +722,7 @@ test("per-user cap evicts deterministically and login stays within cap", async (
   let target;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER, "bob"]);
     writeSessions(dir, [
       sessionRow(hexToken(101), hexToken(501), USER, now - 100, now - 250),
@@ -772,6 +783,7 @@ test("idle activity refreshes sessions and cookies without extending absolute ex
   let second;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const slidingToken = hexToken(301);
     const slidingCsrf = hexToken(401);
@@ -897,6 +909,7 @@ test("activity persistence is throttled and survives a restart", async () => {
   let second;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const token = hexToken(801);
     const csrf = hexToken(901);
@@ -950,6 +963,7 @@ test("global session cap restores newest rows and evicts on creation", async () 
   let target;
   try {
     const now = Math.floor(Date.now() / 1000);
+    await primeAuthDir(dir);
     writeUsers(dir, [USER]);
     const rows = [];
     for (let i = 0; i < 525; i += 1) {
