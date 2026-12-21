@@ -205,6 +205,7 @@ fn make_session():fn():ui.node_t {
 fn main() {
     var port = 8095
     var ttl = web.DEFAULT_SESSION_TTL_SECS
+    var absolute_ttl = web.DEFAULT_SESSION_ABSOLUTE_TTL_SECS
     var secure = false
     var args = os.args()
     if args.len() > 1 {
@@ -216,9 +217,12 @@ fn main() {
     if args.len() > 3 && args[3] == 'secure' {
         secure = true
     }
+    if args.len() > 4 {
+        absolute_ttl = ui.int_value(args[4])
+    }
     if secure {
-        web.serve_sessions_with_ttl_secure(make_session, port, 'NaxUI Web E2E', ttl)
+        web.serve_sessions_with_policy_secure(make_session, port, 'NaxUI Web E2E', ttl, absolute_ttl)
     } else {
-        web.serve_sessions_with_ttl(make_session, port, 'NaxUI Web E2E', ttl)
+        web.serve_sessions_with_policy(make_session, port, 'NaxUI Web E2E', ttl, absolute_ttl)
     }
 }

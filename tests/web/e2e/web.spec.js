@@ -22,6 +22,8 @@ test.beforeAll(async () => {
     fixture: await startServer("web_e2e", BIN_DIR),
     widgets: await startServer("web_widgets", BIN_DIR),
     expiry: await startServer("web_e2e", BIN_DIR, ["5"]),
+    absolute: await startServer("web_e2e", BIN_DIR, ["1800", "http", "2"]),
+    cap: await startServer("web_counter", BIN_DIR),
     secure: await startServer("web_e2e", BIN_DIR, ["1800", "secure"]),
   };
   urls = {
@@ -346,7 +348,10 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   );
   expect(legalResponse.status).toBe(200);
   expect(legalResponse.body).toContain("count 1");
-  expect(legalResponse.setCookie).toBe("");
+  expect(legalResponse.setCookie).toContain(
+    `naxui_session=${legal.cookie}`,
+  );
+  expect(legalResponse.setCookie).toContain("Max-Age=1800");
   expectSecurityHeaders(legalResponse.headers, "POST /event", true);
   expectFragmentNonce(
     legalResponse.body,
@@ -540,6 +545,11 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   );
   expect(securePost.status).toBe(200);
   expect(securePost.body).toContain("count 1");
+  expect(securePost.setCookie).toContain(
+    `naxui_session=${secure.cookie}`,
+  );
+  expect(securePost.setCookie).toContain("Secure");
+  expect(securePost.setCookie).toContain("Max-Age=1800");
   expectSecurityHeaders(securePost.headers, "secure POST /event", false);
 
   const secureReset = await resetSession(
@@ -555,6 +565,53 @@ test("security: CSRF, same-origin checks, rotation, secure cookie", async () => 
   );
   expect(secureReset.cookie).toMatch(/^[0-9a-f]{64}$/);
   expect(secureReset.cookie).not.toBe(secure.cookie);
+});
+
+test("session policy: absolute expiry and 512-session eviction", async () => {
+  const absoluteStart = await openSession(servers.absolute);
+  expect(absoluteStart.cookie).toMatch(/^[0-9a-f]{64}$/);
+  const initialMaxAge = Number(
+    absoluteStart.setCookie.match(/Max-Age=(\d+)/)?.[1],
+  );
+  expect(initialMaxAge).toBeGreaterThanOrEqual(1);
+  expect(initialMaxAge).toBeLessThanOrEqual(2);
+
+  await new Promise((resolve) => setTimeout(resolve, 2_100));
+  const afterAbsoluteExpiry = await sessionPage(
+    servers.absolute,
+    absoluteStart.cookie,
+  );
+  const replacement = afterAbsoluteExpiry.setCookie.match(
+    /naxui_session=([0-9a-f]{64})/,
+  )?.[1];
+  expect(replacement).toMatch(/^[0-9a-f]{64}$/);
+  expect(replacement).not.toBe(absoluteStart.cookie);
+  expect(afterAbsoluteExpiry.csrf).not.toBe(absoluteStart.csrf);
+
+  const oldest = await openSession(servers.cap);
+  expect(oldest.cookie).toMatch(/^[0-9a-f]{64}$/);
+  await new Promise((resolve) => setTimeout(resolve, 1_100));
+  const batchSize = 32;
+  for (let start = 0; start < 512; start += batchSize) {
+    const count = Math.min(batchSize, 512 - start);
+    await Promise.all(
+      Array.from({ length: count }, async (_, offset) => {
+        const response = await fetch(servers.cap.url);
+        expect(
+          response.status,
+          `cap fixture request ${start + offset}`,
+        ).toBe(200);
+        await response.text();
+      }),
+    );
+  }
+
+  const afterEviction = await sessionPage(servers.cap, oldest.cookie);
+  const evictionReplacement = afterEviction.setCookie.match(
+    /naxui_session=([0-9a-f]{64})/,
+  )?.[1];
+  expect(evictionReplacement).toMatch(/^[0-9a-f]{64}$/);
+  expect(evictionReplacement).not.toBe(oldest.cookie);
 });
 
 test("counter: click, controlled input, focus/caret, centering", async ({

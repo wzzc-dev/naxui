@@ -19,13 +19,52 @@ function tempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
-async function startAuth(dir, bootstrap = true) {
+async function startAuth(dir, bootstrap = true, extraArgs = []) {
   const env = { NAXUI_WEB_AUTH_DIR: dir };
   if (bootstrap) {
     env.NAXUI_WEB_BOOTSTRAP_USER = USER;
     env.NAXUI_WEB_BOOTSTRAP_PASSWORD = PASSWORD;
   }
-  return startServer("web_auth", BIN_DIR, [], { env });
+  return startServer("web_auth", BIN_DIR, extraArgs, { env });
+}
+
+function authUserRow(username = USER) {
+  const salt = Buffer.from("00112233445566778899aabbccddeeff", "hex");
+  const hash = crypto.pbkdf2Sync(PASSWORD, salt, ITERATIONS, 32, "sha256");
+  return `${username}\t${ITERATIONS}\t${salt.toString("hex")}\t${hash.toString("hex")}`;
+}
+
+function writeUsers(dir, usernames = [USER]) {
+  const content = ["naxui-web-users-v1", ...usernames.map(authUserRow)].join("\n") + "\n";
+  fs.writeFileSync(path.join(dir, "users.tsv"), content, { mode: 0o600 });
+}
+
+function writeSessions(dir, rows) {
+  const content = ["naxui-web-sessions-v1", ...rows.map((row) => row.join("\t"))].join("\n") + "\n";
+  fs.writeFileSync(path.join(dir, "sessions.tsv"), content, { mode: 0o600 });
+}
+
+function readSessionRows(dir) {
+  const lines = fs
+    .readFileSync(path.join(dir, "sessions.tsv"), "utf8")
+    .split("\n")
+    .filter((line) => line.length > 0);
+  expect(lines[0]).toBe("naxui-web-sessions-v1");
+  return lines.slice(1).map((line) => line.split("\t"));
+}
+
+function hexToken(value) {
+  return value.toString(16).padStart(64, "0");
+}
+
+function sessionRow(token, csrf, username, lastSeen, createdAt) {
+  const fields = [token, csrf, username || "-", String(lastSeen)];
+  if (createdAt !== undefined) fields.push(String(createdAt));
+  return fields;
+}
+
+function rowsForUser(rows, username) {
+  return rows.filter((row) => row[2] === username);
 }
 
 function cookieFrom(response) {
@@ -113,6 +152,7 @@ async function pageFor(target, cookie) {
     status: response.status,
     html: await response.text(),
     headers: response.headers,
+    setCookie: response.headers.get("set-cookie") || "",
   };
 }
 
@@ -367,6 +407,388 @@ test("authenticated sessions survive a server restart", async () => {
   } finally {
     if (first) await first.stop();
     if (second) await second.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("restored sessions expire, normalize legacy rows, and honor caps", async () => {
+  const dir = tempDir("naxui-web-restore-");
+  let target;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const rows = [];
+    for (let i = 0; i < 9; i += 1) {
+      rows.push(
+        sessionRow(
+          hexToken(10 + i),
+          hexToken(60 + i),
+          USER,
+          now - 900 + i * 10,
+          now - 950,
+        ),
+      );
+    }
+    rows.push(sessionRow(hexToken(19), hexToken(69), USER, now - 5));
+    rows.push(
+      sessionRow(hexToken(20), hexToken(70), USER, now - 1900, now - 2000),
+    );
+    rows.push(
+      sessionRow(hexToken(21), hexToken(71), USER, now - 1, now - 28801),
+    );
+    rows.push(
+      sessionRow(hexToken(22), hexToken(72), "mallory", now - 1, now - 10),
+    );
+    rows.push(
+      sessionRow(hexToken(23), hexToken(73), "", now - 100, now - 200),
+    );
+    rows.push(sessionRow(hexToken(24), hexToken(74), "", now - 50));
+    rows.push([
+      hexToken(25),
+      hexToken(76),
+      USER,
+      String(now - 1),
+      String(now - 100),
+      "",
+    ]);
+    rows.push(["bad-token", hexToken(75), "-", String(now)]);
+    writeSessions(dir, rows);
+
+    target = await startAuth(dir, false);
+    const restored = readSessionRows(dir);
+    expect(restored.every((row) => row.length === 5)).toBe(true);
+
+    const alice = rowsForUser(restored, USER);
+    expect(alice.map((row) => row[0]).sort()).toEqual(
+      Array.from({ length: 8 }, (_, index) => hexToken(12 + index)).sort(),
+    );
+    const legacy = alice.find((row) => row[0] === hexToken(19));
+    expect(legacy[3]).toBe(String(now - 5));
+    expect(legacy[4]).toBe(legacy[3]);
+
+    const anonymous = rowsForUser(restored, "-");
+    expect(anonymous.map((row) => row[0]).sort()).toEqual(
+      [hexToken(23), hexToken(24)].sort(),
+    );
+    const legacyAnonymous = anonymous.find((row) => row[0] === hexToken(24));
+    expect(legacyAnonymous[4]).toBe(legacyAnonymous[3]);
+
+    for (const dropped of [
+      hexToken(10),
+      hexToken(11),
+      hexToken(20),
+      hexToken(21),
+      hexToken(22),
+      hexToken(25),
+      "bad-token",
+    ]) {
+      expect(restored.some((row) => row[0] === dropped), dropped).toBe(false);
+    }
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("malformed trailing-tab user rows are rejected during restore", async () => {
+  const dir = tempDir("naxui-web-bad-user-");
+  let target;
+  try {
+    fs.writeFileSync(
+      path.join(dir, "users.tsv"),
+      ["naxui-web-users-v1", `${authUserRow("bob")}\t`].join("\n") + "\n",
+      { mode: 0o600 },
+    );
+    target = await startAuth(dir, false);
+    const anonymous = await openSession(target);
+    const rejected = await login(target, anonymous, { username: "bob" });
+    expect(rejected.status).toBe(401);
+    expect(rejected.body).toContain("Invalid username or password");
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("per-user cap evicts deterministically and login stays within cap", async () => {
+  const dir = tempDir("naxui-web-cap-");
+  let target;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER, "bob"]);
+    writeSessions(dir, [
+      sessionRow(hexToken(101), hexToken(501), USER, now - 100, now - 250),
+      sessionRow(hexToken(102), hexToken(502), USER, now - 100, now - 250),
+      sessionRow(hexToken(103), hexToken(503), USER, now - 100, now - 200),
+      sessionRow(hexToken(104), hexToken(504), USER, now - 500, now - 600),
+      sessionRow(hexToken(105), hexToken(505), USER, now - 1, now - 400),
+      sessionRow(hexToken(201), hexToken(601), "bob", now - 10, now - 20),
+      sessionRow(hexToken(202), hexToken(602), "bob", now - 20, now - 60),
+      sessionRow(hexToken(203), hexToken(603), "bob", now - 1, now - 400),
+    ]);
+
+    target = await startAuth(dir, false, ["1800", "http", "300", "2"]);
+    const restored = readSessionRows(dir);
+    expect(rowsForUser(restored, USER).map((row) => row[0]).sort()).toEqual(
+      [hexToken(102), hexToken(103)].sort(),
+    );
+    expect(rowsForUser(restored, "bob").map((row) => row[0]).sort()).toEqual(
+      [hexToken(201), hexToken(202)].sort(),
+    );
+    expect(restored.some((row) => row[0] === hexToken(105))).toBe(false);
+    expect(restored.some((row) => row[0] === hexToken(203))).toBe(false);
+
+    const anonymous = await openSession(target);
+    const authenticated = await login(target, anonymous);
+    expect(authenticated.status).toBe(303);
+    expect(authenticated.cookie).toMatch(/^[0-9a-f]{64}$/);
+    const loginMaxAge = Number(
+      authenticated.setCookie.match(/Max-Age=(\d+)/)?.[1],
+    );
+    expect(loginMaxAge).toBeGreaterThanOrEqual(299);
+    expect(loginMaxAge).toBeLessThanOrEqual(300);
+
+    const afterLogin = readSessionRows(dir);
+    const aliceAfter = rowsForUser(afterLogin, USER);
+    expect(aliceAfter).toHaveLength(2);
+    expect(aliceAfter.map((row) => row[0]).sort()).toEqual(
+      [hexToken(103), authenticated.cookie].sort(),
+    );
+    expect(afterLogin.some((row) => row[0] === hexToken(102))).toBe(false);
+    expect(rowsForUser(afterLogin, "bob").map((row) => row[0]).sort()).toEqual(
+      [hexToken(201), hexToken(202)].sort(),
+    );
+    const created = aliceAfter.find((row) => row[0] === authenticated.cookie);
+    expect(created).toHaveLength(5);
+    expect(created[2]).toBe(USER);
+    expect(Number(created[3])).toBeGreaterThanOrEqual(now);
+    expect(Number(created[4])).toBeGreaterThanOrEqual(now);
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("idle activity refreshes sessions and cookies without extending absolute expiry", async () => {
+  const dir = tempDir("naxui-web-idle-");
+  let first;
+  let second;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const slidingToken = hexToken(301);
+    const slidingCsrf = hexToken(401);
+    const slidingLastSeen = now - 900;
+    const slidingCreated = now - 950;
+    const shortAbsoluteToken = hexToken(304);
+    const shortAbsoluteCsrf = hexToken(404);
+    const absoluteToken = hexToken(303);
+    writeSessions(dir, [
+      sessionRow(
+        slidingToken,
+        slidingCsrf,
+        USER,
+        slidingLastSeen,
+        slidingCreated,
+      ),
+      sessionRow(
+        hexToken(302),
+        hexToken(402),
+        USER,
+        now - 1900,
+        now - 2000,
+      ),
+      sessionRow(
+        shortAbsoluteToken,
+        shortAbsoluteCsrf,
+        USER,
+        now - 1,
+        now - 28700,
+      ),
+      sessionRow(absoluteToken, hexToken(403), USER, now - 1, now - 28801),
+    ]);
+
+    first = await startAuth(dir, false);
+    const bootRows = readSessionRows(dir);
+    expect(bootRows.map((row) => row[0]).sort()).toEqual(
+      [slidingToken, shortAbsoluteToken].sort(),
+    );
+
+    const initial = await pageFor(first, slidingToken);
+    expect(initial.status).toBe(200);
+    expect(initial.html).toContain("Signed in as <strong>alice</strong>");
+    expect(initial.setCookie).toContain(`naxui_session=${slidingToken}`);
+    expect(initial.setCookie).toContain("Max-Age=1800");
+
+    const persistedRows = readSessionRows(dir);
+    const persistedSliding = persistedRows.find(
+      (row) => row[0] === slidingToken,
+    );
+    expect(persistedSliding).toBeDefined();
+    expect(persistedSliding[3]).toBe(String(slidingLastSeen));
+    expect(persistedSliding[4]).toBe(String(slidingCreated));
+
+    const csrf = csrfFrom(initial.html);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const invalidEvent = await postForm(first, "/event", slidingToken, {
+      csrf_token: csrf,
+    });
+    expect(invalidEvent.status).toBe(400);
+    expect(invalidEvent.body).toBe("missing path");
+    expect(invalidEvent.setCookie).toBe("");
+    const afterFailure = readSessionRows(dir).find(
+      (row) => row[0] === slidingToken,
+    );
+    expect(afterFailure[3]).toBe(persistedSliding[3]);
+
+    const click = await event(first, slidingToken, csrf);
+    expect(click.status).toBe(200);
+    expect(click.body).toContain("count 1");
+    expect(click.setCookie).toContain(`naxui_session=${slidingToken}`);
+    expect(click.setCookie).toContain("Max-Age=1800");
+
+    const shortPage = await pageFor(first, shortAbsoluteToken);
+    expect(shortPage.status).toBe(200);
+    expect(shortPage.html).toContain("Signed in as <strong>alice</strong>");
+    expect(shortPage.setCookie).toContain(
+      `naxui_session=${shortAbsoluteToken}`,
+    );
+    const shortMaxAge = Number(
+      shortPage.setCookie.match(/Max-Age=(\d+)/)?.[1],
+    );
+    expect(shortMaxAge).toBeGreaterThan(0);
+    expect(shortMaxAge).toBeLessThanOrEqual(100);
+
+    const shortCsrf = csrfFrom(shortPage.html);
+    const shortClick = await event(first, shortAbsoluteToken, shortCsrf);
+    expect(shortClick.status).toBe(200);
+    expect(shortClick.setCookie).toContain(
+      `naxui_session=${shortAbsoluteToken}`,
+    );
+    const shortClickMaxAge = Number(
+      shortClick.setCookie.match(/Max-Age=(\d+)/)?.[1],
+    );
+    expect(shortClickMaxAge).toBeGreaterThan(0);
+    expect(shortClickMaxAge).toBeLessThanOrEqual(100);
+
+    const absolutePage = await pageFor(first, absoluteToken);
+    expect(absolutePage.status).toBe(200);
+    expect(absolutePage.html).toContain('<h1 id="nax-login-title">Sign in</h1>');
+    expect(absolutePage.setCookie).toContain("naxui_session=");
+    expect(absolutePage.setCookie).not.toContain(absoluteToken);
+
+    await first.stop();
+    first = null;
+    second = await startAuth(dir, false);
+    const resumed = await pageFor(second, slidingToken);
+    expect(resumed.status).toBe(200);
+    expect(resumed.html).toContain("Signed in as <strong>alice</strong>");
+    expect(resumed.setCookie).toContain(`naxui_session=${slidingToken}`);
+    const resumedClick = await event(second, slidingToken, csrf);
+    expect(resumedClick.status).toBe(200);
+    expect(resumedClick.body).toContain("count 1");
+  } finally {
+    if (first) await first.stop();
+    if (second) await second.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("activity persistence is throttled and survives a restart", async () => {
+  const dir = tempDir("naxui-web-throttle-");
+  let first;
+  let second;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const token = hexToken(801);
+    const csrf = hexToken(901);
+    const initialSeen = now - 1;
+    const createdAt = now - 100;
+    writeSessions(dir, [
+      sessionRow(token, csrf, USER, initialSeen, createdAt),
+    ]);
+
+    first = await startAuth(dir, false, ["16", "http", "300", "2"]);
+    const bootRows = readSessionRows(dir);
+    expect(bootRows.find((row) => row[0] === token)[3]).toBe(
+      String(initialSeen),
+    );
+
+    const initial = await pageFor(first, token);
+    expect(initial.status).toBe(200);
+    expect(initial.html).toContain("Signed in as <strong>alice</strong>");
+    expect(initial.setCookie).toContain("Max-Age=16");
+
+    const beforeFlush = readSessionRows(dir).find(
+      (row) => row[0] === token,
+    );
+    expect(beforeFlush[3]).toBe(String(initialSeen));
+
+    await new Promise((resolve) => setTimeout(resolve, 4200));
+    const refreshed = await pageFor(first, token);
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.html).toContain("Signed in as <strong>alice</strong>");
+    expect(refreshed.setCookie).toContain(`naxui_session=${token}`);
+
+    const afterFlush = readSessionRows(dir).find((row) => row[0] === token);
+    expect(Number(afterFlush[3])).toBeGreaterThanOrEqual(initialSeen + 3);
+    expect(afterFlush[4]).toBe(String(createdAt));
+
+    await first.stop();
+    first = null;
+    second = await startAuth(dir, false, ["16", "http", "300", "2"]);
+    const resumed = await pageFor(second, token);
+    expect(resumed.status).toBe(200);
+    expect(resumed.html).toContain("Signed in as <strong>alice</strong>");
+  } finally {
+    if (first) await first.stop();
+    if (second) await second.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("global session cap restores newest rows and evicts on creation", async () => {
+  const dir = tempDir("naxui-web-global-cap-");
+  let target;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const rows = [];
+    for (let i = 0; i < 525; i += 1) {
+      rows.push(
+        sessionRow(
+          hexToken(6000 + i),
+          hexToken(7000 + i),
+          "",
+          now - (524 - i) * 3,
+          now - 100,
+        ),
+      );
+    }
+    writeSessions(dir, rows);
+
+    target = await startAuth(dir, false);
+    const restored = readSessionRows(dir);
+    expect(restored).toHaveLength(512);
+    const restoredTokens = new Set(restored.map((row) => row[0]));
+    for (let i = 0; i < 13; i += 1) {
+      expect(restoredTokens.has(hexToken(6000 + i))).toBe(false);
+    }
+    for (let i = 13; i < 525; i += 1) {
+      expect(restoredTokens.has(hexToken(6000 + i))).toBe(true);
+    }
+
+    const fresh = await openSession(target);
+    expect(fresh.cookie).toMatch(/^[0-9a-f]{64}$/);
+    const afterCreate = readSessionRows(dir);
+    expect(afterCreate).toHaveLength(512);
+    const tokens = new Set(afterCreate.map((row) => row[0]));
+    expect(tokens.has(hexToken(6013))).toBe(false);
+    expect(tokens.has(hexToken(6014))).toBe(true);
+    expect(tokens.has(fresh.cookie)).toBe(true);
+  } finally {
+    if (target) await target.stop();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

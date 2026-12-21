@@ -2,6 +2,7 @@ mod suite_core
 
 import naxui.core as ui
 import naxui.web.html
+import naxui.web.session as policy
 import fmt
 import time
 import testing
@@ -1008,6 +1009,165 @@ test 'widget families keep paired control geometry identical' {
     var icon_box = ui.layout(ui.icon('check'), 0, 0, 300)
     testing.assert(icon_box.w == 16)
     testing.assert(icon_box.h == 16)
+}
+
+test 'session policy defaults and normalization' {
+    testing.assert(policy.DEFAULT_SESSION_TTL_SECS == 1800)
+    testing.assert(policy.DEFAULT_SESSION_ABSOLUTE_TTL_SECS == 28800)
+    testing.assert(policy.DEFAULT_MAX_SESSIONS_PER_USER == 8)
+    testing.assert(policy.effective_idle_ttl(0) == policy.DEFAULT_SESSION_TTL_SECS)
+    testing.assert(policy.effective_idle_ttl(-5) == policy.DEFAULT_SESSION_TTL_SECS)
+    testing.assert(policy.effective_idle_ttl(90) == 90)
+    testing.assert(policy.effective_absolute_ttl(0) == policy.DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
+    testing.assert(policy.effective_absolute_ttl(-5) ==
+                   policy.DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
+    testing.assert(policy.effective_absolute_ttl(600) == 600)
+    testing.assert(policy.effective_user_cap(0) == policy.DEFAULT_MAX_SESSIONS_PER_USER)
+    testing.assert(policy.effective_user_cap(-1) == policy.DEFAULT_MAX_SESSIONS_PER_USER)
+    testing.assert(policy.effective_user_cap(3) == 3)
+    testing.assert(policy.persistence_interval(0) == 1)
+    testing.assert(policy.persistence_interval(-5) == 1)
+    testing.assert(policy.persistence_interval(3) == 1)
+    testing.assert(policy.persistence_interval(4) == 1)
+    testing.assert(policy.persistence_interval(16) == 4)
+    testing.assert(policy.persistence_interval(1800) == 60)
+    testing.assert(policy.persistence_interval(28800) == 60)
+}
+
+test 'idle expiry respects activity while absolute expiry does not' {
+    var idle_ttl = 500 as u64
+    var absolute_ttl = 1000 as u64
+    testing.assert(!policy.session_expired(1499, 1000, 1000, idle_ttl, absolute_ttl))
+    testing.assert(policy.session_expired(1500, 1000, 1000, idle_ttl, absolute_ttl))
+
+    testing.assert(!policy.session_expired(999, 995, 0, idle_ttl, absolute_ttl))
+    testing.assert(policy.session_expired(1000, 995, 0, idle_ttl, absolute_ttl))
+    testing.assert(policy.session_expired(1001, 999, 1, idle_ttl, absolute_ttl))
+
+    testing.assert(!policy.session_expired(999, 999, 0, idle_ttl, absolute_ttl))
+    testing.assert(policy.session_expired(1000, 999, 0, idle_ttl, absolute_ttl))
+    testing.assert(!policy.session_expired(10, 100, 20, idle_ttl, absolute_ttl))
+}
+
+test 'cookie max age is bounded by idle and absolute remaining time' {
+    testing.assert(policy.cookie_max_age(1000, 0, 1800, 28800) == 1800)
+    testing.assert(policy.cookie_max_age(28000, 0, 1800, 28800) == 800)
+    testing.assert(policy.cookie_max_age(28800, 0, 1800, 28800) == 1)
+    testing.assert(policy.cookie_max_age(1000, 1005, 1800, 28800) == 1800)
+    testing.assert(policy.cookie_max_age(0, 0, 1800, 300) == 300)
+    testing.assert(policy.cookie_max_age(1000, 0, 1800, 0) == 1800)
+    testing.assert(policy.cookie_max_age(1000, 1000, 0, 300) == 300)
+    testing.assert(policy.cookie_max_age(1000, 0, 0, 0) == 1)
+}
+
+test 'session ordering is deterministic by last seen, creation time, and token' {
+    testing.assert(policy.session_is_older(10, 10, 'aa', 20, 1, 'zz'))
+    testing.assert(!policy.session_is_older(20, 1, 'zz', 10, 10, 'aa'))
+    testing.assert(policy.session_is_older(10, 1, 'zz', 10, 2, 'aa'))
+    testing.assert(!policy.session_is_older(10, 2, 'aa', 10, 1, 'zz'))
+    testing.assert(policy.session_is_older(10, 10, 'aa', 10, 10, 'ab'))
+    testing.assert(!policy.session_is_older(10, 10, 'ab', 10, 10, 'aa'))
+    testing.assert(!policy.session_is_older(10, 10, 'aa', 10, 10, 'aa'))
+    testing.assert(policy.session_is_older(1, 1, 'a', 1, 1, 'aa'))
+}
+
+test 'session rows parse legacy and current formats' {
+    var token_a = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    var token_b = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdee'
+    var legacy = policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t1000')
+    testing.assert(legacy.ok)
+    testing.assert(legacy.token == token_a)
+    testing.assert(legacy.csrf_token == token_b)
+    testing.assert(legacy.username == '')
+    testing.assert(legacy.last_seen == 1000)
+    testing.assert(legacy.created_at == 1000)
+
+    var legacy_user = policy.parse_session_row(
+        token_a + '\t' + token_b + '\talice\t1000\r')
+    testing.assert(legacy_user.ok)
+    testing.assert(legacy_user.username == 'alice')
+    testing.assert(legacy_user.created_at == 1000)
+
+    var current = policy.parse_session_row(
+        '  ' + token_a + '\t' + token_b + '\talice_01-a.b\t2000\t1000\r  ')
+    testing.assert(current.ok)
+    testing.assert(current.username == 'alice_01-a.b')
+    testing.assert(current.last_seen == 2000)
+    testing.assert(current.created_at == 1000)
+}
+
+test 'session rows reject malformed fields' {
+    var token_a = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    var token_b = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdee'
+    var upper = '0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF'
+    var too_long_user = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    testing.assert(!policy.parse_session_row('').ok)
+    testing.assert(!policy.parse_session_row(token_a + '\t' + token_b + '\t-').ok)
+    testing.assert(!policy.parse_session_row(token_a + '\t' + token_b).ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t10\t20\textra').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t10\t').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t10\t\t').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t\t10\t20').ok)
+    testing.assert(!policy.parse_session_row(
+        upper + '\t' + token_b + '\t-\t10').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + 'g' + '\t-\t10').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\tbad name\t10').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t' + too_long_user + '\t10').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t-1').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t10x').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t10\t-1').ok)
+    testing.assert(!policy.parse_session_row(
+        token_a + '\t' + token_b + '\t-\t9999999999999999999').ok)
+}
+
+test 'session serialization round trips current rows' {
+    var token_a = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    var token_b = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdee'
+    var last_seen = 2000 as u64
+    var created_at = 1000 as u64
+    var row = policy.serialize_session_row(token_a, token_b, 'alice', last_seen, created_at)
+    testing.assert(row == token_a + '\t' + token_b + '\talice\t2000\t1000')
+    var parsed = policy.parse_session_row(row)
+    testing.assert(parsed.ok)
+    testing.assert(parsed.token == token_a)
+    testing.assert(parsed.csrf_token == token_b)
+    testing.assert(parsed.username == 'alice')
+    testing.assert(parsed.last_seen == last_seen)
+    testing.assert(parsed.created_at == created_at)
+
+    var anonymous = policy.serialize_session_row(token_a, token_b, '', last_seen, created_at)
+    testing.assert(anonymous == token_a + '\t' + token_b + '\t-\t2000\t1000')
+    var parsed_anonymous = policy.parse_session_row(anonymous)
+    testing.assert(parsed_anonymous.ok)
+    testing.assert(parsed_anonymous.username == '')
+    testing.assert(parsed_anonymous.created_at == created_at)
+}
+
+test 'token and username validation match auth storage rules' {
+    var token_a = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    testing.assert(policy.valid_hex_token(token_a))
+    testing.assert(!policy.valid_hex_token('abc'))
+    testing.assert(!policy.valid_hex_token(
+        '0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF'))
+    testing.assert(!policy.valid_hex_token(
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg'))
+    testing.assert(policy.valid_username('alice_01-a.b'))
+    testing.assert(!policy.valid_username(''))
+    testing.assert(!policy.valid_username('alice space'))
+    var boundary = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+    testing.assert(policy.valid_username(boundary))
+    testing.assert(!policy.valid_username(boundary + 'a'))
 }
 
 

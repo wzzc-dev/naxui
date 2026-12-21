@@ -54,7 +54,9 @@ Web 仍使用同一棵 `node_t` 节点树和共享布局结果，没有在 JavaS
   `web.serve(view, ...)` 保留为共享视图的兼容入口，只适合单客户端示例。
 - 服务端生成 32 字节（64 个十六进制字符）随机会话 ID，放在
   `naxui_session` Cookie 中；Cookie 带 `HttpOnly; SameSite=Lax; Path=/`
-  和 `Max-Age`。会话查找、淘汰、重置和事件分发由 `co.mutex` 串行化。
+  和 `Max-Age`；`Max-Age` 取空闲 TTL 与绝对剩余时间的较小值（至少 1 秒）。
+  已有会话的有效 `GET /` 和成功 `POST /event` 都刷新同一 token Cookie；
+  会话查找、淘汰、重置和事件分发由 `co.mutex` 串行化。
 - 每个会话另有独立的 32 字节 CSRF token，与视图一起存储；创建会话和
   `POST /session/reset` 都同时轮换 session ID 与 CSRF token。`GET /` 把
   token 写入 `<meta name="naxui-csrf-token">`，页面脚本对 `POST /event`
@@ -66,7 +68,12 @@ Web 仍使用同一棵 `node_t` 节点树和共享布局结果，没有在 JavaS
   只有显式使用这两个入口时 `Set-Cookie` 才带 `Secure`，默认
   `serve_sessions`/`serve_sessions_with_ttl` 保持非 Secure，以便本地 HTTP
   测试。Web 后端不提供 TLS，Secure 模式必须部署在 HTTPS 反向代理后面。
-- 会话默认空闲 30 分钟后过期，进程内最多保留 512 个会话并淘汰最久未使用者；
+- 新增 `serve_sessions_with_policy` 和 `serve_sessions_with_policy_secure`，
+  同时配置空闲 TTL 与绝对 TTL；非正参数回落到默认空闲 `1800` 秒、绝对
+  `28800` 秒。
+- 会话按空闲 TTL（默认 30 分钟）与绝对 TTL（默认 8 小时）过期；进程内最多
+  保留 512 个会话，按 `last_seen`、`created_at`、token 字节序确定性淘汰
+  最旧者；
   `POST /session/reset` 删除旧会话、轮换 Cookie/CSRF token 并返回新会话
   根节点。状态只在内存中，进程重启即丢失。
 - 窄视口 CSS 在 `max-width:480px` 时把根节点和固定宽度卡片夹到内容宽度，
@@ -93,13 +100,19 @@ web.serve_sessions(make_session, 8080, 'Counter')
 
 - 首次 `GET /` 或带无效/过期 Cookie 的请求会创建会话，并返回
   `Set-Cookie: naxui_session=<64 hex>; Path=/; HttpOnly; SameSite=Lax;
-  Max-Age=<idle ttl>`，页面中同时出现当前会话的
+  Max-Age=min(<idle ttl>, <absolute remaining>)>`，页面中同时出现当前会话的
   `<meta name="naxui-csrf-token" content="<64 hex>">`。session ID 和 CSRF
   token 都来自 `libc.getentropy`，不是可猜测的递增编号；Cookie 值本身不
   携带状态，服务端只把已存在的 ID 映射到闭包。
+- 已有会话的有效 `GET /` 与成功 `POST /event` 会刷新 `last_seen` 并重新发送
+  同一 token Cookie；`Max-Age` 仍受绝对剩余时间上限约束，空闲到期可由活动
+  续期，绝对到期从创建时间起算且不能由活动延长。缺失 path 的 `/event` 返回
+  400，不刷新 `last_seen` 也不设置新 Cookie。
 - `serve_sessions_with_ttl(make_session, port, title, seconds)` 用于需要短 TTL
-  的测试；正式示例使用 `serve_sessions` 的 1800 秒空闲过期。会话表有
-  `MAX_SESSIONS=512` 上限，达到上限时淘汰最久未使用会话。
+  的测试，只覆盖空闲 TTL，绝对 TTL 仍为默认 28800 秒；正式示例使用
+  `serve_sessions` 的 1800 秒空闲过期。`serve_sessions_with_policy` 同时
+  接受空闲与绝对 TTL（非正参数回落到默认值）。会话表有 `MAX_SESSIONS=512`
+  上限，达到上限时按 `last_seen`、`created_at`、token 字节序淘汰最旧会话。
 - `POST /session/reset` 只影响请求携带的旧 Cookie：校验旧会话的 CSRF
   token 后删除旧会话、生成新 ID 和 CSRF token、返回新根节点并设置新
   Cookie。另一个 Cookie 的 counter/todo/scroll 保持独立，自动化测试用两个
@@ -122,9 +135,12 @@ web.serve_sessions(make_session, 8080, 'Counter')
   客户端仍必须携带所属会话的 token。浏览器正常发出的同源 POST 会带
   `Origin`，跨源时不能读取 token。
 - Secure 模式使用 `serve_sessions_secure(make_session, port, title)` 或
-  `serve_sessions_with_ttl_secure(make_session, port, title, seconds)`，输出
+  `serve_sessions_with_ttl_secure(make_session, port, title, seconds)`；
+  `serve_sessions_with_policy_secure` 同时接受空闲与绝对 TTL。输出
   `naxui_session=<64 hex>; Path=/; HttpOnly; SameSite=Lax; Secure;
-  Max-Age=<idle ttl>`。Secure 模式按 HTTPS 同源解析 `Origin`/`Referer`，
+  Max-Age=<bounded ttl>`；已有会话的有效 GET 或成功 `POST /event` 也会用
+  同一格式刷新 Cookie。
+  Secure 模式按 HTTPS 同源解析 `Origin`/`Referer`，
   但后端只监听 HTTP；必须由 HTTPS 反向代理终止 TLS、转发正确的 `Host`。
   默认 API 的 Cookie 不带 `Secure`。
 - 所有会话表读写和 `ui.dispatch` 都在 `co.mutex` 内完成；同一进程内不会因为
@@ -312,9 +328,10 @@ Playwright WebKit 当作 Safari 证据，也不能声称 macOS CI 覆盖了 Safa
 - Windows Web 已在 Windows 主机验证，见第 8 节；该证据来自 P1。P2 的 HTTP
   smoke 已改为携带 CSRF 头和同源 Origin，Windows Edge 的 security 场景由 CI
   实际运行验证；Firefox/WebKit 仍由 Linux CI 覆盖。
-- 兼容入口 `serve_sessions` 仍是单进程内存表：默认 30 分钟空闲过期、最多
-  512 个，进程重启、崩溃或多进程部署都不会共享其状态。默认 Cookie 不带
-  `Secure`；可选 Secure 模式仍要求外部 HTTPS 反向代理。P3 认证入口增加了
+- 兼容入口 `serve_sessions` 仍是单进程内存表：默认 30 分钟空闲、8 小时
+  绝对过期、最多 512 个，进程重启、崩溃或多进程部署都不会共享其状态。
+  默认 Cookie 不带 `Secure`；可选 Secure 模式仍要求外部 HTTPS 反向代理。
+  P3 认证入口增加了
   磁盘用户库和会话恢复，但仍是单进程单写者，具体边界见第 10 节。当前没有
   分布式会话协调；CSRF 仍不是 auth；缺 `Origin`/`Referer` 时仍强制 token；
   移动证据仍只是 390×844 viewport。
@@ -458,6 +475,19 @@ fixture 是测试载体，不是生产用户管理系统；生产应用应使用
 - 登录成功删除登录前的匿名会话，生成新 session ID 和 CSRF token，并返回
   303 到 `/`；登录失败返回 401 登录页。登出删除认证会话、生成新的匿名会话
   并返回 303。
+- 默认认证策略为空闲 `1800` 秒、绝对 `28800` 秒、每用户名最多 `8` 个会话。
+  `serve_auth_sessions`/`serve_auth_sessions_secure` 使用默认策略；
+  `serve_auth_sessions_with_ttl` 只覆盖空闲 TTL；
+  `serve_auth_sessions_with_policy`/`serve_auth_sessions_with_policy_secure`
+  同时接受空闲 TTL、绝对 TTL 和每用户名上限，非正参数回落到默认值。
+  `tests/web_auth/web_auth.n` fixture 的 argv 5/6 可分别传入绝对 TTL 与
+  每用户名上限。
+- 有效认证会话的 `GET /` 刷新服务端 `last_seen` 与同一 token Cookie 的
+  `Max-Age=min(<idle ttl>, <absolute remaining>)`；成功 `POST /event` 也刷新
+  二者。授权校验先于活动刷新，缺失 path 的 `/event` 返回 400 且不更新
+  `last_seen`、Cookie 或持久化文件。登录、登出和 `POST /session/reset` 轮换
+  新 token 并设置新 Cookie。空闲 TTL 可由活动续期，绝对 TTL 从创建时间起算
+  且不能由活动延长。
 - `POST /event`、`POST /session/reset` 和 `POST /logout` 要求已认证、
   有效 CSRF token 和同源；`POST /login` 也要求匿名会话的 CSRF token 和
   同源。Cookie 为 `HttpOnly; SameSite=Lax`，Secure 入口额外带 `Secure`。
@@ -476,9 +506,21 @@ P3 不提供外部 IdP/OIDC/SAML、MFA、邮件验证、密码重置、密码修
   实现，不要从 Windows 的 `chmod` 结果推断文件已对其他用户不可读。
 - 写入采用同目录临时文件、`fsync`、`rename`，然后再次 chmod `0600`；启动
   时校验文件头和字段。用户文件格式为
-  `naxui-web-users-v1`，会话文件为 `naxui-web-sessions-v1`。
-- 会话按 wall-clock 空闲 TTL 过筛，并绑定用户名；重启后认证 Cookie 仍可用。
-  每个会话的 `ui.signal` 和视图状态不持久化，重启后由 `make_view()` 重建。
+  `naxui-web-users-v1`，会话文件为 `naxui-web-sessions-v1`。会话行是 5 字段：
+  `token\tcsrf\tusername-or-\tlast_seen\tcreated_at`；旧 4 字段行按
+  `created_at = last_seen` 保守迁移，非法 token/用户名/时间/字段数行以及
+  用户名已不存在的行在恢复时丢弃，恢复后规范化重写。
+- 会话按 wall-clock 空闲与绝对 TTL 过筛，并绑定用户名；重启后认证 Cookie
+  仍可用。恢复和新建时按 `last_seen`、再按 `created_at`、最后按 token
+  字节序淘汰最旧会话：每个非空用户名最多
+  `DEFAULT_MAX_SESSIONS_PER_USER = 8` 个认证会话，全局最多
+  `MAX_SESSIONS = 512`（匿名会话只受全局上限约束）。
+- 有效认证会话每次 `GET /` 或成功 `POST /event` 都刷新内存中的 `last_seen`
+  与 Cookie；磁盘整表刷新按 `clamp(idle_ttl / 4, 1, 60)` 秒节流，启动恢复、
+  创建、删除、过期和上限淘汰立即原子落盘。失败授权或不带 path 的事件不触碰
+  会话。`created_at` 保持不变；进程崩溃最多丢失一个节流窗口内的空闲刷新，
+  重启恢复的 `last_seen` 可能略旧。每个会话的 `ui.signal` 和视图状态不持久化，
+  重启后由 `make_view()` 重建。
 - 单进程单写者：没有跨进程文件锁、共享存储协议或分布式失效。不要把同一
   数据目录同时给两个进程；多进程部署未验证，不得声称支持。
 
