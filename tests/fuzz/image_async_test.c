@@ -453,21 +453,45 @@ int main(void) {
     expect_int("acquire invalid path", naxui_image_acquire("", NULL), -1);
     expect_int("acquire missing output", naxui_image_acquire(path_a, NULL), -1);
 
-    // Cancel a QUEUED request: poll must still carry its id and path.
-    naxui_image_async_set_limits(1);
-    id = naxui_image_prefetch(path_large, 1);
-    expect_int("queued prefetch id", id != 0, 1);
-    duplicate = naxui_image_prefetch(path_b, 1);
-    expect_u64("bounded second request", duplicate, 0);
-    naxui_image_async_stats(&stats);
-    expect_int("bounded max jobs", stats.max_jobs, 1);
-    expect_int("bounded rejected", stats.rejected >= 1, 1);
-    expect_int("cancel queued", naxui_image_async_cancel(id), 1);
-    expect_int("poll cancelled queued", naxui_image_poll(&event), 1);
-    expect_u64("cancelled queued id", event.request_id, id);
-    expect_int("cancelled queued status", event.status,
-               NAXUI_IMAGE_EVENT_CANCELLED);
-    expect_int("cancelled queued path", strcmp(event.path, path_large) == 0, 1);
+    // A single worker makes the second request deterministic while the large
+    // fixture occupies the first slot: cancel the queued request and verify
+    // that poll still carries its id and path immediately.
+    {
+        uint64_t queued_id = 0;
+        naxui_image_async_set_limits(2);
+        id = naxui_image_prefetch(path_large, 1);
+        expect_int("running prefetch id", id != 0, 1);
+        queued_id = naxui_image_prefetch(path_b, 1);
+        expect_int("queued prefetch id", queued_id != 0, 1);
+        expect_int("queued prefetch differs from running",
+                   queued_id != id, 1);
+        {
+            int observed = 0;
+            for (int i = 0; i < 5000; ++i) {
+                naxui_image_async_stats(&stats);
+                if (stats.in_flight == 1 && stats.queued == 1) {
+                    observed = 1;
+                    break;
+                }
+                sleep_ms(1);
+            }
+            expect_int("running plus queued observed", observed, 1);
+        }
+        naxui_image_async_stats(&stats);
+        expect_int("bounded max jobs", stats.max_jobs, 2);
+        duplicate = naxui_image_prefetch(path_retry, 1);
+        expect_u64("bounded third request", duplicate, 0);
+        naxui_image_async_stats(&stats);
+        expect_int("bounded rejected", stats.rejected >= 1, 1);
+        expect_int("cancel queued", naxui_image_async_cancel(queued_id), 1);
+        expect_int("poll cancelled queued", naxui_image_poll(&event), 1);
+        expect_u64("cancelled queued id", event.request_id, queued_id);
+        expect_int("cancelled queued status", event.status,
+                   NAXUI_IMAGE_EVENT_CANCELLED);
+        expect_int("cancelled queued path",
+                   strcmp(event.path, path_b) == 0, 1);
+        naxui_image_async_cancel(id);
+    }
     wait_idle();
     naxui_image_async_set_limits(16);
     naxui_image_async_clear();
