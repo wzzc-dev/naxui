@@ -5857,9 +5857,6 @@ pub fn refresh_svg_files(node_t root):svg_refresh_t {
         svg_refresh_scan_end()
     }
     if result.layout_count > 0 {
-        // SVG aspect updates are direct tree edits with no scoped dirty path.
-        // Advance the view serial so tracked layouts cannot reuse a stale
-        // snapshot when the root signature itself is unchanged.
         mark_view_changed()
     }
     return result
