@@ -9,6 +9,16 @@ changes.
 - Added bounded rich clipboard transactions for UTF-8 text and HTML across
   Linux, macOS and Windows, with deterministic HTML-to-text fallback and
   strict transaction/snapshot validation.
+- Native frame pacing now scales the active event/present delay to the key
+  window monitor refresh rate (16 ms for unknown or 60 Hz panels, down to an
+  8 ms floor on high-refresh panels), with a `NAXUI_FRAME_INTERVAL_MS` override
+  and `native.frame_stats()` diagnostics.
+- Expanded the restricted SVG parser with relative path commands, arcs,
+  ellipses and rounded rectangles, and added deterministic rasterization of
+  canonical SVG command streams in the soft backend.
+- Added an opt-in Linux soft-CPU runtime for GTK3+GtkGLArea and X11 Cairo, with
+  retained damage transport/present, grayscale-AA shapes, platform-rasterized
+  text parity and localized retained text/foreground damage.
 - Added native levelled diagnostics and crash reports, a deterministic
   parser/image fuzz corpus, and Linux ASan/UBSan CI.
 - Added runtime verification for Linux window state, position, borderless
@@ -29,8 +39,9 @@ changes.
   `--list` mode.
 - Version-tag releases now publish verified artifacts to GitHub Releases;
   manual dispatches continue to upload only Actions artifacts.
-- Unified the Windows toolchain cache key with both pinned downstream
-  patches.
+- Unified the Windows toolchain cache key with all five pinned downstream
+  patches (float keys, int64 folding, atomic rename/replace, arena cross-region
+  and compiler liveness).
 
 ## 0.2.6
 

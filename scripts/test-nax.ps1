@@ -4,8 +4,9 @@
 
 .DESCRIPTION
     `nax test` compiles and runs each suite natively on the Windows host. The
-    two files stay separate because the pinned compiler's per-closure SSA
-    ceiling is 255 variables, the same reason scripts/test-nax.sh splits them.
+    suites stay separate because the pinned compiler's per-closure SSA ceiling
+    is 255 variables, the same reason scripts/test-nax.sh splits them. The
+    former monolithic tests/tests.n is now six suite_* suites (198 tests).
 #>
 param(
     [string]$NaxSrc,

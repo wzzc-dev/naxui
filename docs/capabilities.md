@@ -681,14 +681,15 @@ Relaunch 和 Quit；动作与按钮/菜单走同一 Nax callback 路径，不替
 [`docs/screenshots/readme/native-desktop-lifecycle.png`](../docs/screenshots/readme/native-desktop-lifecycle.png)。
 smoke 会打包并 `lsregister` `.app`，检查 document type/UTI/URL scheme；本机未安装
 `duti`，因此没有修改或断言默认 `.naxdoc` handler，实际 blocker 写入 `summary.txt`。
-`NAXUI_MACOS_AQUA_SMOKE=1 ./scripts/test-nax-macos.sh` 的纯 Nax 部分上次 macOS
-实测为 **259/259**；2026-12-14 Linux pinned 全量为
-`tests/tests.n` **122/122**、总计 **423/423**（含文本测量缓存 4 项、layout/arrange/paint/hash 缓存 48 项（其中叶级路径复用 4 项、scoped dirty-path 12 项、incremental prepare 3 项）、widget descriptor/action/family routing 9 项、Web serializer 6/6、float 常量 2/2、fuzz 5/5、事件传播 20/20、select popup 可访问菜单回归），
-尚未在 macOS 复跑。overlay 场景还在干净的 `build-macos/smoke/overlays-clean-2`
+2026-12-21 `main` / `cf76be5` 的 Nax 全量为 30 套件 **515/515**，覆盖包括文本测量缓存 4 项、`suite_layout`/`suite_paint`/`suite_paint2`
+的 layout/leaf/tracked/prepare 缓存、damage 与 soft text cache、`suite_frame` 3/3
+刷新率帧间隔、widget descriptor/action/family routing 9 项、Web serializer 6/6
+（含 nonce stylesheet）、float 常量 2/2、fuzz 5/5、事件传播 20/20 与 select popup
+可访问菜单回归。overlay 场景还在干净的 `build-macos/smoke/overlays-clean-2`
 输出目录以独立 smoke 完成 full `SUMMARY PASS`，并生成了公开 AX 剪枝、
 dialog/popover state 和 toast live-region 断言。此次没有把完整 Aqua driver
 序列作为一个命令重新全绿，因此 lifecycle 证据仍以独立 smoke 为准。
-Windows/Linux 的 CI 只做编译/静态检查，不冒充 GUI 运行时证据。
+Windows/Linux 的 CI 只覆盖编译/静态断言与共享 Nax 测试，不冒充 GUI 运行时证据。
 
 明确未交付：崩溃恢复、自动保存、文件锁/外部修改冲突检测、iCloud/
 `NSDocument` 版本浏览、Windows/Linux 未验证的 GUI 路径、delta update、以及
@@ -697,7 +698,8 @@ Windows/Linux 的 CI 只做编译/静态检查，不冒充 GUI 运行时证据�
 ## 工具链与交付
 
 - `scripts/bootstrap-nax.sh` / `bootstrap-nax.ps1` 下载并校验固定 Nax tarball，生成运行时和编译器。
-- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行核心、键盘、事件传播、rich text、markdown、rich editor、alignment、layout primitives、Web layout serializer、RTL/transform/transition、float 常量、widgets、控件广度 wave 1、Web 控件语义、overlays、tooltip、visuals、typography、accessibility labels、desktop、multiwindow、desktop_shell、desktop_lifecycle、SVG 和 fuzz 测试；2026-12-16 macOS pinned 全量结果分别为 **122/122**、**8/8**、**20/20**、**18/18**、**14/14**、**19/19**、**13/13**、**23/23**、**6/6**、**13/13**、**2/2**、**30/30**、**13/13**、**9/9**、**20/20**、**10/10**、**21/21**、**6/6**、**2/2**、**4/4**、**7/7**、**7/7**、**14/14**、**17/17** 和 **5/5**（25 套件共 **423/423**）。
+- `scripts/test-nax.sh` / `test-nax.ps1` / `test-nax-macos.sh` 运行 README 表中的 30 套件：`tests/suite_core/suite_core.n` **28/28**、`tests/suite_ui/suite_ui.n` **28/28**、`tests/suite_layout/suite_layout.n` **29/29**、`tests/suite_paint/suite_paint.n` **22/22**、`tests/suite_paint2/suite_paint2.n` **88/88**、`tests/suite_frame/suite_frame.n` **3/3**、`tests/keyboard/keyboard.n` **8/8**、`tests/events/events.n` **20/20**、`tests/rich_text/rich_text.n` **20/20**、`tests/markdown/markdown.n` **14/14**、`tests/rich_editor/rich_editor.n` **22/22**、`tests/alignment/alignment.n` **13/13**、`tests/layout_primitives/layout_primitives.n` **23/23**、`tests/web_layout_primitives/serializer/serializer.n` **6/6**、`tests/rtl_transform/rtl_transform.n` **13/13**、`tests/float_constants/float_constants.n` **2/2**、`tests/widgets/widgets.n` **30/30**、`tests/controls_wave1/controls_wave1.n` **13/13**、`tests/web_widgets/controls_wave1/controls_wave1.n` **9/9**、`tests/overlays/overlays.n` **20/20**、`tests/tooltip/tooltip.n` **10/10**、`tests/visuals/visuals.n` **21/21**、`tests/typography/typography.n` **6/6**、`tests/accessibility_labels/accessibility_labels.n` **2/2**、`tests/desktop/desktop.n` **4/4**、`tests/multiwindow/multiwindow.n` **7/7**、`tests/desktop_shell/desktop_shell.n` **7/7**、`tests/desktop_lifecycle/desktop_lifecycle.n` **14/14**、`tests/svg/svg.n` **28/28**、`tests/fuzz/fuzz.n` **5/5**（2026-12-21 `main` / `cf76be5` 基线；30 套件共 **515/515**）。
+- `scripts/ci/check-release-truth.py` 从 `scripts/test-nax.sh` 与测试文件动态统计套件/用例，校验 README/README.en、能力文档和生产路线图的计数、CI shard 分区、工具链 pin/patch、benchmark pin 与发布前清单；`linux-cli` 运行该检查。
 - `scripts/package-native.sh` / `package-native.ps1` 生成含 `naxui-native`、README、DESIGN、`package.toml` 和 `BUILD_INFO` 的归档，并写出 SHA-256。
 - macOS 默认 ad-hoc `codesign`；只有提供 Developer ID/公证凭据时才执行真实签名和 `notarytool --wait`。Windows `signtool` 签名带 RFC 3161 时间戳。
 - `scripts/package-macos-app.sh` 生成可运行 `NaxUI.app` 和带 Applications symlink 的 DMG；`scripts/package-linux-packages.sh` 生成 deb/rpm；`scripts/package-windows-installer.ps1` 生成 per-user NSIS 安装器。
