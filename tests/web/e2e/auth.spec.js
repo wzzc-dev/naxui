@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -17,6 +18,31 @@ let dataDir;
 
 function tempDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+}
+
+function removeTempDir(dir) {
+  if (!dir) return;
+  const options = {
+    recursive: true,
+    force: true,
+    maxRetries: 20,
+    retryDelay: 100,
+  };
+  try {
+    fs.rmSync(dir, options);
+    return;
+  } catch (error) {
+    if (
+      process.platform !== "win32" ||
+      !["EACCES", "EBUSY", "EPERM"].includes(error.code)
+    ) {
+      throw error;
+    }
+  }
+  execFileSync("icacls.exe", [dir, "/reset", "/T", "/C"], {
+    stdio: "ignore",
+  });
+  fs.rmSync(dir, options);
 }
 
 async function startAuth(dir, bootstrap = true, extraArgs = []) {
@@ -196,7 +222,7 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (server) await server.stop();
-  if (dataDir) fs.rmSync(dataDir, { recursive: true, force: true });
+  removeTempDir(dataDir);
 });
 
 test("unauthenticated state changes are rejected", async () => {
@@ -407,7 +433,7 @@ test("authenticated sessions survive a server restart", async () => {
   } finally {
     if (first) await first.stop();
     if (second) await second.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -486,7 +512,7 @@ test("restored sessions expire, normalize legacy rows, and honor caps", async ()
     }
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -506,7 +532,7 @@ test("malformed trailing-tab user rows are rejected during restore", async () =>
     expect(rejected.body).toContain("Invalid username or password");
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -566,8 +592,8 @@ test("reserved anonymous sentinel username is rejected everywhere", async () => 
     expect(created[2]).toBe(USER);
   } finally {
     if (target) await target.stop();
-    fs.rmSync(bootstrapDir, { recursive: true, force: true });
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(bootstrapDir);
+    removeTempDir(dir);
   }
 });
 
@@ -630,7 +656,7 @@ test("anonymous session flood never evicts authenticated sessions", async () => 
     expect(signedIn.html).toContain("Signed in as <strong>alice</strong>");
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -677,7 +703,7 @@ test("full authenticated session cap rejects creation without evicting", async (
     expect(signedIn.html).toContain("Signed in as <strong>alice</strong>");
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -736,7 +762,7 @@ test("per-user cap evicts deterministically and login stays within cap", async (
     expect(Number(created[4])).toBeGreaterThanOrEqual(now);
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -861,7 +887,7 @@ test("idle activity refreshes sessions and cookies without extending absolute ex
   } finally {
     if (first) await first.stop();
     if (second) await second.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -915,7 +941,7 @@ test("activity persistence is throttled and survives a restart", async () => {
   } finally {
     if (first) await first.stop();
     if (second) await second.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
@@ -960,7 +986,7 @@ test("global session cap restores newest rows and evicts on creation", async () 
     expect(tokens.has(fresh.cookie)).toBe(true);
   } finally {
     if (target) await target.stop();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempDir(dir);
   }
 });
 
