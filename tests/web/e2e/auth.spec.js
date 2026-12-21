@@ -510,18 +510,63 @@ test("malformed trailing-tab user rows are rejected during restore", async () =>
   }
 });
 
-test("reserved anonymous sentinel username is rejected", async () => {
+test("reserved anonymous sentinel username is rejected everywhere", async () => {
+  const bootstrapDir = tempDir("naxui-web-reserved-bootstrap-");
   const dir = tempDir("naxui-web-reserved-user-");
   let target;
   try {
-    writeUsers(dir, ["-"]);
+    await expect(
+      startServer("web_auth", BIN_DIR, [], {
+        env: {
+          NAXUI_WEB_AUTH_DIR: bootstrapDir,
+          NAXUI_WEB_BOOTSTRAP_USER: "-",
+          NAXUI_WEB_BOOTSTRAP_PASSWORD: PASSWORD,
+        },
+      }),
+    ).rejects.toThrow(/cannot be a single dash/);
+    expect(fs.existsSync(path.join(bootstrapDir, "users.tsv"))).toBe(false);
+
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, ["-", USER]);
+    writeSessions(dir, [
+      sessionRow(hexToken(100), hexToken(200), USER, now - 1, now - 100),
+      sessionRow(hexToken(101), hexToken(201), "-", now - 1, now - 100),
+    ]);
     target = await startAuth(dir, false);
-    const anonymous = await openSession(target);
+
+    const restored = readSessionRows(dir);
+    expect(rowsForUser(restored, USER).map((row) => row[0])).toEqual([
+      hexToken(100),
+    ]);
+    expect(rowsForUser(restored, "-").map((row) => row[0])).toEqual([
+      hexToken(101),
+    ]);
+
+    const anonymous = { cookie: hexToken(101), csrf: hexToken(201) };
     const rejected = await login(target, anonymous, { username: "-" });
     expect(rejected.status).toBe(401);
     expect(rejected.body).toContain("Invalid username or password");
+    expect(rejected.setCookie).toBe("");
+    const stillAnonymous = await pageFor(target, anonymous.cookie);
+    expect(stillAnonymous.status).toBe(200);
+    expect(stillAnonymous.html).toContain(
+      '<h1 id="nax-login-title">Sign in</h1>',
+    );
+    expect(stillAnonymous.html).not.toContain("Signed in as <strong>-</strong>");
+
+    const accepted = await login(target, anonymous, { username: USER });
+    expect(accepted.status).toBe(303);
+    expect(accepted.cookie).toMatch(/^[0-9a-f]{64}$/);
+    const afterLogin = readSessionRows(dir);
+    expect(rowsForUser(afterLogin, "-")).toEqual([]);
+    const created = rowsForUser(afterLogin, USER).find(
+      (row) => row[0] === accepted.cookie,
+    );
+    expect(created).toBeDefined();
+    expect(created[2]).toBe(USER);
   } finally {
     if (target) await target.stop();
+    fs.rmSync(bootstrapDir, { recursive: true, force: true });
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
@@ -532,12 +577,20 @@ test("anonymous session flood never evicts authenticated sessions", async () => 
   try {
     const now = Math.floor(Date.now() / 1000);
     writeUsers(dir, [USER]);
-    const authToken = hexToken(9000);
+    const authTokens = Array.from({ length: 8 }, (_, index) =>
+      hexToken(9000 + index),
+    );
+    const rows = authTokens.map((token, index) =>
+      sessionRow(
+        token,
+        hexToken(9100 + index),
+        USER,
+        now - 1600 + index * 2,
+        now - 1700 + index * 2,
+      ),
+    );
     const oldestAnonymous = hexToken(10000);
-    const secondAnonymous = hexToken(10001);
-    const rows = [
-      sessionRow(authToken, hexToken(9100), USER, now - 1600, now - 1700),
-    ];
+    const nextEvictedAnonymous = hexToken(10008);
     for (let i = 0; i < 512; i += 1) {
       rows.push(
         sessionRow(
@@ -554,17 +607,72 @@ test("anonymous session flood never evicts authenticated sessions", async () => 
     target = await startAuth(dir, false);
     const restored = readSessionRows(dir);
     expect(restored).toHaveLength(512);
-    expect(restored.some((row) => row[0] === authToken)).toBe(true);
+    expect(rowsForUser(restored, USER)).toHaveLength(8);
+    for (const token of authTokens) {
+      expect(restored.some((row) => row[0] === token)).toBe(true);
+    }
     expect(restored.some((row) => row[0] === oldestAnonymous)).toBe(false);
+    expect(restored.some((row) => row[0] === nextEvictedAnonymous)).toBe(true);
 
     const fresh = await openSession(target);
     const afterCreate = readSessionRows(dir);
     expect(afterCreate).toHaveLength(512);
-    expect(afterCreate.some((row) => row[0] === authToken)).toBe(true);
-    expect(afterCreate.some((row) => row[0] === secondAnonymous)).toBe(false);
+    expect(rowsForUser(afterCreate, USER)).toHaveLength(8);
+    for (const token of authTokens) {
+      expect(afterCreate.some((row) => row[0] === token)).toBe(true);
+    }
+    expect(afterCreate.some((row) => row[0] === nextEvictedAnonymous)).toBe(false);
+    expect(afterCreate.some((row) => row[0] === hexToken(10009))).toBe(true);
     expect(afterCreate.some((row) => row[0] === fresh.cookie)).toBe(true);
 
-    const signedIn = await pageFor(target, authToken);
+    const signedIn = await pageFor(target, authTokens[0]);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.html).toContain("Signed in as <strong>alice</strong>");
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("full authenticated session cap rejects creation without evicting", async () => {
+  const dir = tempDir("naxui-web-auth-full-");
+  let target;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const rows = [];
+    for (let i = 0; i < 513; i += 1) {
+      rows.push(
+        sessionRow(
+          hexToken(12000 + i),
+          hexToken(13000 + i),
+          USER,
+          now - 10,
+          now - 100,
+        ),
+      );
+    }
+    writeSessions(dir, rows);
+
+    target = await startAuth(dir, false, ["1800", "http", "300", "1000"]);
+    const restored = readSessionRows(dir);
+    expect(restored).toHaveLength(512);
+    const restoredTokens = new Set(restored.map((row) => row[0]));
+    expect(restoredTokens.has(hexToken(12000))).toBe(false);
+    for (let i = 1; i < 513; i += 1) {
+      expect(restoredTokens.has(hexToken(12000 + i))).toBe(true);
+    }
+
+    const overflow = await fetch(target.url);
+    expect(overflow.status).toBe(503);
+    expect(overflow.headers.get("set-cookie")).toBeFalsy();
+    expect(await overflow.text()).toBe("session capacity exhausted");
+
+    const afterOverflow = readSessionRows(dir);
+    expect(afterOverflow).toHaveLength(512);
+    expect(new Set(afterOverflow.map((row) => row[0]))).toEqual(restoredTokens);
+
+    const signedIn = await pageFor(target, hexToken(12001));
     expect(signedIn.status).toBe(200);
     expect(signedIn.html).toContain("Signed in as <strong>alice</strong>");
   } finally {

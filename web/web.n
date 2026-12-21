@@ -1306,6 +1306,10 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
     }
 
+    // Startup restore must enforce the hard storage cap. Prefer dropping
+    // anonymous rows; only if the persisted file still contains more than
+    // MAX_SESSIONS authenticated rows do we retain the newest authenticated
+    // sessions and trim the oldest ones.
     for true {
         if sessions.len() <= MAX_SESSIONS {
             break
@@ -1359,7 +1363,27 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
 
     var create_session = fn(string username):auth_session_result_t! {
         var now = wall_now_seconds()
-        purge_expired(now)
+        var removed = purge_expired(now)
+        if sessions.len() >= MAX_SESSIONS {
+            var oldest_key = oldest_anonymous_session_key()
+            if oldest_key.len() == 0 {
+                // Never evict authenticated sessions for global-cap overflow.
+                // Refuse the new session without mutating active rows.
+                if removed > 0 {
+                    persist_sessions()
+                }
+                return auth_session_result_t{
+                    valid: false,
+                    fresh: false,
+                    token: '',
+                    csrf_token: '',
+                    view: empty_view,
+                    username: '',
+                    created_at: 0,
+                }
+            }
+            sessions.del(oldest_key)
+        }
         if username.len() > 0 {
             var count = user_session_count(username)
             for true {
@@ -1372,15 +1396,6 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 }
                 sessions.del(oldest_key)
                 count -= 1
-            }
-        }
-        if sessions.len() >= MAX_SESSIONS {
-            var oldest_key = oldest_anonymous_session_key()
-            if oldest_key.len() == 0 {
-                oldest_key = oldest_session_key('', false)
-            }
-            if oldest_key.len() > 0 {
-                sessions.del(oldest_key)
             }
         }
         var token = random_token()
@@ -1536,6 +1551,12 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         auth_security_headers_nonce(res, nonce)
         lock.lock()
         var session = acquire_session(req)
+        if !session.valid {
+            lock.unlock()
+            send_auth_error_nonce(
+                res, 503, 'Service Unavailable', 'session capacity exhausted', nonce)
+            return
+        }
         var body = ''
         if session.username.len() > 0 {
             ui.toast_pause_scope(session.token)
@@ -1611,6 +1632,12 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
 
         sessions.del(auth.token)
         var next = create_session(username)
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
         var cookie = response_session_cookie(
             next.token, wall_now_seconds(), next.created_at,
             idle_ttl, absolute_ttl, secure_cookie)
@@ -1630,6 +1657,12 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
         sessions.del(auth.token)
         var next = create_session('')
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
         var cookie = response_session_cookie(
             next.token, wall_now_seconds(), next.created_at,
             idle_ttl, absolute_ttl, secure_cookie)
@@ -1690,6 +1723,12 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
         sessions.del(auth.token)
         var next = create_session(auth.username)
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
         var nonce = random_token()
         auth_security_headers_nonce(res, nonce)
         var body = html.render_root_with_nonce(next.view(), nonce)

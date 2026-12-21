@@ -138,10 +138,14 @@ logout/expiry.
 - Authenticated sessions are capped at
   `DEFAULT_MAX_SESSIONS_PER_USER = 8` per non-empty username. The global map
   is capped at `MAX_SESSIONS = 512`. Oldest eviction is deterministic by
-  `last_seen`, then `created_at`, then token bytes. Global eviction selects an
-  anonymous session first, so anonymous-session floods do not displace
-  authenticated sessions while anonymous entries exist. A single dash is
-  reserved as the anonymous persisted sentinel and is not a valid username.
+  `last_seen`, then `created_at`, then token bytes. Startup restore trims
+  anonymous rows first; if more than 512 authenticated rows were persisted, it
+  retains the newest 512 authenticated rows to enforce the hard storage cap.
+  Runtime creation selects the oldest anonymous session for global-cap
+  eviction and never evicts an authenticated session; when all 512 slots are
+  authenticated, creation returns `503 session capacity exhausted` without
+  mutating active rows. A single dash is reserved as the anonymous persisted
+  sentinel and is not a valid username.
 - Authenticated sessions are persisted atomically with `0600`/`0700`
   permissions on POSIX (`ensure_private_dir`, `write_private_file`). The row
   format is `token\tcsrf\tusername-or-\tlast_seen\tcreated_at`; legacy 4-field
@@ -214,19 +218,22 @@ ambiguously, and must terminate TLS consistently with the configured
 - `MAX_SESSIONS = 512` bounds the session map and
   `DEFAULT_MAX_SESSIONS_PER_USER = 8` bounds authenticated sessions per user;
   expired entries are purged on lookup/create and trimmed on restore. Global
-  trimming and creation evict anonymous sessions before authenticated ones.
+  creation evicts anonymous sessions only and refuses overflow without
+  evicting authenticated sessions.
 - UI state is per-session and the event path rejects missing paths and
   unauthorized requests before dispatch.
 - Asset size is bounded by what the allowlisted files contain; there is no
   request-body limit visible in `web/web.n`, so body-size enforcement depends
   on the HTTP server/runtime.
 
-**Residual risk:** anonymous-session floods still consume global slots and can
-force anonymous eviction, and there is no application-level session creation
-rate limit; an external reverse proxy should bound request rates before public
-exposure. The HTTP runtime's request-body and header limits are also not
-asserted by this repository. Add an explicit body-size limit and a slowloris
-test at the server layer before exposing the backend beyond loopback.
+**Residual risk:** anonymous-session floods still consume global slots and
+repeatedly evict anonymous sessions; a full authenticated map refuses new
+anonymous/login sessions with 503 until slots expire or free. There is no
+application-level session creation rate limit; an external reverse proxy
+should bound request rates before public exposure. The HTTP runtime's
+request-body and header limits are also not asserted by this repository. Add
+an explicit body-size limit and a slowloris test at the server layer before
+exposing the backend beyond loopback.
 
 ### 4.8 Logging and diagnostics
 
@@ -246,8 +253,9 @@ paths, addresses and usernames.
 4. `/asset` rejects `..`, absolute paths, backslashes, non-image extensions and
    unknown prefixes.
 5. Logout/login always emits a fresh token and deletes the previous session.
-6. `MAX_SESSIONS` and per-user cap eviction never leave maps above their caps,
-   and an anonymous flood evicts anonymous sessions before authenticated ones.
+6. `MAX_SESSIONS` and per-user cap eviction never leave maps above their caps;
+   a full authenticated map refuses creation without mutating rows, and an
+   anonymous flood evicts anonymous sessions only.
 7. Activity cannot extend absolute expiry; lifecycle changes persist immediately
    and idle refresh persists at a bounded throttle.
 8. A full HTML response has matching per-response nonces on every `<style>`
