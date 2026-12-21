@@ -35,7 +35,7 @@ ACLs (see `docs/security/windows-acl.md`), and third-party dependency CVEs.
 | Password hash | `users.tsv` (`PBKDF2-SHA256`, 120000 iterations) | Offline password cracking |
 | Rendered DOM | `render_root()` / `page_with_csrf()` output | XSS, data exfiltration, UI spoofing |
 | Static assets | allowlisted `assets/`, `examples/`, `packaging/icons/` paths | Path traversal or content-type confusion |
-| Server availability | one process, bounded `MAX_SESSIONS = 512` | DoS through session churn or expensive requests |
+| Server availability | one process, `MAX_SESSIONS = 512` and per-user authenticated cap `8` | DoS through session churn or expensive requests |
 
 ## 3. Trust boundaries and data flow
 
@@ -130,18 +130,40 @@ logout/expiry.
   hex before lookup.
 - Login deletes the pre-auth session and creates a fresh authenticated one;
   logout deletes the session and issues a new anonymous session.
-- Sessions expire after `DEFAULT_SESSION_TTL_SECS = 1800` (configurable), and
-  the map is capped at `MAX_SESSIONS = 512` with oldest-entry eviction.
+- Sessions enforce both an idle timeout (`DEFAULT_SESSION_TTL_SECS = 1800`)
+  and an absolute timeout (`DEFAULT_SESSION_ABSOLUTE_TTL_SECS = 28800`), both
+  configurable. Activity refreshes `last_seen` and the browser cookie, but
+  never extends `created_at`; cookie `Max-Age` is bounded by the smaller of
+  idle TTL and absolute remaining time.
+- Authenticated sessions are capped at
+  `DEFAULT_MAX_SESSIONS_PER_USER = 8` per non-empty username. The global map
+  is capped at `MAX_SESSIONS = 512`. Oldest eviction is deterministic by
+  `last_seen`, then `created_at`, then token bytes. Startup restore trims
+  anonymous rows first; if more than 512 authenticated rows were persisted, it
+  retains the newest 512 authenticated rows to enforce the hard storage cap.
+  Runtime creation selects the oldest anonymous session for global-cap
+  eviction and never evicts an authenticated session; when all 512 slots are
+  authenticated, creation returns `503 session capacity exhausted` without
+  mutating active rows. A single dash is reserved as the anonymous persisted
+  sentinel and is not a valid username.
 - Authenticated sessions are persisted atomically with `0600`/`0700`
-  permissions on POSIX (`ensure_private_dir`, `write_private_file`). On
-  Windows the same functions use a protected DACL granting only the process
-  user, `LOCAL SYSTEM`, and `BUILTIN\Administrators`; inherited `Users`
-  grants are replaced, temporary files are created with the DACL, and a
+  permissions on POSIX (`ensure_private_dir`, `write_private_file`). The row
+  format is `token\tcsrf\tusername-or-\tlast_seen\tcreated_at`; legacy 4-field
+  rows are accepted with `created_at = last_seen`. Invalid rows and rows for
+  unknown users are dropped on restore, caps are trimmed, and normalized rows
+  are persisted immediately. Session creation, deletion, expiry, and cap
+  trimming also persist immediately; idle activity updates memory and the
+  cookie each request and flushes the map at most once per
+  `clamp(idle TTL / 4, 1, 60)` seconds. A crash may lose at most one throttle
+  window of idle-refresh timestamps. On Windows the same functions use a
+  protected DACL granting
+  only the process user, `LOCAL SYSTEM`, and `BUILTIN\Administrators`; inherited
+  `Users` grants are replaced, temporary files are created with the DACL, and a
   second standard local user is denied in the Windows NTFS CI test.
 
-**Residual risk:** there is no idle-versus-absolute TTL distinction, no
-per-user session limit, and no token rotation on privilege change beyond
-login/logout. Add explicit rotation and a per-user cap in P1 session work.
+**Residual risk:** token rotation happens only on login, logout, and
+`/session/reset`; there is no general privilege-change hook. Password or role
+changes must explicitly invalidate or rotate the user's sessions.
 
 ### 4.4 Authentication brute force
 
@@ -193,16 +215,25 @@ ambiguously, and must terminate TLS consistently with the configured
 
 **Current mitigations:**
 
-- `MAX_SESSIONS = 512` bounds the session map; expired entries are purged.
+- `MAX_SESSIONS = 512` bounds the session map and
+  `DEFAULT_MAX_SESSIONS_PER_USER = 8` bounds authenticated sessions per user;
+  expired entries are purged on lookup/create and trimmed on restore. Global
+  creation evicts anonymous sessions only and refuses overflow without
+  evicting authenticated sessions.
 - UI state is per-session and the event path rejects missing paths and
   unauthorized requests before dispatch.
 - Asset size is bounded by what the allowlisted files contain; there is no
   request-body limit visible in `web/web.n`, so body-size enforcement depends
   on the HTTP server/runtime.
 
-**Residual risk:** the HTTP runtime's request-body and header limits are not
-asserted by this repository. Add an explicit body-size limit and a slowloris
-test at the server layer before exposing the backend beyond loopback.
+**Residual risk:** anonymous-session floods still consume global slots and
+repeatedly evict anonymous sessions; a full authenticated map refuses new
+anonymous/login sessions with 503 until slots expire or free. There is no
+application-level session creation rate limit; an external reverse proxy
+should bound request rates before public exposure. The HTTP runtime's
+request-body and header limits are also not asserted by this repository. Add
+an explicit body-size limit and a slowloris test at the server layer before
+exposing the backend beyond loopback.
 
 ### 4.8 Logging and diagnostics
 
@@ -222,15 +253,20 @@ paths, addresses and usernames.
 4. `/asset` rejects `..`, absolute paths, backslashes, non-image extensions and
    unknown prefixes.
 5. Logout/login always emits a fresh token and deletes the previous session.
-6. `MAX_SESSIONS` eviction never leaves the map above the cap.
-7. A full HTML response has matching per-response nonces on every `<style>`
+6. `MAX_SESSIONS` and per-user cap eviction never leave maps above their caps;
+   a full authenticated map refuses creation without mutating rows, and an
+   anonymous flood evicts anonymous sessions only.
+7. Activity cannot extend absolute expiry; lifecycle changes persist immediately
+   and idle refresh persists at a bounded throttle.
+8. A full HTML response has matching per-response nonces on every `<style>`
    and `<script>`, and no inline script handler.
-8. A strict-CSP browser accepts the initial and patched dynamic stylesheet
+9. A strict-CSP browser accepts the initial and patched dynamic stylesheet
    without a console violation.
 
 The deterministic corpus in `tests/fuzz/fuzz.n` covers invariant 1 for
-markdown/rich text/HTML and the SVG fail-closed cases. Invariants 2-6 remain
-covered by `tests/web/e2e` and should be extended with proxy-level tests.
+markdown/rich text/HTML and the SVG fail-closed cases. Invariants 2-7 remain
+covered by `tests/web/e2e` and `tests/suite_core`; proxy-level tests should
+extend the Origin/Referer/TLS integration coverage.
 
 ## 6. Recommended P1 follow-ups
 
@@ -240,7 +276,8 @@ covered by `tests/web/e2e` and should be extended with proxy-level tests.
 - Add login rate limiting and lockout/backoff.
 - Add explicit request-body and header size limits in the HTTP server, plus a
   slowloris regression test.
-- Add per-user session caps and rotate tokens on privilege changes.
+- Add an operational session invalidation hook for privilege changes
+  (password/role updates), rotating or deleting that user's sessions.
 - Add a reverse-proxy integration test for `Host`/`Origin`/TLS termination.
 - Run an external XSS/CSRF review against `web/html/html.n` and the JS patch
   client before a public deployment.

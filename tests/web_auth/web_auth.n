@@ -28,6 +28,8 @@ fn make_session():fn():ui.node_t {
 fn main() {
     var port = 8096
     var ttl = web.DEFAULT_SESSION_TTL_SECS
+    var absolute_ttl = web.DEFAULT_SESSION_ABSOLUTE_TTL_SECS
+    var max_per_user = web.DEFAULT_MAX_SESSIONS_PER_USER
     var secure = false
     var args = os.args()
     if args.len() > 1 {
@@ -39,13 +41,21 @@ fn main() {
     if args.len() > 3 && args[3] == 'secure' {
         secure = true
     }
+    if args.len() > 4 {
+        absolute_ttl = ui.int_value(args[4])
+    }
+    if args.len() > 5 {
+        max_per_user = ui.int_value(args[5])
+    }
     var data_dir = syscall.get_env('NAXUI_WEB_AUTH_DIR')
     if data_dir.len() == 0 {
         panic('NAXUI_WEB_AUTH_DIR is required for the authenticated Web fixture')
     }
     if secure {
-        web.serve_auth_sessions_with_ttl_secure(make_session, port, 'NaxUI Web Auth', ttl, data_dir)
+        web.serve_auth_sessions_with_policy_secure(
+            make_session, port, 'NaxUI Web Auth', ttl, absolute_ttl, max_per_user, data_dir)
     } else {
-        web.serve_auth_sessions_with_ttl(make_session, port, 'NaxUI Web Auth', ttl, data_dir)
+        web.serve_auth_sessions_with_policy(
+            make_session, port, 'NaxUI Web Auth', ttl, absolute_ttl, max_per_user, data_dir)
     }
 }

@@ -11,10 +11,13 @@ import libc
 import net.url
 import naxui.core as ui
 import naxui.web.html
+import naxui.web.session as session_policy
 import syscall
 import time
 
 pub const DEFAULT_SESSION_TTL_SECS = 1800
+pub const DEFAULT_SESSION_ABSOLUTE_TTL_SECS = 28800
+pub const DEFAULT_MAX_SESSIONS_PER_USER = 8
 pub const MAX_SESSIONS = 512
 pub const PBKDF2_ITERATIONS = 120000
 pub const PASSWORD_SALT_BYTES = 16
@@ -23,7 +26,6 @@ const SESSION_COOKIE = 'naxui_session'
 const CSRF_HEADER = 'X-CSRF-Token'
 const WEB_BIND_ADDR_ENV = 'NAXUI_WEB_BIND_ADDR'
 const ROUTES_ALL_INDEX = 7
-const TOKEN_BYTES = 32
 const USERS_FILE_HEADER = 'naxui-web-users-v1'
 const SESSIONS_FILE_HEADER = 'naxui-web-sessions-v1'
 const PWA_MANIFEST_JSON = `{
@@ -66,6 +68,7 @@ self.addEventListener("fetch", function(event) {
 type session_t = struct {
     fn():ui.node_t view
     u64 last_seen
+    u64 created_at
     string csrf_token
 }
 
@@ -74,6 +77,7 @@ type session_result_t = struct {
     string csrf_token
     fn():ui.node_t view
     bool fresh
+    u64 created_at
 }
 
 type user_t = struct {
@@ -85,6 +89,7 @@ type user_t = struct {
 type auth_session_t = struct {
     fn():ui.node_t view
     u64 last_seen
+    u64 created_at
     string csrf_token
     string username
 }
@@ -96,6 +101,7 @@ type auth_session_result_t = struct {
     string csrf_token
     fn():ui.node_t view
     string username
+    u64 created_at
 }
 
 type authz_t = struct {
@@ -105,6 +111,7 @@ type authz_t = struct {
     string token
     string csrf_token
     string username
+    u64 created_at
 }
 
 type authority_t = struct {
@@ -140,7 +147,7 @@ fn form_int(string body, string key):int {
         sign = -1
         raw = raw.slice(1, raw.len())
     }
-    var value = parse_positive_int(raw)
+    var value = session_policy.parse_nonnegative_int(raw)
     if value < 0 {
         return 0
     }
@@ -392,25 +399,8 @@ fn cookie_value(http.request_t req, string name):string {
     return ''
 }
 
-fn valid_hex_token(string token):bool {
-    if token.len() != TOKEN_BYTES * 2 {
-        return false
-    }
-    var i = 0
-    for i < token.len() {
-        var ch = token[i]
-        var digit = ch >= 48 && ch <= 57
-        var lower_hex = ch >= 97 && ch <= 102
-        if !digit && !lower_hex {
-            return false
-        }
-        i += 1
-    }
-    return true
-}
-
 fn random_token():string {
-    return utils.to_hex(random_bytes(TOKEN_BYTES))
+    return utils.to_hex(random_bytes(session_policy.TOKEN_BYTES))
 }
 
 fn now_seconds():u64 {
@@ -439,25 +429,6 @@ fn random_bytes(int count):[u8] {
         panic('getentropy failed for Web security token')
     }
     return bytes
-}
-
-fn valid_username(string name):bool {
-    if name.len() == 0 || name.len() > 64 {
-        return false
-    }
-    var i = 0
-    for i < name.len() {
-        var ch = name[i]
-        var lower = ch >= 97 && ch <= 122
-        var upper = ch >= 65 && ch <= 90
-        var digit = ch >= 48 && ch <= 57
-        var punctuation = ch == 95 || ch == 45 || ch == 46
-        if !lower && !upper && !digit && !punctuation {
-            return false
-        }
-        i += 1
-    }
-    return true
 }
 
 fn hex_nibble(u8 ch):int {
@@ -537,37 +508,18 @@ fn pbkdf2_sha256([u8] password, [u8] salt, int iterations):[u8] {
     return out
 }
 
-fn parse_positive_int(string text):int {
-    if text.len() == 0 {
-        return -1
-    }
-    var value = 0
-    var i = 0
-    for i < text.len() {
-        var ch = text[i]
-        if !ascii_digit(ch) {
-            return -1
-        }
-        if value > 200000000000000000 {
-            return -1
-        }
-        value = value * 10 + (ch as int - 48)
-        i += 1
-    }
-    return value
-}
-
 type stored_session_t = struct {
     string csrf_token
     string username
     u64 last_seen
+    u64 created_at
 }
 
 fn parse_users(string content):{string:user_t} {
     {string:user_t} users = {}
     var header_seen = false
     for raw in content.split('\n') {
-        var line = raw.trim(['\r', ' ', '\t'])
+        var line = raw.trim(['\r', ' ', '\n'])
         if line.len() == 0 {
             // Ignore blank separators.
         } else if !header_seen {
@@ -576,9 +528,10 @@ fn parse_users(string content):{string:user_t} {
             }
             header_seen = true
         } else {
+            var trailing_tab = line[line.len() - 1] == 9
             var parts = line.split('\t')
-            if parts.len() == 4 && valid_username(parts[0]) {
-                var iterations = parse_positive_int(parts[1])
+            if !trailing_tab && parts.len() == 4 && session_policy.valid_username(parts[0]) {
+                var iterations = session_policy.parse_nonnegative_int(parts[1])
                 var salt = from_hex(parts[2])
                 var hash = from_hex(parts[3])
                 if iterations >= 1000 && iterations <= 1000000 && salt.len() == PASSWORD_SALT_BYTES && hash.len() == PASSWORD_HASH_BYTES {
@@ -601,7 +554,7 @@ fn parse_sessions(string content):{string:stored_session_t} {
     {string:stored_session_t} sessions = {}
     var header_seen = false
     for raw in content.split('\n') {
-        var line = raw.trim(['\r', ' ', '\t'])
+        var line = raw.trim(['\r', ' ', '\n'])
         if line.len() == 0 {
             // Ignore blank separators.
         } else if !header_seen {
@@ -610,19 +563,13 @@ fn parse_sessions(string content):{string:stored_session_t} {
             }
             header_seen = true
         } else {
-            var parts = line.split('\t')
-            if parts.len() == 4 && valid_hex_token(parts[0]) && valid_hex_token(parts[1]) {
-                var username = ''
-                if parts[2] != '-' {
-                    username = parts[2]
-                }
-                var last_seen = parse_positive_int(parts[3])
-                if (username.len() == 0 || valid_username(username)) && last_seen >= 0 {
-                    sessions[parts[0]] = stored_session_t{
-                        csrf_token: parts[1],
-                        username: username,
-                        last_seen: last_seen as u64,
-                    }
+            var parsed = session_policy.parse_session_row(line)
+            if parsed.ok {
+                sessions[parsed.token] = stored_session_t{
+                    csrf_token: parsed.csrf_token,
+                    username: parsed.username,
+                    last_seen: parsed.last_seen,
+                    created_at: parsed.created_at,
                 }
             }
         }
@@ -658,6 +605,13 @@ fn session_cookie(string token, int ttl_secs, bool secure_cookie):string {
     }
     out += '; Max-Age=' + fmt.sprintf('%d', ttl_secs)
     return out
+}
+
+fn response_session_cookie(string token, u64 now, u64 created_at, int idle_ttl,
+                           int absolute_ttl, bool secure_cookie):string {
+    var ttl_secs = session_policy.cookie_max_age(
+        now, created_at, idle_ttl as u64, absolute_ttl as u64)
+    return session_cookie(token, ttl_secs, secure_cookie)
 }
 
 fn common_security_headers(ref<http.response_t> res) {
@@ -987,7 +941,9 @@ fn send_not_found(http.request_t req, ref<http.response_t> res):void! {
     res.send('404 not found')
 }
 
-fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs, bool secure_cookie, string expected_scheme):void! {
+fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title,
+                         int idle_ttl_secs, int absolute_ttl_secs, bool secure_cookie,
+                         string expected_scheme):void! {
     if !ui.clock_installed() {
         ui.set_clock(server_now_ms)
     }
@@ -996,15 +952,14 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
     app.addr = bind_addr
     {string:session_t} sessions = {}
     var lock = m.mutex_t.new()
-    var idle_ttl = ttl_secs
-    if idle_ttl <= 0 {
-        idle_ttl = DEFAULT_SESSION_TTL_SECS
-    }
+    var idle_ttl = session_policy.effective_idle_ttl(idle_ttl_secs)
+    var absolute_ttl = session_policy.effective_absolute_ttl(absolute_ttl_secs)
 
     var purge_expired = fn(u64 now) {
         var expired = vec<string>.cap_of(sessions.len())
         for key, state in sessions {
-            if now > state.last_seen && now - state.last_seen >= idle_ttl as u64 {
+            if session_policy.session_expired(now, state.last_seen, state.created_at,
+                                              idle_ttl as u64, absolute_ttl as u64) {
                 expired.push(key)
             }
         }
@@ -1019,10 +974,16 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         if sessions.len() >= MAX_SESSIONS {
             var oldest_key = ''
             var oldest_seen = now
+            var oldest_created = now
+            var have_oldest = false
             for key, state in sessions {
-                if state.last_seen <= oldest_seen {
+                if !have_oldest || session_policy.session_is_older(
+                    state.last_seen, state.created_at, key,
+                    oldest_seen, oldest_created, oldest_key) {
                     oldest_seen = state.last_seen
+                    oldest_created = state.created_at
                     oldest_key = key
+                    have_oldest = true
                 }
             }
             if oldest_key.len() > 0 {
@@ -1037,9 +998,20 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
             token = random_token()
         }
         var csrf_token = random_token()
-        var state = session_t{view: make_view(), last_seen: now, csrf_token: csrf_token}
+        var state = session_t{
+            view: make_view(),
+            last_seen: now,
+            created_at: now,
+            csrf_token: csrf_token,
+        }
         sessions[token] = state
-        return session_result_t{token: token, csrf_token: csrf_token, view: state.view, fresh: true}
+        return session_result_t{
+            token: token,
+            csrf_token: csrf_token,
+            view: state.view,
+            fresh: true,
+            created_at: now,
+        }
     }
 
     var acquire_session = fn(http.request_t req):session_result_t {
@@ -1047,11 +1019,17 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         purge_expired(now)
 
         var token = cookie_value(req, SESSION_COOKIE)
-        if valid_hex_token(token) && sessions.contains(token) {
+        if session_policy.valid_hex_token(token) && sessions.contains(token) {
             var state = sessions[token]
             state.last_seen = now
             sessions[token] = state
-            return session_result_t{token: token, csrf_token: state.csrf_token, view: state.view, fresh: false}
+            return session_result_t{
+                token: token,
+                csrf_token: state.csrf_token,
+                view: state.view,
+                fresh: false,
+                created_at: state.created_at,
+            }
         }
 
         return create_session()
@@ -1070,7 +1048,7 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         var now = now_seconds()
         purge_expired(now)
         var token = cookie_value(req, SESSION_COOKIE)
-        if !valid_hex_token(token) || !sessions.contains(token) {
+        if !session_policy.valid_hex_token(token) || !sessions.contains(token) {
             return 'forbidden: unknown or expired session'
         }
         var state = sessions[token]
@@ -1085,9 +1063,9 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         web_security_headers_nonce(res, nonce)
         lock.lock()
         var session = acquire_session(req)
-        if session.fresh {
-            res.headers['Set-Cookie'] = session_cookie(session.token, idle_ttl, secure_cookie)
-        }
+        res.headers['Set-Cookie'] = response_session_cookie(
+            session.token, now_seconds(), session.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         ui.toast_pause_scope(session.token)
         var root = session.view()
         ui.enforce_toast_stacks(root, ui.now_ms())
@@ -1140,8 +1118,11 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
 
         var token = cookie_value(req, SESSION_COOKIE)
         var state = sessions[token]
-        state.last_seen = now_seconds()
+        var now = now_seconds()
+        state.last_seen = now
         sessions[token] = state
+        res.headers['Set-Cookie'] = response_session_cookie(
+            token, now, state.created_at, idle_ttl, absolute_ttl, secure_cookie)
         ui.toast_pause_scope(token)
         var root = state.view()
         dispatch_form_event(root, req.body, kind, path, value)
@@ -1179,7 +1160,9 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
         var body = html.render_root_with_nonce(session.view(), nonce)
         lock.unlock()
 
-        res.headers['Set-Cookie'] = session_cookie(session.token, idle_ttl, secure_cookie)
+        res.headers['Set-Cookie'] = response_session_cookie(
+            session.token, now_seconds(), session.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         content_html(res, body)
     })
 
@@ -1188,7 +1171,9 @@ fn serve_sessions_config(fn():fn():ui.node_t make_view, int port, string title, 
     app.listen(port)
 }
 
-fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs, bool secure_cookie, string expected_scheme, string data_dir):void! {
+fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string title,
+                              int idle_ttl_secs, int absolute_ttl_secs, int max_sessions_per_user,
+                              bool secure_cookie, string expected_scheme, string data_dir):void! {
     if !ui.clock_installed() {
         ui.set_clock(server_now_ms)
     }
@@ -1205,8 +1190,8 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
     var bootstrap_password = syscall.get_env('NAXUI_WEB_BOOTSTRAP_PASSWORD')
     if users.len() == 0 {
         if bootstrap_user.len() > 0 || bootstrap_password.len() > 0 {
-            if !valid_username(bootstrap_user) {
-                panic('NAXUI_WEB_BOOTSTRAP_USER must be 1-64 ASCII letters, digits, dot, dash or underscore')
+            if !session_policy.valid_username(bootstrap_user) {
+                panic('NAXUI_WEB_BOOTSTRAP_USER must be 1-64 ASCII letters, digits, dot, dash or underscore, and cannot be a single dash')
             }
             if bootstrap_password.len() < 8 || bootstrap_password.len() > 1024 {
                 panic('NAXUI_WEB_BOOTSTRAP_PASSWORD must contain 8-1024 bytes')
@@ -1233,37 +1218,105 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         println('[NaxUI] Web auth users already exist; bootstrap environment variables are ignored')
     }
 
-    var idle_ttl = ttl_secs
-    if idle_ttl <= 0 {
-        idle_ttl = DEFAULT_SESSION_TTL_SECS
-    }
+    var idle_ttl = session_policy.effective_idle_ttl(idle_ttl_secs)
+    var absolute_ttl = session_policy.effective_absolute_ttl(absolute_ttl_secs)
+    var max_per_user = session_policy.effective_user_cap(max_sessions_per_user)
+    var persist_interval = session_policy.persistence_interval(idle_ttl)
 
     var stored = parse_sessions(file_content_or_empty(sessions_path))
     {string:auth_session_t} sessions = {}
     var restore_now = wall_now_seconds()
+
+    var oldest_session_key = fn(string username, bool only_user):string {
+        var oldest_key = ''
+        var oldest_seen = restore_now
+        var oldest_created = restore_now
+        var have_oldest = false
+        for key, state in sessions {
+            var qualifies = !only_user || state.username == username
+            if qualifies && (!have_oldest || session_policy.session_is_older(
+                state.last_seen, state.created_at, key,
+                oldest_seen, oldest_created, oldest_key)) {
+                oldest_key = key
+                oldest_seen = state.last_seen
+                oldest_created = state.created_at
+                have_oldest = true
+            }
+        }
+        return oldest_key
+    }
+
+    var oldest_anonymous_session_key = fn():string {
+        var oldest_key = ''
+        var oldest_seen = restore_now
+        var oldest_created = restore_now
+        var have_oldest = false
+        for key, state in sessions {
+            if state.username.len() == 0 && (!have_oldest ||
+                session_policy.session_is_older(
+                    state.last_seen, state.created_at, key,
+                    oldest_seen, oldest_created, oldest_key)) {
+                oldest_key = key
+                oldest_seen = state.last_seen
+                oldest_created = state.created_at
+                have_oldest = true
+            }
+        }
+        return oldest_key
+    }
+
+    var user_session_count = fn(string username):int {
+        var count = 0
+        for key, state in sessions {
+            if state.username == username {
+                count += 1
+            }
+        }
+        return count
+    }
+
     for token, entry in stored {
         var username_known = entry.username.len() == 0 || users.contains(entry.username)
-        var expired = restore_now > entry.last_seen && restore_now - entry.last_seen >= idle_ttl as u64
+        var expired = session_policy.session_expired(
+            restore_now, entry.last_seen, entry.created_at,
+            idle_ttl as u64, absolute_ttl as u64)
         if username_known && !expired {
             sessions[token] = auth_session_t{
                 view: make_view(),
                 last_seen: entry.last_seen,
+                created_at: entry.created_at,
                 csrf_token: entry.csrf_token,
                 username: entry.username,
             }
         }
     }
+
+    for username, account in users {
+        var count = user_session_count(username)
+        for true {
+            if count <= max_per_user {
+                break
+            }
+            var oldest_key = oldest_session_key(username, true)
+            if oldest_key.len() == 0 {
+                break
+            }
+            sessions.del(oldest_key)
+            count -= 1
+        }
+    }
+
+    // Startup restore must enforce the hard storage cap. Prefer dropping
+    // anonymous rows; only if the persisted file still contains more than
+    // MAX_SESSIONS authenticated rows do we retain the newest authenticated
+    // sessions and trim the oldest ones.
     for true {
         if sessions.len() <= MAX_SESSIONS {
             break
         }
-        var oldest_key = ''
-        var oldest_seen = wall_now_seconds()
-        for key, state in sessions {
-            if state.last_seen <= oldest_seen {
-                oldest_seen = state.last_seen
-                oldest_key = key
-            }
+        var oldest_key = oldest_anonymous_session_key()
+        if oldest_key.len() == 0 {
+            oldest_key = oldest_session_key('', false)
         }
         if oldest_key.len() == 0 {
             break
@@ -1275,47 +1328,74 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
     var bind_addr = web_bind_addr()
     app.addr = bind_addr
     var lock = m.mutex_t.new()
+    var last_persisted_at = restore_now
 
     var persist_sessions = fn():void! {
         var out = SESSIONS_FILE_HEADER + '\n'
         for token, state in sessions {
-            var file_user = state.username
-            if file_user.len() == 0 {
-                file_user = '-'
-            }
-            out += token + '\t' + state.csrf_token + '\t' + file_user + '\t'
-            out += fmt.sprintf('%d', state.last_seen) + '\n'
+            out += session_policy.serialize_session_row(
+                token, state.csrf_token, state.username, state.last_seen, state.created_at) + '\n'
         }
         write_private_file(sessions_path, out)
+        last_persisted_at = wall_now_seconds()
+    }
+
+    var maybe_persist_sessions = fn(u64 now):void! {
+        if now >= last_persisted_at && now - last_persisted_at >= persist_interval as u64 {
+            persist_sessions()
+        }
     }
     persist_sessions()
 
-    var purge_expired = fn(u64 now) {
+    var purge_expired = fn(u64 now):int {
         var expired = vec<string>.cap_of(sessions.len())
         for key, state in sessions {
-            if now > state.last_seen && now - state.last_seen >= idle_ttl as u64 {
+            if session_policy.session_expired(now, state.last_seen, state.created_at,
+                                              idle_ttl as u64, absolute_ttl as u64) {
                 expired.push(key)
             }
         }
         for key in expired {
             sessions.del(key)
         }
+        return expired.len()
     }
 
     var create_session = fn(string username):auth_session_result_t! {
         var now = wall_now_seconds()
-        purge_expired(now)
+        var removed = purge_expired(now)
         if sessions.len() >= MAX_SESSIONS {
-            var oldest_key = ''
-            var oldest_seen = now
-            for key, state in sessions {
-                if state.last_seen <= oldest_seen {
-                    oldest_seen = state.last_seen
-                    oldest_key = key
+            var oldest_key = oldest_anonymous_session_key()
+            if oldest_key.len() == 0 {
+                // Never evict authenticated sessions for global-cap overflow.
+                // Refuse the new session without mutating active rows.
+                if removed > 0 {
+                    persist_sessions()
+                }
+                return auth_session_result_t{
+                    valid: false,
+                    fresh: false,
+                    token: '',
+                    csrf_token: '',
+                    view: empty_view,
+                    username: '',
+                    created_at: 0,
                 }
             }
-            if oldest_key.len() > 0 {
+            sessions.del(oldest_key)
+        }
+        if username.len() > 0 {
+            var count = user_session_count(username)
+            for true {
+                if count < max_per_user {
+                    break
+                }
+                var oldest_key = oldest_session_key(username, true)
+                if oldest_key.len() == 0 {
+                    break
+                }
                 sessions.del(oldest_key)
+                count -= 1
             }
         }
         var token = random_token()
@@ -1329,6 +1409,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         var state = auth_session_t{
             view: make_view(),
             last_seen: now,
+            created_at: now,
             csrf_token: csrf_token,
             username: username,
         }
@@ -1341,14 +1422,18 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             csrf_token: csrf_token,
             view: state.view,
             username: username,
+            created_at: now,
         }
     }
 
-    var find_session = fn(http.request_t req):auth_session_result_t {
+    var find_session = fn(http.request_t req):auth_session_result_t! {
         var now = wall_now_seconds()
-        purge_expired(now)
+        var removed = purge_expired(now)
+        if removed > 0 {
+            persist_sessions()
+        }
         var token = cookie_value(req, SESSION_COOKIE)
-        if valid_hex_token(token) && sessions.contains(token) {
+        if session_policy.valid_hex_token(token) && sessions.contains(token) {
             var state = sessions[token]
             return auth_session_result_t{
                 valid: true,
@@ -1357,6 +1442,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 csrf_token: state.csrf_token,
                 view: state.view,
                 username: state.username,
+                created_at: state.created_at,
             }
         }
         return auth_session_result_t{
@@ -1366,16 +1452,18 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             csrf_token: '',
             view: empty_view,
             username: '',
+            created_at: 0,
         }
     }
 
     var acquire_session = fn(http.request_t req):auth_session_result_t! {
         var existing = find_session(req)
         if existing.valid {
+            var now = wall_now_seconds()
             var state = sessions[existing.token]
-            state.last_seen = wall_now_seconds()
+            state.last_seen = now
             sessions[existing.token] = state
-            persist_sessions()
+            maybe_persist_sessions(now)
             return auth_session_result_t{
                 valid: true,
                 fresh: false,
@@ -1383,12 +1471,13 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 csrf_token: state.csrf_token,
                 view: state.view,
                 username: state.username,
+                created_at: state.created_at,
             }
         }
         return create_session('')
     }
 
-    var authorize = fn(http.request_t req, bool require_auth):authz_t {
+    var authorize = fn(http.request_t req, bool require_auth):authz_t! {
         if !request_same_origin(req, expected_scheme) {
             return authz_t{
                 ok: false,
@@ -1397,6 +1486,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 token: '',
                 csrf_token: '',
                 username: '',
+                created_at: 0,
             }
         }
         var found = find_session(req)
@@ -1408,6 +1498,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 token: '',
                 csrf_token: '',
                 username: '',
+                created_at: 0,
             }
         }
         if require_auth && found.username.len() == 0 {
@@ -1418,6 +1509,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 token: '',
                 csrf_token: '',
                 username: '',
+                created_at: 0,
             }
         }
         var submitted = submitted_csrf(req)
@@ -1429,6 +1521,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 token: '',
                 csrf_token: '',
                 username: '',
+                created_at: 0,
             }
         }
         if submitted != found.csrf_token {
@@ -1439,11 +1532,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
                 token: '',
                 csrf_token: '',
                 username: '',
+                created_at: 0,
             }
         }
-        var state = sessions[found.token]
-        state.last_seen = wall_now_seconds()
-        sessions[found.token] = state
         return authz_t{
             ok: true,
             status: 200,
@@ -1451,6 +1542,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             token: found.token,
             csrf_token: found.csrf_token,
             username: found.username,
+            created_at: found.created_at,
         }
     }
 
@@ -1459,6 +1551,12 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         auth_security_headers_nonce(res, nonce)
         lock.lock()
         var session = acquire_session(req)
+        if !session.valid {
+            lock.unlock()
+            send_auth_error_nonce(
+                res, 503, 'Service Unavailable', 'session capacity exhausted', nonce)
+            return
+        }
         var body = ''
         if session.username.len() > 0 {
             ui.toast_pause_scope(session.token)
@@ -1473,9 +1571,9 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             body = html.login_page_nonce(title, session.csrf_token, '', nonce)
         }
         lock.unlock()
-        if session.fresh {
-            res.headers['Set-Cookie'] = session_cookie(session.token, idle_ttl, secure_cookie)
-        }
+        res.headers['Set-Cookie'] = response_session_cookie(
+            session.token, wall_now_seconds(), session.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         content_html(res, body)
     }
 
@@ -1534,7 +1632,15 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
 
         sessions.del(auth.token)
         var next = create_session(username)
-        var cookie = session_cookie(next.token, idle_ttl, secure_cookie)
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
+        var cookie = response_session_cookie(
+            next.token, wall_now_seconds(), next.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         lock.unlock()
         res.headers['Set-Cookie'] = cookie
         redirect_see_other(res, '/')
@@ -1551,7 +1657,15 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
         sessions.del(auth.token)
         var next = create_session('')
-        var cookie = session_cookie(next.token, idle_ttl, secure_cookie)
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
+        var cookie = response_session_cookie(
+            next.token, wall_now_seconds(), next.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         lock.unlock()
         res.headers['Set-Cookie'] = cookie
         redirect_see_other(res, '/')
@@ -1566,7 +1680,6 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             lock.unlock()
             return
         }
-
         var path = form_value(req.body, 'path')
         var kind = form_value(req.body, 'event')
         var value = form_value(req.body, 'value')
@@ -1576,13 +1689,16 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             return
         }
 
+        var now = wall_now_seconds()
         var state = sessions[auth.token]
-        state.last_seen = wall_now_seconds()
+        state.last_seen = now
         sessions[auth.token] = state
+        maybe_persist_sessions(now)
+        res.headers['Set-Cookie'] = response_session_cookie(
+            auth.token, now, auth.created_at, idle_ttl, absolute_ttl, secure_cookie)
         ui.toast_pause_scope(auth.token)
         var root = state.view()
         dispatch_form_event(root, req.body, kind, path, value)
-        persist_sessions()
         var next = state.view()
         ui.enforce_toast_stacks(next, ui.now_ms())
         next = state.view()
@@ -1607,11 +1723,19 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         }
         sessions.del(auth.token)
         var next = create_session(auth.username)
+        if !next.valid {
+            persist_sessions()
+            lock.unlock()
+            send_auth_error(res, 503, 'Service Unavailable', 'session capacity exhausted')
+            return
+        }
         var nonce = random_token()
         auth_security_headers_nonce(res, nonce)
         var body = html.render_root_with_nonce(next.view(), nonce)
         lock.unlock()
-        res.headers['Set-Cookie'] = session_cookie(next.token, idle_ttl, secure_cookie)
+        res.headers['Set-Cookie'] = response_session_cookie(
+            next.token, wall_now_seconds(), next.created_at,
+            idle_ttl, absolute_ttl, secure_cookie)
         content_html(res, body)
     })
 
@@ -1622,35 +1746,71 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
 }
 
 pub fn serve_sessions(fn():fn():ui.node_t make_view, int port, string title):void! {
-    serve_sessions_with_ttl(make_view, port, title, DEFAULT_SESSION_TTL_SECS)
+    serve_sessions_with_policy(make_view, port, title, DEFAULT_SESSION_TTL_SECS,
+                               DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
 }
 
 pub fn serve_sessions_with_ttl(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs):void! {
-    serve_sessions_config(make_view, port, title, ttl_secs, false, 'http')
+    serve_sessions_with_policy(make_view, port, title, ttl_secs,
+                               DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
+}
+
+pub fn serve_sessions_with_policy(fn():fn():ui.node_t make_view, int port, string title,
+                                  int idle_ttl_secs, int absolute_ttl_secs):void! {
+    serve_sessions_config(make_view, port, title, idle_ttl_secs, absolute_ttl_secs, false, 'http')
 }
 
 pub fn serve_sessions_secure(fn():fn():ui.node_t make_view, int port, string title):void! {
-    serve_sessions_with_ttl_secure(make_view, port, title, DEFAULT_SESSION_TTL_SECS)
+    serve_sessions_with_policy_secure(make_view, port, title, DEFAULT_SESSION_TTL_SECS,
+                                      DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
 }
 
 pub fn serve_sessions_with_ttl_secure(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs):void! {
-    serve_sessions_config(make_view, port, title, ttl_secs, true, 'https')
+    serve_sessions_with_policy_secure(make_view, port, title, ttl_secs,
+                                      DEFAULT_SESSION_ABSOLUTE_TTL_SECS)
+}
+
+pub fn serve_sessions_with_policy_secure(fn():fn():ui.node_t make_view, int port, string title,
+                                         int idle_ttl_secs, int absolute_ttl_secs):void! {
+    serve_sessions_config(make_view, port, title, idle_ttl_secs, absolute_ttl_secs, true, 'https')
 }
 
 pub fn serve_auth_sessions(fn():fn():ui.node_t make_view, int port, string title, string data_dir):void! {
-    serve_auth_sessions_with_ttl(make_view, port, title, DEFAULT_SESSION_TTL_SECS, data_dir)
+    serve_auth_sessions_with_policy(make_view, port, title, DEFAULT_SESSION_TTL_SECS,
+                                    DEFAULT_SESSION_ABSOLUTE_TTL_SECS,
+                                    DEFAULT_MAX_SESSIONS_PER_USER, data_dir)
 }
 
 pub fn serve_auth_sessions_with_ttl(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs, string data_dir):void! {
-    serve_auth_sessions_config(make_view, port, title, ttl_secs, false, 'http', data_dir)
+    serve_auth_sessions_with_policy(make_view, port, title, ttl_secs,
+                                    DEFAULT_SESSION_ABSOLUTE_TTL_SECS,
+                                    DEFAULT_MAX_SESSIONS_PER_USER, data_dir)
+}
+
+pub fn serve_auth_sessions_with_policy(fn():fn():ui.node_t make_view, int port, string title,
+                                       int idle_ttl_secs, int absolute_ttl_secs,
+                                       int max_sessions_per_user, string data_dir):void! {
+    serve_auth_sessions_config(make_view, port, title, idle_ttl_secs, absolute_ttl_secs,
+                               max_sessions_per_user, false, 'http', data_dir)
 }
 
 pub fn serve_auth_sessions_secure(fn():fn():ui.node_t make_view, int port, string title, string data_dir):void! {
-    serve_auth_sessions_with_ttl_secure(make_view, port, title, DEFAULT_SESSION_TTL_SECS, data_dir)
+    serve_auth_sessions_with_policy_secure(make_view, port, title, DEFAULT_SESSION_TTL_SECS,
+                                           DEFAULT_SESSION_ABSOLUTE_TTL_SECS,
+                                           DEFAULT_MAX_SESSIONS_PER_USER, data_dir)
 }
 
 pub fn serve_auth_sessions_with_ttl_secure(fn():fn():ui.node_t make_view, int port, string title, int ttl_secs, string data_dir):void! {
-    serve_auth_sessions_config(make_view, port, title, ttl_secs, true, 'https', data_dir)
+    serve_auth_sessions_with_policy_secure(make_view, port, title, ttl_secs,
+                                           DEFAULT_SESSION_ABSOLUTE_TTL_SECS,
+                                           DEFAULT_MAX_SESSIONS_PER_USER, data_dir)
+}
+
+pub fn serve_auth_sessions_with_policy_secure(fn():fn():ui.node_t make_view, int port, string title,
+                                              int idle_ttl_secs, int absolute_ttl_secs,
+                                              int max_sessions_per_user, string data_dir):void! {
+    serve_auth_sessions_config(make_view, port, title, idle_ttl_secs, absolute_ttl_secs,
+                               max_sessions_per_user, true, 'https', data_dir)
 }
 
 pub fn serve(fn():ui.node_t view, int port, string title):void! {

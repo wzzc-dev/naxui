@@ -6,6 +6,10 @@ changes.
 
 ## Unreleased
 
+- Enforced bounded Web session idle/absolute TTLs and global/per-user caps,
+  reserved the single-dash anonymous sentinel from usernames, preferred
+  anonymous eviction, and rejected session creation with 503 instead of
+  evicting authenticated sessions.
 - Added bounded rich clipboard transactions for UTF-8 text and HTML across
   Linux, macOS and Windows, with deterministic HTML-to-text fallback and
   strict transaction/snapshot validation.

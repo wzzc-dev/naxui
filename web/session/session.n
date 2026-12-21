@@ -1,0 +1,246 @@
+mod session
+
+import fmt
+
+// Idle timeout is refreshed by activity; the absolute timeout runs from
+// session creation and cannot be extended by activity.
+pub const DEFAULT_SESSION_TTL_SECS = 1800
+pub const DEFAULT_SESSION_ABSOLUTE_TTL_SECS = 28800
+pub const DEFAULT_MAX_SESSIONS_PER_USER = 8
+pub const TOKEN_BYTES = 32
+
+pub type parsed_session_row_t = struct {
+    bool ok
+    string token
+    string csrf_token
+    string username
+    u64 last_seen
+    u64 created_at
+}
+
+fn failed_session_row():parsed_session_row_t {
+    return parsed_session_row_t{
+        ok: false,
+        token: '',
+        csrf_token: '',
+        username: '',
+        last_seen: 0,
+        created_at: 0,
+    }
+}
+
+pub fn valid_hex_token(string token):bool {
+    if token.len() != TOKEN_BYTES * 2 {
+        return false
+    }
+    var i = 0
+    for i < token.len() {
+        var ch = token[i]
+        var digit = ch >= 48 && ch <= 57
+        var lower_hex = ch >= 97 && ch <= 102
+        if !digit && !lower_hex {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+pub fn valid_username(string name):bool {
+    if name.len() == 0 || name.len() > 64 {
+        return false
+    }
+    // A single dash is the persisted sentinel for an anonymous session.
+    if name == '-' {
+        return false
+    }
+    var i = 0
+    for i < name.len() {
+        var ch = name[i]
+        var lower = ch >= 97 && ch <= 122
+        var upper = ch >= 65 && ch <= 90
+        var digit = ch >= 48 && ch <= 57
+        var punctuation = ch == 95 || ch == 45 || ch == 46
+        if !lower && !upper && !digit && !punctuation {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+pub fn parse_nonnegative_int(string text):int {
+    if text.len() == 0 {
+        return -1
+    }
+    var value = 0
+    var i = 0
+    for i < text.len() {
+        var ch = text[i]
+        var digit = ch >= 48 && ch <= 57
+        if !digit {
+            return -1
+        }
+        if value > 200000000000000000 {
+            return -1
+        }
+        value = value * 10 + (ch as int - 48)
+        i += 1
+    }
+    return value
+}
+
+pub fn effective_idle_ttl(int configured):int {
+    if configured <= 0 {
+        return DEFAULT_SESSION_TTL_SECS
+    }
+    return configured
+}
+
+pub fn effective_absolute_ttl(int configured):int {
+    if configured <= 0 {
+        return DEFAULT_SESSION_ABSOLUTE_TTL_SECS
+    }
+    return configured
+}
+
+pub fn effective_user_cap(int configured):int {
+    if configured <= 0 {
+        return DEFAULT_MAX_SESSIONS_PER_USER
+    }
+    return configured
+}
+
+pub fn session_expired(u64 now, u64 last_seen, u64 created_at, u64 idle_ttl, u64 absolute_ttl):bool {
+    if idle_ttl > 0 && now > last_seen && now - last_seen >= idle_ttl {
+        return true
+    }
+    if absolute_ttl > 0 && now >= created_at && now - created_at >= absolute_ttl {
+        return true
+    }
+    return false
+}
+
+pub fn cookie_max_age(u64 now, u64 created_at, u64 idle_ttl, u64 absolute_ttl):int {
+    var ttl = idle_ttl
+    if absolute_ttl > 0 {
+        var remaining = absolute_ttl
+        if now >= created_at {
+            var elapsed = now - created_at
+            if elapsed >= absolute_ttl {
+                return 1
+            }
+            remaining = absolute_ttl - elapsed
+        }
+        if ttl == 0 || remaining < ttl {
+            ttl = remaining
+        }
+    }
+    if ttl < 1 {
+        return 1
+    }
+    return ttl as int
+}
+
+pub fn persistence_interval(int idle_ttl):int {
+    if idle_ttl <= 0 {
+        return 1
+    }
+    var interval = idle_ttl / 4
+    if interval < 1 {
+        return 1
+    }
+    if interval > 60 {
+        return 60
+    }
+    return interval
+}
+
+fn token_less(string left, string right):bool {
+    var limit = left.len()
+    if right.len() < limit {
+        limit = right.len()
+    }
+    var i = 0
+    for i < limit {
+        var left_ch = left[i]
+        var right_ch = right[i]
+        if left_ch != right_ch {
+            return left_ch < right_ch
+        }
+        i += 1
+    }
+    return left.len() < right.len()
+}
+
+pub fn session_is_older(u64 a_last_seen, u64 a_created_at, string a_token,
+                        u64 b_last_seen, u64 b_created_at, string b_token):bool {
+    if a_last_seen != b_last_seen {
+        return a_last_seen < b_last_seen
+    }
+    if a_created_at != b_created_at {
+        return a_created_at < b_created_at
+    }
+    return token_less(a_token, b_token)
+}
+
+pub fn parse_session_row(string raw):parsed_session_row_t {
+    // Keep tab delimiters intact so a trailing empty field cannot collapse
+    // into the legacy four-column format.
+    var line = raw.trim(['\r', ' ', '\n'])
+    if line.len() == 0 {
+        return failed_session_row()
+    }
+    if line[line.len() - 1] == 9 {
+        return failed_session_row()
+    }
+    var parts = line.split('\t')
+    if parts.len() != 4 && parts.len() != 5 {
+        return failed_session_row()
+    }
+    if !valid_hex_token(parts[0]) || !valid_hex_token(parts[1]) {
+        return failed_session_row()
+    }
+    if parts[2].len() == 0 {
+        return failed_session_row()
+    }
+    var username = ''
+    if parts[2] != '-' {
+        username = parts[2]
+        if !valid_username(username) {
+            return failed_session_row()
+        }
+    }
+    var last_seen = parse_nonnegative_int(parts[3])
+    if last_seen < 0 {
+        return failed_session_row()
+    }
+    // Sessions written before creation-time persistence used their last_seen
+    // value as a conservative creation time.
+    var created_at = last_seen
+    if parts.len() == 5 {
+        created_at = parse_nonnegative_int(parts[4])
+        if created_at < 0 {
+            return failed_session_row()
+        }
+    }
+    return parsed_session_row_t{
+        ok: true,
+        token: parts[0],
+        csrf_token: parts[1],
+        username: username,
+        last_seen: last_seen as u64,
+        created_at: created_at as u64,
+    }
+}
+
+pub fn serialize_session_row(string token, string csrf_token, string username,
+                              u64 last_seen, u64 created_at):string {
+    var file_user = username
+    if file_user.len() == 0 {
+        file_user = '-'
+    }
+    var out = token + '\t' + csrf_token + '\t' + file_user + '\t'
+    out += fmt.sprintf('%d', last_seen) + '\t' + fmt.sprintf('%d', created_at)
+    return out
+}
