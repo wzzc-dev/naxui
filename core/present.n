@@ -208,30 +208,26 @@ fn paint_transform_depth([paint_cmd_t] commands, int end):int {
     return depth
 }
 
-fn present_add_bounds(ref<damage_region_t> region, paint_cmd_t cmd,
-                      int w, int h) {
-    var bounds = present_inflate(paint_cmd_bounds(cmd), PRESENT_REACH)
-    var visible = damage_intersection(bounds, damage_rect(0, 0, w, h))
-    if damage_is_empty(visible) {
-        // Fully off-screen: no pixel of the retained target changed.
-        return
-    }
-    damage_region_add(region, visible)
-}
-
-// An asset revision can change image/SVG pixels without changing any command.
-// Add those bounds whenever the scene epoch moves; command diffing still
-// covers paths and geometry that changed at the same time.
-fn present_add_asset_bounds(ref<damage_region_t> region, [paint_cmd_t] commands,
-                            int w, int h) {
-    var i = 0
-    for i < commands.len() {
+// Asset-only mode bounds image refreshes to the primitive while SVG fallbacks
+// can extend outside the SVG box. Command diffing covers changed geometry.
+fn present_add_bounds(ref<damage_region_t> region, [paint_cmd_t] commands,
+                      int start, int end, int w, int h, bool asset_only) {
+    var i = start
+    for i < end {
         var cmd = commands[i]
-        if cmd.kind == PAINT_CMD_IMAGE || cmd.kind == PAINT_CMD_SVG {
-            present_add_bounds(region, cmd, w, h)
+        if !asset_only || cmd.kind == PAINT_CMD_IMAGE ||
+           cmd.kind == PAINT_CMD_SVG {
+            var bounds = present_inflate(paint_cmd_bounds(cmd), PRESENT_REACH)
+            var visible = damage_intersection(bounds, damage_rect(0, 0, w, h))
+            if !damage_is_empty(visible) {
+                damage_region_add(region, visible)
+            }
         }
-        if cmd.fallback.len() > 0 {
-            present_add_asset_bounds(region, cmd.fallback, w, h)
+        if (!asset_only || cmd.kind == PAINT_CMD_SVG) &&
+           cmd.fallback.len() > 0 {
+            present_add_bounds(
+                region, cmd.fallback, 0, cmd.fallback.len(), w, h, asset_only,
+            )
         }
         i += 1
     }
@@ -279,7 +275,9 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
         if paint_cmd_structural(previous[i]) {
             return damage_frame_full()
         }
-        present_add_bounds(frame.region, previous[i], w, h)
+        present_add_bounds(
+            frame.region, previous, i, i + 1, w, h, false,
+        )
         i += 1
     }
     var next_end = next.len() - suffix
@@ -288,7 +286,7 @@ pub fn scene_diff([paint_cmd_t] previous, [paint_cmd_t] next,
         if paint_cmd_structural(next[i]) {
             return damage_frame_full()
         }
-        present_add_bounds(frame.region, next[i], w, h)
+        present_add_bounds(frame.region, next, i, i + 1, w, h, false)
         i += 1
     }
     // MyGo's raster side repaints everything once damage approaches half the
@@ -324,8 +322,14 @@ pub fn present_plan(ref<present_state_t> state, paint_scene_t scene,
         )
     }
     if scene.asset_epoch != state.asset_epoch {
-        present_add_asset_bounds(damage.region, state.commands, width, height)
-        present_add_asset_bounds(damage.region, scene.commands, width, height)
+        present_add_bounds(
+            damage.region, state.commands, 0, state.commands.len(),
+            width, height, true,
+        )
+        present_add_bounds(
+            damage.region, scene.commands, 0, scene.commands.len(),
+            width, height, true,
+        )
     }
     damage_region_clip(damage.region, damage_rect(x, y, vw, vh))
     var area = damage_region_area(damage.region)

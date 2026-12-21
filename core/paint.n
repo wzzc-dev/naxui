@@ -825,10 +825,11 @@ fn paint_replay_cmds([paint_cmd_t] commands, canvas_t c) {
 // runs are replayed conservatively because their shaped extents are owned by
 // the backend's text stack, not by the display list.
 fn paint_cmd_cullable(paint_cmd_t cmd):bool {
-    return cmd.kind == PAINT_CMD_RECT || cmd.kind == PAINT_CMD_STROKE ||
+    return cmd.fallback.len() == 0 &&
+        (cmd.kind == PAINT_CMD_RECT || cmd.kind == PAINT_CMD_STROKE ||
         cmd.kind == PAINT_CMD_LINE || cmd.kind == PAINT_CMD_IMAGE ||
         cmd.kind == PAINT_CMD_SVG || cmd.kind == PAINT_CMD_TEXT ||
-        cmd.kind == PAINT_CMD_RICH_SEGMENT
+        cmd.kind == PAINT_CMD_RICH_SEGMENT)
 }
 
 fn paint_cmd_bounds(paint_cmd_t cmd):damage_rect_t {
@@ -853,7 +854,8 @@ fn paint_replay_cmds_damaged([paint_cmd_t] commands, canvas_t c,
         } else if transform_depth == 0 && paint_cmd_cullable(cmd) &&
                   !damage_region_intersects(damage, paint_cmd_bounds(cmd)) {
             // Culled: neither the primitive nor its deferred fallback can
-            // touch the damaged area.
+            // touch the damaged area. Fallback-bearing commands are never
+            // marked cullable by paint_cmd_cullable.
         } else {
             paint_replay_cmd(cmd, c)
         }

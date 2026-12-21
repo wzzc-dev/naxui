@@ -57,9 +57,17 @@ fn fake_mutation_text(string s, int size,
     if s == 'label-b' {
         coverage_value = 48
     }
-    var coverage = vec<u8>.new(coverage_value as u8, 4)
+    var bitmap_width = 2
+    var bitmap_height = 2
+    if s == 'i' || s == 'l' {
+        bitmap_width = 1
+        bitmap_height = 1
+    }
+    var coverage = vec<u8>.new(
+        coverage_value as u8, bitmap_width * bitmap_height,
+    )
     return new ui.soft_text_bitmap_t(
-        width = 2, height = 2, baseline = 2,
+        width = bitmap_width, height = bitmap_height, baseline = bitmap_height,
         origin_x = 0, origin_y = 0,
         coverage = coverage,
     )
@@ -1724,6 +1732,278 @@ test 'soft presenter text mutation preserves a sentinel outside localized damage
     ui.reset_paint_cache()
 }
 
+test 'invalid SVG fallback text outside its box is cleared by localized damage' {
+    ui.reset_paint_cache()
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_mutation_text)
+
+    var first_svg = ui.svg_file('tests/svg/does-not-exist.svg').size(36, 36)
+    var first_root = ui.column().pad(12).padding_start(100)
+        .with_children([first_svg])
+    var first_box = ui.layout(first_root, 0, 0, 220)
+    var first_scene = ui.paint_scene_capture(first_root, first_box, 0)
+    testing.assert(first_scene.valid)
+
+    var outer_bounds = ui.damage_rect(0, 0, 0, 0)
+    var old_text_bounds = ui.damage_rect(0, 0, 0, 0)
+    var old_text_x = -1
+    var old_text_y = -1
+    var found_svg = false
+    for cmd in first_scene.commands {
+        if cmd.fallback.len() > 0 {
+            outer_bounds = ui.damage_rect(
+                cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h,
+            )
+            found_svg = true
+            for fallback in cmd.fallback {
+                if fallback.text.len() > 0 && fallback.font_size == 13 {
+                    old_text_x = fallback.x
+                    old_text_y = fallback.y
+                    old_text_bounds = ui.damage_rect(
+                        fallback.bounds_x,
+                        fallback.bounds_y,
+                        fallback.bounds_w,
+                        fallback.bounds_h,
+                    )
+                }
+            }
+        }
+    }
+    testing.assert(found_svg)
+    testing.assert(old_text_x >= 0)
+    testing.assert(old_text_y >= 0)
+    testing.assert(old_text_x < outer_bounds.x)
+    testing.assert(old_text_bounds.x < outer_bounds.x)
+
+    var presenter = ui.soft_presenter(220, 160)
+    testing.assert(ui.soft_presenter_present(presenter, first_root, first_box, 0, 0))
+    testing.assert(presenter.full_frames == 1)
+    var surface = ui.soft_presenter_surface(presenter)
+    testing.assert(surface.pixel_rgb(old_text_x, old_text_y) != ui.paper().pack())
+
+    ui.canvas_t live = surface
+    live.rect(205, 145, 6, 6, 0, ui.rgb(1, 2, 3))
+    var sentinel = surface.pixel_rgb(207, 147)
+
+    var invalid_svg = ui.svg(
+        '<svg viewBox="0 0 36 36"><rect width="20" height="20" fill="this-color-name-is-deliberately-long-enough-to-trigger-fallback"/></svg>',
+    ).size(36, 36)
+    testing.assert(!invalid_svg.svg_doc.ok)
+    testing.assert(invalid_svg.svg_doc.error.len() > 47)
+    var second_root = ui.column().pad(12).padding_start(100)
+        .with_children([invalid_svg])
+    var second_box = ui.layout(second_root, 0, 0, 220)
+    var second_scene = ui.paint_scene_capture(second_root, second_box, 0)
+    testing.assert(second_scene.valid)
+
+    var new_text_x = -1
+    var new_text_y = -1
+    var new_text_bounds = ui.damage_rect(0, 0, 0, 0)
+    var found_invalid = false
+    for cmd in second_scene.commands {
+        if cmd.fallback.len() > 0 {
+            outer_bounds = ui.damage_rect(
+                cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h,
+            )
+            for fallback in cmd.fallback {
+                if fallback.text == 'invalid SVG' {
+                    new_text_x = fallback.x
+                    new_text_y = fallback.y
+                    new_text_bounds = ui.damage_rect(
+                        fallback.bounds_x,
+                        fallback.bounds_y,
+                        fallback.bounds_w,
+                        fallback.bounds_h,
+                    )
+                    found_invalid = true
+                }
+            }
+        }
+    }
+    testing.assert(found_invalid)
+    testing.assert(new_text_x >= 0)
+    testing.assert(new_text_y >= 0)
+    testing.assert(new_text_x != old_text_x)
+    testing.assert(new_text_bounds.x < outer_bounds.x)
+
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.damaged_frames == 1)
+    testing.assert(presenter.last_area > 0)
+    testing.assert(presenter.last_area < 220 * 160 / 2)
+    testing.assert(surface.pixel_rgb(207, 147) == sentinel)
+    testing.assert(surface.pixel_rgb(old_text_x, old_text_y) == ui.paper().pack())
+    testing.assert(surface.pixel_rgb(new_text_x, new_text_y) != ui.paper().pack())
+
+    var fresh = ui.soft_surface(220, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root_hashed(second_root, second_box, fresh_canvas, 220, 160, 0)
+    var y = 0
+    for y < 160 {
+        var x = 0
+        for x < 220 {
+            var is_sentinel = x >= 205 && x < 211 && y >= 145 && y < 151
+            if !is_sentinel {
+                testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+                testing.assert(fresh.pixel_alpha(x, y) == surface.pixel_alpha(x, y))
+            }
+            x += 1
+        }
+        y += 1
+    }
+
+    ui.clear_soft_text_loader()
+    ui.reset_paint_cache()
+}
+
+test 'SVG fallback replays when unrelated label damage overlaps only fallback ink' {
+    ui.reset_paint_cache()
+    ui.clear_soft_text_loader()
+    ui.set_soft_text_loader(fake_mutation_text)
+
+    var markup = '<svg viewBox="0 0 36 36"><rect width="20" height="20" fill="this-color-name-is-deliberately-long-enough-to-trigger-fallback"/></svg>'
+    var svg_node = ui.svg(markup).size(36, 36).absolute(100, 40)
+    var probe_root = ui.column().size(220, 160).with_children([svg_node])
+    var probe_box = ui.layout(probe_root, 0, 0, 220)
+    var probe_scene = ui.paint_scene_capture(probe_root, probe_box, 0)
+    testing.assert(probe_scene.valid)
+
+    var outer_bounds = ui.damage_rect(0, 0, 0, 0)
+    var fallback_bounds = ui.damage_rect(0, 0, 0, 0)
+    var fallback_x = -1
+    var fallback_y = -1
+    var found_svg = false
+    var found_fallback = false
+    for cmd in probe_scene.commands {
+        if cmd.fallback.len() > 0 {
+            outer_bounds = ui.damage_rect(
+                cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h,
+            )
+            found_svg = true
+            for fallback in cmd.fallback {
+                if fallback.text == 'invalid SVG' {
+                    fallback_x = fallback.x
+                    fallback_y = fallback.y
+                    fallback_bounds = ui.damage_rect(
+                        fallback.bounds_x,
+                        fallback.bounds_y,
+                        fallback.bounds_w,
+                        fallback.bounds_h,
+                    )
+                    found_fallback = true
+                }
+            }
+        }
+    }
+    testing.assert(found_svg)
+    testing.assert(found_fallback)
+    testing.assert(fallback_x < outer_bounds.x)
+    testing.assert(fallback_bounds.x < outer_bounds.x)
+
+    // Leave two pixels of PRESENT_REACH clearance from the SVG box. The
+    // changed label then damages fallback ink outside the primitive bounds,
+    // while the unchanged SVG command has no primitive-bounds intersection.
+    var label_width = outer_bounds.x - fallback_x - 6
+    testing.assert(label_width > 4)
+    var label_height = fallback_bounds.h
+
+    var first_label = ui.text('i')
+        .absolute(fallback_x, fallback_y)
+        .size(label_width, label_height)
+        .font(10)
+        .fg(ui.rgb(20, 40, 120))
+    var first_root = ui.column().size(220, 160)
+        .with_children([svg_node, first_label])
+    var first_box = ui.layout(first_root, 0, 0, 220)
+    var first_scene = ui.paint_scene_capture(first_root, first_box, 0)
+    testing.assert(first_scene.valid)
+
+    var label_bounds = ui.damage_rect(0, 0, 0, 0)
+    var found_label = false
+    var label_index = -1
+    var svg_index = -1
+    var command_index = 0
+    for cmd in first_scene.commands {
+        if cmd.fallback.len() > 0 {
+            svg_index = command_index
+        }
+        if cmd.text == 'i' && cmd.font_size == 10 {
+            label_index = command_index
+            label_bounds = ui.damage_rect(
+                cmd.bounds_x, cmd.bounds_y, cmd.bounds_w, cmd.bounds_h,
+            )
+            found_label = true
+        }
+        command_index += 1
+    }
+    testing.assert(found_label)
+    testing.assert(svg_index >= 0)
+    testing.assert(label_index > svg_index)
+    testing.assert(label_bounds.x >= fallback_bounds.x)
+    testing.assert(label_bounds.x + label_bounds.w + 2 < outer_bounds.x)
+    testing.assert(label_bounds.x + label_bounds.w > fallback_bounds.x)
+    testing.assert(label_bounds.y + label_bounds.h > fallback_bounds.y)
+
+    var fallback_only_x = fallback_x + 1
+    var fallback_only_y = fallback_y + 1
+    testing.assert(fallback_only_x >= label_bounds.x)
+    testing.assert(fallback_only_x < label_bounds.x + label_bounds.w)
+    testing.assert(fallback_only_y >= label_bounds.y)
+    testing.assert(fallback_only_y < label_bounds.y + label_bounds.h)
+    testing.assert(fallback_only_x < outer_bounds.x)
+
+    var presenter = ui.soft_presenter(220, 160)
+    testing.assert(ui.soft_presenter_present(presenter, first_root, first_box, 0, 0))
+    testing.assert(presenter.full_frames == 1)
+    var surface = ui.soft_presenter_surface(presenter)
+    var initial_pixel = surface.pixel_rgb(0, 0)
+    var fallback_pixel = surface.pixel_rgb(fallback_only_x, fallback_only_y)
+    testing.assert(fallback_pixel != ui.paper().pack())
+
+    ui.canvas_t live = surface
+    live.rect(205, 145, 6, 6, 0, ui.rgb(1, 2, 3))
+    var sentinel = surface.pixel_rgb(207, 147)
+
+    var second_label = ui.text('l')
+        .absolute(fallback_x, fallback_y)
+        .size(label_width, label_height)
+        .font(10)
+        .fg(ui.rgb(20, 40, 120))
+    var second_root = ui.column().size(220, 160)
+        .with_children([svg_node, second_label])
+    var second_box = ui.layout(second_root, 0, 0, 220)
+    var second_scene = ui.paint_scene_capture(second_root, second_box, 0)
+    testing.assert(second_scene.valid)
+
+    testing.assert(ui.soft_presenter_present(presenter, second_root, second_box, 0, 0))
+    testing.assert(presenter.damaged_frames == 1)
+    testing.assert(presenter.last_area > 0)
+    testing.assert(presenter.last_area < 220 * 160 / 2)
+    testing.assert(presenter.last_rects == 1)
+    testing.assert(surface.pixel_rgb(207, 147) == sentinel)
+    testing.assert(surface.pixel_rgb(0, 0) == initial_pixel)
+    testing.assert(surface.pixel_rgb(fallback_only_x, fallback_only_y) == fallback_pixel)
+
+    var fresh = ui.soft_surface(220, 160, ui.paper())
+    ui.canvas_t fresh_canvas = fresh
+    ui.paint_root_hashed(second_root, second_box, fresh_canvas, 220, 160, 0)
+    var y = 0
+    for y < 160 {
+        var x = 0
+        for x < 220 {
+            var is_sentinel = x >= 205 && x < 211 && y >= 145 && y < 151
+            if !is_sentinel {
+                testing.assert(fresh.pixel_rgb(x, y) == surface.pixel_rgb(x, y))
+                testing.assert(fresh.pixel_alpha(x, y) == surface.pixel_alpha(x, y))
+            }
+            x += 1
+        }
+        y += 1
+    }
+
+    ui.clear_soft_text_loader()
+    ui.reset_paint_cache()
+}
+
 test 'host present plan skips, invalidates and resets retained state' {
     ui.reset_paint_cache()
     var first_root = ui.column().with_children([
@@ -1795,6 +2075,36 @@ test 'asset epoch damages image bounds instead of skipping' {
     testing.assert(plan.area < 480 * 400)
     ui.present_commit(state, scene, plan, 0, 480, 400)
     testing.assert(state.damaged_frames == 1)
+
+    ui.set_asset_epoch(0)
+    ui.reset_paint_cache()
+}
+
+test 'asset epoch damages a positioned image rect with present reach' {
+    ui.reset_paint_cache()
+    ui.set_asset_epoch(1)
+    var root = ui.column().size(260, 280).pad(16)
+        .with_children([
+            ui.image('asset.png').size(48, 48),
+        ])
+    var box = ui.layout(root, 0, 0, 260)
+    var state = ui.present_state(260, 280)
+    var scene = ui.paint_scene_capture(root, box, 0)
+    var plan = ui.present_plan(state, scene, 260, 280, 0, 0, 260, 280, 0)
+    testing.assert(plan.action == ui.PRESENT_FULL)
+    ui.present_commit(state, scene, plan, 0, 260, 280)
+
+    ui.set_asset_epoch(2)
+    scene = ui.paint_scene_capture(root, box, 0)
+    plan = ui.present_plan(state, scene, 260, 280, 0, 0, 260, 280, 0)
+    testing.assert(plan.action == ui.PRESENT_DAMAGE)
+    testing.assert(plan.area == 2704)
+    testing.assert(plan.rects == 1)
+    var rect = ui.damage_region_rect(plan.region, 0)
+    testing.assert(rect.x == 14)
+    testing.assert(rect.y == 14)
+    testing.assert(rect.w == 52)
+    testing.assert(rect.h == 52)
 
     ui.set_asset_epoch(0)
     ui.reset_paint_cache()
