@@ -775,6 +775,11 @@ test 'file-backed svg refresh reports visual and layout changes' {
         }
         is null -> { testing.assert(false) }
     }
+    var scoped_before = ui.layout_scoped(root, 'svg-refresh-scope', 0, 0, 480)
+    match ui.box_at_path(scoped_before, '0.1') {
+        is ui.box_t child -> { testing.assert(child.h == 80) }
+        is null -> { testing.assert(false) }
+    }
 
     var square = '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="30" height="18" fill="green"/></svg>'
     testing.assert(write_svg_file(path, square))
@@ -803,6 +808,24 @@ test 'file-backed svg refresh reports visual and layout changes' {
             testing.assert(child.y > before_tail_y)
             testing.assert(child.y == before_tail_y + 80)
         }
+        is null -> { testing.assert(false) }
+    }
+    var scoped = ui.layout_scoped(root, 'svg-refresh-scope', 0, 0, 480)
+    match ui.box_at_path(scoped, '0.1') {
+        is ui.box_t child -> { testing.assert(child.h == 160) }
+        is null -> { testing.assert(false) }
+    }
+    match ui.box_at_path(scoped, '0.2') {
+        is ui.box_t child -> { testing.assert(child.y == before_tail_y + 80) }
+        is null -> { testing.assert(false) }
+    }
+    var scoped_again = ui.layout_scoped(root, 'svg-refresh-scope', 0, 0, 480)
+    match ui.box_at_path(scoped_again, '0.1') {
+        is ui.box_t child -> { testing.assert(child.h == 160) }
+        is null -> { testing.assert(false) }
+    }
+    match ui.box_at_path(scoped_again, '0.2') {
+        is ui.box_t child -> { testing.assert(child.y == before_tail_y + 80) }
         is null -> { testing.assert(false) }
     }
     testing.assert(root.children[2].text == 'tail')
