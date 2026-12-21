@@ -2211,7 +2211,7 @@ test 'svg refresh damages file-backed svg bounds without asset epoch bump' {
     plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
     testing.assert(plan.action == ui.PRESENT_DAMAGE)
     testing.assert(plan.rects == 1)
-    testing.assert(plan.area == 164 * 84)
+    testing.assert(plan.area == 191 * 86)
     testing.assert(scene.asset_epoch == 0)
     ui.present_commit(state, scene, plan, 0, 480, 400)
     testing.assert(state.damaged_frames == 1)
@@ -2223,6 +2223,31 @@ test 'svg refresh damages file-backed svg bounds without asset epoch bump' {
     testing.assert(state.skipped_frames == 2)
 
     remove_paint_svg(path)
+    ui.reset_paint_hash_cache()
+    ui.reset_paint_cache()
+}
+
+test 'paint tree hash includes svg body changes' {
+    ui.reset_paint_cache()
+    ui.reset_paint_hash_cache()
+    var root = ui.svg('<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>').size(160, 80)
+    var box = ui.layout(root, 0, 0, 480)
+    var epoch = ui.layout_epoch()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root_hashed(root, box, canvas, 160, 80, epoch)
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(ui.paint_cache_stats().misses == 1)
+
+    root.svg_doc.body = root.svg_doc.body + '<!-- body-only change -->'
+    ui.reset_paint_hash_cache()
+    ui.paint_root_hashed(root, box, canvas, 160, 80, epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(ui.paint_cache_stats().misses == 2)
     ui.reset_paint_hash_cache()
     ui.reset_paint_cache()
 }

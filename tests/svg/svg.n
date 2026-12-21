@@ -159,6 +159,13 @@ fn remove_svg_file(string path) {
     syscall.unlink(path) catch err {}
 }
 
+fn rename_svg_file(string old_path, string new_path):bool {
+    syscall.rename(old_path, new_path) catch err {
+        return false
+    }
+    return true
+}
+
 test 'shape subset and canonical paths' {
     var doc = ui.parse_svg('<svg viewBox="0 0 100 50"><rect x="1" y="2" width="10" height="20" fill="#ff0000"/><circle cx="30" cy="20" r="5"/><line x1="0" y1="0" x2="10" y2="10" stroke="blue"/><polyline points="1,2 3,4 5,6" stroke="green"/><polygon points="1,1 4,1 4,4" fill="#fff"/><path d="M 5 5 L 10 5 C 12 6 13 7 14 8 Q 15 9 16 10 Z"/></svg>')
     testing.assert(doc.ok)
@@ -695,6 +702,19 @@ test 'embedded file loader uses the same bounded path' {
     testing.assert(missing.svg_error().contains('opened'))
 }
 
+test 'file loader rejects an oversized file before reading it' {
+    var path = svg_temp_path('oversized')
+    var source = '<svg viewBox="0 0 10 10">'
+    for source.len() < 262145 {
+        source += 'x'
+    }
+    testing.assert(write_svg_file(path, source))
+    var doc = ui.parse_svg_file(path)
+    testing.assert(!doc.ok)
+    testing.assert(doc.error.contains('size limit'))
+    remove_svg_file(path)
+}
+
 test 'file-backed svg refresh reports visual and layout changes' {
     var path = svg_temp_path('refresh')
     var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>'
@@ -797,8 +817,8 @@ test 'file-backed svg refresh reports visual and layout changes' {
     root = rejected.node
     testing.assert(!root.children[1].svg_doc.ok)
     testing.assert(root.children[1].svg_error().contains('active element'))
-    testing.assert(root.children[1].style.aspect_w == 0)
-    testing.assert(root.children[1].style.aspect_h == 0)
+    testing.assert(root.children[1].style.aspect_w == 3)
+    testing.assert(root.children[1].style.aspect_h == 2)
     testing.assert(root.children[0].svg_doc.commands == inline_commands)
     testing.assert(root.children[2].text == 'tail')
 
@@ -809,8 +829,8 @@ test 'file-backed svg refresh reports visual and layout changes' {
     testing.assert(missing.layout_count == 1)
     root = missing.node
     testing.assert(root.children[1].svg_error().contains('opened'))
-    testing.assert(root.children[1].style.aspect_w == 0)
-    testing.assert(root.children[1].style.aspect_h == 0)
+    testing.assert(root.children[1].style.aspect_w == 3)
+    testing.assert(root.children[1].style.aspect_h == 2)
     var missing_again = ui.refresh_svg_files(root)
     testing.assert(!missing_again.changed)
     testing.assert(missing_again.visual_count == 0)
@@ -834,5 +854,107 @@ test 'file-backed svg refresh reports visual and layout changes' {
     testing.assert(!settled.changed)
     testing.assert(settled.visual_count == 0)
     testing.assert(settled.layout_count == 0)
+    remove_svg_file(path)
+}
+
+test 'file-backed svg refresh shares a bounded path scan cache' {
+    var path = svg_temp_path('scan-shared')
+    var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="#000000"/></svg>'
+    testing.assert(write_svg_file(path, initial))
+    var root = ui.column().with_children([
+        ui.svg_file(path),
+        ui.svg_file(path),
+    ])
+    var commands_before = root.children[0].svg_doc.commands
+    var first = ui.refresh_svg_files(root)
+    testing.assert(!first.changed)
+    var stats = ui.svg_refresh_stats()
+    testing.assert(stats.paths == 1)
+    testing.assert(stats.cache_hits == 1)
+    testing.assert(stats.refreshes == 1)
+    testing.assert(stats.overflow == 0)
+
+    var replacement = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="#ffffff"/></svg>'
+    testing.assert(replacement.len() == initial.len())
+    var temp = svg_temp_path('scan-shared-replacement')
+    testing.assert(write_svg_file(temp, replacement))
+    testing.assert(rename_svg_file(temp, path))
+    var second = ui.refresh_svg_files(root)
+    testing.assert(second.changed)
+    testing.assert(second.visual_count == 2)
+    testing.assert(second.layout_count == 0)
+    root = second.node
+    testing.assert(root.children[0].svg_doc.commands != commands_before)
+    testing.assert(root.children[0].svg_doc.commands == root.children[1].svg_doc.commands)
+    stats = ui.svg_refresh_stats()
+    testing.assert(stats.paths == 1)
+    testing.assert(stats.cache_hits == 1)
+    testing.assert(stats.refreshes == 1)
+    testing.assert(stats.overflow == 0)
+    remove_svg_file(path)
+
+    var missing = vec<ui.node_t>.cap_of(129)
+    var i = 0
+    for i < 129 {
+        missing.push(ui.svg_file(svg_temp_path(fmt.sprintf('scan-missing-%d', i))))
+        i += 1
+    }
+    var capped = ui.column().with_children(missing)
+    var result = ui.refresh_svg_files(capped)
+    testing.assert(!result.changed)
+    testing.assert(result.visual_count == 0)
+    stats = ui.svg_refresh_stats()
+    testing.assert(stats.paths == 128)
+    testing.assert(stats.cache_hits == 0)
+    testing.assert(stats.refreshes == 129)
+    testing.assert(stats.overflow == 1)
+}
+
+test 'file-backed svg layout refresh invalidates retained ancestors' {
+    var path = svg_temp_path('retained-refresh')
+    var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>'
+    testing.assert(write_svg_file(path, initial))
+
+    var svg = ui.svg_file(path).w(160)
+    var panel = ui.column().fill().with_children([svg])
+    var root = ui.column().w(480).with_children([
+        panel,
+        ui.button('tail'),
+    ])
+    var root_state = new ui.retained_node_t()
+    var panel_state = new ui.retained_node_t(parent = root_state, index = 0)
+    var svg_state = new ui.retained_node_t(parent = panel_state, index = 0)
+    root.retained = root_state
+    root.children[0].retained = panel_state
+    root.children[0].children[0].retained = svg_state
+
+    var first = ui.layout_retained(root, 0, 0, 480, 0, 600)
+    match ui.box_at_path(first, '0.0') {
+        is ui.box_t box -> { testing.assert(box.h == 80) }
+        is null -> { testing.assert(false) }
+    }
+    match ui.box_at_path(first, '0.1') {
+        is ui.box_t box -> { testing.assert(box.y == 80) }
+        is null -> { testing.assert(false) }
+    }
+
+    var square = '<svg viewBox="0 0 40 40"><rect x="2" y="2" width="30" height="18" fill="green"/></svg>'
+    testing.assert(write_svg_file(path, square))
+    var refreshed = ui.refresh_svg_files(root)
+    testing.assert(refreshed.changed)
+    testing.assert(refreshed.layout_count == 1)
+    root = refreshed.node
+    testing.assert(root.children[0].children[0].style.aspect_w == 1)
+    testing.assert(root.children[0].children[0].style.aspect_h == 1)
+
+    var second = ui.layout_retained(root, 0, 0, 480, 0, 600)
+    match ui.box_at_path(second, '0.0') {
+        is ui.box_t box -> { testing.assert(box.h == 160) }
+        is null -> { testing.assert(false) }
+    }
+    match ui.box_at_path(second, '0.1') {
+        is ui.box_t box -> { testing.assert(box.y == 160) }
+        is null -> { testing.assert(false) }
+    }
     remove_svg_file(path)
 }

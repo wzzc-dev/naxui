@@ -5724,13 +5724,71 @@ pub type svg_refresh_t = struct {
     int layout_count
 }
 
+pub type svg_refresh_stats_t = struct {
+    int paths
+    int cache_hits
+    int refreshes
+    int overflow
+}
+
+const SVG_REFRESH_PATH_CACHE_CAPACITY = 128
+
+{string: svg_doc_t} g_svg_refresh_paths = {}
+int g_svg_refresh_scan_active = 0
+int g_svg_refresh_path_count = 0
+int g_svg_refresh_cache_hits = 0
+int g_svg_refresh_refreshes = 0
+int g_svg_refresh_overflow = 0
+
+pub fn svg_refresh_scan_begin() {
+    g_svg_refresh_paths = {}
+    g_svg_refresh_scan_active = 1
+    g_svg_refresh_path_count = 0
+    g_svg_refresh_cache_hits = 0
+    g_svg_refresh_refreshes = 0
+    g_svg_refresh_overflow = 0
+}
+
+pub fn svg_refresh_scan_end() {
+    g_svg_refresh_scan_active = 0
+    g_svg_refresh_paths = {}
+}
+
+pub fn svg_refresh_stats():svg_refresh_stats_t {
+    return svg_refresh_stats_t{
+        paths: g_svg_refresh_path_count,
+        cache_hits: g_svg_refresh_cache_hits,
+        refreshes: g_svg_refresh_refreshes,
+        overflow: g_svg_refresh_overflow,
+    }
+}
+
+fn refresh_svg_file_cached(string path, svg_doc_t previous):svg_doc_t {
+    if g_svg_refresh_scan_active == 0 {
+        return refresh_svg_doc(path, previous)
+    }
+    if g_svg_refresh_paths.contains(path) {
+        g_svg_refresh_cache_hits += 1
+        return g_svg_refresh_paths[path]
+    }
+    var next = refresh_svg_doc(path, previous)
+    g_svg_refresh_refreshes += 1
+    if g_svg_refresh_paths.len() < SVG_REFRESH_PATH_CACHE_CAPACITY {
+        g_svg_refresh_paths[path] = next
+        g_svg_refresh_path_count += 1
+    } else {
+        g_svg_refresh_overflow += 1
+    }
+    return next
+}
+
 fn refresh_svg_files_at(node_t node):svg_refresh_t {
     var changed = false
     var visual = 0
     var layout = 0
     if node.kind == kind_t.SVG && node.image_path.len() > 0 {
         var previous = node.svg_doc
-        var next = refresh_svg_doc(node.image_path, previous)
+        var next = refresh_svg_file_cached(node.image_path, previous)
         var visual_changed = previous.ok != next.ok ||
             previous.error != next.error ||
             previous.commands != next.commands ||
@@ -5750,7 +5808,7 @@ fn refresh_svg_files_at(node_t node):svg_refresh_t {
             if visual_changed { visual += 1 }
             if layout_changed {
                 layout += 1
-                if next.ok && next.ratio_w > 0 && next.ratio_h > 0 {
+                if next.ratio_w > 0 && next.ratio_h > 0 {
                     node.style.aspect_w = next.ratio_w
                     node.style.aspect_h = next.ratio_h
                 } else {
@@ -5790,7 +5848,15 @@ fn refresh_svg_files_at(node_t node):svg_refresh_t {
 }
 
 pub fn refresh_svg_files(node_t root):svg_refresh_t {
-    return refresh_svg_files_at(root)
+    var outer_scan = g_svg_refresh_scan_active
+    if outer_scan == 0 {
+        svg_refresh_scan_begin()
+    }
+    var result = refresh_svg_files_at(root)
+    if outer_scan == 0 {
+        svg_refresh_scan_end()
+    }
+    return result
 }
 
 pub fn node_t.svg_error(self):string {
