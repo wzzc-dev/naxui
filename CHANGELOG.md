@@ -20,6 +20,12 @@ changes.
 - Expanded the restricted SVG parser with relative path commands, arcs,
   ellipses and rounded rectangles, and added deterministic rasterization of
   canonical SVG command streams in the soft backend.
+- File-backed SVG nodes now refresh during asset polling with pre/post stat and
+  byte-count checks, dev/ino/size/mtime/ctime fingerprints, a bounded
+  128-path shared scan cache, recursive retained-ancestor invalidation and
+  paint-body hashes. Invalid or missing files preserve the initial 3/2 aspect
+  ratio; native refresh validates window selection, clamps/reinstalls relayout
+  and bounds macOS idle waits to the next 500 ms poll deadline.
 - Added an opt-in Linux soft-CPU runtime for GTK3+GtkGLArea and X11 Cairo, with
   retained damage transport/present, grayscale-AA shapes, platform-rasterized
   text parity and localized retained text/foreground damage.
