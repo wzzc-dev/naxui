@@ -3,8 +3,10 @@
 
 from __future__ import annotations
 
+import datetime
 import pathlib
 import re
+import shlex
 import sys
 
 
@@ -12,6 +14,8 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 EXPECTED_SUITE_COUNT = 30
 EXPECTED_SHARD_COUNT = 3
 EXPECTED_PER_SHARD = 10
+EXPECTED_MACOS_SHARD_COUNT = 2
+EXPECTED_MACOS_PER_SHARD = EXPECTED_SUITE_COUNT // EXPECTED_MACOS_SHARD_COUNT
 LEGACY_ROSTER_PATH = "tests/tests.n"
 EXPECTED_BOOTSTRAP_TAG = "weekly.2026.50"
 EXPECTED_BOOTSTRAP_COMMIT = "f19737caacc3a7aa270a74ae79ff0cd67fe79bce"
@@ -62,9 +66,14 @@ ROSTER_RE = re.compile(
 )
 TOP_LEVEL_TEST_RE = re.compile(r"(?m)^test '")
 BASELINE_SHA_RE = re.compile(
-    r"(?<![0-9a-f])[0-9a-f]{7,40}(?![0-9a-f])"
+    r"`main`(?P<gap>[^\n]{0,32}?)`(?P<sha>[0-9a-f]{7,40})`"
+)
+BACKTICKED_SHA_RE = re.compile(r"`([0-9a-f]{7,40})`(?![0-9a-f])")
+SHA_CANDIDATE_RE = re.compile(
+    r"(?<![0-9A-Za-z_./#-])[0-9a-f]{7,40}(?![0-9A-Za-z_./-])"
 )
 BASELINE_DATE_RE = re.compile(r"\b20\d{2}-\d{2}-\d{2}\b")
+BASELINE_DATE_WINDOW = 64
 
 
 class Checker:
@@ -184,6 +193,168 @@ def parse_ps1_suites(text: str) -> list[str]:
     if not match:
         return []
     return re.findall(r"'([^']+)'", match.group(1))
+
+
+def script_path_pattern(script_path: str) -> re.Pattern[str]:
+    normalized_path = script_path.replace("\\", "/")
+    path_fragment = re.escape(normalized_path).replace("/", r"[\\/]")
+    return re.compile(
+        rf"(?<![A-Za-z0-9_.-])(?:\.(?:/|\\))?{path_fragment}"
+        r"(?![A-Za-z0-9_.-])"
+    )
+
+
+def workflow_invocations(text: str, script_path: str) -> list[str]:
+    script_pattern = script_path_pattern(script_path)
+    lines = text.splitlines()
+    commands: list[str] = []
+    index = 0
+    while index < len(lines):
+        stripped = lines[index].strip()
+        stripped = re.sub(
+            r"^(?:-\s*)?run\s*:\s*", "", stripped, count=1, flags=re.I
+        )
+        if stripped.startswith("#") or not script_pattern.search(stripped):
+            index += 1
+            continue
+        parts: list[str] = []
+        current = stripped
+        while True:
+            continuation = current.rstrip().endswith("\\")
+            if continuation:
+                current = current.rstrip()[:-1]
+            parts.append(current.strip())
+            if not continuation:
+                break
+            index += 1
+            if index >= len(lines):
+                break
+            current = lines[index].strip()
+        commands.append(" ".join(part for part in parts if part))
+        index += 1
+    return commands
+
+
+def normalize_script_token(token: str) -> str:
+    normalized = token.replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized
+
+
+def parse_workflow_tokens(command: str) -> list[str]:
+    return shlex.split(command.replace("\\", "/"), comments=True)
+
+
+def script_token_indices(tokens: list[str], script_path: str) -> list[int]:
+    target = normalize_script_token(script_path)
+    return [
+        index
+        for index, token in enumerate(tokens)
+        if normalize_script_token(token) == target
+    ]
+
+
+def is_shell_execution(tokens: list[str], script_index: int) -> bool:
+    if script_index == 0:
+        return True
+    executable = normalize_script_token(tokens[0])
+    name = executable.rsplit("/", 1)[-1].lower()
+    if name not in {"bash", "sh"}:
+        return False
+    options = tokens[1:script_index]
+    if options and options[-1] == "--":
+        options = options[:-1]
+    if "--" in options:
+        return False
+    for option in options:
+        if not option.startswith("-") or option == "-":
+            return False
+        if option.startswith("--") or any(
+            ch not in "euxvlBH" for ch in option[1:]
+        ):
+            return False
+    return True
+
+
+def is_windows_execution(tokens: list[str], script_index: int) -> bool:
+    if script_index == 0:
+        return True
+    if script_index == 1 and tokens[0] == "&":
+        return True
+    if script_index < 2:
+        return False
+    executable = normalize_script_token(tokens[0])
+    name = executable.rsplit("/", 1)[-1].lower()
+    if name not in {"pwsh", "pwsh.exe", "powershell", "powershell.exe"}:
+        return False
+    options = [token.lower() for token in tokens[1:script_index]]
+    allowed_options = {
+        "-file",
+        "-noprofile",
+        "-noninteractive",
+        "-nologo",
+    }
+    return (
+        bool(options)
+        and options[-1] == "-file"
+        and options.count("-file") == 1
+        and all(option in allowed_options for option in options)
+    )
+
+
+def workflow_continuation_issues(
+    workflow_text: str, script_path: str
+) -> list[str]:
+    script_pattern = script_path_pattern(script_path)
+    lines = workflow_text.splitlines()
+    issues: list[str] = []
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if script_pattern.search(stripped) and stripped.endswith("`"):
+            issues.append(
+                f"line {index + 1}: PowerShell backtick continuation "
+                "cannot be validated safely"
+            )
+        run_match = re.match(
+            r"^(?:-\s*)?run\s*:\s*(?!\||>)(.*)$", stripped
+        )
+        if run_match and script_pattern.search(run_match.group(1)):
+            header_indent = len(line) - len(line.lstrip(" "))
+            for following in lines[index + 1 :]:
+                if not following.strip():
+                    continue
+                if following.lstrip().startswith("#"):
+                    continue
+                following_indent = len(following) - len(following.lstrip(" "))
+                if following_indent > header_indent:
+                    issues.append(
+                        f"line {index + 1}: multi-line plain run scalar "
+                        "cannot be validated safely"
+                    )
+                break
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if not re.match(
+            r"^(?:-\s*)?run\s*:\s*>[1-9+-]*\s*$", stripped
+        ):
+            continue
+        header_indent = len(line) - len(line.lstrip(" "))
+        block_lines: list[str] = []
+        for following in lines[index + 1 :]:
+            if not following.strip():
+                block_lines.append(following)
+                continue
+            following_indent = len(following) - len(following.lstrip(" "))
+            if following_indent <= header_indent:
+                break
+            block_lines.append(following)
+        if script_pattern.search("\n".join(block_lines)):
+            issues.append(
+                f"line {index + 1}: folded run block cannot be "
+                "validated safely"
+            )
+    return issues
 
 
 def parse_shell_assignment(text: str, name: str) -> str:
@@ -309,14 +480,119 @@ def validate_roster(
 
 
 def validate_baseline(
-    checker: Checker, rel: str, content: str, context: str, require_date: bool = True
-) -> None:
-    if "main" not in content:
-        checker.add(rel, f"{context}: baseline omits `main`")
-    if not BASELINE_SHA_RE.search(content):
+    checker: Checker,
+    rel: str,
+    content: str,
+    context: str,
+    *,
+    reference: tuple[str, str] | None = None,
+) -> tuple[str, str] | None:
+    matches = list(BASELINE_SHA_RE.finditer(content))
+    raw_candidates = (
+        BACKTICKED_SHA_RE.findall(content)
+        + SHA_CANDIDATE_RE.findall(content)
+    )
+    candidates = sorted(
+        {
+            candidate
+            for candidate in raw_candidates
+            if re.search(r"[a-f]", candidate)
+        }
+    )
+    if len(matches) == 1:
+        candidates = sorted(set(candidates) | {matches[0].group("sha")})
+    if len(matches) != 1:
+        if matches:
+            checker.add(
+                rel,
+                f"{context}: multiple `main` baseline SHA pairs "
+                f"({len(matches)} found)",
+            )
+        else:
+            checker.add(
+                rel,
+                f"{context}: baseline omits a `main` commit SHA pair",
+            )
+    if not candidates:
         checker.add(rel, f"{context}: baseline omits a commit SHA")
-    if require_date and not BASELINE_DATE_RE.search(content):
-        checker.add(rel, f"{context}: baseline omits an ISO date")
+    elif len(candidates) > 1:
+        checker.add(
+            rel,
+            f"{context}: multiple candidate baseline SHAs "
+            f"{', '.join(candidates)}",
+        )
+    if len(matches) == 1 and len(candidates) == 1:
+        match_sha = matches[0].group("sha")
+        if match_sha != candidates[0]:
+            checker.add(
+                rel,
+                f"{context}: `main` baseline SHA {match_sha} conflicts with "
+                f"candidate {candidates[0]}",
+            )
+    if len(matches) != 1 or len(candidates) != 1:
+        return None
+
+    match = matches[0]
+    sha = match.group("sha")
+    sha_start = match.start("sha")
+    sha_end = match.end("sha")
+    nearby_dates: list[tuple[int, int, str]] = []
+    for date_match in BASELINE_DATE_RE.finditer(content):
+        if date_match.end() <= sha_start:
+            distance = sha_start - date_match.end()
+        elif date_match.start() >= sha_end:
+            distance = date_match.start() - sha_end
+        else:
+            distance = 0
+        if distance <= BASELINE_DATE_WINDOW:
+            nearby_dates.append(
+                (distance, date_match.start(), date_match.group(0))
+            )
+    if not nearby_dates:
+        checker.add(
+            rel,
+            f"{context}: baseline omits an ISO date within "
+            f"{BASELINE_DATE_WINDOW} characters of SHA {sha}",
+        )
+        return None
+
+    closest_distance = min(entry[0] for entry in nearby_dates)
+    closest = [
+        entry for entry in nearby_dates if entry[0] == closest_distance
+    ]
+    if len(closest) != 1:
+        date_candidates = sorted({entry[2] for entry in closest})
+        checker.add(
+            rel,
+            f"{context}: ambiguous baseline dates near SHA {sha}: "
+            f"{', '.join(date_candidates)}",
+        )
+        return None
+    date = closest[0][2]
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError as exc:
+        checker.add(
+            rel,
+            f"{context}: invalid baseline date {date} ({exc})",
+        )
+        return None
+
+    if reference is not None:
+        reference_sha, reference_date = reference
+        if sha != reference_sha:
+            checker.add(
+                rel,
+                f"{context}: baseline SHA {sha} does not match "
+                f"release readiness baseline {reference_sha}",
+            )
+        if date != reference_date:
+            checker.add(
+                rel,
+                f"{context}: baseline date {date} does not match "
+                f"release readiness baseline {reference_date}",
+            )
+    return sha, date
 
 
 def validate_suite_lists(
@@ -347,6 +623,171 @@ def validate_suite_lists(
             checker.add(rel, f"{context}: missing suites {', '.join(missing)}")
 
 
+def validate_macos_workflow_suites(
+    checker: Checker,
+    default_suites: list[str],
+    rel: str,
+    workflow_text: str,
+) -> None:
+    for issue in workflow_continuation_issues(
+        workflow_text, "scripts/test-nax-macos.sh"
+    ):
+        checker.add(rel, f"macOS workflow {issue}")
+    commands = workflow_invocations(
+        workflow_text, "scripts/test-nax-macos.sh"
+    )
+    if len(commands) != EXPECTED_MACOS_SHARD_COUNT:
+        checker.add(
+            rel,
+            f"macOS workflow has {len(commands)} Nax test invocation(s); "
+            f"expected {EXPECTED_MACOS_SHARD_COUNT}",
+        )
+    if not commands:
+        return
+
+    combined: list[str] = []
+    for number, command in enumerate(commands, start=1):
+        context = f"macOS workflow invocation {number}"
+        try:
+            tokens = parse_workflow_tokens(command)
+        except ValueError as exc:
+            checker.add(rel, f"{context}: cannot parse shell command ({exc})")
+            continue
+        indices = script_token_indices(tokens, "scripts/test-nax-macos.sh")
+        if len(indices) != 1:
+            checker.add(
+                rel,
+                f"{context}: expected exactly one test-nax-macos.sh "
+                f"invocation; found {len(indices)}",
+            )
+            continue
+        script_index = indices[0]
+        if not is_shell_execution(tokens, script_index):
+            checker.add(
+                rel,
+                f"{context}: command does not execute test-nax-macos.sh "
+                f"(found {tokens[0]!r} at token {script_index})",
+            )
+            continue
+        suites = tokens[script_index + 1 :]
+        if len(suites) != EXPECTED_MACOS_PER_SHARD:
+            checker.add(
+                rel,
+                f"{context}: found {len(suites)} suites; "
+                f"expected {EXPECTED_MACOS_PER_SHARD}",
+            )
+        validate_suite_lists(
+            checker,
+            default_suites,
+            rel,
+            suites,
+            context,
+            require_full_count=False,
+        )
+        combined.extend(suites)
+
+    duplicates = sorted(
+        {entry for entry in combined if combined.count(entry) > 1}
+    )
+    if duplicates:
+        checker.add(
+            rel,
+            f"macOS workflow executes suites in multiple invocations: "
+            f"{', '.join(duplicates)}",
+        )
+    missing = sorted(set(default_suites) - set(combined))
+    if missing:
+        checker.add(
+            rel,
+            f"macOS workflow omits suites from NAX_TESTS: "
+            f"{', '.join(missing)}",
+        )
+
+
+def parse_windows_suite_args(
+    args: list[str],
+) -> tuple[list[str] | None, str | None]:
+    if not args:
+        return [], None
+    match = re.fullmatch(r"(?i)-suite[=:](.*)", args[0])
+    if match and len(args) == 1:
+        value = match.group(1)
+    elif args[0].lower() == "-suite" and len(args) == 2:
+        value = args[1]
+    elif args[0].lower() == "-suite" and len(args) == 1:
+        return None, "-Suite must provide at least one suite path"
+    elif args[0].lower() == "-suite":
+        return None, (
+            "-Suite requires one comma-separated value; "
+            f"found {len(args) - 1} tokens"
+        )
+    else:
+        return None, f"unsupported argument {args[0]!r}"
+    if value.startswith("-"):
+        return None, f"unsupported argument {value!r}"
+    parts = value.split(",")
+    if not value or any(part == "" for part in parts):
+        return None, "empty suite path in -Suite value"
+    return parts, None
+
+
+def validate_windows_workflow_suites(
+    checker: Checker,
+    default_suites: list[str],
+    rel: str,
+    workflow_text: str,
+) -> None:
+    for issue in workflow_continuation_issues(
+        workflow_text, "scripts/test-nax.ps1"
+    ):
+        checker.add(rel, f"Windows workflow {issue}")
+    commands = workflow_invocations(workflow_text, "scripts/test-nax.ps1")
+    if len(commands) != 1:
+        checker.add(
+            rel,
+            f"Windows workflow has {len(commands)} Nax test invocation(s); "
+            "expected exactly 1",
+        )
+    for number, command in enumerate(commands, start=1):
+        context = f"Windows workflow invocation {number}"
+        try:
+            tokens = parse_workflow_tokens(command)
+        except ValueError as exc:
+            checker.add(rel, f"{context}: cannot parse shell command ({exc})")
+            continue
+        indices = script_token_indices(tokens, "scripts/test-nax.ps1")
+        if len(indices) != 1:
+            checker.add(
+                rel,
+                f"{context}: expected exactly one test-nax.ps1 invocation; "
+                f"found {len(indices)}",
+            )
+            continue
+        script_index = indices[0]
+        if not is_windows_execution(tokens, script_index):
+            checker.add(
+                rel,
+                f"{context}: command does not execute test-nax.ps1 "
+                f"(found {tokens[0]!r} at token {script_index})",
+            )
+            continue
+        args = tokens[script_index + 1 :]
+        if not args:
+            continue
+        suites, error = parse_windows_suite_args(args)
+        if error:
+            checker.add(rel, f"{context}: {error}")
+            continue
+        validate_suite_lists(
+            checker,
+            default_suites,
+            rel,
+            suites,
+            context,
+            require_full_count=True,
+        )
+
+
 def main() -> int:
     checker = Checker()
     test_nax_sh = "scripts/test-nax.sh"
@@ -358,6 +799,13 @@ def main() -> int:
     capabilities = "docs/capabilities.md"
     readiness = "docs/production-readiness.md"
     packaging = "docs/packaging.md"
+
+    readiness_baseline = checker.line_with(
+        readiness, "审计与推进基线", "release readiness baseline"
+    )
+    baseline_reference = validate_baseline(
+        checker, readiness, readiness_baseline, "release readiness baseline"
+    )
 
     default_suites = parse_bash_array(checker.text(test_nax_sh), "NAX_TESTS")
     macos_suites = parse_bash_array(checker.text(test_nax_macos), "NAX_TESTS")
@@ -520,8 +968,18 @@ def main() -> int:
     checker.require(
         workflow_linux, "python3 scripts/ci/check-release-truth.py"
     )
-    checker.require(workflow_macos, "./scripts/test-nax-macos.sh")
-    checker.require(workflow_windows, "scripts/test-nax.ps1")
+    validate_macos_workflow_suites(
+        checker,
+        default_suites,
+        workflow_macos,
+        checker.text(workflow_macos),
+    )
+    validate_windows_workflow_suites(
+        checker,
+        default_suites,
+        workflow_windows,
+        checker.text(workflow_windows),
+    )
     checker.forbid(
         workflow_linux, checker.text(workflow_linux), ["9-10"], "Linux CI shard docs"
     )
@@ -814,7 +1272,13 @@ def main() -> int:
             "Nax core suite row",
             legacy=True,
         )
-        validate_baseline(checker, rel, row, "Nax core suite row")
+        validate_baseline(
+            checker,
+            rel,
+            row,
+            "Nax core suite row",
+            reference=baseline_reference,
+        )
         checker.forbid(
             rel,
             row,
@@ -916,8 +1380,20 @@ def main() -> int:
     en_state = checker.line_with(
         readme_en, "**Current state:**", "README current state"
     )
-    validate_baseline(checker, readme_zh, zh_state, "README current state")
-    validate_baseline(checker, readme_en, en_state, "README current state")
+    validate_baseline(
+        checker,
+        readme_zh,
+        zh_state,
+        "README current state",
+        reference=baseline_reference,
+    )
+    validate_baseline(
+        checker,
+        readme_en,
+        en_state,
+        "README current state",
+        reference=baseline_reference,
+    )
 
     def workflow_rows(rel: str, linux_prefix: str, macos_prefix: str, windows_prefix: str, english: bool) -> None:
         linux_row = checker.line_starting(rel, linux_prefix, "CI workflow coverage row")
@@ -1041,15 +1517,6 @@ def main() -> int:
         english=True,
     )
 
-    readiness_baseline = checker.line_with(
-        readiness, "审计与推进基线", "release readiness baseline"
-    )
-    validate_baseline(
-        checker, readiness, readiness_baseline, "release readiness baseline"
-    )
-    if "main" not in readiness_baseline:
-        checker.add(readiness, "release readiness baseline omits `main`")
-
     readiness_rows = {
         "serializer": checker.line_starting(
             readiness,
@@ -1127,7 +1594,13 @@ def main() -> int:
         f"**{total_tests}/{total_tests}**",
         "cache mapping row",
     )
-    validate_baseline(checker, readiness, cache_row, "cache mapping row")
+    validate_baseline(
+        checker,
+        readiness,
+        cache_row,
+        "cache mapping row",
+        reference=baseline_reference,
+    )
     widget_row = readiness_rows["widgets"]
     checker.require_content(
         readiness,
@@ -1214,6 +1687,7 @@ def main() -> int:
         capabilities,
         capabilities_baseline_flat,
         "capabilities current baseline",
+        reference=baseline_reference,
     )
     checker.require_content(
         capabilities,
@@ -1285,6 +1759,7 @@ def main() -> int:
         capabilities,
         capabilities_roster,
         "capabilities suite roster",
+        reference=baseline_reference,
     )
     checker.require_content(
         capabilities,
@@ -1712,14 +2187,18 @@ def main() -> int:
             print(f"- {error}", file=sys.stderr)
         return 1
 
+    baseline_summary = (
+        f"{baseline_reference[0]} @ {baseline_reference[1]}"
+        if baseline_reference is not None
+        else "unresolved"
+    )
     print(
         f"release truth: OK: {len(default_suites)} suites, "
         f"{total_tests} tests, {len(shards)} shards x "
         f"{EXPECTED_PER_SHARD}; bootstrap {bootstrap_tag}/"
         f"{bootstrap_commit[:7]} with {len(patch_paths)} patches; "
         f"benchmark {bench_tag}; baseline `main` "
-        f"{BASELINE_SHA_RE.search(readiness_baseline).group(0)} @ "
-        f"{BASELINE_DATE_RE.search(readiness_baseline).group(0)}"
+        f"{baseline_summary}"
     )
     return 0
 

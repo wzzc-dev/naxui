@@ -124,7 +124,9 @@ jobs:
             iso-codes dpkg-dev rpm cpio openssl
 
       - name: Release truth docs check
-        run: python3 scripts/ci/check-release-truth.py
+        run: |
+          python3 scripts/ci/check-release-truth.py
+          python3 tests/toolchain/release_truth_check_test.py
 
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh
