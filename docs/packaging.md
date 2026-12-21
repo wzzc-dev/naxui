@@ -385,6 +385,23 @@ ad-hoc 或 unsigned 写成 Developer ID/公证。
 
 ## 9. Release workflow
 
+### 发布前检查清单
+
+```bash
+git diff --check
+./scripts/ci/linux-test-shard.sh --check
+python3 scripts/ci/check-release-truth.py
+./scripts/test-nax.sh                 # macOS: ./scripts/test-nax-macos.sh; Windows: pwsh -NoProfile -File scripts/test-nax.ps1
+./scripts/test-update-manifest.sh
+./scripts/verify-release-artifacts.sh artifacts
+```
+
+- 版本与源码真相：确认 `package.toml` 的 `version`（当前 `0.2.6`）与发布标签及预期产物一致；`git diff --check`、`./scripts/ci/linux-test-shard.sh --check`（当前 30 套件、每 shard 10 个）和 `scripts/ci/check-release-truth.py`（文档计数、pin/patch 与 CI 分区）必须通过。
+- 测试与平台产物：在对应平台运行适用的 Nax 全量测试、`tests/updater/test-naxui-update.sh`、`./scripts/test-linux-packages.sh`、`pwsh -NoProfile -File scripts/test-windows-installer.ps1`、macOS app/DMG 打包及对应 native smoke；缺少对应平台时以 CI/release job 为准，不在本地宣称已通过。
+- 汇总产物：下载三个平台 job 的全部 artifacts 后运行 `./scripts/verify-release-artifacts.sh artifacts`。脚本要求 7 个 `*.sha256`、3 个 native 归档、1 套 deb/rpm/DMG/`NaxUI.app`/NSIS，并生成、验证 7 个更新清单；单个清单可用 `./scripts/verify-update-manifest.sh` 复核，清单生成/签名/篡改测试用 `./scripts/test-update-manifest.sh`。
+- 签名 fail-closed：触发 `v*` tag 或 `workflow_dispatch` 前明确仓库变量 `NAXUI_REQUIRE_SIGNING` 与 `NAXUI_REQUIRE_UPDATE_SIGNING`。`NAXUI_REQUIRE_SIGNING=1` 要求 macOS Developer ID + 公证、Windows native zip/安装器签名，且 Linux 因没有 native code signing 直接失败；`NAXUI_REQUIRE_UPDATE_SIGNING=1` 需要同时配置 Ed25519 私钥与 key id。macOS/Windows 平台签名 secrets 只配置一部分会在配置步骤失败；更新签名私钥与 key id 只配置一项会在 verify job 的产物校验阶段失败，均不会静默降级。
+- 发布边界：`workflow_dispatch` 只上传 Actions artifacts；`v*` tag 只有在 verify job 通过后才创建或更新 GitHub Release。
+
 `.github/workflows/release.yml` 只由 `workflow_dispatch` 或 `v*` tag
 触发，不会在普通 PR 自动运行。三个平台 job 继续构建并校验原有
 tar.gz/zip；新增步骤构建并上传 DMG、deb/rpm、NSIS 安装器和外部

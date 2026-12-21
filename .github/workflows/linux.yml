@@ -23,9 +23,9 @@ permissions:
 # target they build themselves. The four example builds have their own two jobs
 # so the native job stays off the critical path.
 #
-# Every Nax suite links the whole core, so the 29-suite serial run exceeds the
-# job budget. linux-tests therefore has three matrix shards of 9-10 suites
-# each; scripts/ci/linux-test-shard.sh owns the partition and validates it.
+# Every Nax suite links the whole core, so the 30-suite serial run exceeds the
+# job budget. linux-tests therefore has three matrix shards of 10 suites each;
+# scripts/ci/linux-test-shard.sh owns the partition and validates it.
 jobs:
   linux-tests:
     name: test suites and updater (shard ${{ matrix.shard }})
@@ -78,8 +78,8 @@ jobs:
           NAXUI_TEST_SUITE_TIMEOUT_SECONDS: "600"
         run: |
           mapfile -t suites < <(./scripts/ci/linux-test-shard.sh "${{ matrix.shard }}")
-          if [[ ${#suites[@]} -lt 9 || ${#suites[@]} -gt 10 ]]; then
-            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 9-10" >&2
+          if [[ ${#suites[@]} -ne 10 ]]; then
+            echo "error: shard ${{ matrix.shard }} yielded ${#suites[@]} suites; expected 10" >&2
             exit 1
           fi
           ./scripts/test-nax.sh "${suites[@]}"
@@ -122,6 +122,11 @@ jobs:
             at-spi2-core libatspi2.0-0t64 python3-pyatspi python3-gi \
             gir1.2-atspi-2.0 ibus ibus-libpinyin ibus-gtk3 xdotool jq \
             iso-codes dpkg-dev rpm cpio openssl
+
+      - name: Release truth docs check
+        run: |
+          python3 scripts/ci/check-release-truth.py
+          python3 tests/toolchain/release_truth_check_test.py
 
       - name: Bootstrap pinned Nax
         run: ./scripts/bootstrap-nax.sh

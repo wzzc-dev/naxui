@@ -50,7 +50,8 @@ usage() {
 usage: linux-test-shard.sh {a|b|c|--check}
 
 Print the Nax suite paths owned by one Linux CI shard, or verify that the three
-shards are a disjoint, complete 9-10 suite partition of scripts/test-nax.sh.
+shards are a disjoint, complete 30-suite partition of scripts/test-nax.sh with
+10 suites per shard.
 EOF
     exit 2
 }

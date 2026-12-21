@@ -209,7 +209,8 @@ jobs:
             tests/visuals/visuals.n \
             tests/desktop/desktop.n \
             tests/desktop_shell/desktop_shell.n \
-            tests/svg/svg.n
+            tests/svg/svg.n \
+            tests/fuzz/fuzz.n
 
   macos-native-apps:
     name: native apps
