@@ -8,10 +8,12 @@ TEXT_SNAPSHOT_BIN="${NAXUI_SMOKE_TEXT_SNAPSHOT_BIN:-$ROOT/build-linux/soft-text-
 GATE_BIN="${NAXUI_SMOKE_GATE_BIN:-$ROOT/build-linux/soft-window-gate-probe}"
 WINDOW_BIN="${NAXUI_SMOKE_BIN:-$ROOT/build-linux/window-state-probe}"
 DAMAGE_BIN="${NAXUI_SMOKE_DAMAGE_BIN:-$ROOT/build-linux/soft-damage-probe}"
+ASSET_BIN="${NAXUI_SMOKE_ASSET_BIN:-$ROOT/build-linux/soft-asset-probe}"
 OUTDIR="${NAXUI_SMOKE_OUTDIR:-$ROOT/build-linux/smoke/soft-runtime}"
 TITLE_GATE="NaxUI Soft Window Gate Probe"
 TITLE_WINDOW="NaxUI Window State Probe"
 TITLE_DAMAGE="NaxUI Soft Damage Probe"
+TITLE_ASSET="NaxUI Soft Asset Probe"
 
 for tool in xvfb-run xdotool xprop xwininfo openbox gcc pkg-config; do
     if ! command -v "$tool" >/dev/null 2>&1; then
@@ -41,9 +43,13 @@ gcc -std=c11 -O2 $(pkg-config --cflags x11 libpng) \
 gcc -std=c11 -O2 $(pkg-config --cflags libpng) \
     "$ROOT/tests/smoke/png_rgb_compare.c" $(pkg-config --libs libpng) \
     -o "$HELPERS/png_rgb_compare"
+gcc -std=c11 -O2 $(pkg-config --cflags libpng) \
+    "$ROOT/tests/smoke/png_solid_write.c" $(pkg-config --libs libpng) \
+    -o "$HELPERS/png_solid_write"
 X11_CTL="$HELPERS/x11_ctl"
 X11_CAPTURE="$HELPERS/x11_capture"
 PNG_COMPARE="$HELPERS/png_rgb_compare"
+PNG_WRITE="$HELPERS/png_solid_write"
 
 FC_CONF_DIR="$(pkg-config --variable=confdir fontconfig 2>/dev/null || true)"
 if [[ -z "$FC_CONF_DIR" || ! -f "$FC_CONF_DIR/fonts.conf" ]]; then
@@ -80,6 +86,7 @@ ensure_probe "$TEXT_SNAPSHOT_BIN" \
 ensure_probe "$GATE_BIN" "$ROOT/tests/soft_window_gate_probe/soft_window_gate_probe.n"
 ensure_probe "$WINDOW_BIN" "$ROOT/examples/window_state_probe/window_state_probe.n"
 ensure_probe "$DAMAGE_BIN" "$ROOT/tests/soft_damage_probe/soft_damage_probe.n"
+ensure_probe "$ASSET_BIN" "$ROOT/tests/soft_asset_probe/soft_asset_probe.n"
 
 PROBE_PID=""
 WM_PID=""
@@ -268,6 +275,29 @@ compare_png_different() {
     if (( mismatched <= 0 )); then
         fail "$label: images unexpectedly match RGB pixels: $line"
     fi
+    printf 'soft-runtime %s %s\n' "$label" "$line"
+}
+
+compare_png_outside() {
+    local label="$1"
+    local left="$2"
+    local right="$3"
+    local dimensions="$4"
+    local rect="$5"
+    local compared="$6"
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$OUTDIR/compare.log"
+    CURRENT_ERR="$OUTDIR/compare.err"
+    local line=""
+    if ! line="$("$PNG_COMPARE" --outside "$left" "$right" "$rect")" \
+            2>"$CURRENT_ERR"; then
+        fail "RGB pixel comparison outside damage failed"
+    fi
+    printf '%s\n' "$line" >"$CURRENT_OUT"
+    expect_field "$line" dimensions "$dimensions" "$label"
+    expect_field "$line" excluded "$rect" "$label"
+    expect_field "$line" compared "$compared" "$label"
+    expect_field "$line" mismatched 0 "$label"
     printf 'soft-runtime %s %s\n' "$label" "$line"
 }
 
@@ -472,10 +502,31 @@ expect_damage_base() {
     expect_field "$line" upload_failures 0 "$label"
 }
 
+wait_asset_report() {
+    local stage="$1"
+    local out="$2"
+    local deadline=$((SECONDS + 25))
+    local needle="[soft-asset-probe] mode=window stage=$stage "
+    while (( SECONDS < deadline )); do
+        local line=""
+        line="$(grep -F "$needle" "$out" | tail -1 || true)"
+        if [[ -n "$line" ]]; then
+            WAIT_REPORT_LINE="$line"
+            return 0
+        fi
+        if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+            fail "probe exited before soft-asset-probe report: $stage"
+        fi
+        sleep 0.1
+    done
+    fail "missing soft-asset-probe report: $stage"
+}
+
 mkdir -p "$OUTDIR/snapshot" "$OUTDIR/snapshot-text" "$OUTDIR/fail-closed" \
     "$OUTDIR/gate-gtk" "$OUTDIR/gate-cairo" \
     "$OUTDIR/window-gtk" "$OUTDIR/window-cairo" \
-    "$OUTDIR/damage-gtk" "$OUTDIR/damage-cairo"
+    "$OUTDIR/damage-gtk" "$OUTDIR/damage-cairo" \
+    "$OUTDIR/asset-gtk" "$OUTDIR/asset-cairo"
 
 run_success "snapshot-auto" \
     "$OUTDIR/snapshot/auto.out" "$OUTDIR/snapshot/auto.err" \
@@ -951,5 +1002,158 @@ run_damage_probe damage-cairo "$OUTDIR/damage-cairo" \
     soft-cpu-cairo-copy-damage soft-cpu-cairo-copy-full-frame \
     NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
     NAXUI_GL_DEBUG=1 "$DAMAGE_BIN"
+
+run_asset_probe() {
+    local label="$1"
+    local dir="$2"
+    local backend="$3"
+    local capability="$4"
+    local partial_reason="$5"
+    local full_reason="$6"
+    shift 6
+    local probe_out="$dir/probe.out"
+    local probe_err="$dir/probe.err"
+    local marker_dir="$dir/markers"
+    local live_asset="$dir/live.png"
+    local replacement_asset="$dir/replacement.png"
+    local initial_png="$dir/initial.png"
+    local after_png="$dir/after.png"
+    local fresh_png="$dir/fresh.png"
+    local fresh_out="$dir/fresh.out"
+    local fresh_err="$dir/fresh.err"
+    mkdir -p "$marker_dir"
+    if [[ -e "$marker_dir/marker-1" ]]; then
+        unlink "$marker_dir/marker-1"
+    fi
+
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+    "$PNG_WRITE" "$live_asset" 48 48 224 60 92 || \
+        fail "could not write initial image asset"
+
+    env -u NAXUI_NATIVE -u GDK_SCALE \
+        NAXUI_SOFT_ASSET_PATH="$live_asset" \
+        NAXUI_SOFT_ASSET_MARKERS="$marker_dir" "$@" \
+        >"$probe_out" 2>"$probe_err" &
+    PROBE_PID=$!
+    local window=""
+    window="$(wait_for_window "$TITLE_ASSET")" || \
+        fail "asset window did not appear"
+    local hex_window=""
+    hex_window="$(printf '0x%x\n' "$window")"
+
+    wait_asset_report after-initial "$probe_out"
+    local line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$full_reason" \
+        "$label-initial"
+    expect_number_at_least "$line" frames 1 "$label-initial"
+    expect_number_at_least "$line" full_frames 1 "$label-initial"
+    expect_field "$line" damaged_frames 0 "$label-initial"
+    expect_number_at_least "$line" skipped_frames 0 "$label-initial"
+    expect_area_or_skip "$line" 72800 72800 0 "$label-initial"
+    expect_field "$line" partial_transfer_frames 0 "$label-initial"
+    expect_field "$line" partial_present_frames 0 "$label-initial"
+    local initial_full_frames=""
+    if ! initial_full_frames="$(field_value "$line" full_frames)"; then
+        fail "$label-initial: field full_frames is missing in: $line"
+    fi
+    capture_window "$label-initial" "$hex_window" \
+        "$initial_png" 260 280
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    "$PNG_WRITE" "$replacement_asset" 48 48 40 132 232 || \
+        fail "could not write replacement image asset"
+    mv -f "$replacement_asset" "$live_asset" || \
+        fail "could not atomically replace image asset"
+    : >"$marker_dir/marker-1"
+    wait_asset_report asset-refresh "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-refresh"
+    expect_number_at_least "$line" frames 2 "$label-refresh"
+    expect_field "$line" full_frames "$initial_full_frames" "$label-refresh"
+    expect_field "$line" damaged_frames 1 "$label-refresh"
+    expect_number_at_least "$line" skipped_frames 0 "$label-refresh"
+    expect_area_or_skip "$line" 2704 2704 1 "$label-refresh"
+    expect_field "$line" partial_transfer_frames 1 "$label-refresh"
+    local expected_present=0
+    if [[ "$capability" == "2" ]]; then
+        expected_present=1
+    fi
+    expect_field "$line" partial_present_frames "$expected_present" \
+        "$label-refresh"
+    capture_window "$label-refresh" "$hex_window" \
+        "$after_png" 260 280
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    local -a snapshot_env=()
+    if [[ "$backend" == "linux-x11-cairo+soft" ]]; then
+        snapshot_env=(-u GDK_SCALE NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo)
+    else
+        snapshot_env=(-u NAXUI_NATIVE -u GDK_SCALE NAXUI_RENDER_BACKEND=soft)
+    fi
+    run_success "$label-snapshot-fresh" "$fresh_out" "$fresh_err" \
+        env "${snapshot_env[@]}" \
+        NAXUI_SOFT_ASSET_PATH="$live_asset" \
+        NAXUI_SOFT_ASSET_MARKERS="$marker_dir" \
+        "$ASSET_BIN" --snapshot "$fresh_png"
+    local fresh_line=""
+    fresh_line="$(grep -F 'mode=snapshot stage=snapshot-after ' \
+        "$fresh_out" | tail -1 || true)"
+    if [[ -z "$fresh_line" ]]; then
+        CURRENT_LABEL="$label-snapshot-fresh"
+        CURRENT_OUT="$fresh_out"
+        CURRENT_ERR="$fresh_err"
+        fail "asset snapshot probe omitted snapshot-after report"
+    fi
+    expect_field "$fresh_line" render soft-cpu "$label-snapshot"
+    expect_field "$fresh_line" reason soft-cpu-png "$label-snapshot"
+    expect_field "$fresh_line" active 1 "$label-snapshot"
+    expect_field "$fresh_line" frames 1 "$label-snapshot"
+    expect_field "$fresh_line" full_frames 1 "$label-snapshot"
+    expect_field "$fresh_line" damaged_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" skipped_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" last_area 72800 "$label-snapshot"
+    expect_field "$fresh_line" last_rects 0 "$label-snapshot"
+    expect_field "$fresh_line" upload_failures 0 "$label-snapshot"
+    expect_field "$fresh_line" partial_transfer_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" partial_present_frames 0 "$label-snapshot"
+
+    compare_png_different "$label-initial-after-diff" \
+        "$initial_png" "$after_png" \
+        260x280 0,0,260,280 72800
+    compare_png_outside "$label-initial-after-outside-parity" \
+        "$initial_png" "$after_png" \
+        260x280 14,14,52,52 70096
+    compare_png "$label-after-fresh-parity" \
+        "$after_png" "$fresh_png" \
+        260x280 0,0,260,280 72800
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    "$X11_CTL" close "$hex_window" || fail "could not request asset close"
+    CURRENT_LABEL="$label-close"
+    wait_for_exit "$PROBE_PID" 10 "$label-close"
+    if [[ "$WAIT_STATUS" -ne 0 ]]; then
+        fail "asset probe exited $WAIT_STATUS after close"
+    fi
+    if grep -E "GL shader setup failed|glCreateShader failed|BadWindow|could not apply" \
+            "$probe_err" >/dev/null; then
+        fail "asset runtime emitted a GL/X11 error"
+    fi
+}
+
+run_asset_probe asset-gtk "$OUTDIR/asset-gtk" \
+    linux-gtk3-opengl+soft 2 \
+    soft-cpu-gl-subimage-damage-present soft-cpu-gl-upload-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_GL_DEBUG=1 "$ASSET_BIN"
+run_asset_probe asset-cairo "$OUTDIR/asset-cairo" \
+    linux-x11-cairo+soft 2 \
+    soft-cpu-cairo-copy-damage soft-cpu-cairo-copy-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
+    NAXUI_GL_DEBUG=1 "$ASSET_BIN"
 
 echo "soft-window-linux-smoke PASS"

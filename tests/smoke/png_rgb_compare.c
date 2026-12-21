@@ -1,5 +1,6 @@
-// Compare the RGB pixels of two PNG images, either across the full image or
-// inside one rectangle, or report text ink and antialias coverage for one image.
+// Compare the RGB pixels of two PNG images, either across the full image,
+// inside one rectangle, or outside one rectangle, or report text ink and
+// antialias coverage for one image.
 // Alpha is ignored so Cairo ARGB32 and soft premultiplied ARGB encodings can be
 // compared on opaque primitive regions without treating alpha-channel byte
 // differences as failures.
@@ -127,16 +128,21 @@ static int decode_png(const char *path, decoded_png_t *out) {
 static void usage(const char *argv0) {
     fprintf(stderr,
             "usage: %s <left.png> <right.png> [x,y,w,h]\n"
+            "       %s --outside <left.png> <right.png> x,y,w,h\n"
             "       %s --coverage <png>\n",
-            argv0, argv0);
+            argv0, argv0, argv0);
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3 || argc > 4) {
+    if (argc < 2) {
         usage(argv[0]);
         return 2;
     }
-    if (argc == 3 && strcmp(argv[1], "--coverage") == 0) {
+    if (strcmp(argv[1], "--coverage") == 0) {
+        if (argc != 3) {
+            usage(argv[0]);
+            return 2;
+        }
         decoded_png_t image;
         if (!decode_png(argv[2], &image)) return 2;
         long ink = 0;
@@ -163,28 +169,54 @@ int main(int argc, char **argv) {
         return 0;
     }
 
-    int rect_requested = argc == 4;
+    int outside_requested = 0;
+    const char *left_path = NULL;
+    const char *right_path = NULL;
+    const char *rect_text = NULL;
+    if (strcmp(argv[1], "--outside") == 0) {
+        if (argc != 5) {
+            usage(argv[0]);
+            return 2;
+        }
+        outside_requested = 1;
+        left_path = argv[2];
+        right_path = argv[3];
+        rect_text = argv[4];
+    } else {
+        if (argc < 3 || argc > 4) {
+            usage(argv[0]);
+            return 2;
+        }
+        left_path = argv[1];
+        right_path = argv[2];
+        if (argc == 4) {
+            rect_text = argv[3];
+        }
+    }
+
+    int rect_requested = rect_text != NULL;
     int x = 0, y = 0, w = 0, h = 0;
     if (rect_requested &&
-        (!parse_rect(argv[3], &x, &y, &w, &h) || x < 0 || y < 0 || w <= 0 || h <= 0)) {
+        (!parse_rect(rect_text, &x, &y, &w, &h) ||
+         x < 0 || y < 0 || w <= 0 || h <= 0)) {
         fprintf(stderr,
                 "png_rgb_compare: bad rect %s; expected non-negative x,y and positive w,h\n",
-                argv[3]);
+                rect_text);
         return 2;
     }
 
     decoded_png_t left;
     decoded_png_t right;
-    if (!decode_png(argv[1], &left)) return 2;
-    if (!decode_png(argv[2], &right)) {
+    if (!decode_png(left_path, &left)) return 2;
+    if (!decode_png(right_path, &right)) {
         decoded_png_free(&left);
         return 2;
     }
     if (left.width != right.width || left.height != right.height) {
         fprintf(stderr,
                 "png_rgb_compare: dimension mismatch: %s=%dx%d %s=%dx%d\n",
-                argv[1], left.width, left.height,
-                argv[2], right.width, right.height);
+                left_path, left.width, left.height,
+                right_path, right.width, right.height);
         decoded_png_free(&left);
         decoded_png_free(&right);
         return 1;
@@ -211,12 +243,15 @@ int main(int argc, char **argv) {
     int first_y = -1;
     unsigned char first_left_r = 0, first_left_g = 0, first_left_b = 0;
     unsigned char first_right_r = 0, first_right_g = 0, first_right_b = 0;
-    for (int py = y; py < y + h; ++py) {
+    for (int py = 0; py < left.height; ++py) {
         const unsigned char *left_row =
             left.pixels + (size_t) py * left.row_bytes;
         const unsigned char *right_row =
             right.pixels + (size_t) py * right.row_bytes;
-        for (int px = x; px < x + w; ++px) {
+        for (int px = 0; px < left.width; ++px) {
+            int inside = px >= x && px < x + w && py >= y && py < y + h;
+            if (outside_requested && inside) continue;
+            if (!outside_requested && !inside) continue;
             const unsigned char *lp =
                 left_row + (size_t) px * (size_t) left.channels;
             const unsigned char *rp =
@@ -237,8 +272,13 @@ int main(int argc, char **argv) {
         }
     }
 
-    printf("dimensions=%dx%d rect=%d,%d,%d,%d compared=%ld mismatched=%ld\n",
-           left.width, left.height, x, y, w, h, compared, mismatched);
+    if (outside_requested) {
+        printf("dimensions=%dx%d excluded=%d,%d,%d,%d compared=%ld mismatched=%ld\n",
+               left.width, left.height, x, y, w, h, compared, mismatched);
+    } else {
+        printf("dimensions=%dx%d rect=%d,%d,%d,%d compared=%ld mismatched=%ld\n",
+               left.width, left.height, x, y, w, h, compared, mismatched);
+    }
     decoded_png_free(&left);
     decoded_png_free(&right);
     if (mismatched != 0) {

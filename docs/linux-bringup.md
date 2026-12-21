@@ -723,7 +723,7 @@ GL 文本仍按原始字号生成 Pango 纹理，再由变换后的 quad 缩放/
 | Native 事件传播 | 是 | GTK3+GtkGLArea 与 X11/EGL 真实点击通过 | `tests/smoke/event_linux_smoke.sh` 使用 `xdotool` 验证 capture → target → bubble、capture `stop()` 阻断 target/bubble；证据在 [`docs/evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md) |
 | Native color emoji | 是 | Xvfb + 本地解包 Noto Color Emoji 像素检查通过 | `state=color`、简单 😀 黄色连通域；空 fontconfig 对照 `state=monochrome`；ZWJ family 受该字体灰度占位限制 |
 | Native transform | 是 | Xvfb 中 GTK3+GL、X11/EGL、Cairo 均通过 | `tests/smoke/transform_linux_smoke.sh` 校验像素和两次真实点击；旋转 clip 为保守 AABB，GL 文本为纹理仿射 |
-| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage（含 label 文本/前景局部 damage 与 `fg→expose` parity）、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
+| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage（含 label 文本/前景、file-backed image 原子替换后 `14,14,52,52`/2704 px 局部 damage、`fg→expose` parity）、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_asset_probe` 验证图片热刷新 fresh snapshot parity；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
 | 硬件 GPU / DRM Wayland | 探针可用 | 本机受阻 | `card0=bochs-drm`、无 `renderD*`、无 seat、renderer=llvmpipe；不声称硬件证据 |
 | portable ABI | 是 | 启动输出 scaffold | 不是窗口后端 |
 | macOS（独立验证） | 见 `docs/macos-bringup.md` | 已在 macOS 26.3 arm64 验证 Cocoa + CoreGraphics 窗口、截图、点击/键盘、resize 和 WKWebView 载体 | 非本轮 Linux 结果 |
@@ -1104,7 +1104,7 @@ remains future work and requires a desktop entry with file/URL associations,
 default handler registration, a running-instance IPC/handoff path,
 GtkRecentManager integration, and a verified relaunch helper.
 
-## 12. Opt-in Linux soft-CPU runtime transport (2026-12-20)
+## 12. Opt-in Linux soft-CPU runtime transport (2026-12-20; image hot-refresh 2026-12-21)
 
 `NAXUI_RENDER_BACKEND=auto|reference|soft` selects the Linux native transport.
 `auto` and `reference` preserve the existing GTK/X11/Cairo platform paths and
@@ -1157,6 +1157,20 @@ layout epoch and reset only the paint hash cache, enabling retained damage
 plans instead of forcing a full frame. Composited-list scroll remains
 unsupported under soft transport and stays outside this retained damage path.
 
+File-backed image hot-refresh is localized on both accepted hosts. `native/image.c`
+tracks path, dev/ino, size, and mtime for decoded image assets; the native loop's
+500 ms `nu_asset_poll()` detects an atomic replacement, bumps `asset_epoch`,
+clears the bounded soft image cache, and marks soft windows dirty. When the
+scene epoch moves, `present_plan` adds IMAGE/SVG command bounds inflated by
+`PRESENT_REACH=2` to the damage region, so retained presentation repaints only
+the image rectangle instead of forcing a full frame. For a 48×48 image at
+`16,16` in a 260×280 window, the declared damage expectation is
+`expected_damage_rect=14,14,52,52`; the unit test asserts the exact
+`14,14,52,52` rectangle, while runtime reports `last_area=2704` and
+`last_rects=1`. GTK and Cairo differ only in transfer and present mechanics,
+and both report capability=2. SVG polling and network/async asset invalidation
+remain outside this slice.
+
 ### 12.2 Runtime smoke and evidence
 
 ```bash
@@ -1183,8 +1197,15 @@ The smoke verifies:
   retained label text and foreground-color damage, partial transfer/present
   counters, and full-frame re-upload after unmap/map expose, with screenshot
   diffs and `fg→expose` parity (`0/72,800` RGB mismatches on both backends).
+- both GTK and Cairo `soft_asset_probe` runs: initial full frame, atomic PNG
+  replacement, exactly one localized damage frame (`last_area=2704`,
+  `last_rects=1`, declared `expected_damage_rect=14,14,52,52`, full-frame
+  count unchanged), plus fresh soft snapshot parity (`0/72,800`) and
+  outside-damage parity (`0/70,096`); the `suite_paint2` regression asserts the
+  exact `14,14,52,52` bounds and 2704 px area;
 - damage markers `marker-1` through `marker-5` are reset with guarded `unlink`
-  before launch so stale files cannot wake later stages early.
+  before launch so stale files cannot wake later stages early; `soft_asset_probe`
+  resets its own `marker-1` before launch.
 
 The standalone `soft_text_probe` passes with real platform shaping/rasterization
 (`plain=1693 partial=1361 tracked=208 rich=1467`, cache misses/hits/raster calls
@@ -1205,11 +1226,11 @@ localize label text and foreground mutations to their text bounds;
 `suite_paint2` passes `88/88`, while `suite_paint` and
 `suite_layout` pass `22/22` and `29/29`.
 
-Linux CI builds the snapshot, text snapshot, gate, and damage probes and
+Linux CI builds the snapshot, text snapshot, gate, damage, and asset probes and
 uploads artifacts under `test-results/linux-runtime/soft-render-core/`; the
 standalone text smoke writes artifacts under
 `test-results/linux-runtime/soft-text/`. Text parity is scoped to the opaque
 white Latin fixture under grayscale AA, not Cairo LCD subpixel AA or arbitrary
 font/layout coverage. It does not claim general AA parity, performance targets,
-a universal CPU backend, a glyph atlas, or OS-level dirty-rect swap-chain
-presentation.
+a universal CPU backend, a glyph atlas, SVG asset polling, or OS-level
+dirty-rect swap-chain presentation.

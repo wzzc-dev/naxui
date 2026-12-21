@@ -1,0 +1,201 @@
+mod soft_asset_probe
+
+import co
+import fmt
+import libc
+import naxui.core as ui
+import naxui.native as native
+
+int WINDOW_WIDTH = 260
+int WINDOW_HEIGHT = 280
+int WINDOW_AREA = 72800
+int IMAGE_X = 16
+int IMAGE_Y = 16
+int IMAGE_WIDTH = 48
+int IMAGE_HEIGHT = 48
+int DAMAGE_AREA = 2704
+
+type probe_state_t = struct {
+    string asset_path
+    string marker_root
+    string mode
+    string error_stage = ''
+    int capability = 0
+    int initial_full_frames = 0
+}
+
+fn flag(bool value):int {
+    if value { return 1 }
+    return 0
+}
+
+fn report(string mode, string stage) {
+    var active = flag(native.render_backend_active())
+    var ready = flag(native.window_soft_ready(0))
+    var verified = flag(native.window_soft_verified(0))
+    var stats = native.soft_frame_stats()
+    println(fmt.sprintf(
+        '[soft-asset-probe] mode=%s stage=%s render=%s reason=%s active=%d ready=%d verified=%d backend=%s present=%s capability=%d frames=%d full_frames=%d damaged_frames=%d skipped_frames=%d last_area=%d last_rects=%d upload_failures=%d partial_transfer_frames=%d partial_present_frames=%d image_bounds=16,16,48,48 expected_damage_rect=14,14,52,52',
+        mode,
+        stage,
+        native.render_backend_name(),
+        native.render_backend_reason(),
+        active,
+        ready,
+        verified,
+        native.backend_name(),
+        native.present_backend_name(),
+        native.soft_region_capability(),
+        stats.frames,
+        stats.full_frames,
+        stats.damaged_frames,
+        stats.skipped_frames,
+        stats.last_area,
+        stats.last_rects,
+        stats.upload_failures,
+        stats.partial_transfer_frames,
+        stats.partial_present_frames,
+    ))
+}
+
+fn abort_stage(ref<probe_state_t> state, string stage) {
+    state.error_stage = stage
+    println(fmt.sprintf('[soft-asset-probe] mode=%s failure stage=%s',
+                        state.mode, stage))
+    report(state.mode, stage + '-timeout')
+    native.quit()
+}
+
+fn wait_marker(string path):bool {
+    for int attempt = 0; attempt < 480; attempt += 1 {
+        if libc.access(path.to_cstr(), 0) == 0 {
+            return true
+        }
+        co.sleep(25)
+    }
+    return false
+}
+
+fn wait_initial(ref<probe_state_t> state):bool {
+    for int attempt = 0; attempt < 600; attempt += 1 {
+        if native.window_soft_active(0) &&
+           native.window_soft_ready(0) &&
+           native.window_soft_verified(0) {
+            var stats = native.soft_frame_stats()
+            var area_ok = stats.last_area == WINDOW_AREA ||
+                (stats.last_area == 0 && stats.skipped_frames > 0 &&
+                 stats.full_frames >= 1)
+            if stats.frames >= 1 &&
+               stats.full_frames >= 1 &&
+               stats.damaged_frames == 0 &&
+               stats.last_rects == 0 &&
+               stats.upload_failures == 0 &&
+               stats.partial_transfer_frames == 0 &&
+               stats.partial_present_frames == 0 &&
+               area_ok {
+                state.capability = native.soft_region_capability()
+                state.initial_full_frames = stats.full_frames
+                if state.capability > 0 { return true }
+            }
+        }
+        co.sleep(20)
+    }
+    return false
+}
+
+fn wait_asset_damage(ref<probe_state_t> state, int transfer_frames,
+                     int present_frames):bool {
+    for int attempt = 0; attempt < 600; attempt += 1 {
+        if native.window_soft_ready(0) &&
+           native.window_soft_verified(0) {
+            var stats = native.soft_frame_stats()
+            var damage_area_ok = stats.last_area == DAMAGE_AREA &&
+                stats.last_rects == 1
+            var skipped_after_damage = stats.last_area == 0 &&
+                stats.last_rects == 0 && stats.skipped_frames > 0 &&
+                stats.damaged_frames == 1
+            if stats.damaged_frames == 1 &&
+               stats.full_frames == state.initial_full_frames &&
+               (damage_area_ok || skipped_after_damage) &&
+               stats.upload_failures == 0 &&
+               stats.partial_transfer_frames == transfer_frames &&
+               stats.partial_present_frames == present_frames {
+                return true
+            }
+        }
+        co.sleep(20)
+    }
+    return false
+}
+
+fn make_view(ref<probe_state_t> state):fn():ui.node_t {
+    return fn():ui.node_t {
+        var content = ui.column().fill().h(WINDOW_HEIGHT).pad(16).gap(12)
+            .bg(ui.rgb(24, 30, 40))
+            .with_children([
+                ui.image(state.asset_path).size(IMAGE_WIDTH, IMAGE_HEIGHT),
+                ui.column().fill().h(160).bg(ui.rgb(52, 74, 96)),
+            ])
+        return ui.layer(content)
+    }
+}
+
+fn run_probe(ref<probe_state_t> state) {
+    if !wait_initial(state) {
+        abort_stage(state, 'after-initial')
+        return
+    }
+    report(state.mode, 'after-initial')
+
+    if !wait_marker(state.marker_root + '/marker-1') {
+        abort_stage(state, 'asset-refresh')
+        return
+    }
+    var expected_present = 0
+    if state.capability == 2 { expected_present = 1 }
+    if !wait_asset_damage(state, 1, expected_present) {
+        abort_stage(state, 'asset-refresh')
+        return
+    }
+    report(state.mode, 'asset-refresh')
+}
+
+fn main() {
+    var asset_env = libc.getenv('NAXUI_SOFT_ASSET_PATH'.to_cstr())
+    if asset_env == null || asset_env.to_string().len() == 0 {
+        println('[soft-asset-probe] failure NAXUI_SOFT_ASSET_PATH is required')
+        libc.exit(2)
+    }
+    var markers_env = libc.getenv('NAXUI_SOFT_ASSET_MARKERS'.to_cstr())
+    if markers_env == null || markers_env.to_string().len() == 0 {
+        println('[soft-asset-probe] failure NAXUI_SOFT_ASSET_MARKERS is required')
+        libc.exit(2)
+    }
+    var state = new probe_state_t(
+        asset_path = asset_env.to_string(),
+        marker_root = markers_env.to_string(),
+        mode = 'window',
+    )
+    var view = make_view(state)
+    var request = native.snapshot_request(WINDOW_WIDTH, WINDOW_HEIGHT)
+    if request.requested {
+        state.mode = 'snapshot'
+        report(state.mode, 'snapshot-before')
+        if native.snapshot_main(view, request.width, request.height) {
+            report(state.mode, 'snapshot-after')
+            return
+        }
+        println('[soft-asset-probe] snapshot render failed')
+        libc.exit(1)
+    }
+    @async(run_probe(state), co.SAME)
+    var opened = native.run_windows([native.window_spec_t{
+        title: 'NaxUI Soft Asset Probe',
+        width: WINDOW_WIDTH,
+        height: WINDOW_HEIGHT,
+        view: view as native.window_view_fn_t,
+    }])
+    if !opened || state.error_stage.len() > 0 {
+        libc.exit(1)
+    }
+}
