@@ -1191,7 +1191,7 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
     if users.len() == 0 {
         if bootstrap_user.len() > 0 || bootstrap_password.len() > 0 {
             if !session_policy.valid_username(bootstrap_user) {
-                panic('NAXUI_WEB_BOOTSTRAP_USER must be 1-64 ASCII letters, digits, dot, dash or underscore')
+                panic('NAXUI_WEB_BOOTSTRAP_USER must be 1-64 ASCII letters, digits, dot, dash or underscore, and cannot be a single dash')
             }
             if bootstrap_password.len() < 8 || bootstrap_password.len() > 1024 {
                 panic('NAXUI_WEB_BOOTSTRAP_PASSWORD must contain 8-1024 bytes')
@@ -1246,6 +1246,25 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         return oldest_key
     }
 
+    var oldest_anonymous_session_key = fn():string {
+        var oldest_key = ''
+        var oldest_seen = restore_now
+        var oldest_created = restore_now
+        var have_oldest = false
+        for key, state in sessions {
+            if state.username.len() == 0 && (!have_oldest ||
+                session_policy.session_is_older(
+                    state.last_seen, state.created_at, key,
+                    oldest_seen, oldest_created, oldest_key)) {
+                oldest_key = key
+                oldest_seen = state.last_seen
+                oldest_created = state.created_at
+                have_oldest = true
+            }
+        }
+        return oldest_key
+    }
+
     var user_session_count = fn(string username):int {
         var count = 0
         for key, state in sessions {
@@ -1291,7 +1310,10 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
         if sessions.len() <= MAX_SESSIONS {
             break
         }
-        var oldest_key = oldest_session_key('', false)
+        var oldest_key = oldest_anonymous_session_key()
+        if oldest_key.len() == 0 {
+            oldest_key = oldest_session_key('', false)
+        }
         if oldest_key.len() == 0 {
             break
         }
@@ -1353,7 +1375,10 @@ fn serve_auth_sessions_config(fn():fn():ui.node_t make_view, int port, string ti
             }
         }
         if sessions.len() >= MAX_SESSIONS {
-            var oldest_key = oldest_session_key('', false)
+            var oldest_key = oldest_anonymous_session_key()
+            if oldest_key.len() == 0 {
+                oldest_key = oldest_session_key('', false)
+            }
             if oldest_key.len() > 0 {
                 sessions.del(oldest_key)
             }

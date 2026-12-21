@@ -510,6 +510,69 @@ test("malformed trailing-tab user rows are rejected during restore", async () =>
   }
 });
 
+test("reserved anonymous sentinel username is rejected", async () => {
+  const dir = tempDir("naxui-web-reserved-user-");
+  let target;
+  try {
+    writeUsers(dir, ["-"]);
+    target = await startAuth(dir, false);
+    const anonymous = await openSession(target);
+    const rejected = await login(target, anonymous, { username: "-" });
+    expect(rejected.status).toBe(401);
+    expect(rejected.body).toContain("Invalid username or password");
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("anonymous session flood never evicts authenticated sessions", async () => {
+  const dir = tempDir("naxui-web-anon-flood-");
+  let target;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    writeUsers(dir, [USER]);
+    const authToken = hexToken(9000);
+    const oldestAnonymous = hexToken(10000);
+    const secondAnonymous = hexToken(10001);
+    const rows = [
+      sessionRow(authToken, hexToken(9100), USER, now - 1600, now - 1700),
+    ];
+    for (let i = 0; i < 512; i += 1) {
+      rows.push(
+        sessionRow(
+          hexToken(10000 + i),
+          hexToken(20000 + i),
+          "",
+          now - (512 - i) * 2,
+          now - 800,
+        ),
+      );
+    }
+    writeSessions(dir, rows);
+
+    target = await startAuth(dir, false);
+    const restored = readSessionRows(dir);
+    expect(restored).toHaveLength(512);
+    expect(restored.some((row) => row[0] === authToken)).toBe(true);
+    expect(restored.some((row) => row[0] === oldestAnonymous)).toBe(false);
+
+    const fresh = await openSession(target);
+    const afterCreate = readSessionRows(dir);
+    expect(afterCreate).toHaveLength(512);
+    expect(afterCreate.some((row) => row[0] === authToken)).toBe(true);
+    expect(afterCreate.some((row) => row[0] === secondAnonymous)).toBe(false);
+    expect(afterCreate.some((row) => row[0] === fresh.cookie)).toBe(true);
+
+    const signedIn = await pageFor(target, authToken);
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.html).toContain("Signed in as <strong>alice</strong>");
+  } finally {
+    if (target) await target.stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("per-user cap evicts deterministically and login stays within cap", async () => {
   const dir = tempDir("naxui-web-cap-");
   let target;

@@ -1164,6 +1164,7 @@ test 'token and username validation match auth storage rules' {
         '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdeg'))
     testing.assert(policy.valid_username('alice_01-a.b'))
     testing.assert(!policy.valid_username(''))
+    testing.assert(!policy.valid_username('-'))
     testing.assert(!policy.valid_username('alice space'))
     var boundary = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
     testing.assert(policy.valid_username(boundary))

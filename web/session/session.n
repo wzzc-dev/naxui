@@ -50,6 +50,10 @@ pub fn valid_username(string name):bool {
     if name.len() == 0 || name.len() > 64 {
         return false
     }
+    // A single dash is the persisted sentinel for an anonymous session.
+    if name == '-' {
+        return false
+    }
     var i = 0
     for i < name.len() {
         var ch = name[i]
