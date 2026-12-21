@@ -269,11 +269,33 @@ class MacosWorkflowValidationTests(unittest.TestCase):
         )
         self.assertEqual(checker.errors, [])
 
+    def test_accepts_shell_option_modes_and_env_wrapper(self) -> None:
+        text = macos_workflow([SHARD_A, SHARD_B])
+        text = text.replace(
+            "./scripts/test-nax-macos.sh",
+            "bash -euo pipefail scripts/test-nax-macos.sh",
+            1,
+        ).replace(
+            "./scripts/test-nax-macos.sh",
+            "env -i CI=1 bash -o pipefail scripts/test-nax-macos.sh",
+            1,
+        )
+        checker = CHECKER.Checker()
+        CHECKER.validate_macos_workflow_suites(
+            checker,
+            DEFAULT_SUITES,
+            ".github/workflows/macos.yml",
+            text,
+        )
+        self.assertEqual(checker.errors, [])
+
     def test_rejects_shell_command_string_execution(self) -> None:
         invalid_commands = [
             "bash -c scripts/test-nax-macos.sh " + " ".join(SHARD_A),
             "bash -n scripts/test-nax-macos.sh " + " ".join(SHARD_A),
             "bash -- -e scripts/test-nax-macos.sh " + " ".join(SHARD_A),
+            "bash -euo bogus scripts/test-nax-macos.sh " + " ".join(SHARD_A),
+            "env -S bash scripts/test-nax-macos.sh " + " ".join(SHARD_A),
         ]
         valid_command = (
             "bash -e scripts/test-nax-macos.sh " + " ".join(SHARD_B)
@@ -425,6 +447,15 @@ class WindowsWorkflowValidationTests(unittest.TestCase):
         errors = self.validate([".\\scripts\\test-nax.ps1"])
         self.assertEqual(errors, [])
 
+    def test_accepts_execution_policy_wrapper(self) -> None:
+        errors = self.validate(
+            [
+                "powershell.exe -ExecutionPolicy Bypass -NoProfile "
+                "-File scripts/test-nax.ps1"
+            ]
+        )
+        self.assertEqual(errors, [])
+
     def test_accepts_call_operator_windows_script_execution(self) -> None:
         errors = self.validate(["& .\\scripts\\test-nax.ps1"])
         self.assertEqual(errors, [])
@@ -435,6 +466,10 @@ class WindowsWorkflowValidationTests(unittest.TestCase):
             "pwsh -File not_the_test.ps1 scripts/test-nax.ps1",
             "pwsh -File -File scripts/test-nax.ps1",
             "pwsh -Command scripts/test-nax.ps1",
+            "powershell.exe -ExecutionPolicy Restricted "
+            "-File scripts/test-nax.ps1",
+            "powershell.exe -ExecutionPolicy Bypass "
+            "-File -NoProfile scripts/test-nax.ps1",
         ]:
             errors = self.validate([command])
             self.assertTrue(
@@ -443,23 +478,24 @@ class WindowsWorkflowValidationTests(unittest.TestCase):
             )
 
     def test_rejects_folded_run_block(self) -> None:
-        workflow = (
-            "      - name: Nax test suites\n"
-            "        run: >\n"
-            "          pwsh -NoProfile -File scripts/test-nax.ps1\n"
-            "          -Suite tests/suite_01/suite_01.n\n"
-        )
-        checker = CHECKER.Checker()
-        CHECKER.validate_windows_workflow_suites(
-            checker,
-            DEFAULT_SUITES,
-            ".github/workflows/windows.yml",
-            workflow,
-        )
-        self.assertTrue(
-            any("folded run block" in error for error in checker.errors),
-            checker.errors,
-        )
+        for header in (">", ">-", "> # folded comment"):
+            workflow = (
+                "      - name: Nax test suites\n"
+                f"        run: {header}\n"
+                "          pwsh -NoProfile -File scripts/test-nax.ps1\n"
+                "          -Suite tests/suite_01/suite_01.n\n"
+            )
+            checker = CHECKER.Checker()
+            CHECKER.validate_windows_workflow_suites(
+                checker,
+                DEFAULT_SUITES,
+                ".github/workflows/windows.yml",
+                workflow,
+            )
+            self.assertTrue(
+                any("folded run block" in error for error in checker.errors),
+                (header, checker.errors),
+            )
 
     def test_rejects_backtick_run_continuation(self) -> None:
         workflow = (

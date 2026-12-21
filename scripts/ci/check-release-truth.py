@@ -255,26 +255,90 @@ def script_token_indices(tokens: list[str], script_path: str) -> list[int]:
     ]
 
 
+SHELL_FLAG_OPTIONS = frozenset("euxvlBH")
+SHELL_OPTION_MODES = frozenset(
+    {
+        "braceexpand",
+        "errexit",
+        "history",
+        "monitor",
+        "noglob",
+        "nounset",
+        "pipefail",
+        "posix",
+        "verbose",
+        "xtrace",
+    }
+)
+ENV_ASSIGNMENT_PATTERN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
+
+
+def executable_name(token: str) -> str:
+    return normalize_script_token(token).rsplit("/", 1)[-1].lower()
+
+
+def shell_executable_index(tokens: list[str]) -> int | None:
+    candidate = 0
+    if not tokens:
+        return None
+    if executable_name(tokens[0]) == "env":
+        candidate = 1
+        while candidate < len(tokens):
+            token = tokens[candidate]
+            if token == "--":
+                candidate += 1
+                break
+            if token in {"-i", "-0"} or ENV_ASSIGNMENT_PATTERN.fullmatch(token):
+                candidate += 1
+                continue
+            break
+    if candidate >= len(tokens):
+        return None
+    if executable_name(tokens[candidate]) not in {"bash", "sh"}:
+        return None
+    return candidate
+
+
+def shell_options_valid(options: list[str]) -> bool:
+    if options and options[-1] == "--":
+        options = options[:-1]
+    option_index = 0
+    while option_index < len(options):
+        option = options[option_index]
+        if (
+            not option.startswith("-")
+            or option == "-"
+            or option.startswith("--")
+        ):
+            return False
+        flags = option[1:]
+        if not flags:
+            return False
+        for position, flag in enumerate(flags):
+            if flag == "o":
+                if position != len(flags) - 1:
+                    return False
+                if option_index + 1 >= len(options):
+                    return False
+                mode = options[option_index + 1].lower()
+                if mode not in SHELL_OPTION_MODES:
+                    return False
+                option_index += 2
+                break
+            if flag not in SHELL_FLAG_OPTIONS:
+                return False
+        else:
+            option_index += 1
+    return True
+
+
 def is_shell_execution(tokens: list[str], script_index: int) -> bool:
     if script_index == 0:
         return True
-    executable = normalize_script_token(tokens[0])
-    name = executable.rsplit("/", 1)[-1].lower()
-    if name not in {"bash", "sh"}:
+    shell_index = shell_executable_index(tokens)
+    if shell_index is None or shell_index >= script_index:
         return False
-    options = tokens[1:script_index]
-    if options and options[-1] == "--":
-        options = options[:-1]
-    if "--" in options:
-        return False
-    for option in options:
-        if not option.startswith("-") or option == "-":
-            return False
-        if option.startswith("--") or any(
-            ch not in "euxvlBH" for ch in option[1:]
-        ):
-            return False
-    return True
+    return shell_options_valid(tokens[shell_index + 1 : script_index])
 
 
 def is_windows_execution(tokens: list[str], script_index: int) -> bool:
@@ -284,23 +348,35 @@ def is_windows_execution(tokens: list[str], script_index: int) -> bool:
         return True
     if script_index < 2:
         return False
-    executable = normalize_script_token(tokens[0])
-    name = executable.rsplit("/", 1)[-1].lower()
+    name = executable_name(tokens[0])
     if name not in {"pwsh", "pwsh.exe", "powershell", "powershell.exe"}:
         return False
     options = [token.lower() for token in tokens[1:script_index]]
-    allowed_options = {
-        "-file",
+    if not options or options[-1] != "-file":
+        return False
+    option_prefixes = options[:-1]
+    allowed_switches = {
         "-noprofile",
         "-noninteractive",
         "-nologo",
     }
-    return (
-        bool(options)
-        and options[-1] == "-file"
-        and options.count("-file") == 1
-        and all(option in allowed_options for option in options)
-    )
+    allowed_policies = {"bypass", "remotesigned", "unrestricted"}
+    option_index = 0
+    while option_index < len(option_prefixes):
+        option = option_prefixes[option_index]
+        if option in allowed_switches:
+            option_index += 1
+            continue
+        if option == "-executionpolicy":
+            if option_index + 1 >= len(option_prefixes):
+                return False
+            policy = option_prefixes[option_index + 1]
+            if policy not in allowed_policies:
+                return False
+            option_index += 2
+            continue
+        return False
+    return True
 
 
 def workflow_continuation_issues(
@@ -336,7 +412,7 @@ def workflow_continuation_issues(
     for index, line in enumerate(lines):
         stripped = line.strip()
         if not re.match(
-            r"^(?:-\s*)?run\s*:\s*>[1-9+-]*\s*$", stripped
+            r"^(?:-\s*)?run\s*:\s*>[1-9+-]*(?:\s+#.*)?\s*$", stripped
         ):
             continue
         header_indent = len(line) - len(line.lstrip(" "))
