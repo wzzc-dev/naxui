@@ -328,6 +328,15 @@ fn nu_asset_version():u64
 #linkid nu_asset_poll
 fn nu_asset_poll():int
 
+#linkid nu_svg_asset_version
+fn nu_svg_asset_version():u64
+
+#linkid nu_svg_asset_poll
+fn nu_svg_asset_poll():int
+
+#linkid nu_svg_asset_track
+fn nu_svg_asset_track(libc.cstr path)
+
 #linkid nu_full_view_version
 fn nu_full_view_version():u64
 
@@ -1577,6 +1586,7 @@ fn native_styled_supported():bool {
 }
 
 fn use_native_metrics() {
+    ui.set_svg_file_track(native_svg_file_track)
     ui.set_text_measure(native_measure)
     if backend_name() == 'macos-cocoa-metal-coregraphics' {
         ui.set_text_wrap(native_wrap)
@@ -2979,6 +2989,10 @@ fn eval_window_view(ref<run_window_t> w):ui.node_t {
     return captured.value
 }
 
+fn native_svg_file_track(string path) {
+    nu_svg_asset_track(path.to_cstr())
+}
+
 fn refresh_window_layout_mode(ref<run_window_t> w) {
     if !w.layout_scoped && ui.view_dirty_pending(w.layout_scope) {
         w.layout_scoped = true
@@ -3863,6 +3877,7 @@ fn run_open_windows([window_spec_t] specs):bool {
     var version = nu_view_version()
     var image_version = nu_image_version()
     var asset_version = nu_asset_version()
+    var svg_asset_version = nu_svg_asset_version()
     var asset_poll_ms = 0
     var windows = vec<ref<run_window_t>>.cap_of(specs.len())
     var i = 0
@@ -3908,14 +3923,21 @@ fn run_open_windows([window_spec_t] specs):bool {
         var next_image_version = nu_image_version()
         image_version = next_image_version
         var next_asset_version = nu_asset_version()
+        var next_svg_asset_version = nu_svg_asset_version()
         if now - asset_poll_ms >= 500 {
             asset_poll_ms = now
             if nu_asset_poll() > 0 {
                 next_asset_version = nu_asset_version()
             }
+            if nu_svg_asset_poll() > 0 {
+                next_svg_asset_version = nu_svg_asset_version()
+            }
+            next_svg_asset_version = nu_svg_asset_version()
         }
         var assets_changed = next_asset_version != asset_version
         asset_version = next_asset_version
+        var svg_assets_changed = next_svg_asset_version != svg_asset_version
+        svg_asset_version = next_svg_asset_version
         ui.set_asset_epoch(asset_version)
         var paint_frames = nu_take_paint_frames()
         var next_full_version = nu_full_view_version()
@@ -3941,7 +3963,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 var expired = ui.expire_toasts(w.root, now)
                 toast_changed = overflow + expired > 0
             }
-            if motion_changed || toast_changed {
+            if svg_assets_changed || motion_changed || toast_changed {
                 if toast_changed {
                     ui.mark_view_changed()
                 }
@@ -4262,8 +4284,15 @@ fn run_open_windows([window_spec_t] specs):bool {
                        (nu_reduce_motion() == 1) != ui.motion_reduced() {
                         break
                     }
+                    var poll_due = 500 - (ui.now_ms() - asset_poll_ms)
+                    if poll_due <= 0 {
+                        break
+                    }
                     if idle_timeout < 1000 {
                         idle_timeout = idle_timeout * 2
+                    }
+                    if idle_timeout > poll_due {
+                        idle_timeout = poll_due
                     }
                     waited = nu_wait_idle(idle_timeout)
                 }

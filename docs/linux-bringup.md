@@ -1168,8 +1168,16 @@ the image rectangle instead of forcing a full frame. For a 48×48 image at
 `expected_damage_rect=14,14,52,52`; the unit test asserts the exact
 `14,14,52,52` rectangle, while runtime reports `last_area=2704` and
 `last_rects=1`. GTK and Cairo differ only in transfer and present mechanics,
-and both report capability=2. SVG polling and network/async asset invalidation
-remain outside this slice.
+and both report capability=2. File-backed SVG polling is delivered at the
+core/native wiring level: `parse_svg_file` checks pre/post stat stability and
+read byte equality, fingerprints dev/ino/size/mtime, and a native C-side
+asset tracker (`naxui_svg_asset_*`, 256 paths) polls identities every 500 ms
+and reevaluates open windows only when a tracked identity changes. Core
+`refresh_svg_files` recursively invalidates retained ancestors and keeps the
+initial `3/2` ratio for invalid/missing documents. Local unit suites cover
+this path (`tests/svg/svg.n` 32/32; SVG damage/body-hash regressions in
+`suite_paint2`), but native GUI lifecycle refresh still has no runtime
+evidence yet; network/async asset invalidation remains outside this slice.
 
 ### 12.2 Runtime smoke and evidence
 
@@ -1221,9 +1229,11 @@ Invalid SVG fallbacks contribute their own bounds to scene diff and replay
 culling, so localized damage clears stale fallback ink outside the SVG box and
 replays fallbacks whose ink overlaps unrelated damage; SVG asset revisions
 include fallback bounds, while image asset revisions stay bounded to the image
-primitive and present reach. `scene_diff` and the retained soft presenter
+primitive and present reach. File-backed SVG refresh also updates paint/body
+hashes and retained layout ancestors without bumping `asset_epoch`;
+`tests/svg/svg.n` passes 32/32. `scene_diff` and the retained soft presenter
 localize label text and foreground mutations to their text bounds;
-`suite_paint2` passes `88/88`, while `suite_paint` and
+`suite_paint2` passes `90/90`, while `suite_paint` and
 `suite_layout` pass `22/22` and `29/29`.
 
 Linux CI builds the snapshot, text snapshot, gate, damage, and asset probes and
@@ -1232,5 +1242,5 @@ standalone text smoke writes artifacts under
 `test-results/linux-runtime/soft-text/`. Text parity is scoped to the opaque
 white Latin fixture under grayscale AA, not Cairo LCD subpixel AA or arbitrary
 font/layout coverage. It does not claim general AA parity, performance targets,
-a universal CPU backend, a glyph atlas, SVG asset polling, or OS-level
-dirty-rect swap-chain presentation.
+a universal CPU backend, a glyph atlas, native runtime parity for file-backed
+SVG polling, or OS-level dirty-rect swap-chain presentation.

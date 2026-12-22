@@ -37,6 +37,7 @@
 #define NAXUI_IMAGE_ASYNC_RETRY_BASE_MS 250
 #define NAXUI_IMAGE_ASYNC_RETRY_MAX_MS 4000
 #define NAXUI_IMAGE_TRACKED_ASSETS 32
+#define NAXUI_SVG_TRACKED_ASSETS 256
 
 typedef struct {
     int used;
@@ -48,12 +49,30 @@ static _Atomic uint64_t g_asset_revision;
 static image_asset_t g_assets[NAXUI_IMAGE_TRACKED_ASSETS];
 static int g_asset_next;
 
+typedef struct {
+    char *path;
+    naxui_image_identity_t identity;
+} svg_asset_t;
+
+static _Atomic uint64_t g_svg_asset_revision;
+static svg_asset_t g_svg_assets[NAXUI_SVG_TRACKED_ASSETS];
+static int g_svg_asset_count;
+static int g_svg_asset_overflow;
+
 static void image_asset_bump(void) {
     atomic_fetch_add_explicit(&g_asset_revision, 1, memory_order_release);
 }
 
 uint64_t naxui_image_asset_version(void) {
     return atomic_load_explicit(&g_asset_revision, memory_order_acquire);
+}
+
+static void svg_asset_bump(void) {
+    atomic_fetch_add_explicit(&g_svg_asset_revision, 1, memory_order_release);
+}
+
+uint64_t naxui_svg_asset_version(void) {
+    return atomic_load_explicit(&g_svg_asset_revision, memory_order_acquire);
 }
 
 static int image_identity_read(const char *path,
@@ -114,6 +133,66 @@ int naxui_image_identity_same(const naxui_image_identity_t *a,
     if (!a->valid || !b->valid) return a->valid == b->valid;
     return a->dev == b->dev && a->ino == b->ino && a->size == b->size &&
            a->mtime_ns == b->mtime_ns;
+}
+
+static char *svg_asset_copy_path(const char *path) {
+    size_t length = strlen(path) + 1;
+    char *copy = (char *) malloc(length);
+    if (copy) memcpy(copy, path, length);
+    return copy;
+}
+
+void naxui_svg_asset_track(const char *path) {
+    naxui_image_identity_t now;
+    size_t length;
+    char *copy;
+    if (!path || !path[0]) return;
+    length = strlen(path);
+    if (length >= NAXUI_IMAGE_PATH_MAX) {
+        g_svg_asset_overflow = 1;
+        return;
+    }
+    memset(&now, 0, sizeof(now));
+    if (!image_identity_read(path, &now)) memset(&now, 0, sizeof(now));
+    for (int i = 0; i < g_svg_asset_count; ++i) {
+        if (strcmp(g_svg_assets[i].path, path) != 0) continue;
+        if (!naxui_image_identity_same(&g_svg_assets[i].identity, &now)) {
+            g_svg_assets[i].identity = now;
+            svg_asset_bump();
+        }
+        return;
+    }
+    if (g_svg_asset_count >= NAXUI_SVG_TRACKED_ASSETS) {
+        g_svg_asset_overflow = 1;
+        return;
+    }
+    copy = svg_asset_copy_path(path);
+    if (!copy) {
+        g_svg_asset_overflow = 1;
+        return;
+    }
+    g_svg_assets[g_svg_asset_count].path = copy;
+    g_svg_assets[g_svg_asset_count].identity = now;
+    g_svg_asset_count += 1;
+}
+
+int naxui_svg_asset_check(void) {
+    int changed = 0;
+    for (int i = 0; i < g_svg_asset_count; ++i) {
+        svg_asset_t *asset = &g_svg_assets[i];
+        naxui_image_identity_t now;
+        memset(&now, 0, sizeof(now));
+        if (!image_identity_read(asset->path, &now)) memset(&now, 0, sizeof(now));
+        if (naxui_image_identity_same(&asset->identity, &now)) continue;
+        asset->identity = now;
+        svg_asset_bump();
+        changed += 1;
+    }
+    if (g_svg_asset_overflow) {
+        svg_asset_bump();
+        changed += 1;
+    }
+    return changed;
 }
 
 static image_asset_t *image_asset_find(const char *path) {

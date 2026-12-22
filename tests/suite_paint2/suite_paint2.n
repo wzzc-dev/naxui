@@ -3,6 +3,8 @@ mod suite_paint2
 import naxui.core as ui
 import naxui.web.html
 import fmt
+import libc
+import syscall
 import time
 import testing
 
@@ -171,6 +173,68 @@ fn hit_clickable([ui.hit_t] hits, string path):bool {
         if hit.path == path { return hit.clickable }
     }
     return false
+}
+
+fn paint_svg_temp_dir():string {
+    var value = syscall.get_env('TMPDIR')
+    if value.len() == 0 {
+        value = syscall.get_env('TEMP')
+    }
+    if value.len() == 0 {
+        value = syscall.get_env('TMP')
+    }
+    if value.len() == 0 {
+        value = '/tmp'
+    }
+    for value.len() > 0 {
+        var last = value[value.len() - 1] as int
+        if last == 47 || last == 92 {
+            value = value.slice(0, value.len() - 1)
+        } else {
+            break
+        }
+    }
+    return value
+}
+
+fn paint_svg_temp_path(string name):string {
+    return fmt.sprintf(
+        '%s/naxui-paint-svg-%d-%s.svg',
+        paint_svg_temp_dir(),
+        libc.getpid() as int,
+        name,
+    )
+}
+
+fn write_paint_svg(string path, string content):bool {
+    var fd = syscall.open(
+        path,
+        syscall.O_WRONLY | syscall.O_CREAT | syscall.O_TRUNC,
+        0o600,
+    ) catch err {
+        return false
+    }
+    var bytes = content as [u8]
+    var offset = 0
+    var failed = false
+    for offset < bytes.len() {
+        var chunk = bytes.slice(offset, bytes.len())
+        var written = syscall.write(fd, chunk.ref(), chunk.len()) catch err {
+            failed = true
+            break
+        }
+        if written <= 0 {
+            failed = true
+            break
+        }
+        offset += written
+    }
+    syscall.close(fd) catch err {}
+    return !failed
+}
+
+fn remove_paint_svg(string path) {
+    syscall.unlink(path) catch err {}
 }
 
 fn hit_focusable([ui.hit_t] hits, string path):bool {
@@ -2107,6 +2171,84 @@ test 'asset epoch damages a positioned image rect with present reach' {
     testing.assert(rect.h == 52)
 
     ui.set_asset_epoch(0)
+    ui.reset_paint_cache()
+}
+
+test 'svg refresh damages file-backed svg bounds without asset epoch bump' {
+    ui.reset_paint_cache()
+    ui.reset_paint_hash_cache()
+    ui.set_asset_epoch(0)
+    var path = paint_svg_temp_path('refresh')
+    var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>'
+    testing.assert(write_paint_svg(path, initial))
+    var root = ui.column().pad(8).with_children([
+        ui.svg_file(path).w(160).h(80),
+        ui.button('tail'),
+    ])
+    var box = ui.layout(root, 0, 0, 480)
+    var epoch = ui.layout_epoch()
+    var state = ui.present_state(480, 400)
+    var scene = ui.paint_scene_capture(root, box, epoch)
+    var plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_FULL)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+
+    scene = ui.paint_scene_capture(root, box, epoch)
+    plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_SKIP)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+    testing.assert(state.skipped_frames == 1)
+
+    var geometry = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="30" height="18" fill="blue"/></svg>'
+    testing.assert(write_paint_svg(path, geometry))
+    var refreshed = ui.refresh_svg_files(root)
+    testing.assert(refreshed.changed)
+    testing.assert(refreshed.visual_count == 1)
+    testing.assert(refreshed.layout_count == 0)
+    root = refreshed.node
+    ui.reset_paint_hash_cache()
+    scene = ui.paint_scene_capture(root, box, epoch)
+    plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_DAMAGE)
+    testing.assert(plan.rects == 1)
+    testing.assert(plan.area == 191 * 86)
+    testing.assert(scene.asset_epoch == 0)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+    testing.assert(state.damaged_frames == 1)
+
+    scene = ui.paint_scene_capture(root, box, epoch)
+    plan = ui.present_plan(state, scene, 480, 400, 0, 0, 480, 400, 0)
+    testing.assert(plan.action == ui.PRESENT_SKIP)
+    ui.present_commit(state, scene, plan, 0, 480, 400)
+    testing.assert(state.skipped_frames == 2)
+
+    remove_paint_svg(path)
+    ui.reset_paint_hash_cache()
+    ui.reset_paint_cache()
+}
+
+test 'paint tree hash includes svg body changes' {
+    ui.reset_paint_cache()
+    ui.reset_paint_hash_cache()
+    var root = ui.svg('<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="red"/></svg>').size(160, 80)
+    var box = ui.layout(root, 0, 0, 480)
+    var epoch = ui.layout_epoch()
+    var fake = new fake_canvas_t()
+    ui.canvas_t canvas = fake
+    ui.paint_root_hashed(root, box, canvas, 160, 80, epoch)
+    var hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(ui.paint_cache_stats().misses == 1)
+
+    root.svg_doc.body = root.svg_doc.body + '<!-- body-only change -->'
+    ui.reset_paint_hash_cache()
+    ui.paint_root_hashed(root, box, canvas, 160, 80, epoch)
+    hashes = ui.paint_hash_cache_stats()
+    testing.assert(hashes.misses == 1)
+    testing.assert(hashes.hits == 0)
+    testing.assert(ui.paint_cache_stats().misses == 2)
+    ui.reset_paint_hash_cache()
     ui.reset_paint_cache()
 }
 

@@ -2154,13 +2154,28 @@ pub fn parse_svg_file(string path):svg_doc_t {
         doc.error = 'SVG file could not be read'
         return doc
     }
+    var after = file.stat() catch err {
+        file.close()
+        doc.error = 'SVG file could not be rechecked after reading'
+        return doc
+    }
     file.close()
+    var stable = stat.dev == after.dev &&
+        stat.ino == after.ino &&
+        stat.size == after.size &&
+        stat.mtime.sec == after.mtime.sec &&
+        stat.mtime.nsec == after.mtime.nsec &&
+        (source.len() as u64) == after.size
+    if !stable {
+        doc.error = 'SVG file changed while being read'
+        return doc
+    }
     var parsed = parse_svg(source)
     parsed.source_fingerprint = fingerprint
     return parsed
 }
 
-// Fold the five POSIX identity fields into one 64-bit value. A collision only
+// Fold the POSIX identity fields into one 64-bit value. A collision only
 // delays a reparse until the next stat change; it cannot corrupt geometry.
 const SVG_FNV_OFFSET = 1469598103934665603
 const SVG_FNV_PRIME = 1099511628211

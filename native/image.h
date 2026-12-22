@@ -208,6 +208,9 @@ void naxui_image_cache_stats(naxui_image_cache_stats_t *out);
 int naxui_image_identity_read(const char *path, naxui_image_identity_t *out);
 int naxui_image_identity_same(const naxui_image_identity_t *a,
                               const naxui_image_identity_t *b);
+uint64_t naxui_svg_asset_version(void);
+void naxui_svg_asset_track(const char *path);
+int naxui_svg_asset_check(void);
 
 // Monotonic revision advanced whenever an asset can have new pixels: a
 // background decode completed, or a tracked source file changed on disk.

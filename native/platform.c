@@ -369,6 +369,18 @@ uint64_t nu_asset_version(void) {
 int nu_asset_poll(void) {
     return naxui_image_cache_check();
 }
+
+uint64_t nu_svg_asset_version(void) {
+    return naxui_svg_asset_version();
+}
+
+int nu_svg_asset_poll(void) {
+    return naxui_svg_asset_check();
+}
+
+void nu_svg_asset_track(const char *path) {
+    naxui_svg_asset_track(path);
+}
 #else
 uint64_t nu_asset_version(void) {
     return 0;
@@ -376,6 +388,18 @@ uint64_t nu_asset_version(void) {
 
 int nu_asset_poll(void) {
     return 0;
+}
+
+uint64_t nu_svg_asset_version(void) {
+    return 0;
+}
+
+int nu_svg_asset_poll(void) {
+    return 0;
+}
+
+void nu_svg_asset_track(const char *path) {
+    (void) path;
 }
 #endif
 

@@ -6,7 +6,7 @@
     "tolerance_bytes": 262144
   },
   "macos_native_counter": {
-    "bytes": 13837744,
+    "bytes": 14107072,
     "tolerance_bytes": 262144,
     "target_met": false
   }

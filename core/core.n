@@ -5704,17 +5704,125 @@ pub fn svg(string markup):node_t {
     return n
 }
 
+pub type svg_file_track_fn_t = fn(string)
+svg_file_track_fn_t? g_svg_file_track = null
+
+pub fn set_svg_file_track(fn(string) track) {
+    g_svg_file_track = track as svg_file_track_fn_t
+}
+
+pub fn clear_svg_file_track() {
+    g_svg_file_track = null
+}
+
 pub fn svg_file(string path):node_t {
     var n = new_node(kind_t.SVG)
     // The source path lives on image_path so a host can reparse the file
     // without adding another string field to every node.
     n.image_path = path
+    if g_svg_file_track is svg_file_track_fn_t {
+        (g_svg_file_track as svg_file_track_fn_t)(path)
+    }
     n.svg_doc = parse_svg_file(path)
     if n.svg_doc.ratio_w > 0 && n.svg_doc.ratio_h > 0 {
         n.style.aspect_w = n.svg_doc.ratio_w
         n.style.aspect_h = n.svg_doc.ratio_h
     }
     return n
+}
+
+pub type svg_refresh_t = struct {
+    node_t node
+    bool changed
+    int visual_count
+    int layout_count
+}
+
+pub type svg_refresh_stats_t = struct {
+    int paths
+    int refreshes
+}
+
+int g_svg_refresh_path_count = 0
+int g_svg_refresh_refreshes = 0
+
+pub fn svg_refresh_stats():svg_refresh_stats_t {
+    return svg_refresh_stats_t{
+        paths: g_svg_refresh_path_count,
+        refreshes: g_svg_refresh_refreshes,
+    }
+}
+
+fn refresh_svg_file(string path, svg_doc_t previous):svg_doc_t {
+    g_svg_refresh_path_count += 1
+    g_svg_refresh_refreshes += 1
+    return refresh_svg_doc(path, previous)
+}
+
+fn refresh_svg_files_at(node_t node):svg_refresh_t {
+    var changed = false
+    var visual = 0
+    var layout = 0
+    if node.kind == kind_t.SVG && node.image_path.len() > 0 {
+        var previous = node.svg_doc
+        var next = refresh_svg_file(node.image_path, previous)
+        var visual_changed = previous.ok != next.ok ||
+            previous.error != next.error ||
+            previous.commands != next.commands ||
+            previous.body != next.body
+        var layout_changed = previous.ok != next.ok ||
+            previous.view_w != next.view_w ||
+            previous.view_h != next.view_h ||
+            previous.ratio_w != next.ratio_w ||
+            previous.ratio_h != next.ratio_h
+        var doc_changed = previous.source_fingerprint != next.source_fingerprint ||
+            previous.warnings != next.warnings ||
+            previous.ignored != next.ignored ||
+            visual_changed || layout_changed
+        if doc_changed {
+            node.svg_doc = next
+            changed = true
+            if visual_changed { visual += 1 }
+            if layout_changed {
+                layout += 1
+                if next.ratio_w > 0 && next.ratio_h > 0 {
+                    node.style.aspect_w = next.ratio_w
+                    node.style.aspect_h = next.ratio_h
+                } else {
+                    node.style.aspect_w = 0
+                    node.style.aspect_h = 0
+                }
+            }
+        }
+    }
+    var i = 0
+    for child in node.children {
+        var child_result = refresh_svg_files_at(child)
+        if child_result.changed {
+            node.children[i] = child_result.node
+            changed = true
+            visual += child_result.visual_count
+            layout += child_result.layout_count
+        }
+        i += 1
+    }
+    if changed && layout > 0 { invalidate_retained_layout(node) }
+    return svg_refresh_t{
+        node: node,
+        changed: changed,
+        visual_count: visual,
+        layout_count: layout,
+    }
+}
+
+pub fn refresh_svg_files(node_t root):svg_refresh_t {
+    g_svg_refresh_path_count = 0
+    g_svg_refresh_refreshes = 0
+    var result = refresh_svg_files_at(root)
+    if result.layout_count > 0 {
+        mark_view_changed()
+    }
+    return result
 }
 
 pub fn node_t.svg_error(self):string {
