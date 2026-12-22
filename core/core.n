@@ -5704,11 +5704,25 @@ pub fn svg(string markup):node_t {
     return n
 }
 
+pub type svg_file_track_fn_t = fn(string)
+svg_file_track_fn_t? g_svg_file_track = null
+
+pub fn set_svg_file_track(fn(string) track) {
+    g_svg_file_track = track as svg_file_track_fn_t
+}
+
+pub fn clear_svg_file_track() {
+    g_svg_file_track = null
+}
+
 pub fn svg_file(string path):node_t {
     var n = new_node(kind_t.SVG)
     // The source path lives on image_path so a host can reparse the file
     // without adding another string field to every node.
     n.image_path = path
+    if g_svg_file_track is svg_file_track_fn_t {
+        (g_svg_file_track as svg_file_track_fn_t)(path)
+    }
     n.svg_doc = parse_svg_file(path)
     if n.svg_doc.ratio_w > 0 && n.svg_doc.ratio_h > 0 {
         n.style.aspect_w = n.svg_doc.ratio_w
@@ -5727,20 +5741,6 @@ pub type svg_refresh_t = struct {
 pub type svg_refresh_stats_t = struct {
     int paths
     int refreshes
-}
-
-fn node_t.collect_svg_file_paths(self, [string] out):[string] {
-    if self.kind == kind_t.SVG && self.image_path.len() > 0 {
-        out.push(self.image_path)
-    }
-    for child in self.children {
-        out = child.collect_svg_file_paths(out)
-    }
-    return out
-}
-
-pub fn svg_file_paths(node_t root):[string] {
-    return root.collect_svg_file_paths(vec<string>.cap_of(4))
 }
 
 int g_svg_refresh_path_count = 0

@@ -702,6 +702,20 @@ test 'embedded file loader uses the same bounded path' {
     testing.assert(missing.svg_error().contains('opened'))
 }
 
+test 'svg_file reports its source path to the tracking hook' {
+    var tracked = vec<string>.cap_of(0)
+    ui.set_svg_file_track(fn(string path) {
+        tracked.push(path)
+    })
+    var node = ui.svg_file('tests/svg/sample.svg')
+    testing.assert(node.kind == ui.kind_t.SVG)
+    testing.assert(tracked.len() == 1)
+    testing.assert(tracked[0] == 'tests/svg/sample.svg')
+    ui.clear_svg_file_track()
+    ui.svg_file('tests/svg/sample.svg')
+    testing.assert(tracked.len() == 1)
+}
+
 test 'file loader rejects an oversized file before reading it' {
     var path = svg_temp_path('oversized')
     var source = '<svg viewBox="0 0 10 10">'

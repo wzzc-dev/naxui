@@ -1586,6 +1586,7 @@ fn native_styled_supported():bool {
 }
 
 fn use_native_metrics() {
+    ui.set_svg_file_track(native_svg_file_track)
     ui.set_text_measure(native_measure)
     if backend_name() == 'macos-cocoa-metal-coregraphics' {
         ui.set_text_wrap(native_wrap)
@@ -2980,22 +2981,16 @@ fn eval_window_view(ref<run_window_t> w):ui.node_t {
         ui.watch_signal_reads(observer, captured.reads)
     }
     if w.reactive || captured.value.has_bindings() {
-        var mounted = mount_node(w, captured.value, null, 0)
-        track_window_svg_files(mounted)
-        return mounted
+        return mount_node(w, captured.value, null, 0)
     }
     if !(captured.value.retained is ref<ui.retained_node_t>) {
         captured.value.retained = new ui.retained_node_t()
     }
-    track_window_svg_files(captured.value)
     return captured.value
 }
 
-fn track_window_svg_files(ui.node_t root) {
-    var paths = ui.svg_file_paths(root)
-    for path in paths {
-        nu_svg_asset_track(path.to_cstr())
-    }
+fn native_svg_file_track(string path) {
+    nu_svg_asset_track(path.to_cstr())
 }
 
 fn refresh_window_layout_mode(ref<run_window_t> w) {
@@ -3936,9 +3931,6 @@ fn run_open_windows([window_spec_t] specs):bool {
             }
             if nu_svg_asset_poll() > 0 {
                 next_svg_asset_version = nu_svg_asset_version()
-            }
-            for w in windows {
-                if w.state.open { track_window_svg_files(w.root) }
             }
             next_svg_asset_version = nu_svg_asset_version()
         }
