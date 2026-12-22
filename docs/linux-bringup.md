@@ -1170,13 +1170,13 @@ the image rectangle instead of forcing a full frame. For a 48×48 image at
 `last_rects=1`. GTK and Cairo differ only in transfer and present mechanics,
 and both report capability=2. File-backed SVG polling is delivered at the
 core/native wiring level: `parse_svg_file` checks pre/post stat stability and
-read byte equality, fingerprints dev/ino/size/mtime/ctime, and refresh scans
-share a bounded 128-path cache. Layout refresh recursively invalidates retained
-ancestors, keeps the initial `3/2` ratio for invalid/missing documents, checks
-window selection before polling, clamps/reinstalls/settles relayout, and caps
-macOS idle waiting to the next 500 ms poll deadline. Local unit suites cover
+read byte equality, fingerprints dev/ino/size/mtime, and a native C-side
+asset tracker (`naxui_svg_asset_*`, 256 paths) polls identities every 500 ms
+and reevaluates open windows only when a tracked identity changes. Core
+`refresh_svg_files` recursively invalidates retained ancestors and keeps the
+initial `3/2` ratio for invalid/missing documents. Local unit suites cover
 this path (`tests/svg/svg.n` 32/32; SVG damage/body-hash regressions in
-`suite_paint2`), but GUI lifecycle and poll-deadline behavior have no runtime
+`suite_paint2`), but native GUI lifecycle refresh still has no runtime
 evidence yet; network/async asset invalidation remains outside this slice.
 
 ### 12.2 Runtime smoke and evidence

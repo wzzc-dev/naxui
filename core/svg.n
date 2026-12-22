@@ -2148,8 +2148,6 @@ pub fn parse_svg_file(string path):svg_doc_t {
         stat.size,
         stat.mtime.sec,
         stat.mtime.nsec,
-        stat.ctime.sec,
-        stat.ctime.nsec,
     )
     var source = file.content() catch err {
         file.close()
@@ -2167,8 +2165,6 @@ pub fn parse_svg_file(string path):svg_doc_t {
         stat.size == after.size &&
         stat.mtime.sec == after.mtime.sec &&
         stat.mtime.nsec == after.mtime.nsec &&
-        stat.ctime.sec == after.ctime.sec &&
-        stat.ctime.nsec == after.ctime.nsec &&
         (source.len() as u64) == after.size
     if !stable {
         doc.error = 'SVG file changed while being read'
@@ -2189,16 +2185,13 @@ fn svg_fingerprint_mix(u64 h, u64 value):u64 {
 }
 
 fn svg_source_fingerprint(u64 dev, u64 ino, u64 size, u64 mtime_sec,
-                          u64 mtime_nsec, u64 ctime_sec,
-                          u64 ctime_nsec):u64 {
+                          u64 mtime_nsec):u64 {
     var h = SVG_FNV_OFFSET as u64
     h = svg_fingerprint_mix(h, dev)
     h = svg_fingerprint_mix(h, ino)
     h = svg_fingerprint_mix(h, size)
     h = svg_fingerprint_mix(h, mtime_sec)
     h = svg_fingerprint_mix(h, mtime_nsec)
-    h = svg_fingerprint_mix(h, ctime_sec)
-    h = svg_fingerprint_mix(h, ctime_nsec)
     return h
 }
 
@@ -2220,8 +2213,6 @@ pub fn svg_doc_stale(string path, svg_doc_t doc):bool {
         stat.size,
         stat.mtime.sec,
         stat.mtime.nsec,
-        stat.ctime.sec,
-        stat.ctime.nsec,
     ) != doc.source_fingerprint
 }
 

@@ -880,7 +880,7 @@ test 'file-backed svg refresh reports visual and layout changes' {
     remove_svg_file(path)
 }
 
-test 'file-backed svg refresh shares a bounded path scan cache' {
+test 'file-backed svg refresh reports counters without hidden path state' {
     var path = svg_temp_path('scan-shared')
     var initial = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="#000000"/></svg>'
     testing.assert(write_svg_file(path, initial))
@@ -892,10 +892,8 @@ test 'file-backed svg refresh shares a bounded path scan cache' {
     var first = ui.refresh_svg_files(root)
     testing.assert(!first.changed)
     var stats = ui.svg_refresh_stats()
-    testing.assert(stats.paths == 1)
-    testing.assert(stats.cache_hits == 1)
-    testing.assert(stats.refreshes == 1)
-    testing.assert(stats.overflow == 0)
+    testing.assert(stats.paths == 2)
+    testing.assert(stats.refreshes == 2)
 
     var replacement = '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="#ffffff"/></svg>'
     testing.assert(replacement.len() == initial.len())
@@ -910,10 +908,8 @@ test 'file-backed svg refresh shares a bounded path scan cache' {
     testing.assert(root.children[0].svg_doc.commands != commands_before)
     testing.assert(root.children[0].svg_doc.commands == root.children[1].svg_doc.commands)
     stats = ui.svg_refresh_stats()
-    testing.assert(stats.paths == 1)
-    testing.assert(stats.cache_hits == 1)
-    testing.assert(stats.refreshes == 1)
-    testing.assert(stats.overflow == 0)
+    testing.assert(stats.paths == 2)
+    testing.assert(stats.refreshes == 2)
     remove_svg_file(path)
 
     var missing = vec<ui.node_t>.cap_of(129)
@@ -927,10 +923,8 @@ test 'file-backed svg refresh shares a bounded path scan cache' {
     testing.assert(!result.changed)
     testing.assert(result.visual_count == 0)
     stats = ui.svg_refresh_stats()
-    testing.assert(stats.paths == 128)
-    testing.assert(stats.cache_hits == 0)
+    testing.assert(stats.paths == 129)
     testing.assert(stats.refreshes == 129)
-    testing.assert(stats.overflow == 1)
 }
 
 test 'file-backed svg layout refresh invalidates retained ancestors' {

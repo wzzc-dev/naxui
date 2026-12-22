@@ -328,6 +328,15 @@ fn nu_asset_version():u64
 #linkid nu_asset_poll
 fn nu_asset_poll():int
 
+#linkid nu_svg_asset_version
+fn nu_svg_asset_version():u64
+
+#linkid nu_svg_asset_poll
+fn nu_svg_asset_poll():int
+
+#linkid nu_svg_asset_track
+fn nu_svg_asset_track(libc.cstr path)
+
 #linkid nu_full_view_version
 fn nu_full_view_version():u64
 
@@ -2971,12 +2980,22 @@ fn eval_window_view(ref<run_window_t> w):ui.node_t {
         ui.watch_signal_reads(observer, captured.reads)
     }
     if w.reactive || captured.value.has_bindings() {
-        return mount_node(w, captured.value, null, 0)
+        var mounted = mount_node(w, captured.value, null, 0)
+        track_window_svg_files(mounted)
+        return mounted
     }
     if !(captured.value.retained is ref<ui.retained_node_t>) {
         captured.value.retained = new ui.retained_node_t()
     }
+    track_window_svg_files(captured.value)
     return captured.value
+}
+
+fn track_window_svg_files(ui.node_t root) {
+    var paths = ui.svg_file_paths(root)
+    for path in paths {
+        nu_svg_asset_track(path.to_cstr())
+    }
 }
 
 fn refresh_window_layout_mode(ref<run_window_t> w) {
@@ -3337,32 +3356,6 @@ fn settle_window_tree(ref<run_window_t> w, ui.node_t previous_root) {
         ui.dispatch_focus_change(previous_root, previous_focus, w.root, w.state.focus)
     }
     w.state.dirty = true
-}
-
-fn refresh_window_svg_files(ref<run_window_t> w):bool {
-    if nu_select_window(w.state.id) == 0 {
-        w.state.open = false
-        return false
-    }
-    var previous_root = w.root
-    var refreshed = ui.refresh_svg_files(w.root)
-    if !refreshed.changed { return true }
-    w.root = refreshed.node
-    if refreshed.visual_count > 0 {
-        ui.reset_paint_hash_cache()
-        w.state.dirty = true
-    }
-    if refreshed.layout_count > 0 {
-        var box = layout_window_root(w)
-        var limited = clamp_scroll(w.state.scroll_y, scroll_limit(box, w.state.height))
-        if limited != w.state.scroll_y {
-            w.state.scroll_y = limited
-            box = layout_window_root(w)
-        }
-        install_window_layout(w, box)
-        settle_window_tree(w, previous_root)
-    }
-    return true
 }
 
 fn settle_window_event(ref<run_window_t> w) {
@@ -3889,6 +3882,7 @@ fn run_open_windows([window_spec_t] specs):bool {
     var version = nu_view_version()
     var image_version = nu_image_version()
     var asset_version = nu_asset_version()
+    var svg_asset_version = nu_svg_asset_version()
     var asset_poll_ms = 0
     var windows = vec<ref<run_window_t>>.cap_of(specs.len())
     var i = 0
@@ -3934,16 +3928,24 @@ fn run_open_windows([window_spec_t] specs):bool {
         var next_image_version = nu_image_version()
         image_version = next_image_version
         var next_asset_version = nu_asset_version()
-        var poll_files = false
+        var next_svg_asset_version = nu_svg_asset_version()
         if now - asset_poll_ms >= 500 {
             asset_poll_ms = now
-            poll_files = true
             if nu_asset_poll() > 0 {
                 next_asset_version = nu_asset_version()
             }
+            if nu_svg_asset_poll() > 0 {
+                next_svg_asset_version = nu_svg_asset_version()
+            }
+            for w in windows {
+                if w.state.open { track_window_svg_files(w.root) }
+            }
+            next_svg_asset_version = nu_svg_asset_version()
         }
         var assets_changed = next_asset_version != asset_version
         asset_version = next_asset_version
+        var svg_assets_changed = next_svg_asset_version != svg_asset_version
+        svg_asset_version = next_svg_asset_version
         ui.set_asset_epoch(asset_version)
         var paint_frames = nu_take_paint_frames()
         var next_full_version = nu_full_view_version()
@@ -3951,9 +3953,6 @@ fn run_open_windows([window_spec_t] specs):bool {
         version = next_version
         var animation_pending = false
         var scheduled_work = false
-        if poll_files {
-            ui.svg_refresh_scan_begin()
-        }
         for w in windows {
             if !w.state.open {
                 continue
@@ -3972,7 +3971,7 @@ fn run_open_windows([window_spec_t] specs):bool {
                 var expired = ui.expire_toasts(w.root, now)
                 toast_changed = overflow + expired > 0
             }
-            if motion_changed || toast_changed {
+            if svg_assets_changed || motion_changed || toast_changed {
                 if toast_changed {
                     ui.mark_view_changed()
                 }
@@ -3985,11 +3984,6 @@ fn run_open_windows([window_spec_t] specs):bool {
             }
             if !w.state.open {
                 continue
-            }
-            if poll_files {
-                if !refresh_window_svg_files(w) {
-                    continue
-                }
             }
             if (paint_frames & (1 as u32 << w.state.id as u32)) != 0 {
                 if nu_select_window(w.state.id) != 0 { update_window_frame(w) }
@@ -4274,9 +4268,6 @@ fn run_open_windows([window_spec_t] specs):bool {
             }
             w.state.was_animating = animating
             animation_pending = animation_pending || animating
-        }
-        if poll_files {
-            ui.svg_refresh_scan_end()
         }
         idle_cache_release_tick(now, animation_pending, scheduled_work)
         memory_trace_tick(now, animation_pending, scheduled_work)
