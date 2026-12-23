@@ -1090,6 +1090,16 @@ typedef struct {
     uint32_t glyph;
     int rem_x;
     int rem_y;
+    // The whole run, so the target glyph is rasterized as part of one
+    // cairo_show_glyphs batch, exactly as pango_cairo_show_layout draws it.
+    // Single-glyph rasterization can differ from the batch by a few
+    // subpixel coverage values (Cairo applies run-level hinting).
+    const PangoGlyphString *run_glyphs;
+    int target_index;
+    int64_t run_x_units;
+    int64_t run_y_units;
+    int64_t origin_x_units;
+    int64_t origin_y_units;
     int rasterized;
     int failed;
 } text_glyph_request_t;
@@ -1104,31 +1114,50 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
                                 float *quad_y, float *quad_width,
                                 float *quad_height) {
     text_glyph_request_t *request = (text_glyph_request_t *) user;
-    cairo_glyph_t glyph;
+    cairo_glyph_t probe_glyph;
     cairo_text_extents_t extents;
-    double fraction_x;
-    double fraction_y;
-    double ink_left;
-    double ink_top;
-    double ink_right;
-    double ink_bottom;
-    int min_x;
-    int min_y;
-    int max_x;
-    int max_y;
+    cairo_glyph_t *batch_glyphs = NULL;
+    int64_t target_pen_x_units;
+    int64_t target_pen_y_units;
+    int64_t target_anchor_x;
+    int64_t target_anchor_y;
+    double target_fraction_x;
+    double target_fraction_y;
+    double target_ink_left;
+    double target_ink_top;
+    double target_ink_right;
+    double target_ink_bottom;
+    int target_min_x;
+    int target_min_y;
+    int target_max_x;
+    int target_max_y;
+    int64_t run_min_pen_x;
+    int64_t run_min_pen_y;
+    int64_t run_max_pen_x;
+    int64_t run_max_pen_y;
+    int64_t run_anchor_min_x;
+    int64_t run_anchor_min_y;
+    int64_t run_anchor_max_x;
+    int64_t run_anchor_max_y;
     int margin_x;
     int margin_y;
+    int run_left_offset;
+    int run_top_offset;
+    int64_t batch_pen_x_units;
+    int64_t batch_pen_y_units;
+    int x_position;
     int surface_width;
     int surface_height;
-    int min_pixel_x;
-    int min_pixel_y;
-    int max_pixel_x;
-    int max_pixel_y;
+    int crop_min_pixel_x;
+    int crop_min_pixel_y;
+    int crop_max_pixel_x;
+    int crop_max_pixel_y;
     int crop_width;
     int crop_height;
     int stride;
     int pixel_x;
     int pixel_y;
+    int glyph_index;
     cairo_surface_t *surface;
     cairo_t *cairo_context;
     unsigned char *source_data;
@@ -1149,48 +1178,205 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
     if (cairo_scaled_font_status(request->scaled_font) != CAIRO_STATUS_SUCCESS) {
         return text_glyph_rasterization_fail(request);
     }
-    glyph.index = (unsigned long) request->glyph;
-    glyph.x = 0.0;
-    glyph.y = 0.0;
-    cairo_scaled_font_glyph_extents(request->scaled_font, &glyph, 1, &extents);
+    if (!request->run_glyphs || !request->run_glyphs->glyphs ||
+        request->target_index < 0 ||
+        request->target_index >= request->run_glyphs->num_glyphs) {
+        return text_glyph_rasterization_fail(request);
+    }
+    if (request->run_glyphs->num_glyphs <= 0 ||
+        request->run_glyphs->num_glyphs > NUX_TEXT_ATLAS_MAX_PLACEMENTS) {
+        return text_glyph_rasterization_fail(request);
+    }
+    probe_glyph.index = (unsigned long) request->glyph;
+    probe_glyph.x = 0.0;
+    probe_glyph.y = 0.0;
+    cairo_scaled_font_glyph_extents(request->scaled_font, &probe_glyph, 1,
+                                    &extents);
     if (cairo_scaled_font_status(request->scaled_font) != CAIRO_STATUS_SUCCESS) {
         return text_glyph_rasterization_fail(request);
     }
-    fraction_x = (double) request->rem_x / PANGO_SCALE;
-    fraction_y = (double) request->rem_y / PANGO_SCALE;
-    ink_left = fraction_x + extents.x_bearing;
-    ink_top = fraction_y + extents.y_bearing;
-    ink_right = ink_left + extents.width;
-    ink_bottom = ink_top + extents.height;
-    if (!isfinite(ink_left) || !isfinite(ink_top) ||
-        !isfinite(ink_right) || !isfinite(ink_bottom) ||
+    // Target pen position in bitmap units (origin-subtracted), computed the
+    // same way the caller places it, so the crop anchor matches exactly.
+    x_position = 0;
+    for (glyph_index = 0; glyph_index < request->target_index; glyph_index++) {
+        x_position += request->run_glyphs->glyphs[glyph_index].geometry.width;
+    }
+    target_pen_x_units = request->run_x_units + (int64_t) x_position +
+                         (int64_t) request->run_glyphs->glyphs[request->target_index].geometry.x_offset -
+                         request->origin_x_units;
+    target_pen_y_units = request->run_y_units +
+                         (int64_t) request->run_glyphs->glyphs[request->target_index].geometry.y_offset -
+                         request->origin_y_units;
+    target_anchor_x = floor_pango_units(target_pen_x_units);
+    target_anchor_y = floor_pango_units(target_pen_y_units);
+    target_fraction_x = (double) (target_pen_x_units -
+                                  target_anchor_x * PANGO_SCALE_INT) / PANGO_SCALE;
+    target_fraction_y = (double) (target_pen_y_units -
+                                  target_anchor_y * PANGO_SCALE_INT) / PANGO_SCALE;
+    target_ink_left = target_fraction_x + extents.x_bearing;
+    target_ink_top = target_fraction_y + extents.y_bearing;
+    target_ink_right = target_ink_left + extents.width;
+    target_ink_bottom = target_ink_top + extents.height;
+    if (!isfinite(target_ink_left) || !isfinite(target_ink_top) ||
+        !isfinite(target_ink_right) || !isfinite(target_ink_bottom) ||
         extents.width < 0.0 || extents.height < 0.0 ||
-        ink_left < -100000.0 || ink_right > 100000.0 ||
-        ink_top < -100000.0 || ink_bottom > 100000.0) {
+        target_ink_left < -100000.0 || target_ink_right > 100000.0 ||
+        target_ink_top < -100000.0 || target_ink_bottom > 100000.0) {
         return text_glyph_rasterization_fail(request);
     }
-    min_x = (int) floor(ink_left);
-    min_y = (int) floor(ink_top);
-    max_x = (int) ceil(ink_right);
-    max_y = (int) ceil(ink_bottom);
-    margin_x = min_x < 0 ? NUX_TEXT_ATLAS_MARGIN - min_x : NUX_TEXT_ATLAS_MARGIN;
-    margin_y = min_y < 0 ? NUX_TEXT_ATLAS_MARGIN - min_y : NUX_TEXT_ATLAS_MARGIN;
-    surface_width = margin_x + max_x + NUX_TEXT_ATLAS_MARGIN;
-    surface_height = margin_y + max_y + NUX_TEXT_ATLAS_MARGIN;
+    target_min_x = (int) floor(target_ink_left);
+    target_min_y = (int) floor(target_ink_top);
+    target_max_x = (int) ceil(target_ink_right);
+    target_max_y = (int) ceil(target_ink_bottom);
+    // Bounds of every run pen (fractional parts included via anchors), so
+    // the batch surface covers the whole run with margin on every side.
+    run_min_pen_x = INT64_MAX;
+    run_min_pen_y = INT64_MAX;
+    run_max_pen_x = INT64_MIN;
+    run_max_pen_y = INT64_MIN;
+    x_position = 0;
+    for (glyph_index = 0; glyph_index < request->run_glyphs->num_glyphs;
+         glyph_index++) {
+        const PangoGlyphInfo *run_glyph =
+            &request->run_glyphs->glyphs[glyph_index];
+        int64_t pen_x = request->run_x_units + (int64_t) x_position +
+                        (int64_t) run_glyph->geometry.x_offset -
+                        request->origin_x_units;
+        int64_t pen_y = request->run_y_units +
+                        (int64_t) run_glyph->geometry.y_offset -
+                        request->origin_y_units;
+        if (pen_x < run_min_pen_x) run_min_pen_x = pen_x;
+        if (pen_y < run_min_pen_y) run_min_pen_y = pen_y;
+        if (pen_x > run_max_pen_x) run_max_pen_x = pen_x;
+        if (pen_y > run_max_pen_y) run_max_pen_y = pen_y;
+        x_position += run_glyph->geometry.width;
+    }
+    run_anchor_min_x = floor_pango_units(run_min_pen_x);
+    run_anchor_min_y = floor_pango_units(run_min_pen_y);
+    run_anchor_max_x = floor_pango_units(run_max_pen_x);
+    run_anchor_max_y = floor_pango_units(run_max_pen_y);
+    // Widen the surface for every glyph's ink box, not just the target's:
+    // neighbours' ink extends well past their pens, and the pen-floor
+    // partition below only reproduces the batch if no ink is clipped.
+    {
+        int64_t widen_x_position = 0;
+        int64_t widen_pen_x;
+        int64_t widen_pen_y;
+        int64_t widen_anchor_x;
+        int64_t widen_anchor_y;
+        double widen_frac_x;
+        double widen_frac_y;
+        int widen_min_x;
+        int widen_min_y;
+        int widen_max_x;
+        int widen_max_y;
+        for (glyph_index = 0; glyph_index < request->run_glyphs->num_glyphs;
+             glyph_index++) {
+            const PangoGlyphInfo *run_glyph =
+                &request->run_glyphs->glyphs[glyph_index];
+            cairo_glyph_t widen_glyph;
+            cairo_text_extents_t widen_extents;
+            widen_glyph.index = (unsigned long) run_glyph->glyph;
+            widen_glyph.x = 0.0;
+            widen_glyph.y = 0.0;
+            cairo_scaled_font_glyph_extents(request->scaled_font, &widen_glyph,
+                                            1, &widen_extents);
+            if (cairo_scaled_font_status(request->scaled_font) !=
+                CAIRO_STATUS_SUCCESS) {
+                return text_glyph_rasterization_fail(request);
+            }
+            widen_pen_x = request->run_x_units + widen_x_position +
+                          (int64_t) run_glyph->geometry.x_offset -
+                          request->origin_x_units;
+            widen_pen_y = request->run_y_units +
+                          (int64_t) run_glyph->geometry.y_offset -
+                          request->origin_y_units;
+            widen_anchor_x = floor_pango_units(widen_pen_x);
+            widen_anchor_y = floor_pango_units(widen_pen_y);
+            widen_frac_x = (double) (widen_pen_x -
+                                     widen_anchor_x * PANGO_SCALE_INT) /
+                           PANGO_SCALE;
+            widen_frac_y = (double) (widen_pen_y -
+                                     widen_anchor_y * PANGO_SCALE_INT) /
+                           PANGO_SCALE;
+            widen_min_x = (int) floor(widen_frac_x + widen_extents.x_bearing);
+            widen_min_y = (int) floor(widen_frac_y + widen_extents.y_bearing);
+            widen_max_x = (int) ceil(widen_frac_x + widen_extents.x_bearing +
+                                     widen_extents.width);
+            widen_max_y = (int) ceil(widen_frac_y + widen_extents.y_bearing +
+                                     widen_extents.height);
+            if (widen_anchor_x + widen_min_x < run_anchor_min_x) {
+                run_anchor_min_x = widen_anchor_x + widen_min_x;
+            }
+            if (widen_anchor_x + widen_max_x > run_anchor_max_x) {
+                run_anchor_max_x = widen_anchor_x + widen_max_x;
+            }
+            if (widen_anchor_y + widen_min_y < run_anchor_min_y) {
+                run_anchor_min_y = widen_anchor_y + widen_min_y;
+            }
+            if (widen_anchor_y + widen_max_y > run_anchor_max_y) {
+                run_anchor_max_y = widen_anchor_y + widen_max_y;
+            }
+            widen_x_position += run_glyph->geometry.width;
+        }
+    }
+    (void) target_min_x;
+    (void) target_min_y;
+    (void) target_max_x;
+    (void) target_max_y;
+    if (run_anchor_min_x < INT32_MIN || run_anchor_max_x > INT32_MAX ||
+        run_anchor_min_y < INT32_MIN || run_anchor_max_y > INT32_MAX) {
+        return text_glyph_rasterization_fail(request);
+    }
+    margin_x = NUX_TEXT_ATLAS_MARGIN;
+    margin_y = NUX_TEXT_ATLAS_MARGIN;
+    surface_width = (int) (run_anchor_max_x - run_anchor_min_x) + 1 +
+                    2 * margin_x;
+    surface_height = (int) (run_anchor_max_y - run_anchor_min_y) + 1 +
+                     2 * margin_y;
     if (surface_width < 16) surface_width = 16;
     if (surface_height < 16) surface_height = 16;
     if (surface_width > NUX_TEXT_ATLAS_MAX_SURFACE ||
         surface_height > NUX_TEXT_ATLAS_MAX_SURFACE) {
         return text_glyph_rasterization_fail(request);
     }
+    run_left_offset = (int) (run_anchor_min_x - run_anchor_min_x) + margin_x;
+    run_top_offset = (int) (run_anchor_min_y - run_anchor_min_y) + margin_y;
+    batch_glyphs = (cairo_glyph_t *) calloc(
+        (size_t) request->run_glyphs->num_glyphs, sizeof(*batch_glyphs));
+    if (!batch_glyphs) return text_glyph_rasterization_fail(request);
+    x_position = 0;
+    for (glyph_index = 0; glyph_index < request->run_glyphs->num_glyphs;
+         glyph_index++) {
+        const PangoGlyphInfo *run_glyph =
+            &request->run_glyphs->glyphs[glyph_index];
+        batch_pen_x_units = request->run_x_units + (int64_t) x_position +
+                            (int64_t) run_glyph->geometry.x_offset -
+                            request->origin_x_units;
+        batch_pen_y_units = request->run_y_units +
+                            (int64_t) run_glyph->geometry.y_offset -
+                            request->origin_y_units;
+        batch_glyphs[glyph_index].index = (unsigned long) run_glyph->glyph;
+        batch_glyphs[glyph_index].x =
+            margin_x + (double) (batch_pen_x_units -
+                                 run_anchor_min_x * PANGO_SCALE_INT) / PANGO_SCALE;
+        batch_glyphs[glyph_index].y =
+            margin_y + (double) (batch_pen_y_units -
+                                 run_anchor_min_y * PANGO_SCALE_INT) / PANGO_SCALE;
+        x_position += run_glyph->geometry.width;
+    }
+    (void) run_left_offset;
+    (void) run_top_offset;
     surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, surface_width,
                                          surface_height);
     if (!surface || cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
+        free(batch_glyphs);
         if (surface) cairo_surface_destroy(surface);
         return text_glyph_rasterization_fail(request);
     }
     cairo_context = cairo_create(surface);
     if (!cairo_context || cairo_status(cairo_context) != CAIRO_STATUS_SUCCESS) {
+        free(batch_glyphs);
         if (cairo_context) cairo_destroy(cairo_context);
         cairo_surface_destroy(surface);
         return text_glyph_rasterization_fail(request);
@@ -1199,9 +1385,10 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
     cairo_paint(cairo_context);
     cairo_set_source_rgba(cairo_context, 1.0, 1.0, 1.0, 1.0);
     cairo_set_scaled_font(cairo_context, request->scaled_font);
-    glyph.x = margin_x + fraction_x;
-    glyph.y = margin_y + fraction_y;
-    cairo_show_glyphs(cairo_context, &glyph, 1);
+    cairo_show_glyphs(cairo_context, batch_glyphs,
+                      request->run_glyphs->num_glyphs);
+    free(batch_glyphs);
+    batch_glyphs = NULL;
     cairo_surface_flush(surface);
     if (cairo_status(cairo_context) != CAIRO_STATUS_SUCCESS ||
         cairo_surface_status(surface) != CAIRO_STATUS_SUCCESS) {
@@ -1216,23 +1403,104 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
         cairo_surface_destroy(surface);
         return text_glyph_rasterization_fail(request);
     }
-    min_pixel_x = surface_width;
-    min_pixel_y = surface_height;
-    max_pixel_x = -1;
-    max_pixel_y = -1;
-    for (pixel_y = 0; pixel_y < surface_height; pixel_y++) {
-        const unsigned char *row =
-            source_data + (size_t) pixel_y * (size_t) stride;
-        for (pixel_x = 0; pixel_x < surface_width; pixel_x++) {
-            if (row[(size_t) pixel_x * 4U + 3U] != 0) {
-                if (pixel_x < min_pixel_x) min_pixel_x = pixel_x;
-                if (pixel_x > max_pixel_x) max_pixel_x = pixel_x;
-                if (pixel_y < min_pixel_y) min_pixel_y = pixel_y;
-                if (pixel_y > max_pixel_y) max_pixel_y = pixel_y;
+    // Crop window: the pen-floor partition of the batch surface, so the
+    // slices are disjoint and every batch pixel is painted exactly once.
+    // The y window stays the target's ink box; x slices are disjoint, so
+    // vertical overlap between glyphs cannot double-paint.
+    {
+        int prev_boundary = 0;
+        int next_boundary = surface_width;
+        int prev_pen_x_units;
+        int next_pen_x_units;
+        int prev_x_position;
+        int next_x_position;
+        int idx;
+        prev_x_position = 0;
+        next_x_position = 0;
+        for (idx = 0; idx < request->target_index; idx++) {
+            prev_x_position += request->run_glyphs->glyphs[idx].geometry.width;
+        }
+        prev_pen_x_units = request->run_x_units + (int64_t) prev_x_position +
+                           (int64_t) request->run_glyphs->glyphs[request->target_index].geometry.x_offset -
+                           request->origin_x_units;
+        if (request->target_index > 0) {
+            prev_boundary = margin_x +
+                            (int) floor((double) (prev_pen_x_units -
+                                                  run_anchor_min_x * PANGO_SCALE_INT) /
+                                         PANGO_SCALE);
+        }
+        for (idx = 0; idx <= request->target_index; idx++) {
+            next_x_position += request->run_glyphs->glyphs[idx].geometry.width;
+        }
+        next_pen_x_units = request->run_x_units + (int64_t) next_x_position +
+                           (int64_t) request->run_glyphs->glyphs[request->target_index + 1 < request->run_glyphs->num_glyphs ? request->target_index + 1 : request->target_index].geometry.x_offset -
+                           request->origin_x_units;
+        if (request->target_index + 1 < request->run_glyphs->num_glyphs) {
+            next_boundary = margin_x +
+                            (int) floor((double) (next_pen_x_units -
+                                                  run_anchor_min_x * PANGO_SCALE_INT) /
+                                         PANGO_SCALE);
+        }
+        crop_min_pixel_x = prev_boundary;
+        crop_max_pixel_x = next_boundary;
+    }
+    // The y window spans the whole surface: x slices are disjoint, so
+    // vertical overlap between slices cannot double-paint, and hinting can
+    // push ink a pixel past the nominal ink box.
+    crop_min_pixel_y = 0;
+    crop_max_pixel_y = surface_height;
+    if (crop_min_pixel_x < 0 || crop_min_pixel_y < 0 ||
+        crop_max_pixel_x > surface_width || crop_max_pixel_y > surface_height) {
+        cairo_destroy(cairo_context);
+        cairo_surface_destroy(surface);
+        return text_glyph_rasterization_fail(request);
+    }
+    // Trim empty rows/columns inside the window.
+    {
+        int trim_min_x = crop_max_pixel_x;
+        int trim_min_y = crop_max_pixel_y;
+        int trim_max_x = -1;
+        int trim_max_y = -1;
+        for (pixel_y = crop_min_pixel_y; pixel_y < crop_max_pixel_y; pixel_y++) {
+            const unsigned char *row =
+                source_data + (size_t) pixel_y * (size_t) stride;
+            for (pixel_x = crop_min_pixel_x; pixel_x < crop_max_pixel_x;
+                 pixel_x++) {
+                if (row[(size_t) pixel_x * 4U + 3U] != 0) {
+                    if (pixel_x < trim_min_x) trim_min_x = pixel_x;
+                    if (pixel_x > trim_max_x) trim_max_x = pixel_x;
+                    if (pixel_y < trim_min_y) trim_min_y = pixel_y;
+                    if (pixel_y > trim_max_y) trim_max_y = pixel_y;
+                }
             }
         }
+        if (trim_max_x < trim_min_x || trim_max_y < trim_min_y) {
+            cropped_pixels = (unsigned char *) calloc(1, 1);
+            if (!cropped_pixels) {
+                cairo_destroy(cairo_context);
+                cairo_surface_destroy(surface);
+                return text_glyph_rasterization_fail(request);
+            }
+            cairo_destroy(cairo_context);
+            cairo_surface_destroy(surface);
+            *pixels = cropped_pixels;
+            *width = 1;
+            *height = 1;
+            *quad_x = 0.0f;
+            *quad_y = 0.0f;
+            *quad_width = 0.0f;
+            *quad_height = 0.0f;
+            request->rasterized = 1;
+            g_text_glyph_atlas_rasterizations += 1;
+            return 1;
+        }
+        crop_min_pixel_x = trim_min_x;
+        crop_min_pixel_y = trim_min_y;
+        crop_max_pixel_x = trim_max_x + 1;
+        crop_max_pixel_y = trim_max_y + 1;
     }
-    if (max_pixel_x < min_pixel_x || max_pixel_y < min_pixel_y) {
+    if (crop_max_pixel_x - crop_min_pixel_x < 1 ||
+        crop_max_pixel_y - crop_min_pixel_y < 1) {
         cropped_pixels = (unsigned char *) calloc(1, 1);
         if (!cropped_pixels) {
             cairo_destroy(cairo_context);
@@ -1252,15 +1520,8 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
         g_text_glyph_atlas_rasterizations += 1;
         return 1;
     }
-    if (min_pixel_x == 0 || min_pixel_y == 0 ||
-        max_pixel_x == surface_width - 1 ||
-        max_pixel_y == surface_height - 1) {
-        cairo_destroy(cairo_context);
-        cairo_surface_destroy(surface);
-        return text_glyph_rasterization_fail(request);
-    }
-    crop_width = max_pixel_x - min_pixel_x + 1;
-    crop_height = max_pixel_y - min_pixel_y + 1;
+    crop_width = crop_max_pixel_x - crop_min_pixel_x;
+    crop_height = crop_max_pixel_y - crop_min_pixel_y;
     cropped_pixels = (unsigned char *) malloc((size_t) crop_width *
                                               (size_t) crop_height);
     if (!cropped_pixels) {
@@ -1270,12 +1531,12 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
     }
     for (pixel_y = 0; pixel_y < crop_height; pixel_y++) {
         const unsigned char *row = source_data +
-            (size_t) (min_pixel_y + pixel_y) * (size_t) stride;
+            (size_t) (crop_min_pixel_y + pixel_y) * (size_t) stride;
         destination = cropped_pixels +
             (size_t) pixel_y * (size_t) crop_width;
         for (pixel_x = 0; pixel_x < crop_width; pixel_x++) {
             destination[pixel_x] =
-                row[(size_t) (min_pixel_x + pixel_x) * 4U + 3U];
+                row[(size_t) (crop_min_pixel_x + pixel_x) * 4U + 3U];
         }
     }
     cairo_destroy(cairo_context);
@@ -1283,8 +1544,10 @@ static int rasterize_text_glyph(void *user, int scale, unsigned char **pixels,
     *pixels = cropped_pixels;
     *width = crop_width;
     *height = crop_height;
-    *quad_x = (float) (min_pixel_x - margin_x);
-    *quad_y = (float) (min_pixel_y - margin_y);
+    *quad_x = (float) (crop_min_pixel_x - margin_x -
+                       (int) (target_anchor_x - run_anchor_min_x));
+    *quad_y = (float) (crop_min_pixel_y - margin_y -
+                       (int) (target_anchor_y - run_anchor_min_y));
     *quad_width = (float) crop_width;
     *quad_height = (float) crop_height;
     request->rasterized = 1;
@@ -1525,6 +1788,25 @@ static int text_glyph_atlas_bitmap(const char *text, int size, int weight,
             run_x_units = (int64_t) line_rect.x + (int64_t) x_offset +
                           (int64_t) run->start_x_offset;
             run_y_units = (int64_t) line_baseline - (int64_t) run->y_offset;
+            // The batch render depends on the whole run, so the cache key
+            // must capture the run's glyph sequence and advances. A slice
+            // rendered for one run is not valid for another run.
+            uint64_t run_hash = 1469598103934665603ULL;
+            {
+                int run_index;
+                for (run_index = 0; run_index < run->glyphs->num_glyphs;
+                     run_index++) {
+                    const PangoGlyphInfo *run_glyph =
+                        &run->glyphs->glyphs[run_index];
+                    run_hash = text_glyph_hash_mix(run_hash, run_glyph->glyph);
+                    run_hash = text_glyph_hash_mix(
+                        run_hash, (uint32_t) run_glyph->geometry.width);
+                    run_hash = text_glyph_hash_mix(
+                        run_hash, (uint32_t) run_glyph->geometry.x_offset);
+                    run_hash = text_glyph_hash_mix(
+                        run_hash, (uint32_t) run_glyph->geometry.y_offset);
+                }
+            }
             for (glyph_index = 0; glyph_index < run->glyphs->num_glyphs;
                  glyph_index++) {
                 const PangoGlyphInfo *glyph =
@@ -1588,11 +1870,23 @@ static int text_glyph_atlas_bitmap(const char *text, int size, int weight,
                     key = text_glyph_hash_mix(font_hash, glyph->glyph);
                     key = text_glyph_hash_mix(key, (uint32_t) rem_x);
                     key = text_glyph_hash_mix(key, (uint32_t) rem_y);
+                    key = text_glyph_hash_mix(key, (uint32_t) run_hash);
+                    key = text_glyph_hash_mix(key, (uint32_t) (run_hash >> 32));
+                    // The pen-floor partition slice captures ink from the
+                    // previous glyph that falls in the column, so slices
+                    // are only valid for this glyph's position in the run.
+                    key = text_glyph_hash_mix(key, (uint32_t) glyph_index);
                     memset(&request, 0, sizeof(request));
                     request.scaled_font = scaled_font;
                     request.glyph = glyph->glyph;
                     request.rem_x = rem_x;
                     request.rem_y = rem_y;
+                    request.run_glyphs = run->glyphs;
+                    request.target_index = glyph_index;
+                    request.run_x_units = run_x_units;
+                    request.run_y_units = run_y_units;
+                    request.origin_x_units = (int64_t) origin_x * PANGO_SCALE_INT;
+                    request.origin_y_units = (int64_t) origin_y * PANGO_SCALE_INT;
                     memset(&entry, 0, sizeof(entry));
                     count_before =
                         nu_glyph_atlas_glyph_count(g_text_glyph_atlas);
@@ -1610,6 +1904,12 @@ static int text_glyph_atlas_bitmap(const char *text, int size, int weight,
                         request.glyph = glyph->glyph;
                         request.rem_x = rem_x;
                         request.rem_y = rem_y;
+                        request.run_glyphs = run->glyphs;
+                        request.target_index = glyph_index;
+                        request.run_x_units = run_x_units;
+                        request.run_y_units = run_y_units;
+                        request.origin_x_units = (int64_t) origin_x * PANGO_SCALE_INT;
+                        request.origin_y_units = (int64_t) origin_y * PANGO_SCALE_INT;
                         count_before =
                             nu_glyph_atlas_glyph_count(g_text_glyph_atlas);
                         if (!nu_glyph_atlas_ensure(

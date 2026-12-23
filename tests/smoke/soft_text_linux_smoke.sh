@@ -15,7 +15,7 @@ gcc -std=c11 -O2 -fPIC -Wall -Wextra -Werror \
     -I "$ROOT/native" \
     "$ROOT/tests/smoke/direct_text_bitmap_probe.c" "$ROOT/native/text.c" \
     "$ROOT/native/glyph_atlas.c" \
-    "$LIBCAIRO" -ldl -o "$DIRECT_PROBE"
+    "$LIBCAIRO" -ldl -lm -o "$DIRECT_PROBE"
 "$DIRECT_PROBE" >"$OUT_DIR/direct_text_bitmap.out" \
     2>"$OUT_DIR/direct_text_bitmap.err" || {
     cat "$OUT_DIR/direct_text_bitmap.out"
