@@ -25,6 +25,10 @@ changes.
   tracking with view reevaluation, recursive retained-ancestor invalidation
   and paint-body hashes. Invalid or missing files preserve the initial 3/2
   aspect ratio; refresh does not advance the image asset epoch.
+- Added a `soft_svg_probe` GUI lifecycle check proving file-backed SVG
+  polling reevaluation on Linux GTK3 GL and X11 Cairo: an atomic SVG
+  replacement produces one localized damage frame (`last_area=30996`) with
+  damage-outside and fresh-snapshot parity, without a full-frame re-upload.
 - Added an opt-in Linux soft-CPU runtime for GTK3+GtkGLArea and X11 Cairo, with
   retained damage transport/present, grayscale-AA shapes, platform-rasterized
   text parity and localized retained text/foreground damage.

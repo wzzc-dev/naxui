@@ -9,11 +9,13 @@ GATE_BIN="${NAXUI_SMOKE_GATE_BIN:-$ROOT/build-linux/soft-window-gate-probe}"
 WINDOW_BIN="${NAXUI_SMOKE_BIN:-$ROOT/build-linux/window-state-probe}"
 DAMAGE_BIN="${NAXUI_SMOKE_DAMAGE_BIN:-$ROOT/build-linux/soft-damage-probe}"
 ASSET_BIN="${NAXUI_SMOKE_ASSET_BIN:-$ROOT/build-linux/soft-asset-probe}"
+SVG_BIN="${NAXUI_SMOKE_SVG_BIN:-$ROOT/build-linux/soft-svg-probe}"
 OUTDIR="${NAXUI_SMOKE_OUTDIR:-$ROOT/build-linux/smoke/soft-runtime}"
 TITLE_GATE="NaxUI Soft Window Gate Probe"
 TITLE_WINDOW="NaxUI Window State Probe"
 TITLE_DAMAGE="NaxUI Soft Damage Probe"
 TITLE_ASSET="NaxUI Soft Asset Probe"
+TITLE_SVG="NaxUI Soft SVG Probe"
 
 for tool in xvfb-run xdotool xprop xwininfo openbox gcc pkg-config; do
     if ! command -v "$tool" >/dev/null 2>&1; then
@@ -87,6 +89,7 @@ ensure_probe "$GATE_BIN" "$ROOT/tests/soft_window_gate_probe/soft_window_gate_pr
 ensure_probe "$WINDOW_BIN" "$ROOT/examples/window_state_probe/window_state_probe.n"
 ensure_probe "$DAMAGE_BIN" "$ROOT/tests/soft_damage_probe/soft_damage_probe.n"
 ensure_probe "$ASSET_BIN" "$ROOT/tests/soft_asset_probe/soft_asset_probe.n"
+ensure_probe "$SVG_BIN" "$ROOT/tests/soft_svg_probe/soft_svg_probe.n"
 
 PROBE_PID=""
 WM_PID=""
@@ -522,11 +525,32 @@ wait_asset_report() {
     fail "missing soft-asset-probe report: $stage"
 }
 
+wait_svg_report() {
+    local stage="$1"
+    local out="$2"
+    local deadline=$((SECONDS + 25))
+    local needle="[soft-svg-probe] mode=window stage=$stage "
+    while (( SECONDS < deadline )); do
+        local line=""
+        line="$(grep -F "$needle" "$out" | tail -1 || true)"
+        if [[ -n "$line" ]]; then
+            WAIT_REPORT_LINE="$line"
+            return 0
+        fi
+        if ! kill -0 "$PROBE_PID" 2>/dev/null; then
+            fail "probe exited before soft-svg-probe report: $stage"
+        fi
+        sleep 0.1
+    done
+    fail "missing soft-svg-probe report: $stage"
+}
+
 mkdir -p "$OUTDIR/snapshot" "$OUTDIR/snapshot-text" "$OUTDIR/fail-closed" \
     "$OUTDIR/gate-gtk" "$OUTDIR/gate-cairo" \
     "$OUTDIR/window-gtk" "$OUTDIR/window-cairo" \
     "$OUTDIR/damage-gtk" "$OUTDIR/damage-cairo" \
-    "$OUTDIR/asset-gtk" "$OUTDIR/asset-cairo"
+    "$OUTDIR/asset-gtk" "$OUTDIR/asset-cairo" \
+    "$OUTDIR/svg-gtk" "$OUTDIR/svg-cairo"
 
 run_success "snapshot-auto" \
     "$OUTDIR/snapshot/auto.out" "$OUTDIR/snapshot/auto.err" \
@@ -1155,5 +1179,159 @@ run_asset_probe asset-cairo "$OUTDIR/asset-cairo" \
     soft-cpu-cairo-copy-damage soft-cpu-cairo-copy-full-frame \
     NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
     NAXUI_GL_DEBUG=1 "$ASSET_BIN"
+
+run_svg_probe() {
+    local label="$1"
+    local dir="$2"
+    local backend="$3"
+    local capability="$4"
+    local partial_reason="$5"
+    local full_reason="$6"
+    shift 6
+    local probe_out="$dir/probe.out"
+    local probe_err="$dir/probe.err"
+    local marker_dir="$dir/markers"
+    local live_svg="$dir/live.svg"
+    local replacement_svg="$dir/replacement.svg"
+    local initial_png="$dir/initial.png"
+    local after_png="$dir/after.png"
+    local fresh_png="$dir/fresh.png"
+    local fresh_out="$dir/fresh.out"
+    local fresh_err="$dir/fresh.err"
+    mkdir -p "$marker_dir"
+    if [[ -e "$marker_dir/marker-1" ]]; then
+        unlink "$marker_dir/marker-1"
+    fi
+
+    CURRENT_LABEL="$label"
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+    printf '%s' '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="20" height="10" fill="#e03a4e"/></svg>' \
+        >"$live_svg" || fail "could not write initial SVG asset"
+
+    env -u NAXUI_NATIVE -u GDK_SCALE \
+        NAXUI_SOFT_SVG_PATH="$live_svg" \
+        NAXUI_SOFT_SVG_MARKERS="$marker_dir" "$@" \
+        >"$probe_out" 2>"$probe_err" &
+    PROBE_PID=$!
+    local window=""
+    window="$(wait_for_window "$TITLE_SVG")" || \
+        fail "svg window did not appear"
+    local hex_window=""
+    hex_window="$(printf '0x%x\n' "$window")"
+
+    wait_svg_report after-initial "$probe_out"
+    local line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$full_reason" \
+        "$label-initial"
+    expect_number_at_least "$line" frames 1 "$label-initial"
+    expect_number_at_least "$line" full_frames 1 "$label-initial"
+    expect_field "$line" damaged_frames 0 "$label-initial"
+    expect_number_at_least "$line" skipped_frames 0 "$label-initial"
+    expect_area_or_skip "$line" 153600 153600 0 "$label-initial"
+    expect_field "$line" partial_transfer_frames 0 "$label-initial"
+    expect_field "$line" partial_present_frames 0 "$label-initial"
+    local initial_full_frames=""
+    if ! initial_full_frames="$(field_value "$line" full_frames)"; then
+        fail "$label-initial: field full_frames is missing in: $line"
+    fi
+    capture_window "$label-initial" "$hex_window" \
+        "$initial_png" 320 480
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    printf '%s' '<svg viewBox="0 0 40 20"><rect x="2" y="2" width="30" height="18" fill="#1d6fd1"/></svg>' \
+        >"$replacement_svg" || \
+        fail "could not write replacement SVG asset"
+    mv -f "$replacement_svg" "$live_svg" || \
+        fail "could not atomically replace SVG asset"
+    : >"$marker_dir/marker-1"
+    wait_svg_report svg-refresh "$probe_out"
+    line="$WAIT_REPORT_LINE"
+    expect_damage_base "$line" "$backend" "$capability" "$partial_reason" \
+        "$label-refresh"
+    expect_number_at_least "$line" frames 2 "$label-refresh"
+    expect_field "$line" full_frames "$initial_full_frames" "$label-refresh"
+    expect_field "$line" damaged_frames 1 "$label-refresh"
+    expect_number_at_least "$line" skipped_frames 0 "$label-refresh"
+    expect_area_or_skip "$line" 30996 30996 1 "$label-refresh"
+    expect_field "$line" partial_transfer_frames 1 "$label-refresh"
+    local expected_present=0
+    if [[ "$capability" == "2" ]]; then
+        expected_present=1
+    fi
+    expect_field "$line" partial_present_frames "$expected_present" \
+        "$label-refresh"
+    capture_window "$label-refresh" "$hex_window" \
+        "$after_png" 320 480
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    local -a snapshot_env=()
+    if [[ "$backend" == "linux-x11-cairo+soft" ]]; then
+        snapshot_env=(-u GDK_SCALE NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo)
+    else
+        snapshot_env=(-u NAXUI_NATIVE -u GDK_SCALE NAXUI_RENDER_BACKEND=soft)
+    fi
+    run_success "$label-snapshot-fresh" "$fresh_out" "$fresh_err" \
+        env "${snapshot_env[@]}" \
+        NAXUI_SOFT_SVG_PATH="$live_svg" \
+        NAXUI_SOFT_SVG_MARKERS="$marker_dir" \
+        "$SVG_BIN" --snapshot "$fresh_png"
+    local fresh_line=""
+    fresh_line="$(grep -F 'mode=snapshot stage=snapshot-after ' \
+        "$fresh_out" | tail -1 || true)"
+    if [[ -z "$fresh_line" ]]; then
+        CURRENT_LABEL="$label-snapshot-fresh"
+        CURRENT_OUT="$fresh_out"
+        CURRENT_ERR="$fresh_err"
+        fail "svg snapshot probe omitted snapshot-after report"
+    fi
+    expect_field "$fresh_line" render soft-cpu "$label-snapshot"
+    expect_field "$fresh_line" reason soft-cpu-png "$label-snapshot"
+    expect_field "$fresh_line" active 1 "$label-snapshot"
+    expect_field "$fresh_line" frames 1 "$label-snapshot"
+    expect_field "$fresh_line" full_frames 1 "$label-snapshot"
+    expect_field "$fresh_line" damaged_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" skipped_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" last_area 153600 "$label-snapshot"
+    expect_field "$fresh_line" last_rects 0 "$label-snapshot"
+    expect_field "$fresh_line" upload_failures 0 "$label-snapshot"
+    expect_field "$fresh_line" partial_transfer_frames 0 "$label-snapshot"
+    expect_field "$fresh_line" partial_present_frames 0 "$label-snapshot"
+
+    compare_png_different "$label-initial-after-diff" \
+        "$initial_png" "$after_png" \
+        320x480 0,0,320,480 153600
+    compare_png_outside "$label-initial-after-outside-parity" \
+        "$initial_png" "$after_png" \
+        320x480 13,13,246,126 122604
+    compare_png "$label-after-fresh-parity" \
+        "$after_png" "$fresh_png" \
+        320x480 0,0,320,480 153600
+    CURRENT_OUT="$probe_out"
+    CURRENT_ERR="$probe_err"
+
+    "$X11_CTL" close "$hex_window" || fail "could not request svg close"
+    CURRENT_LABEL="$label-close"
+    wait_for_exit "$PROBE_PID" 10 "$label-close"
+    if [[ "$WAIT_STATUS" -ne 0 ]]; then
+        fail "svg probe exited $WAIT_STATUS after close"
+    fi
+    if grep -E "GL shader setup failed|glCreateShader failed|BadWindow|could not apply" \
+            "$probe_err" >/dev/null; then
+        fail "svg runtime emitted a GL/X11 error"
+    fi
+}
+
+run_svg_probe svg-gtk "$OUTDIR/svg-gtk" \
+    linux-gtk3-opengl+soft 2 \
+    soft-cpu-gl-subimage-damage-present soft-cpu-gl-upload-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_GL_DEBUG=1 "$SVG_BIN"
+run_svg_probe svg-cairo "$OUTDIR/svg-cairo" \
+    linux-x11-cairo+soft 2 \
+    soft-cpu-cairo-copy-damage soft-cpu-cairo-copy-full-frame \
+    NAXUI_RENDER_BACKEND=soft NAXUI_NATIVE=cairo \
+    NAXUI_GL_DEBUG=1 "$SVG_BIN"
 
 echo "soft-window-linux-smoke PASS"
