@@ -723,7 +723,7 @@ GL 文本仍按原始字号生成 Pango 纹理，再由变换后的 quad 缩放/
 | Native 事件传播 | 是 | GTK3+GtkGLArea 与 X11/EGL 真实点击通过 | `tests/smoke/event_linux_smoke.sh` 使用 `xdotool` 验证 capture → target → bubble、capture `stop()` 阻断 target/bubble；证据在 [`docs/evidence/linux-event-propagation-20261212/`](evidence/linux-event-propagation-20261212/README.md) |
 | Native color emoji | 是 | Xvfb + 本地解包 Noto Color Emoji 像素检查通过 | `state=color`、简单 😀 黄色连通域；空 fontconfig 对照 `state=monochrome`；ZWJ family 受该字体灰度占位限制 |
 | Native transform | 是 | Xvfb 中 GTK3+GL、X11/EGL、Cairo 均通过 | `tests/smoke/transform_linux_smoke.sh` 校验像素和两次真实点击；旋转 clip 为保守 AABB，GL 文本为纹理仿射 |
-| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage（含 label 文本/前景、file-backed image 原子替换后 `14,14,52,52`/2704 px 局部 damage、`fg→expose` parity）、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_asset_probe` 验证图片热刷新 fresh snapshot parity；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，不是 glyph atlas |
+| Linux opt-in soft-CPU | 是 | Xvfb GTK/X11 Cairo、独立 text probe 通过 | `soft_window_linux_smoke.sh` 覆盖 retained damage（含 label 文本/前景、file-backed image 原子替换后 `14,14,52,52`/2704 px 局部 damage、`fg→expose` parity）、grayscale-AA 文本快照 parity 和真实 GTK/Cairo 窗口；`soft_asset_probe` 验证图片热刷新 fresh snapshot parity；`soft_text_probe` 验证平台整形/栅格后的 coverage 合成与缓存计数；文本缓存是整段 bitmap，另有 opt-in 单色 glyph atlas（`NAXUI_TEXT_GLYPH_ATLAS=1`，默认关闭） |
 | 硬件 GPU / DRM Wayland | 探针可用 | 本机受阻 | `card0=bochs-drm`、无 `renderD*`、无 seat、renderer=llvmpipe；不声称硬件证据 |
 | portable ABI | 是 | 启动输出 scaffold | 不是窗口后端 |
 | macOS（独立验证） | 见 `docs/macos-bringup.md` | 已在 macOS 26.3 arm64 验证 Cocoa + CoreGraphics 窗口、截图、点击/键盘、resize 和 WKWebView 载体 | 非本轮 Linux 结果 |
@@ -1232,7 +1232,13 @@ single-layout `nu_text_bitmap_ex` path is pixel-identical to a direct
 overhang at 48/96 px, multi-line, RTL, combining marks, control characters,
 tracked mono) with zero escaped ink, plus fail-closed invalid inputs and
 `nu_text_bitmap`/`_ex` parity; the legacy measure-then-draw path remains as
-the fallback when Pango layout is unavailable. Core tests add
+the fallback when Pango layout is unavailable. The opt-in
+monochrome glyph atlas (`NAXUI_TEXT_GLYPH_ATLAS=1`) serves the same 11
+fixtures pixel-identically: placements are keyed by (font, glyph, subpixel
+remainder), Arabic/Hebrew runs stay on the layout path because their
+contextual ligatures differ by subpixel coverage, and any placement or
+compose failure falls back wholesale to the layout raster. Default-off is
+asserted by the probe's counter checks. Core tests add
 deterministic 4×4 AA coverage for transformed rects, rounded corners, strokes,
 lines, and clips, plus a crisp integer fast path for aligned rects/clips,
 signed text-bitmap origins that preserve italic ink overhang beyond the line
@@ -1256,5 +1262,4 @@ standalone text smoke writes artifacts under
 `test-results/linux-runtime/soft-text/`. Text parity is scoped to the opaque
 white Latin fixture under grayscale AA, not Cairo LCD subpixel AA or arbitrary
 font/layout coverage. It does not claim general AA parity, performance targets,
-a universal CPU backend, a glyph atlas, native runtime parity for file-backed
-SVG polling, or OS-level dirty-rect swap-chain presentation.
+a universal CPU backend, a default-on glyph atlas, or OS-level dirty-rect swap-chain presentation.

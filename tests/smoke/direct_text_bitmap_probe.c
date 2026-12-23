@@ -28,6 +28,14 @@ extern int ntx_draw_text_styled_ex(cairo_t *cr, const char *text, int x, int y,
                                    int alpha, const char *family,
                                    int spacing_milli);
 
+extern int ntx_text_glyph_atlas_enabled(void);
+extern int ntx_text_glyph_atlas_hits(void);
+extern int ntx_text_glyph_atlas_rasterizations(void);
+extern int ntx_text_glyph_atlas_fallbacks(void);
+extern int ntx_text_glyph_atlas_glyphs(void);
+extern int ntx_text_glyph_atlas_disabled_calls(void);
+extern int ntx_text_glyph_atlas_idle_destroys(void);
+
 #define CAIRO_FORMAT_ARGB32 0
 #define REFERENCE_PAD 32
 
@@ -245,6 +253,15 @@ static void run_wrapper_parity(void) {
 }
 
 int main(void) {
+    // Capture counters from a disabled run first: with the atlas off, every
+    // bitmap must come from the layout path and the counters must stay at
+    // their (zero) baseline.
+    int disabled_calls_before = ntx_text_glyph_atlas_disabled_calls();
+    int hits_before = ntx_text_glyph_atlas_hits();
+    int raster_before = ntx_text_glyph_atlas_rasterizations();
+    int fallbacks_before = ntx_text_glyph_atlas_fallbacks();
+    int glyphs_before = ntx_text_glyph_atlas_glyphs();
+    int idle_before = ntx_text_glyph_atlas_idle_destroys();
     static const fixture_t fixtures[] = {
         {
             "plain16", "The quick brown fox jumps over the lazy dog 0123456789",
@@ -305,6 +322,19 @@ int main(void) {
     run_invalid_case("oversize", "Nax", 1025);
     run_null_out();
     run_wrapper_parity();
+    if (!getenv("NAXUI_TEXT_GLYPH_ATLAS")) {
+        check(!ntx_text_glyph_atlas_enabled(),
+              "atlas-default-off",
+              "glyph atlas is enabled without NAXUI_TEXT_GLYPH_ATLAS=1");
+        check(ntx_text_glyph_atlas_hits() == hits_before &&
+                  ntx_text_glyph_atlas_rasterizations() == raster_before &&
+                  ntx_text_glyph_atlas_fallbacks() == fallbacks_before &&
+                  ntx_text_glyph_atlas_glyphs() == glyphs_before &&
+                  ntx_text_glyph_atlas_idle_destroys() == idle_before,
+              "atlas-default-off", "atlas counters moved while disabled");
+        check(ntx_text_glyph_atlas_disabled_calls() > disabled_calls_before,
+              "atlas-default-off", "disabled atlas was never consulted");
+    }
     printf("direct-text-bitmap SUMMARY failures=%d cases=%zu\n",
            failures, sizeof(fixtures) / sizeof(fixtures[0]));
     return failures == 0 ? 0 : 1;

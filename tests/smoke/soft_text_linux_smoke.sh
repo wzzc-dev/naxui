@@ -14,15 +14,26 @@ LIBCAIRO="$(naxui_resolve_library libcairo.so.2 NAXUI_LIBCAIRO)"
 gcc -std=c11 -O2 -fPIC -Wall -Wextra -Werror \
     -I "$ROOT/native" \
     "$ROOT/tests/smoke/direct_text_bitmap_probe.c" "$ROOT/native/text.c" \
-    "$LIBCAIRO" -ldl -o "$DIRECT_PROBE"
+    "$ROOT/native/glyph_atlas.c" \
+    "$LIBCAIRO" -ldl -lm -o "$DIRECT_PROBE"
 "$DIRECT_PROBE" >"$OUT_DIR/direct_text_bitmap.out" \
     2>"$OUT_DIR/direct_text_bitmap.err" || {
     cat "$OUT_DIR/direct_text_bitmap.out"
     cat "$OUT_DIR/direct_text_bitmap.err" >&2
     exit 1
 }
+# The glyph atlas is opt-in (NAXUI_TEXT_GLYPH_ATLAS=1); the same probe must
+# stay pixel-identical when it serves the bitmaps.
+NAXUI_TEXT_GLYPH_ATLAS=1 "$DIRECT_PROBE" >"$OUT_DIR/direct_text_bitmap_atlas.out" \
+    2>"$OUT_DIR/direct_text_bitmap_atlas.err" || {
+    cat "$OUT_DIR/direct_text_bitmap_atlas.out"
+    cat "$OUT_DIR/direct_text_bitmap_atlas.err" >&2
+    exit 1
+}
 cat "$OUT_DIR/direct_text_bitmap.out"
 cat "$OUT_DIR/direct_text_bitmap.err" >&2
+cat "$OUT_DIR/direct_text_bitmap_atlas.out"
+cat "$OUT_DIR/direct_text_bitmap_atlas.err" >&2
 
 NAXUI_BUILD_SUPPORT_BINARIES=0 \
 NAXUI_LINUX_NATIVE_DIR="$OUT_DIR/native" \

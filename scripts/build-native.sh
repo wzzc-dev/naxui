@@ -73,6 +73,8 @@ naxui_compile_c "$NATIVE_DIR/shim.o" "$ROOT/native/shim.c" \
     -O2 -fPIC ${SHIM_DEFINES[@]+"${SHIM_DEFINES[@]}"}
 naxui_compile_c "$NATIVE_DIR/gl.o" "$ROOT/native/gl.c" -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/image.o" "$ROOT/native/image.c" -O2 -fPIC
+naxui_compile_c "$NATIVE_DIR/glyph_atlas.o" "$ROOT/native/glyph_atlas.c" \
+    -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/text.o" "$ROOT/native/text.c" -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/platform.o" "$ROOT/native/platform.c" -O2 -fPIC
 naxui_compile_c "$NATIVE_DIR/diagnostics.o" "$ROOT/native/diagnostics.c" \
@@ -83,7 +85,8 @@ naxui_compile_c "$NATIVE_DIR/clipboard_codec.o" "$ROOT/native/clipboard_codec.c"
     -O2 -fPIC
 
 NATIVE_OBJS=("$NATIVE_DIR/shim.o" "$NATIVE_DIR/gl.o" "$NATIVE_DIR/image.o" \
-    "$NATIVE_DIR/text.o" "$NATIVE_DIR/platform.o" "$NATIVE_DIR/diagnostics.o" \
+    "$NATIVE_DIR/glyph_atlas.o" "$NATIVE_DIR/text.o" \
+    "$NATIVE_DIR/platform.o" "$NATIVE_DIR/diagnostics.o" \
     "$NATIVE_DIR/clipboard.o" "$NATIVE_DIR/clipboard_codec.o")
 NATIVE_LIB="$NATIVE_DIR/libnaxui_native.a"
 if ! naxui_target_fresh "$NATIVE_LIB" \
