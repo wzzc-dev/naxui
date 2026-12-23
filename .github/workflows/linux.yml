@@ -651,6 +651,8 @@ jobs:
             tests/soft_damage_probe/soft_damage_probe.n build-linux/soft-damage-probe
           NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
             tests/soft_asset_probe/soft_asset_probe.n build-linux/soft-asset-probe
+          NAXUI_BUILD_SUPPORT_BINARIES=0 ./scripts/build-native.sh \
+            tests/soft_svg_probe/soft_svg_probe.n build-linux/soft-svg-probe
 
       - name: Linux opt-in soft-CPU runtime Xvfb smoke
         env:

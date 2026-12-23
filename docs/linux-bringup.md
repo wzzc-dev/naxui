@@ -1211,6 +1211,13 @@ The smoke verifies:
   count unchanged), plus fresh soft snapshot parity (`0/72,800`) and
   outside-damage parity (`0/70,096`); the `suite_paint2` regression asserts the
   exact `14,14,52,52` bounds and 2704 px area;
+- both GTK and Cairo `soft_svg_probe` runs: initial full frame, atomic SVG
+  replacement, exactly one localized damage frame (`last_area=30996`,
+  `last_rects=1`, declared `expected_damage_rect=13,13,246,126`, full-frame
+  count unchanged, `partial_transfer_frames=1`), plus fresh soft snapshot
+  parity (`0/153,600`) and outside-damage parity (`0/122,604`); this is the
+  GUI-lifecycle evidence for file-backed SVG polling reevaluation, which
+  advances the view revision without bumping the image asset epoch;
 - damage markers `marker-1` through `marker-5` are reset with guarded `unlink`
   before launch so stale files cannot wake later stages early; `soft_asset_probe`
   resets its own `marker-1` before launch.
