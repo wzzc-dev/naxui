@@ -7,7 +7,22 @@ naxui_init_linux_build
 
 OUT_DIR="${NAXUI_SOFT_TEXT_OUT_DIR:-$ROOT/build-linux/soft-text-smoke}"
 PROBE="$OUT_DIR/soft_text_probe"
+DIRECT_PROBE="$OUT_DIR/direct_text_bitmap_probe"
 mkdir -p "$OUT_DIR"
+
+LIBCAIRO="$(naxui_resolve_library libcairo.so.2 NAXUI_LIBCAIRO)"
+gcc -std=c11 -O2 -fPIC -Wall -Wextra -Werror \
+    -I "$ROOT/native" \
+    "$ROOT/tests/smoke/direct_text_bitmap_probe.c" "$ROOT/native/text.c" \
+    "$LIBCAIRO" -ldl -o "$DIRECT_PROBE"
+"$DIRECT_PROBE" >"$OUT_DIR/direct_text_bitmap.out" \
+    2>"$OUT_DIR/direct_text_bitmap.err" || {
+    cat "$OUT_DIR/direct_text_bitmap.out"
+    cat "$OUT_DIR/direct_text_bitmap.err" >&2
+    exit 1
+}
+cat "$OUT_DIR/direct_text_bitmap.out"
+cat "$OUT_DIR/direct_text_bitmap.err" >&2
 
 NAXUI_BUILD_SUPPORT_BINARIES=0 \
 NAXUI_LINUX_NATIVE_DIR="$OUT_DIR/native" \
