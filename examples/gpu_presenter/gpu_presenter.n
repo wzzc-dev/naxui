@@ -1,0 +1,47 @@
+mod gpu_presenter
+
+import naxui.core as ui
+import naxui.gpu as gpu
+
+fn view(string label):ui.node_t {
+    return ui.column().pad(28).gap(14).fill().with_children([
+        ui.heading('NaxUI · GPU presenter'),
+        ui.muted_text(label),
+        ui.card().with_children([
+            ui.row().gap(10).with_children([
+                ui.primary_button('主要操作').on_click(fn() {}),
+                ui.button('次要操作').on_click(fn() {}),
+            ]),
+            ui.progress(64),
+        ]),
+        ui.row().gap(8).with_children([
+            ui.text('rect').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('line').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('clip').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+        ]),
+    ])
+}
+
+fn main() {
+    var presenter = gpu.presenter(520, 380)
+    // First frame: nothing retained, so the presenter paints whole.
+    if !gpu.present(presenter, view('frame 1'), 520, 380, './gpu-presenter-full.png', 0) {
+        println('[gpu-presenter] full frame failed')
+        return
+    }
+    // Same input: the scene diff must skip the frame entirely.
+    if !gpu.present(presenter, view('frame 1'), 520, 380, './gpu-presenter-full.png', 0) {
+        println('[gpu-presenter] skip frame failed')
+        return
+    }
+    // One changed text run: only the damage rectangle is repainted on
+    // the retained texture.
+    if !gpu.present(presenter, view('frame 2'), 520, 380, './gpu-presenter-damaged.png', 0) {
+        println('[gpu-presenter] damaged frame failed')
+        return
+    }
+    println('[gpu-presenter] frames={} full={} damaged={} skipped={} last_area={} last_rects={}',
+            presenter.frames, presenter.full_frames, presenter.damaged_frames,
+            presenter.skipped_frames, presenter.last_area, presenter.last_rects)
+    gpu.presenter_close()
+}

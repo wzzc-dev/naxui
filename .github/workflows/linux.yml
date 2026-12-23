@@ -155,6 +155,7 @@ jobs:
           bash -n tests/smoke/transform_linux_smoke.sh
           bash -n tests/smoke/window_state_linux_smoke.sh
           bash -n tests/smoke/gpu_capacity_smoke.sh
+          bash -n tests/smoke/gpu_presenter_smoke.sh
           bash -n tests/smoke/atspi_smoke.sh
           bash -n tests/smoke/wayland_atspi_smoke.sh
           bash -n tests/smoke/wayland_atspi_smoke_inner.sh
@@ -210,6 +211,9 @@ jobs:
 
       - name: GL/GPU capacity diagnostics smoke
         run: ./tests/smoke/gpu_capacity_smoke.sh
+
+      - name: GPU retained presenter smoke
+        run: ./tests/smoke/gpu_presenter_smoke.sh
 
       - name: GL per-window state lifecycle smoke
         run: ./tests/smoke/gl_state_smoke.sh
