@@ -12,21 +12,27 @@ mkdir -p "$OUT_DIR"
     "$ROOT/examples/gpu_presenter/gpu_presenter.n" "$OUT_DIR/gpu_presenter"
 "$ROOT/scripts/build-gpu.sh" \
     "$ROOT/examples/gpu_presenter_ref/gpu_presenter_ref.n" "$OUT_DIR/gpu_presenter_ref"
+"$ROOT/scripts/build-gpu.sh" \
+    "$ROOT/examples/gpu_presenter_ref_small/gpu_presenter_ref_small.n" "$OUT_DIR/gpu_presenter_ref_small"
 
 cd "$OUT_DIR"
 "$OUT_DIR/gpu_presenter" >"$OUT_DIR/presenter.out" 2>"$OUT_DIR/presenter.err"
 cat "$OUT_DIR/presenter.out"
 cat "$OUT_DIR/presenter.err" >&2
-grep -Eq 'frames=\{\} full=\{\} damaged=\{\} skipped=\{\} last_area=\{\} last_rects=\{\} 3 1 1 1 [0-9]+ 1' \
+grep -Eq 'frames=\{\} full=\{\} damaged=\{\} skipped=\{\} last_area=\{\} last_rects=\{\} 5 2 2 1 [0-9]+ 1' \
     "$OUT_DIR/presenter.out" || {
-    echo "FAIL: presenter stats did not show 3 frames (1 full, 1 damaged, 1 skipped)" >&2
+    echo "FAIL: presenter stats did not show 5 frames (2 full, 2 damaged, 1 skipped)" >&2
     exit 1
 }
 "$OUT_DIR/gpu_presenter_ref" >"$OUT_DIR/ref.out" 2>"$OUT_DIR/ref.err"
 cat "$OUT_DIR/ref.out"
 cat "$OUT_DIR/ref.err" >&2
+"$OUT_DIR/gpu_presenter_ref_small" >"$OUT_DIR/ref_small.out" 2>"$OUT_DIR/ref_small.err"
+cat "$OUT_DIR/ref_small.out"
+cat "$OUT_DIR/ref_small.err" >&2
 
-python3 - "$OUT_DIR/gpu-presenter-damaged.png" "$OUT_DIR/gpu-presenter-ref.png" <<'PY'
+python3 - "$OUT_DIR/gpu-presenter-damaged.png" "$OUT_DIR/gpu-presenter-ref.png" \
+    "$OUT_DIR/gpu-presenter-resized-damaged.png" "$OUT_DIR/gpu-presenter-resized-ref.png" <<'PY'
 import sys
 import struct
 import zlib
@@ -103,19 +109,24 @@ def decode_rgba(path):
     return width, height, bytes(rgba)
 
 
-rw, rh, ref = decode_rgba(sys.argv[2])
-dw, dh, dmg = decode_rgba(sys.argv[1])
-if (rw, rh) != (dw, dh):
-    raise SystemExit(f'FAIL: size mismatch {(rw, rh)} vs {(dw, dh)}')
-diffs = [i // 4 for i in range(0, len(ref), 4) if ref[i:i + 4] != dmg[i:i + 4]]
-if diffs:
-    first = diffs[0]
-    raise SystemExit(
-        f'FAIL: damaged frame differs from full frame in {len(diffs)} pixels; '
-        f'first at pixel {first} ({first % rw}, {first // rw}) '
-        f'ref={list(ref[first * 4:first * 4 + 4])} '
-        f'dmg={list(dmg[first * 4:first * 4 + 4])}')
-print('PASS: GPU damage frame is pixel-identical to a full frame')
+def compare(dmg_path, ref_path, label):
+    rw, rh, ref = decode_rgba(ref_path)
+    dw, dh, dmg = decode_rgba(dmg_path)
+    if (rw, rh) != (dw, dh):
+        raise SystemExit(f'FAIL: {label} size mismatch {(rw, rh)} vs {(dw, dh)}')
+    diffs = [i // 4 for i in range(0, len(ref), 4) if ref[i:i + 4] != dmg[i:i + 4]]
+    if diffs:
+        first = diffs[0]
+        raise SystemExit(
+            f'FAIL: {label} differs from full frame in {len(diffs)} pixels; '
+            f'first at pixel {first} ({first % rw}, {first // rw}) '
+            f'ref={list(ref[first * 4:first * 4 + 4])} '
+            f'dmg={list(dmg[first * 4:first * 4 + 4])}')
+    print(f'PASS: {label} is pixel-identical to a full frame')
+
+
+compare(sys.argv[1], sys.argv[2], 'GPU damage frame')
+compare(sys.argv[3], sys.argv[4], 'GPU resized damage frame')
 PY
 
 echo "artifacts=$OUT_DIR"

@@ -40,6 +40,17 @@ fn main() {
         println('[gpu-presenter] damaged frame failed')
         return
     }
+    // Resize: the retained framebuffer is rebuilt, so the next frame
+    // is whole again, and the frame after that is damage-only.
+    gpu.presenter_resize(presenter, 360, 260)
+    if !gpu.present(presenter, view('frame 2'), 360, 260, './gpu-presenter-resized.png', 0) {
+        println('[gpu-presenter] resized full frame failed')
+        return
+    }
+    if !gpu.present(presenter, view('frame 3'), 360, 260, './gpu-presenter-resized-damaged.png', 0) {
+        println('[gpu-presenter] resized damaged frame failed')
+        return
+    }
     println('[gpu-presenter] frames={} full={} damaged={} skipped={} last_area={} last_rects={}',
             presenter.frames, presenter.full_frames, presenter.damaged_frames,
             presenter.skipped_frames, presenter.last_area, presenter.last_rects)

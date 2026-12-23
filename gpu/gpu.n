@@ -222,6 +222,14 @@ fn presenter_sync_stats(ref<presenter_t> presenter) {
 // rewriting the PNG.
 pub fn present(ref<presenter_t> presenter, ui.node_t node, int w, int h,
                string path, int input_epoch):bool {
+    if w < 1 { w = 1 }
+    if h < 1 { h = 1 }
+    // The presenter owns the target size. A caller that changed size
+    // without presenter_resize() gets a full repaint at the new size
+    // instead of a layout painted into a mismatched framebuffer.
+    if w != presenter.width || h != presenter.height {
+        presenter_resize(presenter, w, h)
+    }
     var box = ui.layout(node, 24, 24, w - 48)
     var layout_epoch = ui.layout_epoch()
     var scene = ui.paint_scene_capture(node, box, layout_epoch)
