@@ -1225,7 +1225,14 @@ The smoke verifies:
 The standalone `soft_text_probe` passes with real platform shaping/rasterization
 (`plain=1693 partial=1361 tracked=208 rich=1467`, cache misses/hits/raster calls
 and blit/composited counters) and confirms that the bounded cache stores one
-full-run text bitmap per key rather than a per-glyph atlas. Core tests add
+full-run text bitmap per key rather than a per-glyph atlas. The standalone
+`direct_text_bitmap_probe` links `native/text.c` directly and proves that the
+single-layout `nu_text_bitmap_ex` path is pixel-identical to a direct
+`ntx_draw_text_styled_ex` render for 11 fixtures (plain, CJK, bold-italic
+overhang at 48/96 px, multi-line, RTL, combining marks, control characters,
+tracked mono) with zero escaped ink, plus fail-closed invalid inputs and
+`nu_text_bitmap`/`_ex` parity; the legacy measure-then-draw path remains as
+the fallback when Pango layout is unavailable. Core tests add
 deterministic 4×4 AA coverage for transformed rects, rounded corners, strokes,
 lines, and clips, plus a crisp integer fast path for aligned rects/clips,
 signed text-bitmap origins that preserve italic ink overhang beyond the line

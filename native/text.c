@@ -795,6 +795,39 @@ static int text_bitmap_extents(const char *text, int size, int weight,
     return 1;
 }
 
+static int text_bitmap_measure_layout(PangoLayout *layout, int *width,
+                                      int *ascent, int *descent,
+                                      text_bitmap_extents_t *out) {
+    PangoRectangle ink;
+    PangoRectangle logical;
+    PangoRectangle line_ink;
+    PangoRectangle line_logical;
+    PangoLayoutLine *line;
+    int scale = PANGO_SCALE_INT;
+    if (!layout || !width || !ascent || !descent || !out) return 0;
+    pango_layout_get_extents(layout, &ink, &logical);
+    *width = (logical.width + scale - 1) / scale;
+    if (*width < 1) *width = 1;
+    line = pango_layout_get_line(layout, 0);
+    if (line) {
+        pango_layout_line_get_extents(line, &line_ink, &line_logical);
+    } else {
+        line_logical = logical;
+    }
+    *ascent = (-line_logical.y + scale - 1) / scale;
+    *descent =
+        (line_logical.height + line_logical.y + scale - 1) / scale;
+    if (*ascent < 0) *ascent = 0;
+    if (*descent < 0) *descent = 0;
+    out->logical_right = ceil_pango_units((int64_t) logical.x + logical.width);
+    out->logical_bottom = ceil_pango_units((int64_t) logical.y + logical.height);
+    out->ink_left = floor_pango_units(ink.x);
+    out->ink_right = ceil_pango_units((int64_t) ink.x + ink.width);
+    out->ink_top = floor_pango_units(ink.y);
+    out->ink_bottom = ceil_pango_units((int64_t) ink.y + ink.height);
+    return 1;
+}
+
 int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
                       const char *family, int spacing_milli,
                       naxui_text_bitmap_t *out) {
@@ -815,6 +848,7 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     int px;
     int py;
     text_bitmap_extents_t extents;
+    PangoLayout *layout = NULL;
     if (!out) return 0;
     out->width = 0;
     out->height = 0;
@@ -823,6 +857,95 @@ int nu_text_bitmap_ex(const char *text, int size, int weight, int italic,
     out->origin_y = 0;
     out->coverage = NULL;
     if (!text || !text[0] || size <= 0 || size > 1024) return 0;
+    if (load_pango() && ensure_measure_context()) {
+        layout = make_layout(
+            g_measure_cr, text, size, weight, italic, family,
+            spacing_milli);
+    }
+    if (layout) {
+        if (!text_bitmap_measure_layout(
+                layout, &width, &ascent, &descent, &extents) ||
+            width <= 0 || ascent <= 0 || descent < 0) {
+            g_object_unref(layout);
+            return 0;
+        }
+        if (width > 8191) width = 8191;
+        logical_width = width + 1;
+        base_height = ascent + descent + 2;
+        origin_x = extents.ink_left < 0 ? extents.ink_left : 0;
+        origin_y = extents.ink_top < 0 ? extents.ink_top : 0;
+        if (extents.logical_right > logical_width) {
+            logical_width = extents.logical_right;
+        }
+        if (extents.ink_right > logical_width) {
+            logical_width = extents.ink_right;
+        }
+        if (extents.logical_bottom > base_height) {
+            base_height = extents.logical_bottom;
+        }
+        if (extents.ink_bottom > base_height) {
+            base_height = extents.ink_bottom;
+        }
+        width = logical_width - origin_x;
+        height = base_height - origin_y;
+        if (width < 1 || height < 1 ||
+            (int64_t) width * height > 16777216) {
+            g_object_unref(layout);
+            return 0;
+        }
+        baseline = ascent - origin_y;
+        surface =
+            cairo_image_surface_create(CAIRO_FORMAT_ARGB32, width, height);
+        cr = surface ? cairo_create(surface) : NULL;
+        if (!surface || !cr) {
+            if (cr) cairo_destroy(cr);
+            if (surface) cairo_surface_destroy(surface);
+            g_object_unref(layout);
+            return 0;
+        }
+        cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
+        cairo_paint(cr);
+        cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
+        cairo_move_to(cr, -origin_x, -origin_y);
+        pango_cairo_show_layout(cr, layout);
+        cairo_surface_flush(surface);
+        data = cairo_image_surface_get_data(surface);
+        stride = cairo_image_surface_get_stride(surface);
+        if (!data || stride < width * 4) {
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+            g_object_unref(layout);
+            return 0;
+        }
+        coverage =
+            (unsigned char *) malloc((size_t) width * (size_t) height);
+        if (!coverage) {
+            cairo_destroy(cr);
+            cairo_surface_destroy(surface);
+            g_object_unref(layout);
+            return 0;
+        }
+        for (py = 0; py < height; py++) {
+            const unsigned char *row =
+                data + (size_t) py * (size_t) stride;
+            for (px = 0; px < width; px++) {
+                uint32_t pixel;
+                memcpy(&pixel, row + (size_t) px * 4U, sizeof(pixel));
+                coverage[(size_t) py * (size_t) width + (size_t) px] =
+                    (unsigned char) ((pixel >> 24) & 0xFFU);
+            }
+        }
+        cairo_destroy(cr);
+        cairo_surface_destroy(surface);
+        g_object_unref(layout);
+        out->width = width;
+        out->height = height;
+        out->baseline = baseline;
+        out->origin_x = origin_x;
+        out->origin_y = origin_y;
+        out->coverage = coverage;
+        return 1;
+    }
     width = nu_measure_text_ex(
         text, size, weight, italic, 0, family, spacing_milli);
     ascent = nu_measure_text_ex(
