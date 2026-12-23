@@ -1,0 +1,31 @@
+mod gpu_presenter_ref
+
+import naxui.core as ui
+import naxui.gpu as gpu
+
+fn view(string label):ui.node_t {
+    return ui.column().pad(28).gap(14).fill().with_children([
+        ui.heading('NaxUI · GPU presenter'),
+        ui.muted_text(label),
+        ui.card().with_children([
+            ui.row().gap(10).with_children([
+                ui.primary_button('主要操作').on_click(fn() {}),
+                ui.button('次要操作').on_click(fn() {}),
+            ]),
+            ui.progress(64),
+        ]),
+        ui.row().gap(8).with_children([
+            ui.text('rect').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('line').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+            ui.text('clip').font(12).bold().fg(ui.primary_color()).bg(ui.accent_soft()).pad(6).radius(6),
+        ]),
+    ])
+}
+
+fn main() {
+    if gpu.snapshot(view('frame 2'), 520, 380, './gpu-presenter-ref.png') {
+        println('[gpu-presenter-ref] wrote ref')
+    } else {
+        println('[gpu-presenter-ref] failed')
+    }
+}

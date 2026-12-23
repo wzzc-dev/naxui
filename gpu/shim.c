@@ -331,6 +331,19 @@ static GLuint g_fbo_texture = 0;
 static cairo_surface_t *g_cairo_surface = NULL;
 static cairo_t *g_cr = NULL;
 static unsigned char *g_pixels = NULL;
+// Retained offscreen target: the EGL display, context and framebuffer
+// texture survive a finished frame so a damage frame only clears and
+// repaints the changed rectangles instead of recreating the context.
+static int g_retained = 0;
+static int g_retained_w = 0;
+static int g_retained_h = 0;
+// A damage frame clears only this rectangle; the rest of the retained
+// texture keeps the previous frame's pixels.
+static int g_damage_active = 0;
+static int g_damage_x = 0;
+static int g_damage_y = 0;
+static int g_damage_w = 0;
+static int g_damage_h = 0;
 
 #ifndef NAXUI_TEST_NO_DSO_HANDLE
 void *__dso_handle = 0;
@@ -586,6 +599,21 @@ static void write_vertex(float *v, int *at, double x, double y, int rgb, int alp
 }
 
 static int begin_fbo(void);
+static void reset_queues(void);
+static void cleanup_gpu(void);
+
+// Make-current does not preserve GL state, so a reused retained
+// context must rebind its framebuffer and restore viewport/blend
+// before any drawing or readback.
+static void rebind_retained(void) {
+    if (!g_fbo || !gl_bind_framebuffer) return;
+    gl_bind_framebuffer(GL_FRAMEBUFFER, g_fbo);
+    if (gl_viewport) gl_viewport(0, 0, g_width, g_height);
+    if (gl_enable && gl_blend_func) {
+        gl_enable(GL_BLEND);
+        gl_blend_func(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
+}
 
 static int begin_gpu(void) {
     if (!load_egl()) return 0;
@@ -651,25 +679,73 @@ int nu_gpu_available(void) {
 }
 
 int nu_gpu_begin(int w, int h) {
-    for (int i = 0; i < g_image_count; ++i) {
-        free(g_images[i].path);
-        g_images[i].path = NULL;
-    }
+    reset_queues();
+    g_damage_active = 0;
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
     g_width = w;
     g_height = h;
-    g_shape_count = 0;
-    g_text_count = 0;
-    g_image_count = 0;
-    g_clip_count = 0;
-    g_gpu = 0;
-    g_fallback = 0;
-    g_vertex_count = 0;
+    if (g_retained && g_retained_w == w && g_retained_h == h &&
+        g_display && g_context && g_fbo) {
+        // Reuse the retained context and framebuffer; the caller clears
+        // the whole target with nu_gpu_clear before painting.
+        if (egl_make_current(g_display, g_surface, g_surface, g_context)) {
+            g_gpu = 1;
+            rebind_retained();
+            return 1;
+        }
+        // A stale context cannot be trusted; drop it and rebuild.
+        cleanup_gpu();
+    }
     if (begin_gpu()) {
         g_gpu = 1;
+        g_retained = 1;
+        g_retained_w = w;
+        g_retained_h = h;
         return 1;
     }
+    // A failed rebuild leaves no trustworthy retained target behind.
+    g_retained = 0;
     begin_fallback();
     return g_cr ? 2 : 0;
+}
+
+// Begin a damage frame on the retained target: only the given rectangle
+// is cleared, so the host replays commands clipped to it and the rest of
+// the texture survives. Returns 1 for GPU, 2 for the Cairo fallback
+// (which paints into a fresh surface and cannot retain damage), 0 on
+// failure. A first frame has nothing retained, so it falls back to a
+// full begin.
+int nu_gpu_begin_damage(int x, int y, int w, int h) {
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    if (!g_retained || !g_display || !g_context || !g_fbo ||
+        g_retained_w != g_width || g_retained_h != g_height) {
+        // No retained frame to damage against. Refuse instead of
+        // pretending a full begin is a damage frame; the caller falls
+        // back to a full paint.
+        return 0;
+    }
+    if (x + w > g_retained_w) w = g_retained_w - x;
+    if (y + h > g_retained_h) h = g_retained_h - y;
+    if (w < 1 || h < 1) {
+        return 0;
+    }
+    reset_queues();
+    g_damage_active = 1;
+    g_damage_x = x;
+    g_damage_y = y;
+    g_damage_w = w;
+    g_damage_h = h;
+    if (!egl_make_current(g_display, g_surface, g_surface, g_context)) {
+        cleanup_gpu();
+        return 0;
+    }
+    rebind_retained();
+    g_gpu = 1;
+    return 1;
 }
 
 void nu_gpu_clear(int rgb) {
@@ -677,6 +753,16 @@ void nu_gpu_clear(int rgb) {
     if (g_gpu) {
         gl_clear_color(((rgb >> 16) & 255) / 255.0f, ((rgb >> 8) & 255) / 255.0f,
                        (rgb & 255) / 255.0f, 1.0f);
+        if (g_damage_active) {
+            // Clear only the damage rectangle; the retained pixels
+            // outside it belong to the previous frame.
+            gl_enable(GL_SCISSOR_TEST);
+            gl_scissor(g_damage_x, g_height - (g_damage_y + g_damage_h),
+                       g_damage_w, g_damage_h);
+            gl_clear(GL_COLOR_BUFFER_BIT);
+            gl_disable(GL_SCISSOR_TEST);
+            return;
+        }
         gl_clear(GL_COLOR_BUFFER_BIT);
     } else if (g_cr) {
         set_rgb(g_cr, rgb, 255);
@@ -948,6 +1034,25 @@ static void flush_shapes(void) {
     gl_bind_buffer(GL_ARRAY_BUFFER, g_vbo);
     for (int i = 0; i < g_shape_count; ++i) {
         shape_t *s = &g_shapes[i];
+        if (g_damage_active) {
+            // A damage frame already cleared only the damage rect, so
+            // shapes that cannot touch it would paint over retained
+            // pixels with their own colour. Text and images are not
+            // filtered: they are composited on the CPU after the
+            // readback, so skipping them would erase retained glyphs.
+            int bx = s->is_line ? (s->x < s->x2 ? s->x : s->x2)
+                                : s->x;
+            int by = s->is_line ? (s->y < s->y2 ? s->y : s->y2)
+                                : s->y;
+            int bw = s->is_line ? (s->x < s->x2 ? s->x2 - s->x : s->x - s->x2)
+                                : s->w;
+            int bh = s->is_line ? (s->y < s->y2 ? s->y2 - s->y : s->y - s->y2)
+                                : s->h;
+            if (bx + bw < g_damage_x || bx > g_damage_x + g_damage_w ||
+                by + bh < g_damage_y || by > g_damage_y + g_damage_h) {
+                continue;
+            }
+        }
         int start = at;
         if (s->is_line) {
             double dx = s->x2 - s->x;
@@ -1021,6 +1126,10 @@ static void cleanup_gpu(void) {
         g_images[i].path = NULL;
     }
     g_image_count = 0;
+    g_retained = 0;
+    g_retained_w = 0;
+    g_retained_h = 0;
+    g_damage_active = 0;
     if (g_fbo && gl_delete_framebuffers) {
         gl_delete_framebuffers(1, &g_fbo);
         g_fbo = 0;
@@ -1039,6 +1148,20 @@ static void cleanup_gpu(void) {
     g_context = NULL;
     g_display = NULL;
     g_gpu = 0;
+}
+
+static void reset_queues(void) {
+    for (int i = 0; i < g_image_count; ++i) {
+        free(g_images[i].path);
+        g_images[i].path = NULL;
+    }
+    g_shape_count = 0;
+    g_text_count = 0;
+    g_image_count = 0;
+    g_clip_count = 0;
+    g_gpu = 0;
+    g_fallback = 0;
+    g_vertex_count = 0;
 }
 
 int nu_gpu_end(const char *path) {
@@ -1078,8 +1201,40 @@ int nu_gpu_end(const char *path) {
     } else {
         status = 1;
     }
-    cleanup_gpu();
+    // Keep the display, context and framebuffer for the next frame; a
+    // damage frame only clears the changed rectangles. nu_gpu_close()
+    // releases everything when the host is done.
+    g_damage_active = 0;
+    g_shape_count = 0;
+    g_text_count = 0;
+    g_image_count = 0;
+    g_clip_count = 0;
+    g_gpu = 0;
     return status;
+}
+
+// End a damage frame: the damage rectangle was already cleared by
+// nu_gpu_clear and the queued shapes were flushed into the retained
+// texture, so only the readback remains. Pixels outside the damage
+// rectangle are the previous frame's, exactly as a full frame would
+// have produced them.
+int nu_gpu_end_damage(const char *path) {
+    if (g_fallback) {
+        return nu_gpu_end(path);
+    }
+    if (!g_gpu) return 1;
+    return nu_gpu_end(path);
+}
+
+// Release the retained display, context and framebuffer. Safe to call
+// when nothing is retained.
+void nu_gpu_close(void) {
+    reset_queues();
+    cleanup_gpu();
+}
+
+__attribute__((destructor)) static void nu_gpu_release_retained(void) {
+    cleanup_gpu();
 }
 
 #ifdef NAXUI_TEST_HOOKS

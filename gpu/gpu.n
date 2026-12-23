@@ -46,6 +46,15 @@ fn nu_gpu_pop_clip()
 #linkid nu_gpu_end
 fn nu_gpu_end(libc.cstr path):int
 
+#linkid nu_gpu_begin_damage
+fn nu_gpu_begin_damage(int x, int y, int w, int h):int
+
+#linkid nu_gpu_end_damage
+fn nu_gpu_end_damage(libc.cstr path):int
+
+#linkid nu_gpu_close
+fn nu_gpu_close()
+
 type surface_t:ui.canvas_t = struct {}
 
 fn surface_t.clear(&self, int w, int h, ui.color_t bg) {
@@ -140,4 +149,152 @@ pub fn snapshot(ui.node_t node, int w, int h, string path):bool {
 
 pub fn snapshot_view(fn():ui.node_t view, int w, int h, string path):bool {
     return snapshot(view(), w, h, path)
+}
+
+// Retained GPU presenter: the same scene-diff contract as the soft
+// presenter, with the retained EGL framebuffer as the target. A frame
+// whose commands are unchanged is skipped, a full frame repaints the
+// whole target, and a damage frame clears only the changed rectangles
+// and replays the display list clipped to them. The output PNG is
+// always the whole retained texture.
+pub type presenter_t = struct {
+    int width
+    int height
+    ref<ui.present_state_t> state
+    int frames
+    int full_frames
+    int damaged_frames
+    int skipped_frames
+    int last_area
+    int last_rects
+}
+
+pub fn presenter(int width, int height):ref<presenter_t> {
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    // Install the GPU text measure once for the presenter's lifetime.
+    // Reinstalling it per frame would bump the layout epoch and defeat
+    // the scene diff; the presenter owns the hook until close.
+    ui.set_text_measure(fn(string s, int size, int weight):int {
+        return nu_measure_text(s.to_cstr(), size, weight)
+    })
+    return new presenter_t(
+        width = width,
+        height = height,
+        state = ui.present_state(width, height),
+        frames = 0,
+        full_frames = 0,
+        damaged_frames = 0,
+        skipped_frames = 0,
+        last_area = 0,
+        last_rects = 0,
+    )
+}
+
+pub fn presenter_resize(ref<presenter_t> presenter, int width, int height) {
+    if width < 1 { width = 1 }
+    if height < 1 { height = 1 }
+    presenter.width = width
+    presenter.height = height
+    ui.present_state_resize(presenter.state, width, height)
+}
+
+pub fn presenter_invalidate(ref<presenter_t> presenter) {
+    ui.present_state_invalidate(presenter.state)
+}
+
+pub fn presenter_close() {
+    ui.clear_text_measure()
+    nu_gpu_close()
+}
+
+fn presenter_sync_stats(ref<presenter_t> presenter) {
+    presenter.frames = presenter.state.frames
+    presenter.full_frames = presenter.state.full_frames
+    presenter.damaged_frames = presenter.state.damaged_frames
+    presenter.skipped_frames = presenter.state.skipped_frames
+    presenter.last_area = presenter.state.last_area
+    presenter.last_rects = presenter.state.last_rects
+}
+
+// Present one frame to `path`. Returns false when the GPU/Cairo target
+// could not be initialised; a skipped frame returns true without
+// rewriting the PNG.
+pub fn present(ref<presenter_t> presenter, ui.node_t node, int w, int h,
+               string path, int input_epoch):bool {
+    var box = ui.layout(node, 24, 24, w - 48)
+    var layout_epoch = ui.layout_epoch()
+    var scene = ui.paint_scene_capture(node, box, layout_epoch)
+    var plan = ui.present_plan(
+        presenter.state, scene, presenter.width, presenter.height,
+        0, 0, presenter.width, presenter.height, input_epoch,
+    )
+    var surface = new surface_t()
+    ui.canvas_t canvas = surface
+    var ok = true
+    if plan.action == ui.PRESENT_SKIP {
+        ui.present_commit(
+            presenter.state, scene, plan, input_epoch,
+            presenter.width, presenter.height,
+        )
+        presenter_sync_stats(presenter)
+        return true
+    } else if plan.action == ui.PRESENT_DAMAGE {
+        // Clear the bounding box of the damage region (a superset of
+        // every damage rectangle) so retained pixels outside it stay
+        // untouched, then replay the whole display list. The GPU
+        // backend queues primitives and defers text to a CPU composite
+        // after the readback, so the retained texture holds shapes
+        // only: the shim filters queued shapes to the damage rect
+        // while text and images are always repainted on top of the
+        // retained pixels. That keeps a damage frame pixel-identical
+        // to a full frame.
+        var bounds = ui.damage_region_bounds(plan.region)
+        var started = nu_gpu_begin_damage(
+            bounds.x, bounds.y, bounds.w, bounds.h,
+        )
+        if started == 0 {
+            // Nothing retained to damage against (stale state): fall
+            // back to a full frame instead of presenting a dirty one.
+            var mode = nu_gpu_begin(presenter.width, presenter.height)
+            if mode == 0 {
+                ok = false
+            } else {
+                ui.paint_root_hashed(
+                    node, box, canvas, presenter.width,
+                    presenter.height, layout_epoch,
+                )
+                if nu_gpu_end(path.to_cstr()) != 0 {
+                    ok = false
+                }
+            }
+        } else {
+            ui.paint_root_hashed(
+                node, box, canvas, presenter.width,
+                presenter.height, layout_epoch,
+            )
+            if nu_gpu_end_damage(path.to_cstr()) != 0 {
+                ok = false
+            }
+        }
+    } else {
+        var mode = nu_gpu_begin(presenter.width, presenter.height)
+        if mode == 0 {
+            ok = false
+        } else {
+            ui.paint_root_hashed(
+                node, box, canvas, presenter.width, presenter.height,
+                layout_epoch,
+            )
+            if nu_gpu_end(path.to_cstr()) != 0 {
+                ok = false
+            }
+        }
+    }
+    ui.present_commit(
+        presenter.state, scene, plan, input_epoch,
+        presenter.width, presenter.height,
+    )
+    presenter_sync_stats(presenter)
+    return ok
 }
