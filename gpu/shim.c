@@ -696,6 +696,11 @@ int nu_gpu_begin(int w, int h) {
         }
         // A stale context cannot be trusted; drop it and rebuild.
         cleanup_gpu();
+    } else if (g_retained || g_display || g_context || g_fbo) {
+        // A resize (or a partial state) must not leak the previous
+        // display, context and framebuffer when begin_gpu() rebuilds
+        // them below.
+        cleanup_gpu();
     }
     if (begin_gpu()) {
         g_gpu = 1;

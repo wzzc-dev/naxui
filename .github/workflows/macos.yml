@@ -64,10 +64,14 @@ jobs:
 
   macos-tests-a:
     name: tests and updater
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 90
     env:
       NAX_BUILD_JOBS: 2
+
+    # macos-latest targets macOS 26, whose arm64 pool repeatedly exhausted
+    # the 15-minute acquisition window (jobs cancelled with started=null).
+    # macos-15 is the same arm64 image family and is verified at runtime.
 
     steps:
       - uses: actions/checkout@v4
@@ -506,7 +510,7 @@ jobs:
 
   macos-native-extras:
     name: native examples
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 40
     env:
       NAX_BUILD_JOBS: 2
@@ -652,7 +656,7 @@ jobs:
 
   macos-web-portable:
     name: web and portable
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       NAX_BUILD_JOBS: 2
